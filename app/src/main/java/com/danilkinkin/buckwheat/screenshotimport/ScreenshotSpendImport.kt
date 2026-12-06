@@ -16,12 +16,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 const val SCREENSHOT_IMPORT_SHEET = "screenshotImport"
+
+private const val MAX_SCREENSHOT_RECORDS = 25
 
 data class ScreenshotSpendDraft(
     val id: String = UUID.randomUUID().toString(),
@@ -67,18 +74,621 @@ internal fun normalizeOcrText(raw: String): String =
         .filter { it.isNotEmpty() }
         .joinToString("\n")
 
+// ---------------------------------------------------------------------------
+// Prompts
+// ---------------------------------------------------------------------------
+
 internal fun buildScreenshotSystemPrompt(): String =
     "You extract spending records from OCR text of a receipt, payment app screenshot, bank statement, or expense list. " +
         "Reply with ONLY a JSON array and nothing else, e.g. " +
         "[{\"amount\":\"150\",\"comment\":\"tea\",\"date\":\"today\"}," +
         "{\"amount\":\"45\",\"comment\":\"bus\",\"date\":\"2026-08-05\"}]. " +
-        "Return one object per individual spend/expense record you can identify. " +
-        "Ignore totals, subtotals, balances, taxes, discounts, and headings unless they are the only clear spend items. " +
-        "amount must be a plain numeric string. comment must be a concise description or merchant/item name. " +
-        "date must be ISO-8601, 'today', 'yesterday', 'tomorrow', or null when unknown."
+        "Return one object per distinct spend/expense record you can identify. " +
+        "For a receipt with line items, return the individual items. " +
+        "Ignore totals, subtotals, tax, discounts, change, and balances. " +
+        "For a single payment/transfer (e.g. 'You paid' or 'Paid to'), return one object with the paid amount and merchant/comment. " +
+        "If only a total is visible, return one object for that total. " +
+        "Ignore received, credited, refund, income, and cashback lines. " +
+        "amount must be a plain numeric string without currency symbols. comment must be a concise description or merchant/item name. " +
+        "date must be ISO-8601, 'today', 'yesterday', 'tomorrow', or null when unknown. " +
+        "Never invent values that are not present; the text has been redacted to remove private numbers."
 
 internal fun buildScreenshotUserPrompt(ocrText: String): String =
-    "OCR text:\n${ocrText.trim()}"
+    "OCR text (redacted):\n${ocrText.trim()}"
+
+// ---------------------------------------------------------------------------
+// Privacy: remove card/account/phone/email/reference identifiers before AI use
+// ---------------------------------------------------------------------------
+
+private val URL_REGEX = Regex("""(?i)\b(?:https?://|www\.)\S+""")
+private val EMAIL_REGEX = Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b""")
+private val UPI_REGEX = Regex("""\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\b""")
+private val CARD_LIKE_REGEX = Regex("""\b\d{4}(?:[ -]\d{4}){2,3}\b""")
+private val ACCOUNT_REGEX = Regex(
+    """(?i)\b(?:a/c|account|acct|card)\s*(?:no\.?|number|#)?\s*[:#-]?\s*[Xx*]*\d{4,}\b""",
+)
+private val REDACT_REFERENCE_REGEX = Regex(
+    """(?i)\b(?:order|invoice|bill|txn|transaction|ref|reference|utr|rrn|auth|approval|id|no)\s*(?:no\.?|number|#)?\s*[:#-]?\s*[A-Z0-9-]{5,}\b""",
+)
+private val PHONE_CANDIDATE_REGEX = Regex("""(?<![\dA-Za-z])\+?\d[\d\s().-]{7,}\d(?![\dA-Za-z])""")
+private val LONG_NUMBER_REGEX = Regex("""\b\d{9,}\b""")
+
+// Keeps line structure and amounts intact while removing identifiers that should
+// not leave the device. Called only when the local parser finds no records.
+internal fun redactSensitiveText(raw: String): String {
+    var text = raw
+    text = URL_REGEX.replace(text, "[url]")
+    text = EMAIL_REGEX.replace(text, "[email]")
+    text = UPI_REGEX.replace(text, "[upi]")
+    text = CARD_LIKE_REGEX.replace(text, "[card]")
+    text = ACCOUNT_REGEX.replace(text, "[account]")
+    text = REDACT_REFERENCE_REGEX.replace(text, "[id]")
+    text = PHONE_CANDIDATE_REGEX.replace(text) { match ->
+        val digits = match.value.count { it.isDigit() }
+        if (digits in 10..15) "[phone]" else match.value
+    }
+    text = LONG_NUMBER_REGEX.replace(text, "[number]")
+    return text
+}
+
+// ---------------------------------------------------------------------------
+// Local OCR parsing: receipts, payment screenshots, statements
+// ---------------------------------------------------------------------------
+
+private const val CURRENCY_TOKEN =
+    "(?:₹|₨|₺|₽|₩|₪|₫|฿|₱|₦|₴|Rs\\.?|INR|USD|EUR|GBP|AED|SAR|QAR|KWD|BHD|OMR|PKR|BDT|NPR|LKR|MYR|SGD|AUD|CAD|PHP|THB|IDR|VND|NGN|KES|ZAR|[$]|€|£|¥)"
+
+private val MONEY_TOKEN_REGEX = Regex(
+    """(?<![\dA-Za-z])(?:($CURRENCY_TOKEN)\s*)?(\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*($CURRENCY_TOKEN))?(?![\dA-Za-z])""",
+    RegexOption.IGNORE_CASE,
+)
+
+private const val MONTH_TOKEN =
+    "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+
+private val ISO_DATE_REGEX = Regex(
+    """\b((?:19|20)\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b""",
+)
+private val DMY_DATE_REGEX = Regex(
+    """\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.]((?:19|20)\d{2})\b""",
+)
+private val DMY_SHORT_YEAR_REGEX = Regex(
+    """\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.](\d{2})\b""",
+)
+private val DMY_MONTH_REGEX = Regex(
+    """\b(0?[1-9]|[12]\d|3[01])[\s-]+($MONTH_TOKEN)[,\s-]+((?:19|20)\d{2}|\d{2})\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val MDY_MONTH_REGEX = Regex(
+    """\b($MONTH_TOKEN)[\s-]+(0?[1-9]|[12]\d|3[01])[,\s-]+((?:19|20)\d{2}|\d{2})\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val DAY_MONTH_REGEX = Regex(
+    """\b(0?[1-9]|[12]\d|3[01])[\s-]+($MONTH_TOKEN)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val MONTH_DAY_REGEX = Regex(
+    """\b($MONTH_TOKEN)[\s-]+(0?[1-9]|[12]\d|3[01])\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val DATE_MASK_REGEXES = listOf(
+    ISO_DATE_REGEX,
+    DMY_DATE_REGEX,
+    DMY_SHORT_YEAR_REGEX,
+    DMY_MONTH_REGEX,
+    MDY_MONTH_REGEX,
+    DAY_MONTH_REGEX,
+    MONTH_DAY_REGEX,
+)
+
+private val TIME_TOKEN_REGEX = Regex(
+    """\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?\b|\b(?:1[0-2]|0?[1-9])\s*(?:am|pm)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val REFERENCE_TOKEN_REGEX = Regex(
+    """(?i)\b(?:order|invoice|bill|txn|transaction|ref|reference|utr|rrn|auth|approval|id|no)\s*(?:no\.?|number|#)?\s*[:#-]?\s*[A-Z0-9-]{5,}\b""",
+)
+
+private val CREDIT_WORD_REGEX = Regex(
+    """\b(received|credited|credit|refund(?:ed)?|reversal|reversed|deposit|salary|income|cash\s*in|money\s*in|top\s*up|topup|added\s*to\s*wallet|cr)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val SPEND_WORD_REGEX = Regex(
+    """\b(paid|debit(?:ed)?|spent|purchase(?:d)?|payment\s*to|sent\s*to|dr)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val TAX_LINE_START_REGEX = Regex(
+    """^\s*(?:tax|gst|vat|cgst|sgst|igst|service\s*charge|tip|round\s*off|discount|coupon|cashback|change|savings?)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val PAYMENT_MODE_LINE_REGEX = Regex(
+    """^\s*(?:cash|card|credit\s*card|debit\s*card|upi|wallet|net\s*banking|paid\s*via|payment\s*mode)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val BALANCE_LINE_REGEX = Regex("""\bbalance\b""", RegexOption.IGNORE_CASE)
+private val BALANCE_DUE_REGEX = Regex("""\bbalance\s+due\b""", RegexOption.IGNORE_CASE)
+private val TOTAL_COUNT_LINE_REGEX = Regex(
+    """\btotal\s*(?:items?|qty|quantity|count|tax|gst|vat|savings?|discount)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val GENERIC_COMMENT_WORDS = setOf(
+    "paid", "payment", "amount", "total", "subtotal", "success", "successful",
+    "completed", "complete", "transaction", "txn", "upi", "debit", "credit",
+    "spent", "purchase", "expense", "bill", "receipt", "order", "merchant",
+    "details", "info", "you", "to", "at", "for", "the", "and", "cash", "card",
+    "wallet", "net", "banking", "mode", "via",
+)
+private val SPEND_LABEL_PREFIXES = listOf(
+    "grand total", "subtotal", "sub total", "you paid", "paid to", "payment to",
+    "sent to", "debited to", "spent on", "spent at", "purchase at", "paid via",
+    "payment mode", "credit card", "debit card", "transaction", "debit",
+    "credit", "total", "paid", "payment", "amount", "price", "txn", "to", "at",
+    "for",
+)
+
+private data class MoneyCandidate(
+    val value: BigDecimal,
+    val raw: String,
+    val hasCurrency: Boolean,
+    val hasDecimal: Boolean,
+    val range: IntRange,
+)
+
+private enum class RecordKind { ITEM, TOTAL }
+
+private data class ParsedLineRecord(
+    val amount: BigDecimal,
+    val amountText: String,
+    val comment: String,
+    val date: Date,
+    val kind: RecordKind,
+    val totalPriority: Int,
+)
+
+private fun maskNonAmountText(line: String): String {
+    var masked = line
+    DATE_MASK_REGEXES.forEach { masked = it.replace(masked, " ") }
+    masked = TIME_TOKEN_REGEX.replace(masked, " ")
+    masked = CARD_LIKE_REGEX.replace(masked, " ")
+    masked = LONG_NUMBER_REGEX.replace(masked, " ")
+    masked = REFERENCE_TOKEN_REGEX.replace(masked, " ")
+    return masked
+}
+
+internal fun parseScreenshotAmount(raw: String): BigDecimal? {
+    val cleaned = raw.replace(Regex("[^0-9.,]"), "")
+    if (cleaned.isEmpty()) return null
+
+    val lastComma = cleaned.lastIndexOf(',')
+    val lastDot = cleaned.lastIndexOf('.')
+    val decimalSeparator = when {
+        lastComma > lastDot -> ','
+        lastDot > lastComma -> '.'
+        else -> null
+    }
+
+    if (decimalSeparator != null) {
+        val decimals = cleaned.substringAfterLast(decimalSeparator)
+        val integerPart = cleaned.substringBeforeLast(decimalSeparator)
+        val separatorCount = cleaned.count { it == decimalSeparator }
+        val isDecimal = decimals.length in 1..2 && integerPart.isNotEmpty()
+        val isGroupedThousands = decimals.length == 3 &&
+            separatorCount == 1 &&
+            integerPart.length in 1..3 &&
+            integerPart != "0"
+
+        if (isDecimal) {
+            val normalizedInteger = integerPart.replace(",", "").replace(".", "")
+            return "$normalizedInteger.$decimals".toBigDecimalOrNull()
+        }
+        if (isGroupedThousands) {
+            return cleaned.replace(",", "").replace(".", "").toBigDecimalOrNull()
+        }
+    }
+    return parseAmountToBigDecimal(cleaned)
+}
+
+private fun isQuantityOrPercent(line: String, match: MatchResult): Boolean {
+    val after = line.substring(match.range.last + 1).trimStart()
+    if (after.startsWith("x", ignoreCase = true) || after.startsWith("×")) return true
+    if (after.startsWith("%")) return true
+    if (Regex("""^(?:pcs?|qty|nos?\.?|items?)\b""", RegexOption.IGNORE_CASE).containsMatchIn(after)) {
+        return true
+    }
+
+    val before = line.substring(0, match.range.first).trimEnd()
+    if (Regex("""\b(?:qty|quantity|items?)\s*[:#-]?$""", RegexOption.IGNORE_CASE).containsMatchIn(before)) {
+        return true
+    }
+    if (Regex("""(?:^|\s)x\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(before)) return true
+    return false
+}
+
+private fun isPlausibleAmount(
+    line: String,
+    match: MatchResult,
+    numberRaw: String,
+    value: BigDecimal,
+    hasCurrency: Boolean,
+): Boolean {
+    if (value <= BigDecimal.ZERO) return false
+    val digits = numberRaw.count { it.isDigit() }
+    if (hasCurrency) return digits <= 12
+    if (digits > 8) return false
+
+    val hasSeparator = numberRaw.any { it == '.' || it == ',' }
+    // A bare 4-digit number in 1900..2100 is almost always a year, not a price.
+    if (!hasSeparator && digits == 4 && value.toInt() in 1900..2100) return false
+    if (isQuantityOrPercent(line, match)) return false
+    return true
+}
+
+private fun extractMoneyCandidates(line: String): List<MoneyCandidate> {
+    val masked = maskNonAmountText(line)
+    return MONEY_TOKEN_REGEX.findAll(masked).mapNotNull { match ->
+        val numberRaw = match.groups[2]?.value ?: return@mapNotNull null
+        val hasCurrency = match.groupValues[1].isNotBlank() || match.groupValues[3].isNotBlank()
+        val value = parseScreenshotAmount(numberRaw) ?: return@mapNotNull null
+        if (!isPlausibleAmount(masked, match, numberRaw, value, hasCurrency)) return@mapNotNull null
+        MoneyCandidate(
+            value = value,
+            raw = numberRaw,
+            hasCurrency = hasCurrency,
+            hasDecimal = numberRaw.any { it == '.' || it == ',' },
+            range = match.range,
+        )
+    }.toList()
+}
+
+private fun selectMoneyCandidate(candidates: List<MoneyCandidate>): MoneyCandidate? {
+    if (candidates.isEmpty()) return null
+    val currency = candidates.filter { it.hasCurrency }
+    if (currency.isNotEmpty()) return currency.last()
+    val decimal = candidates.filter { it.hasDecimal }
+    if (decimal.isNotEmpty()) return decimal.last()
+    return candidates.last()
+}
+
+private fun normalizeYear(raw: String): Int {
+    val value = raw.toInt()
+    return if (raw.length <= 2) 2000 + value else value
+}
+
+private fun monthFromName(raw: String): Int? = when (raw.lowercase(Locale.ROOT).take(3)) {
+    "jan" -> 1
+    "feb" -> 2
+    "mar" -> 3
+    "apr" -> 4
+    "may" -> 5
+    "jun" -> 6
+    "jul" -> 7
+    "aug" -> 8
+    "sep" -> 9
+    "oct" -> 10
+    "nov" -> 11
+    "dec" -> 12
+    else -> null
+}
+
+private fun makeDate(year: Int, month: Int, day: Int, now: Date): Date? {
+    val localDate = runCatching { LocalDate.of(year, month, day) }.getOrNull() ?: return null
+    val today = Instant.ofEpochMilli(now.time).atZone(ZoneId.systemDefault()).toLocalDate()
+    return if (localDate == today) {
+        now
+    } else {
+        Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant())
+    }
+}
+
+private fun relativeDate(now: Date, days: Int): Date =
+    Calendar.getInstance().apply {
+        time = now
+        add(Calendar.DAY_OF_YEAR, days)
+    }.time
+
+internal fun findDateInText(text: String, now: Date = Date()): Date? {
+    if (text.isBlank()) return null
+
+    val candidates = mutableListOf<Pair<Int, Date>>()
+    val lower = text.lowercase(Locale.ROOT)
+
+    Regex("""\byesterday\b""").find(lower)?.let { candidates += it.range.first to relativeDate(now, -1) }
+    Regex("""\btoday\b""").find(lower)?.let { candidates += it.range.first to now }
+    Regex("""\btomorrow\b""").find(lower)?.let { candidates += it.range.first to relativeDate(now, 1) }
+
+    ISO_DATE_REGEX.find(text)?.let { match ->
+        makeDate(
+            match.groupValues[1].toInt(),
+            match.groupValues[2].toInt(),
+            match.groupValues[3].toInt(),
+            now,
+        )?.let { candidates += match.range.first to it }
+    }
+
+    DMY_DATE_REGEX.find(text)?.let { match ->
+        var day = match.groupValues[1].toInt()
+        var month = match.groupValues[2].toInt()
+        if (month > 12 && day <= 12) {
+            val swap = day
+            day = month
+            month = swap
+        }
+        makeDate(match.groupValues[3].toInt(), month, day, now)
+            ?.let { candidates += match.range.first to it }
+    }
+
+    DMY_SHORT_YEAR_REGEX.find(text)?.let { match ->
+        var day = match.groupValues[1].toInt()
+        var month = match.groupValues[2].toInt()
+        if (month > 12 && day <= 12) {
+            val swap = day
+            day = month
+            month = swap
+        }
+        makeDate(normalizeYear(match.groupValues[3]), month, day, now)
+            ?.let { candidates += match.range.first to it }
+    }
+
+    DMY_MONTH_REGEX.find(text)?.let { match ->
+        val month = monthFromName(match.groupValues[2]) ?: return@let
+        makeDate(normalizeYear(match.groupValues[3]), month, match.groupValues[1].toInt(), now)
+            ?.let { candidates += match.range.first to it }
+    }
+
+    MDY_MONTH_REGEX.find(text)?.let { match ->
+        val month = monthFromName(match.groupValues[1]) ?: return@let
+        makeDate(normalizeYear(match.groupValues[3]), month, match.groupValues[2].toInt(), now)
+            ?.let { candidates += match.range.first to it }
+    }
+
+    if (candidates.isEmpty()) {
+        val currentYear = Instant.ofEpochMilli(now.time).atZone(ZoneId.systemDefault()).year
+        DAY_MONTH_REGEX.find(text)?.let { match ->
+            val month = monthFromName(match.groupValues[2]) ?: return@let
+            makeDate(currentYear, month, match.groupValues[1].toInt(), now)
+                ?.let { candidates += match.range.first to it }
+        }
+        MONTH_DAY_REGEX.find(text)?.let { match ->
+            val month = monthFromName(match.groupValues[1]) ?: return@let
+            makeDate(currentYear, month, match.groupValues[2].toInt(), now)
+                ?.let { candidates += match.range.first to it }
+        }
+    }
+
+    return candidates.minByOrNull { it.first }?.second
+}
+
+private fun totalPriority(line: String): Int {
+    val lower = line.lowercase(Locale.ROOT)
+    return when {
+        Regex("""\bgrand\s*total\b""").containsMatchIn(lower) -> 100
+        Regex("""\bsub\s*total\b|\bsubtotal\b""").containsMatchIn(lower) -> 20
+        Regex("""\btotal\b""").containsMatchIn(lower) -> 90
+        Regex("""\b(?:you\s*paid|amount\s*paid|paid)\b""").containsMatchIn(lower) -> 70
+        Regex("""\bamount\b""").containsMatchIn(lower) -> 50
+        Regex("""\bbalance\s*due\b""").containsMatchIn(lower) -> 40
+        else -> 0
+    }
+}
+
+private fun isCreditOnlyLine(line: String): Boolean =
+    CREDIT_WORD_REGEX.containsMatchIn(line) && !SPEND_WORD_REGEX.containsMatchIn(line)
+
+private fun isTaxOrDiscountLine(line: String): Boolean =
+    TAX_LINE_START_REGEX.containsMatchIn(line)
+
+// A running/available balance is not a spend. "Balance due" on an invoice is the
+// amount owed, so keep that one as a possible total instead of discarding it.
+private fun isBalanceLine(line: String): Boolean =
+    BALANCE_LINE_REGEX.containsMatchIn(line) &&
+        !BALANCE_DUE_REGEX.containsMatchIn(line) &&
+        !SPEND_WORD_REGEX.containsMatchIn(line)
+
+// "Total items 3" / "Total savings 50" is metadata, not the amount charged.
+private fun isCountOnlyLine(line: String): Boolean =
+    TOTAL_COUNT_LINE_REGEX.containsMatchIn(line)
+
+private fun stripSpendLabels(value: String): String {
+    var result = value
+    var changed = true
+    while (changed) {
+        changed = false
+        val lower = result.lowercase(Locale.ROOT)
+        for (prefix in SPEND_LABEL_PREFIXES) {
+            if (!lower.startsWith(prefix)) continue
+            val rest = result.substring(prefix.length)
+            if (rest.isEmpty() || !rest.first().isLetterOrDigit()) {
+                result = rest.trimStart(' ', ':', '-', '.', ',')
+                changed = true
+                break
+            }
+        }
+    }
+    return result
+}
+
+private fun isGenericComment(value: String): Boolean {
+    val words = value.lowercase(Locale.ROOT).split(Regex("""\s+""")).filter { it.isNotBlank() }
+    return words.isNotEmpty() && words.all { it in GENERIC_COMMENT_WORDS }
+}
+
+private fun cleanComment(line: String, fallback: String?): String {
+    var text = line
+    DATE_MASK_REGEXES.forEach { text = it.replace(text, " ") }
+    text = TIME_TOKEN_REGEX.replace(text, " ")
+    text = MONEY_TOKEN_REGEX.replace(text, " ")
+    text = REFERENCE_TOKEN_REGEX.replace(text, " ")
+    text = text.replace(
+        Regex("""\b\d+\s*(?:x|×|pcs?|qty|nos?\.?|items?)\b""", RegexOption.IGNORE_CASE),
+        " ",
+    )
+    text = text.replace(Regex("""\b[x×]\b""", RegexOption.IGNORE_CASE), " ")
+    // Bank statements often suffix rows with a Dr/Cr direction marker.
+    text = text.replace(Regex("""(?i)\s+\b(?:dr|cr)\s*$"""), "")
+    text = text.replace(Regex("""[|•*#;=~_\\/]+"""), " ")
+    text = text.replace(Regex("""\s+"""), " ").trim(' ', '-', ':', '.', ',')
+    text = stripSpendLabels(text)
+
+    if (text.isBlank() || isGenericComment(text)) {
+        return fallback?.takeIf { it.isNotBlank() }?.take(80).orEmpty()
+    }
+    return text.take(80)
+}
+
+private fun looksLikeLabel(line: String): Boolean {
+    val trimmed = line.trim()
+    if (trimmed.length !in 2..60) return false
+    if (findDateInText(trimmed) != null) return false
+    if (REFERENCE_TOKEN_REGEX.containsMatchIn(trimmed)) return false
+    if (isCreditOnlyLine(trimmed) || isTaxOrDiscountLine(trimmed)) return false
+    val letters = trimmed.count { it.isLetter() }
+    return letters >= 2
+}
+
+private fun findMerchant(lines: List<String>): String? {
+    val explicit = Regex(
+        """(?i)\b(?:paid\s+to|payment\s+to|sent\s+to|debited\s+to|merchant|payee)\s*[:\-]?\s*([A-Za-z0-9&.'()\- ]{2,60})""",
+    )
+    for (line in lines) {
+        val match = explicit.find(line) ?: continue
+        val cleaned = cleanComment(match.groupValues[1], null)
+        if (cleaned.isNotBlank()) return cleaned.take(80)
+    }
+
+    val skip = Regex(
+        """(?i)\b(receipt|invoice|tax|gst|thank|welcome|address|phone|email|www|http|balance|total|subtotal|amount|paid|payment|transaction|order|card|account|upi|debit|credit|refund|date|time)\b""",
+    )
+    for (line in lines.take(15)) {
+        val trimmed = line.trim()
+        if (trimmed.length !in 2..60) continue
+        if (extractMoneyCandidates(trimmed).isNotEmpty()) continue
+        if (findDateInText(trimmed) != null) continue
+        if (REFERENCE_TOKEN_REGEX.containsMatchIn(trimmed)) continue
+        if (skip.containsMatchIn(trimmed)) continue
+        val letters = trimmed.count { it.isLetter() }
+        if (letters < 2 || letters * 2 < trimmed.length) continue
+        val cleaned = cleanComment(trimmed, null)
+        if (cleaned.isNotBlank()) return cleaned.take(80)
+    }
+    return null
+}
+
+private fun dateKey(date: Date): Long {
+    val calendar = Calendar.getInstance().apply { time = date }
+    return calendar.get(Calendar.YEAR) * 10000L +
+        calendar.get(Calendar.MONTH) * 100L +
+        calendar.get(Calendar.DAY_OF_MONTH)
+}
+
+private fun dedupe(records: List<ParsedLineRecord>): List<ParsedLineRecord> {
+    val seen = mutableSetOf<String>()
+    return records.filter { record ->
+        val key = "${record.amount.stripTrailingZeros().toPlainString()}|" +
+            "${record.comment.lowercase(Locale.ROOT)}|${dateKey(record.date)}"
+        seen.add(key)
+    }
+}
+
+private fun chooseLocalRecords(records: List<ParsedLineRecord>): List<ParsedLineRecord> {
+    if (records.isEmpty()) return emptyList()
+
+    val items = records.filter { it.kind == RecordKind.ITEM }
+    if (items.isNotEmpty()) return dedupe(items).take(MAX_SCREENSHOT_RECORDS)
+
+    val strongTotals = records.filter { it.totalPriority >= 50 }
+    if (strongTotals.isNotEmpty()) {
+        val uniqueDates = strongTotals.map { dateKey(it.date) }.distinct()
+        val uniqueRecords = strongTotals
+            .map { "${it.amount.stripTrailingZeros().toPlainString()}|${it.comment.lowercase(Locale.ROOT)}" }
+            .distinct()
+        if (strongTotals.size > 1 && (uniqueDates.size > 1 || uniqueRecords.size == strongTotals.size)) {
+            return dedupe(strongTotals).take(MAX_SCREENSHOT_RECORDS)
+        }
+        return listOf(strongTotals.maxByOrNull { it.totalPriority }!!)
+    }
+
+    val totals = records.filter { it.kind == RecordKind.TOTAL }
+    if (totals.isNotEmpty()) {
+        if (totals.size > 1 && totals.map { dateKey(it.date) }.distinct().size > 1) {
+            return dedupe(totals).take(MAX_SCREENSHOT_RECORDS)
+        }
+        return listOf(totals.maxByOrNull { it.totalPriority }!!)
+    }
+
+    return dedupe(records).take(MAX_SCREENSHOT_RECORDS)
+}
+
+// Pure, testable local extraction. AI is not involved here.
+internal fun parseScreenshotDraftsLocally(rawOcr: String, now: Date = Date()): List<ScreenshotSpendDraft> {
+    val cleaned = normalizeOcrText(rawOcr)
+    if (cleaned.isBlank()) return emptyList()
+
+    val lines = cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val globalDate = findDateInText(cleaned, now) ?: now
+    val merchant = findMerchant(lines)
+    val records = mutableListOf<ParsedLineRecord>()
+    var pendingLabel: String? = null
+    var pendingPriority = 0
+
+    for (line in lines) {
+        if (isCreditOnlyLine(line) || isTaxOrDiscountLine(line) ||
+            isBalanceLine(line) || isCountOnlyLine(line)
+        ) {
+            pendingLabel = null
+            pendingPriority = 0
+            continue
+        }
+        // "Cash 200", "Card 200", "Payment mode: UPI" are tender/mode rows, not spends.
+        if (PAYMENT_MODE_LINE_REGEX.containsMatchIn(line) && !SPEND_WORD_REGEX.containsMatchIn(line)) {
+            pendingLabel = null
+            pendingPriority = 0
+            continue
+        }
+
+        val candidates = extractMoneyCandidates(line)
+        if (candidates.isEmpty()) {
+            if (looksLikeLabel(line)) {
+                pendingLabel = cleanComment(line, null).ifBlank { null }
+                pendingPriority = totalPriority(line)
+            }
+            continue
+        }
+
+        val amount = selectMoneyCandidate(candidates) ?: continue
+        val commentFromLine = cleanComment(line, null)
+        val amountOnly = commentFromLine.isBlank()
+        val linePriority = totalPriority(line)
+        val priority = maxOf(linePriority, if (pendingPriority > 0 || amountOnly) pendingPriority else 0)
+        val comment = if (amountOnly) pendingLabel ?: merchant.orEmpty() else commentFromLine
+        val kind = if (priority > 0) RecordKind.TOTAL else RecordKind.ITEM
+
+        records += ParsedLineRecord(
+            amount = amount.value,
+            amountText = amount.value.stripTrailingZeros().toPlainString(),
+            comment = comment.take(80),
+            date = findDateInText(line, now) ?: globalDate,
+            kind = kind,
+            totalPriority = priority,
+        )
+        pendingLabel = null
+        pendingPriority = 0
+    }
+
+    return chooseLocalRecords(records).map { record ->
+        ScreenshotSpendDraft(
+            amount = record.amount,
+            amountText = record.amountText,
+            comment = record.comment,
+            date = record.date,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AI fallback (only when local extraction finds nothing; text is redacted first)
+// ---------------------------------------------------------------------------
 
 internal fun draftsFromVoiceResults(results: List<VoiceInputResult>): List<ScreenshotSpendDraft> =
     results.mapNotNull { result ->
@@ -99,10 +709,19 @@ suspend fun parseScreenshotSpendRecords(
     val cleaned = normalizeOcrText(ocrText)
     if (cleaned.isBlank()) return ScreenshotParseOutcome(emptyList())
 
+    // Privacy and speed first: try to understand the screenshot on-device.
+    val localDrafts = parseScreenshotDraftsLocally(cleaned)
+    if (localDrafts.isNotEmpty()) {
+        return ScreenshotParseOutcome(drafts = localDrafts, usedAi = false)
+    }
+
+    // Only if local parsing failed, send redacted text through the same AI router
+    // that voice uses (provider URL/key/model and AI master toggle).
+    val redacted = redactSensitiveText(cleaned)
     return when (val ai = callAi(
         context = context,
         systemPrompt = buildScreenshotSystemPrompt(),
-        userPrompt = buildScreenshotUserPrompt(cleaned),
+        userPrompt = buildScreenshotUserPrompt(redacted),
     )) {
         is AiRouterResult.Success -> {
             val aiDrafts = draftsFromVoiceResults(parseVoiceAiContents(ai.text))

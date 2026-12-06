@@ -613,7 +613,9 @@
 
   <!-- Screenshot spend import -->
   <string name="screenshot_import_title">Import from screenshot</string>
-  <string name="screenshot_import_description">Pick or capture a receipt/payment screenshot. Text is extracted on-device, then parsed into spend records for you to review one by one before adding.</string>
+  <string name="screenshot_import_description">Pick or capture a receipt/payment screenshot. Text is extracted on-device and parsed locally. If local parsing finds nothing and AI is configured, only redacted text is sent.</string>
+  <string name="screenshot_import_local_note">Parsed on device — image text stayed on this device.</string>
+  <string name="screenshot_import_ai_used_note">Parsed with AI using redacted text — card, account, phone, email and ID numbers were hidden.</string>
   <string name="screenshot_import_pick">Pick image</string>
   <string name="screenshot_import_capture">Take photo</string>
   <string name="screenshot_import_processing">Processing screenshot…</string>

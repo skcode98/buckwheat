@@ -80,6 +80,7 @@ fun ScreenshotImportSheet(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var aiError by remember { mutableStateOf<String?>(null) }
+    var usedAi by remember { mutableStateOf(false) }
     val drafts = remember { mutableStateListOf<ScreenshotSpendDraft>() }
     var currentIndex by remember { mutableIntStateOf(0) }
     var committedCount by remember { mutableIntStateOf(0) }
@@ -89,6 +90,7 @@ fun ScreenshotImportSheet(
         statusMessage = null
         errorMessage = null
         aiError = null
+        usedAi = false
         drafts.clear()
         currentIndex = 0
         committedCount = 0
@@ -96,6 +98,7 @@ fun ScreenshotImportSheet(
 
     suspend fun handleParsed(outcome: ScreenshotParseOutcome) {
         aiError = outcome.aiError
+        usedAi = outcome.usedAi
         drafts.clear()
         drafts.addAll(outcome.drafts)
         currentIndex = 0
@@ -227,6 +230,18 @@ fun ScreenshotImportSheet(
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
+                            )
+
+                            Text(
+                                text = stringResource(
+                                    if (usedAi) {
+                                        R.string.screenshot_import_ai_used_note
+                                    } else {
+                                        R.string.screenshot_import_local_note
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
 
                             aiError?.let { err ->
