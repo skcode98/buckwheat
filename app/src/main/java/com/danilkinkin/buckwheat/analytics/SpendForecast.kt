@@ -5,6 +5,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
 // ── End-of-period spend forecast
 // Projects total spend at end of current period based on daily average.
@@ -51,7 +52,7 @@ object SpendForecastCalculator {
         val dailyAverage = if (daysElapsed > 0) totalSpent / daysElapsed else 0.0
 
         // Days remaining in period
-        val daysRemaining = ChronoUnit.DAYS.between(currentDate, endDate)
+        val daysRemaining = ChronoUnit.DAYS.between(currentDate, endDate).toInt()
 
         // Projected total at end of period
         val projectedTotal = totalSpent + (dailyAverage * daysRemaining)
@@ -66,7 +67,7 @@ object SpendForecastCalculator {
         // Trend determination: compare recent daily average vs early period average
         val trend = determineTrend(spentTransactions, currentDate, endDate)
 
-        SpendForecast(
+        return SpendForecast(
             projectedTotal = projectedTotal,
             dailyAverage = dailyAverage,
             daysRemaining = daysRemaining,
@@ -89,13 +90,13 @@ object SpendForecastCalculator {
         val earlyPeriod = sortedTransactions.drop(midPoint).take(midPoint)
         val latePeriod = sortedTransactions.take(midPoint)
 
-        val earlyAverage = if (earlyPeriod.isNotEmpty()) earlyPeriod.averageOf { it.value.toDouble() } else 0.0
-        val lateAverage = if (latePeriod.isNotEmpty()) latePeriod.averageOf { it.value.toDouble() } else 0.0
+        val earlyAverage = if (earlyPeriod.isNotEmpty()) earlyPeriod.map { it.value.toDouble() }.average() else 0.0
+        val lateAverage = if (latePeriod.isNotEmpty()) latePeriod.map { it.value.toDouble() }.average() else 0.0
 
-        if (earlyAverage > lateAverage * 1.05) {
-            "down ~${((earlyAverage - lateAverage) / earlyAverage * 100).roundToInt}%"
+        return if (earlyAverage > lateAverage * 1.05) {
+            "down ~${((earlyAverage - lateAverage) / earlyAverage * 100).roundToInt()}%"
         } else if (lateAverage > earlyAverage * 1.05) {
-            "up ~${((lateAverage - earlyAverage) / earlyAverage * 100).roundToInt}%"
+            "up ~${((lateAverage - earlyAverage) / earlyAverage * 100).roundToInt()}%"
         } else {
             "stable"
         }
@@ -127,7 +128,7 @@ object MonthForecastCalculator {
     ): MonthForecast {
         // Transactions within the target month
         val monthTransactions = transactions.filter { it ->
-            it.date.time.toYearMonth == targetMonth && it.type == TransactionType.SPENT
+            YearMonth.from(it.date.toLocalDate()) == targetMonth && it.type == TransactionType.SPENT
         }
 
         val daysInMonth = targetMonth.lengthOfMonth()
@@ -137,14 +138,14 @@ object MonthForecastCalculator {
         val monthEnd = targetMonth.atEndOfMonth()
 
         val monthExistingTransactions = transactions.filter { it ->
-            it.date.time.toLocalDate() >= monthStart && it.date.time.toLocalDate() <= monthEnd && it.type == TransactionType.SPENT
+            it.date.toLocalDate() >= monthStart && it.date.toLocalDate() <= monthEnd && it.type == TransactionType.SPENT
         }
 
         val totalSoFar = monthExistingTransactions.sumOf { it.value.toDouble() }
 
         // Days elapsed from month start to current date
         val daysElapsed = ChronoUnit.DAYS.between(monthStart, currentDate) + 1
-        val daysRemaining = daysInMonth - daysElapsed
+        val daysRemaining = daysInMonth - daysElapsed.toInt()
 
         val dailyAverage = if (daysElapsed > 0) totalSoFar / daysElapsed else 0.0
         val projectedTotal = totalSoFar + (dailyAverage * daysRemaining)
@@ -155,7 +156,7 @@ object MonthForecastCalculator {
             else -> "low"
         }
 
-        MonthForecast(
+        return MonthForecast(
             month = targetMonth,
             projectedTotal = projectedTotal,
             dailyAverage = dailyAverage,

@@ -182,17 +182,8 @@ val AutoMigration15to16: Migration = object : Migration(15, 16) {
 }
 
 // Auto-migration for chat_messages table (v16 → v17)
-class AutoMigration16to17 : AutoMigrationSpec {
-    override fun migrate(database: SupportSQLiteDatabase) {
-        database.execSQL(
-            "CREATE TABLE IF NOT EXISTS `chat_messages` " +
-                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
-                    "`role` TEXT NOT NULL, " +
-                    "`content` TEXT NOT NULL, " +
-                    "`date` INTEGER NOT NULL)"
-        )
-    }
-}
+// Room auto-generates CREATE TABLE from the ChatMessage entity; spec is empty like AutoMigration1to2.
+class AutoMigration16to17 : AutoMigrationSpec
 
 @Database(
     entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, ChatMessage::class],
@@ -220,4 +211,12 @@ abstract class DatabaseModule : RoomDatabase() {
     abstract fun recurringDao(): RecurringDao
 
     abstract fun savingsGoalDao(): SavingsGoalDao
+
+    companion object {
+        val MANUAL_MIGRATIONS = arrayOf<Migration>(
+            AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9,
+            AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13,
+            AutoMigration13to14, AutoMigration14to15, AutoMigration15to16
+        )
+    }
 }

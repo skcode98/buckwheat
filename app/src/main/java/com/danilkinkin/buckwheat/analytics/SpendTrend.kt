@@ -3,7 +3,14 @@ package com.danilkinkin.buckwheat.analytics
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// java.util.Date -> LocalDate (system zone); shared by analytics calculators in this package
+fun java.util.Date.toLocalDate(): LocalDate =
+    toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
 
 // ── Linear regression trend analysis over daily spend
 // Computes least-squares slope over a period of spends.
@@ -37,7 +44,7 @@ object SpendTrendCalculator {
     ): SpendTrend {
         // Filter for SPEND transactions only within the date range
         val periodTransactions = transactions.filter { it ->
-            it.date.time.toLocalDate() >= startDate && it.date.time.toLocalDate() <= endDate && it.type == TransactionType.SPENT
+            it.date.toLocalDate() >= startDate && it.date.toLocalDate() <= endDate && it.type == TransactionType.SPENT
         }
 
         val n = periodTransactions.size
@@ -47,14 +54,14 @@ object SpendTrendCalculator {
                 rate = "stable",
                 pointCount = n,
                 slope = 0.0,
-                averageDaily = periodTransactions.averageOf { it.value.toDouble() } ?: 0.0
+                averageDaily = if (periodTransactions.isEmpty()) 0.0 else periodTransactions.map { it.value.toDouble() }.average()
             )
         }
 
         // Extract x (day index) and y (amount) pairs
         // Use days since start as x values
-        val xVals = (0 until n).mapToDouble { it.toDouble() }
-        val yVals = periodTransactions.mapIndexed { index, tx -> tx.value.toDouble() }.toDoubleArray()
+        val xVals = DoubleArray(n) { it.toDouble() }
+        val yVals = DoubleArray(n) { periodTransactions[it].value.toDouble() }
 
         // Compute linear regression (least-squares)
         // slope = (n * Σ(xy) - Σx * Σy) / (n * Σ(x²) - (Σx)²)
@@ -66,7 +73,7 @@ object SpendTrendCalculator {
         val sumX2 = xVals.indices.sumOf { i -> xVals[i] * xVals[i] }
 
         val denominator = n * sumX2 - sumX * sumX
-        val slope = if (denominator.abs() > 1e-10) {
+        val slope = if (abs(denominator) > 1e-10) {
             (n * sumXY - sumX * sumY) / denominator
         } else {
             0.0
@@ -87,12 +94,12 @@ object SpendTrendCalculator {
         val periodLength = n - 1 // days spanned
         val totalChange = slope * periodLength
         val rate = when {
-            slope > 0.05 -> "up ~${(totalChange / averageDaily.abs() * 100).roundToInt}%"
-            slope < -0.05 -> "down ~${((-totalChange) / averageDaily.abs() * 100).roundToInt}%"
+            slope > 0.05 -> "up ~${(totalChange / abs(averageDaily) * 100).roundToInt()}%"
+            slope < -0.05 -> "down ~${((-totalChange) / abs(averageDaily) * 100).roundToInt()}%"
             else -> "stable"
         }
 
-        SpendTrend(
+        return SpendTrend(
             direction = direction,
             rate = rate,
             pointCount = n,
@@ -107,7 +114,7 @@ object SpendTrendCalculator {
         lookbackDays: Int
     ): SpendTrend {
         val endDate = LocalDate.now()
-        val startDate = endDate.minusDays(lookbackDays)
+        val startDate = endDate.minusDays(lookbackDays.toLong())
         return computeTrend(transactions, startDate, endDate)
     }
 }

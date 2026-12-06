@@ -16,11 +16,13 @@ object AppModule {
     @Provides
     fun provideYourDatabase(
         @ApplicationContext app: Context
-    ) = Room.databaseBuilder(
+    ): DatabaseModule = Room.databaseBuilder(
         app.applicationContext,
         DatabaseModule::class.java,
         "buckwheat-db",
     )
+        .fallbackToDestructiveMigration()
+        .addMigrations(*DatabaseModule.MANUAL_MIGRATIONS)
         .build()
 
     @Singleton
