@@ -34,7 +34,6 @@ ksp = "2.2.0-2.0.2"
 
 # On-device LLM
 litertlm = "0.20.1"
-litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 
 [libraries]
 # Core
