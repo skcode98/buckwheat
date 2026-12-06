@@ -1,0 +1,119 @@
+package com.danilkinkin.buckwheat.agent.insights
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.danilkinkin.buckwheat.MainActivity
+import com.danilkinkin.buckwheat.agent.tools.toLocalDate
+import com.danilkinkin.buckwheat.di.AppModule
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+// Weekly on-device digest (roadmap: proactive insights). Runs the same deterministic
+// InsightsEngine as the in-chat insights card; no model inference happens here.
+class InsightsWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val appContext = applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                appContext, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return Result.success()
+        }
+        return try {
+            val db = AppModule.provideYourDatabase(appContext)
+            try {
+                val transactions = db.transactionDao().getAllNow()
+                val period = db.budgetPeriodDao().getAllNow().firstOrNull()
+                val insights = InsightsEngine.buildAll(
+                    transactions,
+                    period?.budget,
+                    period?.startDate?.toLocalDate(),
+                    LocalDate.now(),
+                )
+                val first = insights.firstOrNull()
+                if (first != null) {
+                    notifyInsight(appContext, first, insights.size)
+                }
+                Result.success()
+            } finally {
+                db.close()
+            }
+        } catch (e: Exception) {
+            Result.retry()
+        }
+    }
+
+    private fun notifyInsight(context: Context, first: Insight, count: Int) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Local AI insights", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = if (count > 1) "${first.body} (+${count - 1} more in the app)" else first.body
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(first.title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "local_ai_insights"
+        private const val NOTIFICATION_ID = 1007
+        private const val UNIQUE_WORK_NAME = "weekly-insights"
+
+        fun enqueue(context: Context) {
+            val request = PeriodicWorkRequestBuilder<InsightsWorker>(7, TimeUnit.DAYS)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiresBatteryNotLow(true)
+                        .build()
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request,
+            )
+        }
+
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+        }
+    }
+}

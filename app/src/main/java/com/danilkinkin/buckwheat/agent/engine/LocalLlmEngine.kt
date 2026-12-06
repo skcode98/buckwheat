@@ -65,18 +65,25 @@ class LocalLlmEngine @Inject constructor(
 
     private var engine: Engine? = null
     private var loadedModelId: String? = null
+    private var loadedContextCap: Int = 0
     private var activeConversation: Conversation? = null
 
     suspend fun load(
         model: LocalModel,
         backendPreference: AgentBackend = AgentBackend.AUTO,
+        bigContext: Boolean = false,
     ): EngineState {
+        val contextCap = if (bigContext) {
+            minOf(model.contextTokens, 4096)
+        } else {
+            minOf(model.contextTokens, 2048)
+        }
         if (!modelStore.isInstalled(model)) {
             unload()
             return EngineState.NotDownloaded.also { _state.value = it }
         }
 
-        if (engine != null && loadedModelId == model.id) return _state.value
+        if (engine != null && loadedModelId == model.id && loadedContextCap == contextCap) return _state.value
 
         unload()
         _state.value = EngineState.Loading(model.id)
@@ -97,10 +104,11 @@ class LocalLlmEngine @Inject constructor(
                 val config = EngineConfig(
                     modelPath = modelStore.fileFor(model).absolutePath,
                     backend = backendPreference.toBackend(),
-                    // Cap the runtime context at 2048 tokens (plan §5) even for models that
-                    // advertise more: the chat trims history to the last 6 turns, and a
+                    // Cap the runtime context (plan §5: 2048 by default, 4096 only when the
+                    // user enables bigger-context mode on a larger device) even for models
+                    // that advertise more: the chat trims history to the last 6 turns, and a
                     // smaller KV cache keeps memory/latency safe on 6 GB devices.
-                    maxNumTokens = minOf(model.contextTokens, 2048),
+                    maxNumTokens = contextCap,
                     cacheDir = cacheDir.absolutePath,
                 )
                 val newEngine = Engine(config)
@@ -108,6 +116,7 @@ class LocalLlmEngine @Inject constructor(
 
                 engine = newEngine
                 loadedModelId = model.id
+                loadedContextCap = contextCap
                 EngineState.Ready(
                     modelId = model.id,
                     loadMillis = System.currentTimeMillis() - started,
@@ -186,6 +195,7 @@ class LocalLlmEngine @Inject constructor(
         runCatching { engine?.close() }
         engine = null
         loadedModelId = null
+        loadedContextCap = 0
         if (_state.value !is EngineState.Error) _state.value = EngineState.Idle
     }
 

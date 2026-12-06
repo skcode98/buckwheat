@@ -182,6 +182,58 @@ class AgentTools @Inject constructor(
             AgentIntent.GOALS -> FactSheet(routed.intent, currencyCode, goalsFacts(today))
             AgentIntent.RECURRING -> FactSheet(routed.intent, currencyCode, recurringFacts(today))
 
+            AgentIntent.ADD_TRANSACTION ->
+                // Normally intercepted by ChatViewModel's confirm card; if it reaches tools,
+                // fall back to budget facts instead of writing anything.
+                FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
+
+            AgentIntent.WHAT_IF -> {
+                val from30 = today.minusDays(29)
+                val result = SpendAggregator.whatIf(
+                    spendsIn(from30, today),
+                    routed.category,
+                    routed.percent ?: 10.0,
+                    today,
+                )
+                val baseSavings = monthlySavings(today)
+                val withCutSavings = baseSavings + result.savingFromCut
+                val facts = JSONObject()
+                    .put("category", result.categoryLabel)
+                    .put("cutPercent", routed.percent ?: 10.0)
+                    .put("windowSpend", result.windowSpend.asMoneyString())
+                    .put("savingFromCut", result.savingFromCut.asMoneyString())
+                    .put("monthlySavings", baseSavings.asMoneyString())
+                    .put("monthlySavingsWithCut", withCutSavings.asMoneyString())
+                savingsGoalDao.getAllNow().firstOrNull { !it.completed }?.let { goal ->
+                    val remaining = goal.targetAmount - goal.currentAmount
+                    facts.put("goalName", goal.name)
+                    facts.put("goalRemaining", remaining.asMoneyString())
+                    if (baseSavings > BigDecimal.ZERO && remaining > BigDecimal.ZERO) {
+                        facts.put(
+                            "etaMonthsNow",
+                            ceil(remaining.divide(baseSavings, 4, RoundingMode.HALF_UP).toDouble()),
+                        )
+                    }
+                    if (withCutSavings > BigDecimal.ZERO && remaining > BigDecimal.ZERO) {
+                        facts.put(
+                            "etaMonthsWithCut",
+                            ceil(remaining.divide(withCutSavings, 4, RoundingMode.HALF_UP).toDouble()),
+                        )
+                    }
+                }
+                val withCutSpend = (result.windowSpend - result.savingFromCut).max(BigDecimal.ZERO)
+                FactSheet(
+                    routed.intent,
+                    currencyCode,
+                    facts,
+                    chartFromBuckets(
+                        listOf(Bucket("Now", result.windowSpend), Bucket("With cut", withCutSpend)),
+                        "bar",
+                        "Last 30 days: now vs with cut",
+                    ),
+                )
+            }
+
             AgentIntent.FORECAST -> {
                 val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
                 val periodFinish = spendsRepository.getFinishPeriodDate().first()?.toLocalDate() ?: today
@@ -207,6 +259,18 @@ class AgentTools @Inject constructor(
                     .put("trend", forecast.trend)
                     .put("budget", budget.asMoneyString())
                     .put("spentPercent", spent.percentOf(budget))
+                val lastIncomeDate = allTransactions()
+                    .filter { it.type == TransactionType.INCOME }
+                    .maxOfOrNull { it.date.toLocalDate() }
+                SpendAggregator.nextPayday(lastIncomeDate, today)?.let { payday ->
+                    val daysToPayday = ChronoUnit.DAYS.between(today, payday)
+                    facts.put("nextPayday", payday.toString())
+                    facts.put("daysToPayday", daysToPayday)
+                    facts.put(
+                        "expectedSpendByPayday",
+                        forecast.dailyAverage.multiply(BigDecimal(daysToPayday)).asMoneyString(),
+                    )
+                }
                 val clampedTo = today.coerceIn(periodStart, periodFinish)
                 val buckets = bucketDaily(all, periodStart, clampedTo)
                 FactSheet(

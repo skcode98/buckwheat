@@ -18,7 +18,19 @@ import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
 import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
+import com.danilkinkin.buckwheat.agent.chart.ChartSeries
+import com.danilkinkin.buckwheat.agent.chart.ChartSpec
+import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
+import com.danilkinkin.buckwheat.agent.insights.Insight
+import com.danilkinkin.buckwheat.agent.insights.InsightsEngine
+import com.danilkinkin.buckwheat.agent.tools.IntentRouter
+import com.danilkinkin.buckwheat.agent.tools.SpendAggregator
+import com.danilkinkin.buckwheat.agent.tools.toLocalDate
+import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.di.SpendsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,13 +43,29 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import javax.inject.Inject
 
 // Streaming text belongs to exactly one conversation; switching chats must not show
 // another chat's in-progress answer.
 data class StreamingUiState(val conversationId: Long? = null, val text: String = "")
+
+// Editable transaction parsed from a chat write-action ("add 250 groceries yesterday").
+// Nothing is written to Room until the user confirms the card in ChatScreen.
+data class PendingTransactionDraft(
+    val amount: String,
+    val comment: String,
+    val date: String,
+    val category: String,
+    val isIncome: Boolean,
+)
 
 // Chat state for the on-device agent (plan §8/§13). Messages come from Room as Flows,
 // generation streams through AgentOrchestrator, and the final guarded answer (plus any
@@ -52,6 +80,8 @@ class ChatViewModel @Inject constructor(
     private val engine: LocalLlmEngine,
     private val settingsRepository: SettingsRepository,
     private val modelStore: ModelStore,
+    private val transactionDao: TransactionDao,
+    private val spendsRepository: SpendsRepository,
 ) : ViewModel() {
 
     val conversations: StateFlow<List<AgentConversation>> = conversationDao.observeActive()
@@ -93,9 +123,22 @@ class ChatViewModel @Inject constructor(
     val localAiEnabled: StateFlow<Boolean> = settingsRepository.isLocalAiEnabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    private val pendingDraftState = MutableStateFlow<PendingTransactionDraft?>(null)
+    val pendingDraft: StateFlow<PendingTransactionDraft?> = pendingDraftState
+
+    private val undoableUidState = MutableStateFlow<Int?>(null)
+    val undoableUid: StateFlow<Int?> = undoableUidState
+
+    private val insightsState = MutableStateFlow<List<Insight>>(emptyList())
+    val insights: StateFlow<List<Insight>> = insightsState
+
+    private val yearReviewChartState = MutableStateFlow<String?>(null)
+    val yearReviewChart: StateFlow<String?> = yearReviewChartState
+
     private var generationJob: Job? = null
 
     init {
+        refreshInsights()
         viewModelScope.launch {
             val recent = conversationDao.getMostRecentNow()
             if (recent != null && !recent.archived) {
@@ -217,6 +260,27 @@ class ChatViewModel @Inject constructor(
                     conversationDao.rename(id, text.take(MAX_TITLE_CHARS), Date())
                 }
 
+                val draft = IntentRouter.parseAddTransaction(text.lowercase())
+                if (draft != null) {
+                    pendingDraftState.value = PendingTransactionDraft(
+                        amount = draft.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
+                        comment = draft.comment,
+                        date = draftDate(text).toString(),
+                        category = draft.category?.name ?: "OTHER",
+                        isIncome = draft.isIncome,
+                    )
+                    messageDao.insert(
+                        AgentMessage(
+                            conversationId = id,
+                            role = AgentMessageRole.ASSISTANT,
+                            content = "I can add that - check the details below and tap Add to confirm. Nothing is saved yet.",
+                            status = AgentMessageStatus.DONE,
+                        )
+                    )
+                    refreshArtifacts(id)
+                    return@launch
+                }
+
                 streamingState.value = StreamingUiState(id)
                 loadEngineIfNeeded()
 
@@ -304,6 +368,142 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    fun updateDraft(draft: PendingTransactionDraft?) {
+        pendingDraftState.value = draft
+    }
+
+    fun cancelDraft() {
+        pendingDraftState.value = null
+    }
+
+    fun clearUndo() {
+        undoableUidState.value = null
+    }
+
+    // Writes the confirmed draft. Only reachable from the explicit Add tap in the UI.
+    fun confirmDraft() {
+        val draft = pendingDraftState.value ?: return
+        val amount = draft.amount.replace(',', '.').trim().toBigDecimalOrNull() ?: return
+        if (amount <= BigDecimal.ZERO) return
+        val date = runCatching { LocalDate.parse(draft.date.trim()) }.getOrDefault(LocalDate.now())
+        viewModelScope.launch(Dispatchers.IO) {
+            val scaled = amount.setScale(2, RoundingMode.HALF_UP)
+            val txDate = Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
+            val comment = draft.comment.trim()
+            val tx = Transaction(
+                type = if (draft.isIncome) TransactionType.INCOME else TransactionType.SPENT,
+                value = scaled,
+                date = txDate,
+                comment = comment,
+                category = draft.category.takeIf { it.isNotBlank() },
+            )
+            transactionDao.insert(tx)
+            val insertedUid = transactionDao.getAllNow()
+                .filter {
+                    it.type == tx.type && it.value.compareTo(scaled) == 0 &&
+                        it.date == txDate && it.comment == comment
+                }
+                .maxByOrNull { it.uid }?.uid
+            undoableUidState.value = insertedUid
+            pendingDraftState.value = null
+            val convId = selectedId.value
+            if (convId != null) {
+                messageDao.insert(
+                    AgentMessage(
+                        conversationId = convId,
+                        role = AgentMessageRole.ASSISTANT,
+                        content = "Added ${moneyStr(scaled)} $comment on $date.",
+                        status = AgentMessageStatus.DONE,
+                    )
+                )
+            }
+            refreshInsights()
+        }
+    }
+
+    fun undoDraft() {
+        val uid = undoableUidState.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            transactionDao.deleteById(uid)
+            undoableUidState.value = null
+            refreshInsights()
+        }
+    }
+
+    fun refreshInsights() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val txs = transactionDao.getAllNow()
+            val budget = spendsRepository.getBudget().first()
+            val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
+            insightsState.value = InsightsEngine.buildAll(txs, budget, periodStart, LocalDate.now())
+        }
+    }
+
+    fun yearReview() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val convId = selectedId.value ?: conversationDao.insert(
+                AgentConversation(title = NEW_CHAT_TITLE)
+            ).also { selectedId.value = it }
+            val year = LocalDate.now().year
+            val review = SpendAggregator.yearReview(transactionDao.getAllNow(), year)
+            val text = buildString {
+                append("Your $year in review: spent ${moneyStr(review.totalSpent)}, ")
+                append("income ${moneyStr(review.totalIncome)}, ")
+                append("${review.transactionCount} transactions.")
+                review.topCategoryLabel?.let {
+                    append(" Top category: $it (${moneyStr(review.topCategoryTotal)}).")
+                }
+                review.biggestDay?.let {
+                    append(" Biggest day: $it (${moneyStr(review.biggestDayTotal)}).")
+                }
+                review.topMerchantName?.let {
+                    append(" Top merchant: $it (${moneyStr(review.topMerchantTotal)}).")
+                }
+            }
+            val messageId = messageDao.insert(
+                AgentMessage(
+                    conversationId = convId,
+                    role = AgentMessageRole.ASSISTANT,
+                    content = text,
+                    status = AgentMessageStatus.DONE,
+                )
+            )
+            val spec = ChartSpec(
+                kind = "bar",
+                title = "$year monthly spending",
+                labels = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+                series = listOf(ChartSeries("Spending", review.monthlyTotals.map { it.toDouble() })),
+            )
+            val specJson = ChartSpecParser.toJson(spec)
+            artifactDao.insert(
+                AgentArtifact(
+                    messageId = messageId,
+                    kind = AgentArtifactKind.CHART,
+                    specJson = specJson,
+                )
+            )
+            refreshArtifacts(convId)
+            yearReviewChartState.value = specJson
+        }
+    }
+
+    fun consumeYearReviewChart() {
+        yearReviewChartState.value = null
+    }
+
+    private fun draftDate(text: String): LocalDate {
+        val lower = text.lowercase()
+        val today = LocalDate.now()
+        return when {
+            "yesterday" in lower -> today.minusDays(1)
+            "tomorrow" in lower -> today.plusDays(1)
+            else -> today
+        }
+    }
+
+    private fun moneyStr(value: BigDecimal): String =
+        value.setScale(2, RoundingMode.HALF_UP).toPlainString()
+
     fun stopGeneration() {
         engine.cancel()
         generationJob?.cancel()
@@ -317,7 +517,8 @@ class ChatViewModel @Inject constructor(
         val backend = runCatching {
             AgentBackend.valueOf(settingsRepository.getLocalAiBackend().first())
         }.getOrDefault(AgentBackend.AUTO)
-        engine.load(model, backend)
+        val bigContext = settingsRepository.isLocalAiBigContext().first()
+        engine.load(model, backend, bigContext)
     }
 
     private suspend fun refreshArtifacts(conversationId: Long) {

@@ -1,7 +1,17 @@
 package com.danilkinkin.buckwheat.agent.settings
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +26,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +35,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,8 +46,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
@@ -42,6 +61,7 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
+import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
 import kotlinx.coroutines.launch
 
@@ -67,6 +87,10 @@ fun AgentChatSheet(
     val localAiEnabled by viewModel.localAiEnabled.collectAsState()
     val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
     val roleFilter by viewModel.roleFilter.collectAsState()
+    val pendingDraft by viewModel.pendingDraft.collectAsState()
+    val undoableUid by viewModel.undoableUid.collectAsState()
+    val insights by viewModel.insights.collectAsState()
+    val yearReviewChart by viewModel.yearReviewChart.collectAsState()
 
     var input by remember { mutableStateOf("") }
     var showConversations by remember { mutableStateOf(false) }
@@ -76,6 +100,55 @@ fun AgentChatSheet(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    val recognizer = remember {
+        runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+    }
+    DisposableEffect(recognizer) {
+        onDispose { recognizer?.destroy() }
+    }
+    fun startListening() {
+        val rec = recognizer ?: return
+        rec.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) input = spoken
+            }
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onError(error: Int) = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        runCatching { rec.startListening(intent) }
+    }
+    val recordAudioPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) startListening() }
+
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        tts = TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(tts) {
+        onDispose { tts?.stop(); tts?.shutdown() }
+    }
+    LaunchedEffect(yearReviewChart) {
+        val json = yearReviewChart
+        if (json != null) {
+            appViewModel.openSheet(PathState(AGENT_CHART_SHEET, args = mapOf("specJson" to json)))
+            viewModel.consumeYearReviewChart()
+        }
+    }
 
     fun shareExport(conversationId: Long) {
         scope.launch {
@@ -98,6 +171,9 @@ fun AgentChatSheet(
                 )
                 OutlinedButton(onClick = { showConversations = true }) {
                     Text(stringResource(R.string.local_ai_chats))
+                }
+                TextButton(onClick = viewModel::yearReview) {
+                    Text(stringResource(R.string.local_ai_year_review))
                 }
                 Button(
                     onClick = viewModel::createConversation,
@@ -129,6 +205,23 @@ fun AgentChatSheet(
                 )
             }
 
+            if (insights.isNotEmpty()) {
+                Column(Modifier.padding(bottom = 8.dp)) {
+                    Text(
+                        stringResource(R.string.local_ai_insights_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    insights.take(3).forEach { insight ->
+                        Text(
+                            text = "${insight.title}: ${insight.body}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+
             if (allMessages.isEmpty() && !isGenerating) {
                 Text(
                     text = stringResource(R.string.local_ai_chat_empty),
@@ -145,7 +238,16 @@ fun AgentChatSheet(
                 ) {
                     items(messages, key = { it.id }) { message ->
                         Column {
-                            MessageBubble(message)
+                            MessageBubble(
+                                message,
+                                onListen = if (message.role == AgentMessageRole.ASSISTANT && ttsReady) {
+                                    {
+                                        tts?.speak(message.content, TextToSpeech.QUEUE_FLUSH, null, "msg-${message.id}")
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
                             artifactsByMessage[message.id].orEmpty()
                                 .firstOrNull { it.kind == AgentArtifactKind.CHART }
                                 ?.let { artifact ->
@@ -180,6 +282,33 @@ fun AgentChatSheet(
                 }
             }
 
+            pendingDraft?.let { draft ->
+                PendingDraftCard(
+                    draft = draft,
+                    onChange = viewModel::updateDraft,
+                    onConfirm = viewModel::confirmDraft,
+                    onCancel = viewModel::cancelDraft,
+                )
+            }
+            undoableUid?.let {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.local_ai_added),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = viewModel::undoDraft) {
+                        Text(stringResource(R.string.local_ai_undo))
+                    }
+                    TextButton(onClick = viewModel::clearUndo) {
+                        Text(stringResource(R.string.screenshot_import_skip))
+                    }
+                }
+            }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 12.dp),
@@ -190,6 +319,23 @@ fun AgentChatSheet(
                     placeholder = { Text(stringResource(R.string.local_ai_chat_hint)) },
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(
+                    onClick = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            startListening()
+                        } else {
+                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_mic),
+                        contentDescription = stringResource(R.string.local_ai_voice_hint),
+                    )
+                }
                 if (isGenerating) {
                     Button(
                         onClick = viewModel::stopGeneration,
@@ -312,7 +458,7 @@ fun AgentChatSheet(
 }
 
 @Composable
-private fun MessageBubble(message: AgentMessage) {
+private fun MessageBubble(message: AgentMessage, onListen: (() -> Unit)? = null) {
     val isUser = message.role == AgentMessageRole.USER
     Row(
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -332,11 +478,81 @@ private fun MessageBubble(message: AgentMessage) {
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.widthIn(max = 300.dp),
         ) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    text = message.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (onListen != null) {
+                    TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(stringResource(R.string.local_ai_listen))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PendingDraftCard(
+    draft: PendingTransactionDraft,
+    onChange: (PendingTransactionDraft) -> Unit,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    ) {
+        Column(Modifier.padding(12.dp)) {
             Text(
-                text = message.content,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(12.dp),
+                stringResource(R.string.local_ai_draft_title),
+                style = MaterialTheme.typography.titleSmall,
             )
+            OutlinedTextField(
+                value = draft.amount,
+                onValueChange = { onChange(draft.copy(amount = it)) },
+                label = { Text(stringResource(R.string.local_ai_draft_amount)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            OutlinedTextField(
+                value = draft.comment,
+                onValueChange = { onChange(draft.copy(comment = it)) },
+                label = { Text(stringResource(R.string.local_ai_draft_comment)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            OutlinedTextField(
+                value = draft.date,
+                onValueChange = { onChange(draft.copy(date = it)) },
+                label = { Text(stringResource(R.string.local_ai_draft_date)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            ) {
+                SpendCategory.entries.forEach { category ->
+                    FilterChip(
+                        selected = draft.category == category.name,
+                        onClick = { onChange(draft.copy(category = category.name)) },
+                        label = { Text(stringResource(category.labelRes)) },
+                    )
+                }
+            }
+            Row(Modifier.padding(top = 8.dp)) {
+                Button(onClick = onConfirm) {
+                    Text(stringResource(R.string.local_ai_draft_confirm))
+                }
+                TextButton(onClick = onCancel, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(stringResource(R.string.local_ai_draft_cancel))
+                }
+            }
         }
     }
 }

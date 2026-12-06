@@ -28,6 +28,8 @@ object AnswerTemplates {
             AgentIntent.COMPARE_PERIODS -> comparePeriods(facts, currency)
             AgentIntent.PERIOD_LIST -> periodList(facts, currency)
             AgentIntent.TREND -> trend(facts, currency)
+            AgentIntent.WHAT_IF -> whatIf(facts, currency)
+            AgentIntent.ADD_TRANSACTION -> budgetStatus(facts, currency)
             AgentIntent.GENERAL -> budgetStatus(facts, currency)
         }
     }
@@ -162,17 +164,56 @@ object AnswerTemplates {
         return "Your recurring payments: $templateText.$detectedText"
     }
 
+    private fun whatIf(facts: JSONObject, currency: String): String {
+        val categoryLabel = facts.optString("category")
+        val category = if (categoryLabel == "ALL" || categoryLabel.isBlank()) {
+            "all spending"
+        } else {
+            categoryLabel.lowercase()
+        }
+        val cut = formatNumber(facts.optDoubleOrNull("cutPercent") ?: 0.0)
+        val goalText = if (facts.has("goalName")) {
+            val etaNow = facts.optDoubleOrNull("etaMonthsNow")
+            val etaWithCut = facts.optDoubleOrNull("etaMonthsWithCut")
+            when {
+                etaWithCut != null && etaNow != null ->
+                    " For your goal ${facts.optString("goalName")} " +
+                        "(${money(facts, "goalRemaining")} $currency to go), that moves the ETA " +
+                        "from ${formatNumber(etaNow)} months to ${formatNumber(etaWithCut)} months."
+                etaWithCut != null ->
+                    " For your goal ${facts.optString("goalName")} " +
+                        "(${money(facts, "goalRemaining")} $currency to go), at the higher saving " +
+                        "rate you would finish it in about ${formatNumber(etaWithCut)} months."
+                else -> ""
+            }
+        } else {
+            ""
+        }
+        return "If you cut $category by $cut%, you would save about ${money(facts, "savingFromCut")} $currency " +
+            "a month (you spent ${money(facts, "windowSpend")} $currency on it in the last 30 days). " +
+            "Monthly savings would rise from ${money(facts, "monthlySavings")} $currency to " +
+            "${money(facts, "monthlySavingsWithCut")} $currency.$goalText"
+    }
+
     private fun forecast(facts: JSONObject, currency: String): String {
         val projected = money(facts, "projectedTotal")
         val low = money(facts, "projectedLow")
         val high = money(facts, "projectedHigh")
         val spent = money(facts, "spentSoFar")
         val daily = money(facts, "dailyAverage")
-        return "You have spent $spent $currency so far, averaging $daily $currency per day " +
+        val base = "You have spent $spent $currency so far, averaging $daily $currency per day " +
             "(${count(facts, "daysElapsed")} days in, ${count(facts, "daysRemaining")} to go). " +
             "Projected end-of-period spend is about $projected $currency, likely between " +
             "$low $currency and $high $currency (confidence: ${facts.optString("confidence")}). " +
             "The recent trend is ${facts.optString("trend")}."
+        val paydayText = if (facts.has("nextPayday")) {
+            " Your next payday is ${facts.optString("nextPayday")} " +
+                "(in ${count(facts, "daysToPayday")} days); at the current pace you would spend " +
+                "about ${money(facts, "expectedSpendByPayday")} $currency by then."
+        } else {
+            ""
+        }
+        return base + paydayText
     }
 
     private fun comparePeriods(facts: JSONObject, currency: String): String {

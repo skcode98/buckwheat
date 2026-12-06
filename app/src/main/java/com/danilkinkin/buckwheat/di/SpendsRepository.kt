@@ -22,6 +22,7 @@ import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
+import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.offlineCategoryOrNull
 import com.danilkinkin.buckwheat.errorForReport
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
@@ -599,19 +600,25 @@ class SpendsRepository @Inject constructor(
         // dedupe repeated rows within the file itself, so re-importing the same CSV never
         // creates duplicate transactions. Already-archived rows (from a previous import)
         // are part of the existing set too.
+        val existingTxs = transactionDao.getAll().first()
         val existingKeys = buildSet {
-            transactionDao.getAll().first().forEach { tx ->
+            existingTxs.forEach { tx ->
                 add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
             }
             budgetPeriodDao.getAllArchivedNow().forEach { tx ->
                 add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
             }
         }
+        // Day-level duplicates (screenshot imports): same type+amount+calendar day+merchant,
+        // even when the timestamps differ by minutes.
+        val existingDayKeys = existingTxs.map { MerchantCategoryMemory.dayKey(it) }.toSet()
 
         val unique = LinkedHashMap<String, Transaction>()
         transactions.forEach { tx ->
             val key = "${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}"
-            if (key !in existingKeys && key !in unique) {
+            if (key !in existingKeys && key !in unique &&
+                MerchantCategoryMemory.dayKey(tx) !in existingDayKeys
+            ) {
                 unique[key] = tx
             }
         }
@@ -621,11 +628,19 @@ class SpendsRepository @Inject constructor(
         // Persist the offline keyword category on any imported row that has none, so the
         // assignment is saved with the data and never needs an AI reload later. Rows without
         // a confident keyword match stay uncategorized (display falls back to OTHER).
+        val learnedCategories = MerchantCategoryMemory.learn(existingTxs)
         val categorized = filtered.map { transaction ->
             if (transaction.category.isNullOrBlank()) {
-                offlineCategoryOrNull(transaction.comment)
-                    ?.let { transaction.copy(category = it.name) }
-                    ?: transaction
+                val learnedCategory = MerchantCategoryMemory.categoryFor(
+                    transaction.comment,
+                    learnedCategories,
+                )
+                when {
+                    learnedCategory != null -> transaction.copy(category = learnedCategory)
+                    else -> offlineCategoryOrNull(transaction.comment)
+                        ?.let { transaction.copy(category = it.name) }
+                        ?: transaction
+                }
             } else {
                 transaction
             }

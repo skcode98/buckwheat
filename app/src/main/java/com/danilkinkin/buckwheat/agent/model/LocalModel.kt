@@ -62,4 +62,7 @@ object ModelCatalog {
     val default: LocalModel = qwen
 
     fun byId(id: String?): LocalModel = all.firstOrNull { it.id == id } ?: default
+
+    // SAF/local-file pick: identify a catalog model by exact byte size (plan §4).
+    fun modelForSize(sizeBytes: Long): LocalModel? = all.firstOrNull { it.sizeBytes == sizeBytes }
 }

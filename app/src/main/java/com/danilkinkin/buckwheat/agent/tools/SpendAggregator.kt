@@ -92,6 +92,90 @@ object SpendAggregator {
 
     const val MAX_ROWS = 50
     const val NO_COMMENT_LABEL = "(no comment)"
+
+    data class WhatIfResult(
+        val categoryLabel: String,
+        val windowSpend: BigDecimal,
+        val savingFromCut: BigDecimal,
+    )
+
+    // Last-30-days math for "what if I cut food by 10%": pure Kotlin arithmetic, no model numbers.
+    fun whatIf(
+        transactions: List<Transaction>,
+        category: SpendCategory?,
+        cutPercent: Double,
+        today: LocalDate,
+    ): WhatIfResult {
+        val from = today.minusDays(29)
+        val window = spends(transactions).filter { tx ->
+            val day = tx.date.toLocalDate()
+            !day.isBefore(from) && !day.isAfter(today)
+        }
+        val scoped = if (category == null) {
+            window
+        } else {
+            window.filter { categoryLabel(categoryKey(it)) == category.name }
+        }
+        val spend = total(scoped)
+        val saving = spend.multiply(BigDecimal.valueOf(cutPercent.coerceIn(0.0, 100.0)))
+            .divide(BigDecimal(100), 2, java.math.RoundingMode.HALF_UP)
+        return WhatIfResult(
+            categoryLabel = category?.name ?: "ALL",
+            windowSpend = spend,
+            savingFromCut = saving,
+        )
+    }
+
+    // Next monthly payday: last income + 1 month, rolled forward until after today.
+    fun nextPayday(lastIncomeDate: LocalDate?, today: LocalDate): LocalDate? {
+        var candidate = lastIncomeDate?.plusMonths(1) ?: return null
+        var guard = 0
+        while (!candidate.isAfter(today) && guard < 24) {
+            candidate = candidate.plusMonths(1)
+            guard++
+        }
+        return candidate
+    }
+
+    data class YearReview(
+        val year: Int,
+        val totalSpent: BigDecimal,
+        val totalIncome: BigDecimal,
+        val topCategoryLabel: String?,
+        val topCategoryTotal: BigDecimal,
+        val biggestDay: LocalDate?,
+        val biggestDayTotal: BigDecimal,
+        val topMerchantName: String?,
+        val topMerchantTotal: BigDecimal,
+        val transactionCount: Int,
+        val monthlyTotals: List<BigDecimal>,
+    )
+
+    fun yearReview(transactions: List<Transaction>, year: Int): YearReview {
+        val inYear = transactions.filter { it.date.toLocalDate().year == year }
+        val yearSpends = spends(inYear)
+        val monthly = (1..12).map { month ->
+            total(yearSpends.filter { it.date.toLocalDate().monthValue == month })
+        }
+        val topCategory = categoryBreakdown(inYear).firstOrNull()
+        val byDay = yearSpends.groupBy { it.date.toLocalDate() }
+            .entries.map { (day, txs) -> day to total(txs) }
+            .maxByOrNull { it.second }
+        val topMerchant = topMerchants(yearSpends, 1).firstOrNull()
+        return YearReview(
+            year = year,
+            totalSpent = total(yearSpends),
+            totalIncome = total(inYear.filter { it.type == TransactionType.INCOME }),
+            topCategoryLabel = topCategory?.label,
+            topCategoryTotal = topCategory?.total ?: BigDecimal.ZERO,
+            biggestDay = byDay?.first,
+            biggestDayTotal = byDay?.second ?: BigDecimal.ZERO,
+            topMerchantName = topMerchant?.name,
+            topMerchantTotal = topMerchant?.total ?: BigDecimal.ZERO,
+            transactionCount = inYear.size,
+            monthlyTotals = monthly,
+        )
+    }
 }
 
 // java.util.Date -> LocalDate in the system zone, shared by the agent tools.

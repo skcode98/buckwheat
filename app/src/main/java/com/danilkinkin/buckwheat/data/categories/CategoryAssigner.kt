@@ -32,16 +32,29 @@ class CategoryAssigner @Inject constructor(
             .filter { it.type == TransactionType.SPENT && it.category.isNullOrBlank() }
         if (uncategorized.isEmpty()) return
 
-        val offlineAssigned = uncategorized.mapNotNull { transaction ->
-            offlineCategoryOrNull(transaction.comment)
-                ?.let { transaction.uid to it.name }
+        // Merchant memory first: a merchant the user already categorized keeps that category.
+        val learned = MerchantCategoryMemory.learn(transactionDao.getAllNow())
+        val learnedAssigned = uncategorized.mapNotNull { transaction ->
+            MerchantCategoryMemory.categoryFor(transaction.comment, learned)
+                ?.let { transaction.uid to it }
         }
+        learnedAssigned.forEach { (uid, category) ->
+            transactionDao.updateCategory(uid, category)
+        }
+        val learnedUids = learnedAssigned.map { it.first }.toSet()
+
+        val offlineAssigned = uncategorized
+            .filter { it.uid !in learnedUids }
+            .mapNotNull { transaction ->
+                offlineCategoryOrNull(transaction.comment)
+                    ?.let { transaction.uid to it.name }
+            }
         offlineAssigned.forEach { (uid, category) ->
             transactionDao.updateCategory(uid, category)
         }
 
         val aiCandidates = uncategorized.filter {
-            offlineCategoryOrNull(it.comment) == null
+            it.uid !in learnedUids && offlineCategoryOrNull(it.comment) == null
         }
         if (aiCandidates.isEmpty()) return
 
@@ -58,16 +71,31 @@ class CategoryAssigner @Inject constructor(
             .filter { it.type == TransactionType.SPENT && it.category.isNullOrBlank() }
         if (uncategorized.isEmpty()) return
 
-        val offlineAssigned = uncategorized.mapNotNull { transaction ->
-            offlineCategoryOrNull(transaction.comment)
-                ?.let { transaction.uid to it.name }
+        val learned = MerchantCategoryMemory.learn(
+            budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() } +
+                transactionDao.getAllNow()
+        )
+        val learnedAssigned = uncategorized.mapNotNull { transaction ->
+            MerchantCategoryMemory.categoryFor(transaction.comment, learned)
+                ?.let { transaction.uid to it }
         }
+        learnedAssigned.forEach { (uid, category) ->
+            budgetPeriodDao.updateCategory(uid, category)
+        }
+        val learnedUids = learnedAssigned.map { it.first }.toSet()
+
+        val offlineAssigned = uncategorized
+            .filter { it.uid !in learnedUids }
+            .mapNotNull { transaction ->
+                offlineCategoryOrNull(transaction.comment)
+                    ?.let { transaction.uid to it.name }
+            }
         offlineAssigned.forEach { (uid, category) ->
             budgetPeriodDao.updateCategory(uid, category)
         }
 
         val aiCandidates = uncategorized.filter {
-            offlineCategoryOrNull(it.comment) == null
+            it.uid !in learnedUids && offlineCategoryOrNull(it.comment) == null
         }
         if (aiCandidates.isEmpty()) return
 

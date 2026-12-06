@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.agent.tools
 
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -23,6 +24,8 @@ enum class AgentIntent {
     COMPARE_PERIODS,
     PERIOD_LIST,
     TREND,
+    ADD_TRANSACTION,
+    WHAT_IF,
     GENERAL,
 }
 
@@ -33,6 +36,12 @@ data class RoutedIntent(
     val query: String? = null,
     val category: SpendCategory? = null,
     val limit: Int = 10,
+    // Write-action draft slots (ADD_TRANSACTION): parsed from the user's own words only;
+    // nothing is written until the user confirms the editable card in chat.
+    val amount: BigDecimal? = null,
+    val isIncome: Boolean = false,
+    // Scenario slot (WHAT_IF): percent cut/reduction the user asked about.
+    val percent: Double? = null,
 )
 
 object IntentRouter {
@@ -54,8 +63,14 @@ object IntentRouter {
         val (from, to) = dateSlots(lower, today)
         val category = categorySlot(lower)
         val query = searchQuery(question)
+        val draft = parseAddTransaction(lower)
+        val whatIfPercent = parseWhatIfPercent(lower)
 
         val intent = when {
+            draft != null -> AgentIntent.ADD_TRANSACTION
+
+            whatIfPercent != null -> AgentIntent.WHAT_IF
+
             containsAny(lower, "forecast", "predict", "project", "will i", "run out", "end of the month", "end of month") ->
                 AgentIntent.FORECAST
 
@@ -105,9 +120,55 @@ object IntentRouter {
             intent = intent,
             from = from,
             to = to,
-            query = query,
-            category = category,
+            query = draft?.comment ?: query,
+            category = draft?.category ?: category,
+            amount = draft?.amount,
+            isIncome = draft?.isIncome ?: false,
+            percent = whatIfPercent,
         )
+    }
+
+    internal data class AddDraft(
+        val amount: BigDecimal,
+        val comment: String,
+        val category: SpendCategory?,
+        val isIncome: Boolean,
+    )
+
+    private val ADD_TRANSACTION_REGEX = Regex(
+        """^(?:please\s+)?add\s+(?:an?\s+)?(expense|spending|income)?\s*\$?\s*(\d+(?:[.,]\d+)?)\s*(.*)$"""
+    )
+
+    // "add 250 groceries yesterday" / "add expense 500 taxi today" / "add income 1000 salary".
+    // Amount must be explicit in the user's words; no amount -> no draft (falls through to Q&A).
+    internal fun parseAddTransaction(lower: String): AddDraft? {
+        val match = ADD_TRANSACTION_REGEX.find(lower.trim()) ?: return null
+        val amount = match.groupValues[2].replace(',', '.').toBigDecimalOrNull() ?: return null
+        if (amount <= BigDecimal.ZERO) return null
+        val comment = match.groupValues[3]
+            .replace(Regex("""\b(yesterday|today|tonight|last night|this morning)\b"""), " ")
+            .replace(Regex("""^\s*(for|on|at)\s+"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim().trim('.', '?')
+        val isIncome = match.groupValues[1] == "income" ||
+            containsAny(lower, "salary", "received", "earned")
+        return AddDraft(
+            amount = amount,
+            comment = comment.ifBlank { "transaction" },
+            category = categorySlot(comment) ?: categorySlot(lower).takeIf { !isIncome },
+            isIncome = isIncome,
+        )
+    }
+
+    private val PERCENT_REGEX = Regex("""(\d+(?:[.,]\d+)?)\s*(%|percent)""")
+
+    // "what if I cut food by 10%" / "if I spend 20 percent less on transport".
+    fun parseWhatIfPercent(lower: String): Double? {
+        val isScenario = lower.contains("what if") ||
+            (containsAny(lower, "cut", "reduce", "less on", "spend less") && PERCENT_REGEX.containsMatchIn(lower))
+        if (!isScenario) return null
+        val pct = PERCENT_REGEX.find(lower)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
+        return pct?.takeIf { it in 0.0..100.0 }
     }
 
     // Explicit relative date phrases only. Returns nulls when the question carries no slot,

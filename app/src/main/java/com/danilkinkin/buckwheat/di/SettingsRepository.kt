@@ -35,6 +35,8 @@ val localAiModelIdStoreKey = stringPreferencesKey("localAiModelId")
 val localAiBackendStoreKey = stringPreferencesKey("localAiBackend")
 val localAiWifiOnlyStoreKey = booleanPreferencesKey("localAiWifiOnly")
 val localAiLicenseAcceptedStoreKey = stringPreferencesKey("localAiLicenseAccepted")
+val localAiBigContextStoreKey = booleanPreferencesKey("localAiBigContext")
+val localAiInsightsEnabledStoreKey = booleanPreferencesKey("localAiInsightsEnabled")
 val voiceWidgetDesignStoreKey = stringPreferencesKey("voiceWidgetDesign")
 val categoryWidgetDesignStoreKey = stringPreferencesKey("categoryWidgetDesign")
 val roundValuesStoreKey = booleanPreferencesKey("roundValues")
@@ -159,6 +161,14 @@ class SettingsRepository @Inject constructor(
         it[localAiWifiOnlyStoreKey] ?: true
     }
 
+    fun isLocalAiBigContext() = context.settingsDataStore.data.map {
+        it[localAiBigContextStoreKey] ?: false
+    }
+
+    fun isLocalAiInsightsEnabled() = context.settingsDataStore.data.map {
+        it[localAiInsightsEnabledStoreKey] ?: false
+    }
+
     // Ids of catalog models whose license the user has accepted, comma-separated.
     fun getLocalAiLicenseAccepted() = context.settingsDataStore.data.map {
         it[localAiLicenseAcceptedStoreKey]
@@ -182,6 +192,14 @@ class SettingsRepository @Inject constructor(
 
     suspend fun switchLocalAiWifiOnly(wifiOnly: Boolean) {
         context.settingsDataStore.edit { it[localAiWifiOnlyStoreKey] = wifiOnly }
+    }
+
+    suspend fun switchLocalAiBigContext(bigContext: Boolean) {
+        context.settingsDataStore.edit { it[localAiBigContextStoreKey] = bigContext }
+    }
+
+    suspend fun switchLocalAiInsightsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[localAiInsightsEnabledStoreKey] = enabled }
     }
 
     suspend fun acceptLocalAiLicense(modelId: String) {

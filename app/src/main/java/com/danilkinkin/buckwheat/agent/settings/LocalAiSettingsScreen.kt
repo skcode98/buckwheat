@@ -1,5 +1,8 @@
 package com.danilkinkin.buckwheat.agent.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +13,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -23,8 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
@@ -47,6 +55,13 @@ fun LocalAiSettingsSheet(
     viewModel: LocalAiViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val notificationsPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) viewModel.setInsightsEnabled(true) }
+    val safPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) viewModel.importModelFromUri(uri) }
     var licenseCandidate by remember { mutableStateOf<LocalModel?>(null) }
     var confirmDeleteChats by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
@@ -155,6 +170,13 @@ fun LocalAiSettingsSheet(
                 }
             }
 
+            OutlinedButton(
+                onClick = { safPicker.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.local_ai_pick_model))
+            }
+
             val downloadError = state.download as? DownloadUiState.Failed
             if (downloadError != null) {
                 Text(
@@ -191,6 +213,32 @@ fun LocalAiSettingsSheet(
                 description = stringResource(R.string.local_ai_wifi_only_description),
                 checked = state.wifiOnly,
                 onCheckedChange = viewModel::setWifiOnly,
+            )
+
+            SwitchRow(
+                title = stringResource(R.string.local_ai_big_context),
+                description = stringResource(R.string.local_ai_big_context_desc),
+                checked = state.bigContext,
+                onCheckedChange = viewModel::setBigContext,
+            )
+
+            SwitchRow(
+                title = stringResource(R.string.local_ai_insights_toggle),
+                description = stringResource(R.string.local_ai_insights_toggle_desc),
+                checked = state.insightsEnabled,
+                onCheckedChange = { enabled ->
+                    if (!enabled) {
+                        viewModel.setInsightsEnabled(false)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.setInsightsEnabled(true)
+                    }
+                },
             )
 
             Text(

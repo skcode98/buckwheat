@@ -1,10 +1,13 @@
 package com.danilkinkin.buckwheat.agent.settings
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
+import com.danilkinkin.buckwheat.agent.download.ModelDownloader
 import com.danilkinkin.buckwheat.agent.download.ModelDownloadWorker
+import com.danilkinkin.buckwheat.agent.insights.InsightsWorker
 import com.danilkinkin.buckwheat.agent.engine.AgentBackend
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
@@ -40,6 +43,8 @@ data class LocalAiUiState(
     val selectedModelId: String = ModelCatalog.default.id,
     val backend: AgentBackend = AgentBackend.AUTO,
     val wifiOnly: Boolean = true,
+    val bigContext: Boolean = false,
+    val insightsEnabled: Boolean = false,
     val acceptedLicenses: Set<String> = emptySet(),
     val installedModelIds: Set<String> = emptySet(),
     val installedBytes: Long = 0,
@@ -83,6 +88,8 @@ class LocalAiViewModel @Inject constructor(
             engine.state,
             installedInfo,
             downloadState,
+            settingsRepository.isLocalAiBigContext(),
+            settingsRepository.isLocalAiInsightsEnabled(),
         )
     ) { values ->
         LocalAiUiState(
@@ -98,6 +105,8 @@ class LocalAiViewModel @Inject constructor(
             installedBytes = (values[6] as InstalledInfo).bytes,
             deviceSupported = deviceSupported,
             download = values[7] as DownloadUiState,
+            bigContext = values[8] as Boolean,
+            insightsEnabled = values[9] as Boolean,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalAiUiState(deviceSupported = deviceSupported))
 
@@ -130,6 +139,65 @@ class LocalAiViewModel @Inject constructor(
 
     fun setWifiOnly(wifiOnly: Boolean) {
         viewModelScope.launch { settingsRepository.switchLocalAiWifiOnly(wifiOnly) }
+    }
+
+    fun setBigContext(bigContext: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.switchLocalAiBigContext(bigContext)
+            withContext(Dispatchers.Default) { engine.unload() }
+        }
+    }
+
+    fun setInsightsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.switchLocalAiInsightsEnabled(enabled)
+            if (enabled) InsightsWorker.enqueue(context) else InsightsWorker.cancel(context)
+        }
+    }
+
+    // Install a user-picked .litertlm file (SAF, plan §4). The catalog model is matched
+    // by exact byte size; when the catalog carries a sha256 the copy is verified first.
+    fun importModelFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            downloadState.value = DownloadUiState.Running(0f, "saf-import")
+            try {
+                val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                val model = ModelCatalog.modelForSize(size)
+                if (model == null) {
+                    downloadState.value = DownloadUiState.Failed(
+                        "That file does not match a known model ($size bytes)."
+                    )
+                    return@launch
+                }
+                val partFile = modelStore.pendingFileFor(model)
+                val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                    partFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: 0L
+                if (copied != model.sizeBytes) {
+                    partFile.delete()
+                    downloadState.value = DownloadUiState.Failed("Copied file size does not match the model.")
+                    return@launch
+                }
+                if (model.sha256 != null) {
+                    val actual = ModelDownloader.sha256Hex(partFile)
+                    if (!actual.equals(model.sha256, ignoreCase = true)) {
+                        partFile.delete()
+                        downloadState.value = DownloadUiState.Failed("File checksum does not match the model.")
+                        return@launch
+                    }
+                }
+                val finalFile = modelStore.fileFor(model)
+                if (!partFile.renameTo(finalFile)) {
+                    partFile.copyTo(finalFile, overwrite = true)
+                    partFile.delete()
+                }
+                modelStore.deleteEngineCache()
+                downloadState.value = DownloadUiState.Idle
+                refreshInstalled()
+            } catch (e: Exception) {
+                downloadState.value = DownloadUiState.Failed(e.message ?: "Import failed")
+            }
+        }
     }
 
     fun acceptLicense(modelId: String) {

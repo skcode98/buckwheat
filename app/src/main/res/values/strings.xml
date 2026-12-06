@@ -679,4 +679,21 @@
   <string name="local_ai_chat_model_off">Local AI model is off. Answers below are factual summaries generated on this device without AI narration.</string>
   <string name="local_ai_chart_unavailable">Chart unavailable for this data.</string>
   <string name="local_ai_chart_export_failed">Chart export failed. The chart may not have rendered yet.</string>
+  <string name="local_ai_draft_title">Add transaction</string>
+  <string name="local_ai_draft_amount">Amount</string>
+  <string name="local_ai_draft_comment">Description</string>
+  <string name="local_ai_draft_date">Date (YYYY-MM-DD)</string>
+  <string name="local_ai_draft_confirm">Add</string>
+  <string name="local_ai_draft_cancel">Cancel</string>
+  <string name="local_ai_added">Transaction added.</string>
+  <string name="local_ai_undo">Undo</string>
+  <string name="local_ai_insights_title">Insights for you</string>
+  <string name="local_ai_insights_toggle">Weekly insights notifications</string>
+  <string name="local_ai_insights_toggle_desc">Unusual spends, price rises and a weekly summary. Computed on this device.</string>
+  <string name="local_ai_big_context">Larger context</string>
+  <string name="local_ai_big_context_desc">4096 tokens instead of 2048. For devices with 8 GB+ RAM.</string>
+  <string name="local_ai_pick_model">Choose model file (.litertlm)</string>
+  <string name="local_ai_year_review">Year in review</string>
+  <string name="local_ai_listen">Listen</string>
+  <string name="local_ai_voice_hint">Voice input</string>
 </resources>
