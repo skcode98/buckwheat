@@ -53,6 +53,7 @@ fun LocalAiChartSheet(specJson: String?) {
     val scope = rememberCoroutineScope()
     val spec = remember(specJson) { ChartSpecParser.parse(specJson) }
     var kindOverride by remember { mutableStateOf<ChartKind?>(null) }
+    var exportError by remember { mutableStateOf(false) }
     val graphicsLayer = rememberGraphicsLayer()
 
     Surface(Modifier.padding(top = LocalBottomSheetScrollState.current.topPadding)) {
@@ -69,10 +70,7 @@ fun LocalAiChartSheet(specJson: String?) {
 
             if (spec == null) {
                 Text(
-                    text = stringResource(
-                        R.string.local_ai_chart_invalid,
-                        (specJson ?: "").take(2000),
-                    ),
+                    text = stringResource(R.string.local_ai_chart_unavailable),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 return@Column
@@ -110,9 +108,14 @@ fun LocalAiChartSheet(specJson: String?) {
             Button(
                 onClick = {
                     scope.launch {
-                        val layer = graphicsLayer
-                        if (layer.size.width <= 0 || layer.size.height <= 0) return@launch
-                        val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                        exportError = false
+                        try {
+                            val layer = graphicsLayer
+                            if (layer.size.width <= 0 || layer.size.height <= 0) {
+                                exportError = true
+                                return@launch
+                            }
+                            val bitmap = layer.toImageBitmap().asAndroidBitmap()
                         withContext(Dispatchers.IO) {
                             val file = File(context.cacheDir, "chart-${System.currentTimeMillis()}.png")
                             file.outputStream().use { out ->
@@ -129,12 +132,24 @@ fun LocalAiChartSheet(specJson: String?) {
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(Intent.createChooser(intent, null))
+                            }
+                        } catch (e: Exception) {
+                            exportError = true
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.local_ai_chart_export_png))
+            }
+
+            if (exportError) {
+                Text(
+                    text = stringResource(R.string.local_ai_chart_export_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
         }
     }

@@ -129,9 +129,7 @@ object AnswerTemplates {
             val g = goals.getJSONObject(i)
             val eta = g.optDoubleOrNull("etaMonths")
             val etaText = if (eta != null && eta > 0) ", about ${formatNumber(eta)} months to go at the current pace" else ""
-            "${g.optString("name")}: ${money(g, "current")} of ${money(g, "target")} $currency saved ($etaText)"
-                .replace("  ", " ")
-                .replace(" (,", " (")
+            "${g.optString("name")}: ${money(g, "current")} of ${money(g, "target")} $currency saved$etaText"
         }
         val savingsText = facts.optDoubleOrNull("monthlySavings")?.let {
             " Your net saving over the last 30 days is ${formatNumber(it)} $currency."
@@ -211,14 +209,24 @@ object AnswerTemplates {
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────
-    private fun JSONObject.optDoubleOrNull(key: String): Double? =
-        if (has(key) && !isNull(key)) optDouble(key, Double.NaN).takeIf { it.isFinite() } else null
+    private fun JSONObject.optDoubleOrNull(key: String): Double? {
+        if (!has(key) || isNull(key)) return null
+        optString(key, "").trim().toDoubleOrNull()?.let { if (it.isFinite()) return it }
+        return optDouble(key, Double.NaN).takeIf { it.isFinite() }
+    }
 
-    private fun money(json: JSONObject, key: String): String =
-        formatMoney(json.optDoubleOrNull(key) ?: 0.0)
+    private fun money(json: JSONObject, key: String): String {
+        val parsed = json.optString(key, "").trim().toBigDecimalOrNull()
+            ?: json.optDoubleOrNull(key)?.let { BigDecimal.valueOf(it) }
+            ?: BigDecimal.ZERO
+        return formatMoney(parsed)
+    }
 
     private fun formatMoney(value: Double): String =
         BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toPlainString()
+
+    private fun formatMoney(value: BigDecimal): String =
+        value.setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     private fun number(json: JSONObject, key: String): Double = json.optDoubleOrNull(key) ?: 0.0
 
@@ -239,14 +247,38 @@ object AnswerTemplates {
 }
 
 // Post-check for model prose (plan §6): the model may only rephrase facts it was given. If
-// it emits any number that is not in the FactSheet (within rounding tolerance), the whole
-// answer is discarded and the chat shows the deterministic template instead.
+// it emits any number that is not in the FactSheet (within rounding), or attaches a number
+// to the wrong labelled field (budget vs spent vs daily remaining, ...), the whole answer
+// is discarded and the chat shows the deterministic template instead.
+//
+// This proves numbers exist AND that the headline money fields are not swapped. It cannot
+// prove prose claims without numbers (names, advice) — the prompt forbids inventing those,
+// and any failed check falls back to the fully deterministic template.
 object NumberGuard {
 
-    // No leading minus: hyphens inside ISO dates (2026-08-01) must not be read as
-    // negative numbers. Sign-insensitive matching below handles "-5%" style text.
-    private val NUMBER_TOKEN = Regex("""\d[\d,]*(?:\.\d+)?""")
+    // Optional leading minus only when not part of an ISO date: in "2026-08-01" the minus
+    // is preceded by a digit and must not turn "08" into -8.
+    private val NUMBER_TOKEN = Regex("""(?<![\dA-Za-z])-\s*\$?\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?""")
     private val DATE_TOKEN = Regex("""(\d{4})-(\d{2})-(\d{2})""")
+
+    // Label proximity: a number right after one of these words must equal the named fact
+    // field (when present), not merely exist somewhere in the facts.
+    private val LABEL_CHECKS: List<Pair<Regex, List<String>>> = listOf(
+        Regex("""(?i)\b(?:daily budget|daily allowance)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("dailyBudget"),
+        Regex("""(?i)\bbudget\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("budget"),
+        Regex("""(?i)\b(?:projected|forecast)(?:\s+\w+){0,3}?\s+(?:is|of|to|:)?\s*(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("projectedTotal", "forecastProjectedTotal"),
+        Regex("""(?i)\b(?:spent|spending|you have spent)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("spent", "totalSpent", "spentSoFar", "currentTotal"),
+        Regex("""(?i)\b(?:remaining|left)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("remaining"),
+        Regex("""(?i)\b(?:income|earned|received)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("totalIncome"),
+        Regex("""(?i)\b(?:average daily|daily average|per day)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("averageDaily", "dailyAverage"),
+    )
 
     fun allowedNumbers(facts: JSONObject?, chart: ChartSpec?): Set<Double> {
         val allowed = linkedSetOf<Double>()
@@ -281,20 +313,89 @@ object NumberGuard {
         val text = modelText.trim()
         if (text.isEmpty()) return null
         val allowed = allowedNumbers(facts, chart)
-        return if (allAllowed(text, allowed)) text else null
+        if (!allAllowed(text, allowed)) return null
+        if (!labelFieldsMatch(text, facts)) return null
+        return text
     }
 
     fun allAllowed(text: String, allowed: Set<Double>): Boolean {
         return NUMBER_TOKEN.findAll(text).all { match ->
-            val parsed = match.value.replace(",", "").toDoubleOrNull() ?: return false
+            val parsed = parseToken(match.value) ?: return false
             allowed.any { candidate -> matches(parsed, candidate) }
         }
     }
 
+    // A number attached to a known field label must match that field's value.
+    fun labelFieldsMatch(text: String, facts: JSONObject?): Boolean {
+        if (facts == null) return true
+        val valuesByKey = mutableMapOf<String, Double>()
+        facts.keys().forEach { key ->
+            val v = facts.doubleOrNull(key)
+            if (v != null) valuesByKey[key] = v
+        }
+        return LABEL_CHECKS.all { (regex, keys) ->
+            val permitted = keys.mapNotNull { valuesByKey[it] }
+            permitted.isEmpty() || regex.findAll(text).all { match ->
+                // "daily budget is 100" must not also be judged against the plain
+                // budget field; the daily-budget check above already covers it.
+                val skip = keys == listOf("budget") && DAILY_PREFIX.containsMatchIn(
+                    text.substring(maxOf(0, match.range.first - 12), match.range.first)
+                )
+                if (skip) {
+                    true
+                } else {
+                    val parsed = match.groupValues.getOrNull(1)?.let(::parseToken)
+                    parsed != null && permitted.any { matches(parsed, it) }
+                }
+            }
+        }
+    }
+
+    private val DAILY_PREFIX = Regex("""(?i)\bdaily\s*$""")
+
+    // The longest prefix made of complete, individually validated sentences. Used for
+    // streaming: the unverified tail (possibly a half-typed number, possibly an invented
+    // one) is held back until it is finished and passes the same checks as final text.
+    // A '.' between two digits (600.00) is a decimal point, not a sentence end.
+    fun validatedPrefix(text: String, facts: JSONObject?, chart: ChartSpec?): String {
+        val sentences = mutableListOf<String>()
+        var start = 0
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            val isTerminator = c == '\n' ||
+                ((c == '.' || c == '!' || c == '?') &&
+                    (i + 1 >= text.length || text[i + 1] == '\n' || text[i + 1] == ' ') &&
+                    !(c == '.' && i > 0 && text[i - 1].isDigit() &&
+                        i + 1 < text.length && text[i + 1].isDigit()))
+            if (isTerminator) {
+                val sentence = text.substring(start, i + 1).trim()
+                if (sentence.isEmpty() || guardOrNull(sentence, facts, chart) == null) break
+                sentences += sentence
+                start = i + 1
+                while (start < text.length && text[start] == ' ') start++
+                i = start
+            } else {
+                i++
+            }
+        }
+        return sentences.joinToString(" ")
+    }
+
+    private fun JSONObject.doubleOrNull(key: String): Double? {
+        if (!has(key) || isNull(key)) return null
+        optString(key, "").trim().toDoubleOrNull()?.let { if (it.isFinite()) return it }
+        return optDouble(key, Double.NaN).takeIf { it.isFinite() }
+    }
+
+    private fun parseToken(raw: String): Double? =
+        raw.replace("$", "").replace(" ", "").replace(",", "").toDoubleOrNull()
+
+    // Sign-sensitive and rounding-only: allows a model that rounds the fact for display
+    // (1000.4 -> "1000"), never a different or sign-flipped amount (1000 -> "999"/"-1000").
     private fun matches(parsed: Double, candidate: Double): Boolean {
         val diff = abs(parsed - candidate)
-        val tolerance = maxOf(1.0, abs(candidate) * 0.01)
-        val signInsensitiveDiff = abs(abs(parsed) - abs(candidate))
-        return diff <= tolerance || signInsensitiveDiff <= tolerance
+        val tolerance = maxOf(0.51, abs(candidate) * 0.0005)
+        return diff <= tolerance
     }
 }

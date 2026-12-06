@@ -35,6 +35,8 @@ import javax.inject.Singleton
 // has one) the SHA-256, then atomically renames into place. Cancelling leaves the .part
 // file behind so the next attempt resumes instead of starting over. A storage guard keeps
 // the download from starting when the device cannot hold the model plus headroom.
+data class PartMeta(val url: String, val etag: String?, val lastModified: String?)
+
 @Singleton
 class ModelDownloader @Inject constructor(
     private val modelStore: ModelStore,
@@ -59,6 +61,16 @@ class ModelDownloader @Inject constructor(
         }
 
         val partFile = modelStore.pendingFileFor(model)
+        val metaFile = metaFileFor(partFile)
+        // A .part without matching metadata cannot be trusted: the upstream file may
+        // have changed since it was written, and splicing the new bytes onto the old
+        // prefix would silently corrupt the model (only the Qwen SHA-256 would catch it).
+        var savedMeta = if (metaFile.isFile) decodePartMeta(runCatching { metaFile.readText() }.getOrNull()) else null
+        if (partFile.isFile && partFile.length() > 0 && (savedMeta == null || savedMeta.url != model.downloadUrl)) {
+            partFile.delete()
+            metaFile.delete()
+            savedMeta = null
+        }
         val existingBytes = if (partFile.isFile) partFile.length() else 0L
         val requiredBytes = Math.round(model.sizeBytes * STORAGE_HEADROOM) - existingBytes
         val availableBytes = availableBytes(modelStore.modelsDir)
@@ -76,6 +88,12 @@ class ModelDownloader @Inject constructor(
             instanceFollowRedirects = true
             if (existingBytes > 0) {
                 setRequestProperty("Range", "bytes=$existingBytes-")
+                // If-Range: only append when the upstream file is unchanged since the
+                // partial download started (ETag preferred, Last-Modified fallback).
+                val validator = savedMeta?.etag ?: savedMeta?.lastModified
+                if (!validator.isNullOrBlank()) {
+                    setRequestProperty("If-Range", validator)
+                }
             }
         }
 
@@ -87,7 +105,26 @@ class ModelDownloader @Inject constructor(
                     downloaded = 0L
                     false
                 }
+                416 -> {
+                    // Resume point rejected (file changed or already complete upstream):
+                    // discard the partial so the retry starts from a clean slate.
+                    partFile.delete()
+                    metaFile.delete()
+                    return DownloadOutcome.Failed("Download resume point was rejected; it will restart next time.")
+                }
                 else -> return DownloadOutcome.Failed("Download failed: HTTP ${connection.responseCode}")
+            }
+
+            // Persist validators for the next resume. A fresh (200) response replaces the
+            // metadata; a partial response keeps the old validators when the server
+            // sends none of its own.
+            val responseMeta = PartMeta(
+                url = model.downloadUrl,
+                etag = connection.getHeaderField("ETag"),
+                lastModified = connection.getHeaderField("Last-Modified"),
+            )
+            if (!append || responseMeta.etag != null || responseMeta.lastModified != null) {
+                runCatching { metaFile.writeText(encodePartMeta(responseMeta)) }
             }
 
             connection.inputStream.use { input ->
@@ -126,6 +163,7 @@ class ModelDownloader @Inject constructor(
             val actualSha = sha256Hex(partFile)
             if (!actualSha.equals(expectedSha, ignoreCase = true)) {
                 partFile.delete()
+                metaFile.delete()
                 return DownloadOutcome.Failed("Downloaded file failed its integrity check and was discarded.")
             }
         }
@@ -136,6 +174,7 @@ class ModelDownloader @Inject constructor(
             partFile.copyTo(finalFile, overwrite = true)
             partFile.delete()
         }
+        metaFile.delete()
         // A fresh model file must not inherit the previous model's engine cache.
         modelStore.deleteEngineCache()
         onProgress(1f)
@@ -151,6 +190,23 @@ class ModelDownloader @Inject constructor(
         fun availableBytes(dir: File): Long = runCatching {
             StatFs(dir.absolutePath).availableBytes
         }.getOrDefault(0L)
+
+        fun metaFileFor(partFile: File): File = File(partFile.path + ".meta")
+
+        fun encodePartMeta(meta: PartMeta): String =
+            listOf(meta.url, meta.etag.orEmpty(), meta.lastModified.orEmpty()).joinToString("\n")
+
+        fun decodePartMeta(text: String?): PartMeta? {
+            if (text.isNullOrBlank()) return null
+            val lines = text.lineSequence().toList()
+            val url = lines.getOrNull(0)?.trim().orEmpty()
+            if (url.isBlank()) return null
+            return PartMeta(
+                url = url,
+                etag = lines.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() },
+                lastModified = lines.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }
 
         fun isOnWifi(context: Context): Boolean {
             val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

@@ -35,6 +35,10 @@ import kotlinx.coroutines.launch
 import java.util.Date
 import javax.inject.Inject
 
+// Streaming text belongs to exactly one conversation; switching chats must not show
+// another chat's in-progress answer.
+data class StreamingUiState(val conversationId: Long? = null, val text: String = "")
+
 // Chat state for the on-device agent (plan §8/§13). Messages come from Room as Flows,
 // generation streams through AgentOrchestrator, and the final guarded answer (plus any
 // Kotlin-built chart spec) is persisted before it is shown as complete.
@@ -79,11 +83,15 @@ class ChatViewModel @Inject constructor(
     private val artifactsState = MutableStateFlow<Map<Long, List<AgentArtifact>>>(emptyMap())
     val artifactsByMessage: StateFlow<Map<Long, List<AgentArtifact>>> = artifactsState
 
-    private val streamingState = MutableStateFlow("")
-    val streamingText: StateFlow<String> = streamingState
+    private val streamingState = MutableStateFlow(StreamingUiState())
+    val streaming: StateFlow<StreamingUiState> = streamingState
 
     private val generatingState = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = generatingState
+
+    // Whether the model (not just the deterministic templates) is allowed to narrate.
+    val localAiEnabled: StateFlow<Boolean> = settingsRepository.isLocalAiEnabled()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private var generationJob: Job? = null
 
@@ -177,11 +185,15 @@ class ChatViewModel @Inject constructor(
 
     fun send(rawText: String) {
         val text = rawText.trim()
-        if (text.isEmpty() || generatingState.value) return
+        if (text.isEmpty() || generatingState.value || generationJob?.isActive == true) return
+        // Claim the generation slot synchronously, before any suspension point, so a
+        // fast double-tap cannot launch a second job and overwrite generationJob.
+        generatingState.value = true
 
         generationJob = viewModelScope.launch {
             var conversationId: Long? = null
             var assistantInserted = false
+            var lastDelta = ""
             try {
                 val existingId = selectedId.value
                 val id = existingId ?: conversationDao.insert(
@@ -205,15 +217,17 @@ class ChatViewModel @Inject constructor(
                     conversationDao.rename(id, text.take(MAX_TITLE_CHARS), Date())
                 }
 
-                generatingState.value = true
-                streamingState.value = ""
+                streamingState.value = StreamingUiState(id)
                 loadEngineIfNeeded()
 
                 var finalText: String? = null
                 orchestrator.answerFlow(text, history).collect { event ->
                     when (event) {
                         is AgentEvent.Thinking -> Unit
-                        is AgentEvent.Delta -> streamingState.value = event.full
+                        is AgentEvent.Delta -> {
+                            lastDelta = event.full
+                            streamingState.value = StreamingUiState(id, event.full)
+                        }
                         is AgentEvent.Final -> {
                             finalText = event.answer.text
                             val assistantId = messageDao.insert(
@@ -244,7 +258,7 @@ class ChatViewModel @Inject constructor(
                 }
                 if (!assistantInserted && finalText == null) {
                     // Flow ended without a Final (should not happen); show the partial text.
-                    val partial = streamingState.value
+                    val partial = lastDelta
                     if (partial.isNotBlank()) {
                         messageDao.insert(
                             AgentMessage(
@@ -258,7 +272,7 @@ class ChatViewModel @Inject constructor(
                 }
                 refreshArtifacts(id)
             } catch (e: CancellationException) {
-                val partial = streamingState.value
+                val partial = lastDelta
                 if (partial.isNotBlank() && conversationId != null) {
                     messageDao.insert(
                         AgentMessage(
@@ -284,7 +298,7 @@ class ChatViewModel @Inject constructor(
                 }
             } finally {
                 generatingState.value = false
-                streamingState.value = ""
+                streamingState.value = StreamingUiState()
                 generationJob = null
             }
         }

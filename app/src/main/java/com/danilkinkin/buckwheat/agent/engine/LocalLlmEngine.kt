@@ -97,7 +97,10 @@ class LocalLlmEngine @Inject constructor(
                 val config = EngineConfig(
                     modelPath = modelStore.fileFor(model).absolutePath,
                     backend = backendPreference.toBackend(),
-                    maxNumTokens = model.contextTokens,
+                    // Cap the runtime context at 2048 tokens (plan §5) even for models that
+                    // advertise more: the chat trims history to the last 6 turns, and a
+                    // smaller KV cache keeps memory/latency safe on 6 GB devices.
+                    maxNumTokens = minOf(model.contextTokens, 2048),
                     cacheDir = cacheDir.absolutePath,
                 )
                 val newEngine = Engine(config)

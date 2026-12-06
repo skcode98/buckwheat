@@ -99,4 +99,18 @@ class IntentRouterTest {
         assertNull(routed.from)
         assertNull(routed.to)
     }
+
+    @Test
+    fun parseIntentKeyReadsBareAndNoisyReplies() {
+        assertEquals(AgentIntent.FORECAST, IntentRouter.parseIntentKey("FORECAST"))
+        assertEquals(AgentIntent.INCOME, IntentRouter.parseIntentKey("The intent is INCOME."))
+        assertEquals(AgentIntent.TOP_MERCHANTS, IntentRouter.parseIntentKey("top_merchants"))
+    }
+
+    @Test
+    fun parseIntentKeyRejectsGeneralAndGarbage() {
+        assertNull(IntentRouter.parseIntentKey("GENERAL"))
+        assertNull(IntentRouter.parseIntentKey("Icannot tell"))
+        assertNull(IntentRouter.parseIntentKey(""))
+    }
 }

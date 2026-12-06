@@ -36,6 +36,14 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE type = 'SPENT' AND (category IS NULL OR category = '')")
     fun getUncategorizedCount(): Flow<Int>
 
+    // Case-insensitive substring search over comments (SQLite LIKE is ASCII-insensitive).
+    // Callers must escape %, _ and \ in [query] and the SQL uses ESCAPE '\'.
+    @Query("SELECT * FROM transactions WHERE comment LIKE '%' || :query || '%' ESCAPE '\\' ORDER BY date DESC LIMIT :limit")
+    suspend fun searchByComment(query: String, limit: Int): List<Transaction>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE comment LIKE '%' || :query || '%' ESCAPE '\\'")
+    suspend fun countByComment(query: String): Int
+
     @Insert
     suspend fun insert(vararg transaction: Transaction)
 

@@ -12,7 +12,9 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.wallet.forecastEndOfPeriodSpend
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -51,7 +53,11 @@ class AgentTools @Inject constructor(
     private val spendsRepository: SpendsRepository,
 ) {
 
-    suspend fun buildFactSheet(routed: RoutedIntent, today: LocalDate = LocalDate.now()): FactSheet {
+    // Aggregation runs off the main thread: callers collect from viewModelScope (Main).
+    suspend fun buildFactSheet(routed: RoutedIntent, today: LocalDate = LocalDate.now()): FactSheet =
+        withContext(Dispatchers.Default) { buildFactSheetInternal(routed, today) }
+
+    private suspend fun buildFactSheetInternal(routed: RoutedIntent, today: LocalDate = LocalDate.now()): FactSheet {
         val currencyCode = currencyCode()
         val (from, to) = resolveRange(routed, today)
         return when (routed.intent) {
@@ -62,9 +68,9 @@ class AgentTools @Inject constructor(
                 val txs = spendsIn(from, to)
                 val total = SpendAggregator.total(txs)
                 val facts = baseRangeFacts(from, to)
-                    .put("totalSpent", total.asDouble())
+                    .put("totalSpent", total.asMoneyString())
                     .put("transactionCount", txs.size)
-                    .put("averageTransaction", total.divideCount(txs.size).asDouble())
+                    .put("averageTransaction", total.divideCount(txs.size).asMoneyString())
                 FactSheet(routed.intent, currencyCode, facts)
             }
 
@@ -77,13 +83,13 @@ class AgentTools @Inject constructor(
                     array.put(
                         JSONObject()
                             .put("name", c.label)
-                            .put("total", c.total.asDouble())
+                            .put("total", c.total.asMoneyString())
                             .put("percent", c.total.percentOf(total))
                             .put("count", c.count)
                     )
                 }
                 val facts = baseRangeFacts(from, to)
-                    .put("totalSpent", total.asDouble())
+                    .put("totalSpent", total.asMoneyString())
                     .put("categories", array)
                 val chart = breakdown.take(12).takeIf { it.isNotEmpty() }?.let { top ->
                     ChartSpec(
@@ -103,13 +109,13 @@ class AgentTools @Inject constructor(
                 val buckets = bucketDaily(txs, from, to)
                 val array = JSONArray()
                 buckets.forEach { b ->
-                    array.put(JSONObject().put("date", b.label).put("total", b.total.asDouble()))
+                    array.put(JSONObject().put("date", b.label).put("total", b.total.asMoneyString()))
                 }
                 val total = SpendAggregator.total(txs)
                 val days = ChronoUnit.DAYS.between(from, to) + 1
                 val facts = baseRangeFacts(from, to)
-                    .put("totalSpent", total.asDouble())
-                    .put("averageDaily", total.divide(days.toBigDecimal()).asDouble())
+                    .put("totalSpent", total.asMoneyString())
+                    .put("averageDaily", total.divide(days.toBigDecimal()).asMoneyString())
                     .put("days", array)
                 FactSheet(routed.intent, currencyCode, facts, chartFromBuckets(buckets, "line", "Daily spending"))
             }
@@ -122,7 +128,7 @@ class AgentTools @Inject constructor(
                     array.put(
                         JSONObject()
                             .put("name", m.name)
-                            .put("total", m.total.asDouble())
+                            .put("total", m.total.asMoneyString())
                             .put("count", m.count)
                     )
                 }
@@ -131,22 +137,30 @@ class AgentTools @Inject constructor(
             }
 
             AgentIntent.TRANSACTION_SEARCH -> {
-                val all = transactionDao.getAllNow()
-                val found = SpendAggregator.search(all, routed.query, routed.category, SpendAggregator.MAX_ROWS)
-                val searchAll = SpendAggregator.search(all, routed.query, routed.category, Int.MAX_VALUE)
+                // Comment-only searches run in SQL (no full-table load). Category searches
+                // classify in code, so they stay in memory but use a single aggregator pass.
+                val query = routed.query?.trim().orEmpty()
+                val (found, foundCount) = if (routed.category == null && query.isNotEmpty()) {
+                    val escaped = escapeLike(query)
+                    transactionDao.searchByComment(escaped, SpendAggregator.MAX_ROWS) to
+                        transactionDao.countByComment(escaped)
+                } else {
+                    val matched = SpendAggregator.search(allTransactions(), routed.query, routed.category, Int.MAX_VALUE)
+                    matched.take(SpendAggregator.MAX_ROWS) to matched.size
+                }
                 val array = JSONArray()
                 found.forEach { tx ->
                     array.put(
                         JSONObject()
                             .put("date", tx.date.toLocalDate().toString())
                             .put("comment", tx.comment)
-                            .put("amount", tx.value.asDouble())
+                            .put("amount", tx.value.asMoneyString())
                             .put("type", tx.type.name)
                     )
                 }
                 val facts = JSONObject()
                     .put("query", routed.query ?: routed.category?.name ?: "")
-                    .put("foundCount", searchAll.size)
+                    .put("foundCount", foundCount)
                     .put("transactions", array)
                 FactSheet(routed.intent, currencyCode, facts)
             }
@@ -159,9 +173,9 @@ class AgentTools @Inject constructor(
                 )
                 val total = SpendAggregator.total(txs)
                 val facts = baseRangeFacts(from, to)
-                    .put("totalIncome", total.asDouble())
+                    .put("totalIncome", total.asMoneyString())
                     .put("incomeCount", txs.size)
-                    .put("averageIncome", total.divideCount(txs.size).asDouble())
+                    .put("averageIncome", total.divideCount(txs.size).asMoneyString())
                 FactSheet(routed.intent, currencyCode, facts)
             }
 
@@ -182,16 +196,16 @@ class AgentTools @Inject constructor(
                 val facts = JSONObject()
                     .put("periodStart", periodStart.toString())
                     .put("periodFinish", periodFinish.toString())
-                    .put("projectedTotal", forecast.projectedTotal.asDouble())
-                    .put("projectedLow", forecast.projectedLow.asDouble())
-                    .put("projectedHigh", forecast.projectedHigh.asDouble())
-                    .put("dailyAverage", forecast.dailyAverage.asDouble())
-                    .put("spentSoFar", forecast.spentSoFar.asDouble())
+                    .put("projectedTotal", forecast.projectedTotal.asMoneyString())
+                    .put("projectedLow", forecast.projectedLow.asMoneyString())
+                    .put("projectedHigh", forecast.projectedHigh.asMoneyString())
+                    .put("dailyAverage", forecast.dailyAverage.asMoneyString())
+                    .put("spentSoFar", forecast.spentSoFar.asMoneyString())
                     .put("daysElapsed", forecast.daysElapsed)
                     .put("daysRemaining", forecast.daysRemaining)
                     .put("confidence", forecast.confidence)
                     .put("trend", forecast.trend)
-                    .put("budget", budget.asDouble())
+                    .put("budget", budget.asMoneyString())
                     .put("spentPercent", spent.percentOf(budget))
                 val clampedTo = today.coerceIn(periodStart, periodFinish)
                 val buckets = bucketDaily(all, periodStart, clampedTo)
@@ -218,8 +232,8 @@ class AgentTools @Inject constructor(
                     null
                 }
                 val facts = baseRangeFacts(from, to)
-                    .put("currentTotal", currentTotal.asDouble())
-                    .put("previousTotal", previousTotal.asDouble())
+                    .put("currentTotal", currentTotal.asMoneyString())
+                    .put("previousTotal", previousTotal.asMoneyString())
                     .put("previousFrom", previousFrom.toString())
                     .put("previousTo", previousTo.toString())
                 if (percentChange != null) facts.put("percentChange", percentChange)
@@ -247,8 +261,8 @@ class AgentTools @Inject constructor(
                         JSONObject()
                             .put("start", p.startDate.toLocalDate().toString())
                             .put("finish", p.finishDate.toLocalDate().toString())
-                            .put("budget", p.budget.asDouble())
-                            .put("spent", p.totalSpent.asDouble())
+                            .put("budget", p.budget.asMoneyString())
+                            .put("spent", p.totalSpent.asMoneyString())
                     )
                 }
                 FactSheet(routed.intent, currencyCode, JSONObject().put("periods", array))
@@ -281,11 +295,11 @@ class AgentTools @Inject constructor(
         val startDate = spendsRepository.getStartPeriodDate().first()
         val finishDate = spendsRepository.getFinishPeriodDate().first()
         val facts = JSONObject()
-            .put("budget", budget.asDouble())
-            .put("spent", spent.asDouble())
-            .put("remaining", budget.subtract(spent).asDouble())
+            .put("budget", budget.asMoneyString())
+            .put("spent", spent.asMoneyString())
+            .put("remaining", budget.subtract(spent).asMoneyString())
             .put("spentPercent", spent.percentOf(budget))
-            .put("dailyBudget", dailyBudget.asDouble())
+            .put("dailyBudget", dailyBudget.asMoneyString())
             .put("periodStart", startDate.toLocalDate().toString())
             .put("periodFinish", finishDate?.toLocalDate()?.toString() ?: today.toString())
 
@@ -298,7 +312,7 @@ class AgentTools @Inject constructor(
             java.util.Date.from(today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()),
         )
             ?.let { forecast ->
-                facts.put("forecastProjectedTotal", forecast.projectedTotal.asDouble())
+                facts.put("forecastProjectedTotal", forecast.projectedTotal.asMoneyString())
                 facts.put("forecastProjectedPercent", forecast.projectedPercent.asDouble())
             }
         return facts
@@ -312,9 +326,9 @@ class AgentTools @Inject constructor(
             val remaining = goal.targetAmount - goal.currentAmount
             val obj = JSONObject()
                 .put("name", goal.name)
-                .put("target", goal.targetAmount.asDouble())
-                .put("current", goal.currentAmount.asDouble())
-                .put("remaining", remaining.asDouble())
+                .put("target", goal.targetAmount.asMoneyString())
+                .put("current", goal.currentAmount.asMoneyString())
+                .put("remaining", remaining.asMoneyString())
                 .put("percent", goal.currentAmount.percentOf(goal.targetAmount))
                 .put("completed", goal.completed)
             if (monthlySavings > BigDecimal.ZERO && remaining > BigDecimal.ZERO) {
@@ -327,7 +341,7 @@ class AgentTools @Inject constructor(
         }
         return JSONObject()
             .put("goals", array)
-            .put("monthlySavings", monthlySavings.asDouble())
+            .put("monthlySavings", monthlySavings.asMoneyString())
     }
 
     // Net saving over the last 30 days: income minus spend. Used only for goal ETAs.
@@ -353,7 +367,7 @@ class AgentTools @Inject constructor(
             templateArray.put(
                 JSONObject()
                     .put("comment", t.comment)
-                    .put("amount", t.amount.asDouble())
+                    .put("amount", t.amount.asMoneyString())
                     .put("dayOfMonth", t.dayOfMonth)
                     .put("enabled", t.enabled)
             )
@@ -383,7 +397,7 @@ class AgentTools @Inject constructor(
                     detectedArray.put(
                         JSONObject()
                             .put("comment", txs.first().comment.trim())
-                            .put("amount", average.asDouble())
+                            .put("amount", average.asMoneyString())
                             .put("count", txs.size)
                     )
                 }
@@ -412,6 +426,12 @@ class AgentTools @Inject constructor(
 
     private suspend fun spendsIn(from: LocalDate, to: LocalDate): List<Transaction> =
         transactionDao.getAllNow(TransactionType.SPENT, from.startMillis(), to.endMillis())
+
+    private suspend fun allTransactions(): List<Transaction> = transactionDao.getAllNow()
+
+    // Escape LIKE wildcards so user text is matched literally (SQL uses ESCAPE '\').
+    private fun escapeLike(raw: String): String =
+        raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     private fun baseRangeFacts(from: LocalDate, to: LocalDate): JSONObject =
         JSONObject()
@@ -465,6 +485,10 @@ class AgentTools @Inject constructor(
     }
 
     private fun BigDecimal.asDouble(): Double = setScale(2, RoundingMode.HALF_UP).toDouble()
+
+    // Money goes into the FactSheet as a scale-2 string so no cent precision is lost
+    // through Double; NumberGuard/template helpers parse numeric strings back.
+    private fun BigDecimal.asMoneyString(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     private fun BigDecimal.percentOf(total: BigDecimal): Double =
         if (total <= BigDecimal.ZERO) {

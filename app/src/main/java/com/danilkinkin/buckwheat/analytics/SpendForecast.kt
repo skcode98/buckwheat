@@ -97,9 +97,15 @@ object SpendForecastCalculator {
             .coerceAtLeast(projectedTotal)
             .setScale(2, RoundingMode.HALF_UP)
 
+        // Confidence follows how much of the period has actually been observed, not an
+        // absolute day count (a finished 7-day period is fully observed). "High" also
+        // needs at least 3 distinct spending days so one big transaction cannot qualify.
+        val elapsedFraction = if (totalDays > 0) daysElapsed.toDouble() / totalDays.toDouble() else 0.0
+        val distinctSpendingDays = dailySeries.count { it > 0.0 }
         val confidence = when {
-            daysElapsed >= 21 -> "high"
-            daysElapsed >= 7 -> "medium"
+            daysRemaining == 0L -> "high"
+            elapsedFraction >= 0.8 && distinctSpendingDays >= 3 -> "high"
+            elapsedFraction >= 0.4 -> "medium"
             else -> "low"
         }
 

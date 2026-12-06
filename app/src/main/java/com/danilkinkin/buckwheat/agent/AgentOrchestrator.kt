@@ -11,6 +11,7 @@ import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
 import com.danilkinkin.buckwheat.di.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -51,7 +52,17 @@ class AgentOrchestrator @Inject constructor(
         history: List<AgentMessage> = emptyList(),
         today: LocalDate = LocalDate.now(),
     ): Flow<AgentEvent> = flow {
-        val routed = IntentRouter.route(question, today)
+        emit(AgentEvent.Thinking)
+        val enabled = settingsRepository.isLocalAiEnabled().first()
+        val engineReady = engine.state.value is EngineState.Ready
+        var routed = IntentRouter.route(question, today)
+        // Hybrid fallback (plan §7): the deterministic router is English-keyword based.
+        // When it finds nothing and a model is ready, let the model classify the intent
+        // (key only — date slots still come from the deterministic parse, never the model).
+        if (routed.intent == AgentIntent.GENERAL && enabled && engineReady) {
+            val classified = classifyIntent(question)
+            if (classified != null) routed = routed.copy(intent = classified)
+        }
         val factSheet = tools.buildFactSheet(routed, today)
         val templated = AnswerTemplates.render(routed.intent, factSheet.facts, factSheet.currencyCode)
         val chartJson = factSheet.chartSpec?.let { spec ->
@@ -59,10 +70,6 @@ class AgentOrchestrator @Inject constructor(
             ChartSpecParser.parse(ChartSpecParser.toJson(spec))?.let { ChartSpecParser.toJson(it) }
         }
 
-        emit(AgentEvent.Thinking)
-
-        val enabled = settingsRepository.isLocalAiEnabled().first()
-        val engineReady = engine.state.value is EngineState.Ready
         if (!enabled || !engineReady) {
             emit(
                 AgentEvent.Final(
@@ -82,8 +89,19 @@ class AgentOrchestrator @Inject constructor(
         try {
             engine.generate(question, systemInstruction).collect { chunk ->
                 modelText = chunk.full
-                emit(AgentEvent.Delta(chunk.full))
+                // Stream only complete sentences that already pass the number guard;
+                // the raw tail is never shown to the user.
+                val safePrefix = NumberGuard.validatedPrefix(
+                    chunk.full,
+                    factSheet.facts,
+                    factSheet.chartSpec,
+                )
+                if (safePrefix.isNotEmpty()) emit(AgentEvent.Delta(safePrefix))
             }
+        } catch (e: CancellationException) {
+            // User pressed Stop: propagate, do not replace their cancelled answer
+            // with a templated one.
+            throw e
         } catch (e: Exception) {
             // A model failure must never eat the answer: fall back to the template below.
             modelText = ""
@@ -100,6 +118,28 @@ class AgentOrchestrator @Inject constructor(
                 )
             )
         )
+    }
+
+    // Asks the loaded model to classify an ambiguous question into one intent key.
+    // Any failure (or unparsable reply) keeps the deterministic GENERAL route.
+    private suspend fun classifyIntent(question: String): AgentIntent? {
+        val keys = AgentIntent.entries.joinToString(", ") { it.name }
+        var reply = ""
+        try {
+            engine.generate(
+                question = question,
+                systemInstruction = """
+                    Classify the user's budgeting question into exactly one intent key.
+                    Reply with only the key, nothing else. Keys: $keys
+                """.trimIndent(),
+                maxOutputTokens = 16,
+            ).collect { chunk -> reply = chunk.full }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        return IntentRouter.parseIntentKey(reply)
     }
 
     private fun buildSystemInstruction(

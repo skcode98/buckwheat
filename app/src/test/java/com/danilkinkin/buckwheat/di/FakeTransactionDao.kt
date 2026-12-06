@@ -83,4 +83,12 @@ class FakeTransactionDao : TransactionDao {
         deleteAll()
         insert(*transaction)
     }
+
+    override suspend fun searchByComment(query: String, limit: Int): List<Transaction> =
+        spends.filter { it.comment.contains(query, ignoreCase = true) }
+            .sortedByDescending { it.date.time }
+            .take(limit.coerceAtLeast(0))
+
+    override suspend fun countByComment(query: String): Int =
+        spends.count { it.comment.contains(query, ignoreCase = true) }
 }

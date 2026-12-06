@@ -675,5 +675,8 @@
   <string name="local_ai_chats">Chats</string>
   <string name="local_ai_chart_title">Chart</string>
   <string name="local_ai_chart_export_png">Export PNG</string>
-  <string name="local_ai_chart_invalid">This chart spec could not be read. Raw data:\n%1$s</string>
+  <string name="local_ai_chart_invalid">This chart spec could not be read.</string>
+  <string name="local_ai_chat_model_off">Local AI model is off. Answers below are factual summaries generated on this device without AI narration.</string>
+  <string name="local_ai_chart_unavailable">Chart unavailable for this data.</string>
+  <string name="local_ai_chart_export_failed">Chart export failed. The chart may not have rendered yet.</string>
 </resources>

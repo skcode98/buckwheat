@@ -39,6 +39,16 @@ object IntentRouter {
 
     private val LAST_N_DAYS = Regex("""last\s+(\d+)\s+days?""")
 
+    // Parses a model classification reply into an intent (plan §7 hybrid fallback).
+    // Only the intent key is taken from the model; date slots are never trusted from it.
+    // Returns null when the reply contains no known non-GENERAL intent key.
+    fun parseIntentKey(reply: String): AgentIntent? {
+        val upper = reply.uppercase()
+        return AgentIntent.entries.firstOrNull { intent ->
+            intent != AgentIntent.GENERAL && Regex("""\b${intent.name}\b""").containsMatchIn(upper)
+        }
+    }
+
     fun route(question: String, today: LocalDate = LocalDate.now()): RoutedIntent {
         val lower = question.lowercase()
         val (from, to) = dateSlots(lower, today)

@@ -2,7 +2,10 @@ package com.danilkinkin.buckwheat.di
 
 import android.util.Log
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.room.Room
 import com.danilkinkin.buckwheat.MainActivity
+import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
+import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.util.toDate
@@ -33,10 +36,27 @@ class SpendsRepositoryTest {
 
     @Before
     fun init() {
+        val appContext = composeTestRule.activity.applicationContext
+        val db = Room.inMemoryDatabaseBuilder(appContext, DatabaseModule::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val transactionDao = FakeTransactionDao()
         spendsRepository = SpendsRepository(
-            context = composeTestRule.activity,
-            FakeTransactionDao(),
-            currentDateUseCase,
+            context = appContext,
+            transactionDao = transactionDao,
+            savedTagDao = db.savedTagDao(),
+            savedCategoryDao = db.savedCategoryDao(),
+            budgetPeriodDao = db.budgetPeriodDao(),
+            getCurrentDateUseCase = currentDateUseCase,
+            categoryAssignmentScheduler = CategoryAssignmentScheduler(
+                CategoryAssigner(appContext, transactionDao, db.budgetPeriodDao())
+            ),
+            categoryCapTracker = CategoryCapTracker(
+                appContext,
+                SettingsRepository(appContext),
+                transactionDao,
+            ),
+            budgetCalculator = BudgetCalculator(appContext, currentDateUseCase),
         )
     }
 
@@ -175,7 +195,7 @@ class SpendsRepositoryTest {
 
         spendsRepository.importTransactions(listOf(olderSpend))
 
-        assert(spendsRepository.getAllSpends().value!!.contains(olderSpend))
+        assert(spendsRepository.getAllSpends().first().contains(olderSpend))
         assert(spendsRepository.getSpentFromDailyBudget().first() == 0.toBigDecimal().setScale(2))
         assert(spendsRepository.getSpent().first() == 0.toBigDecimal().setScale(2))
     }
@@ -188,7 +208,7 @@ class SpendsRepositoryTest {
         val spend = Transaction(TransactionType.SPENT, 10.toBigDecimal(), currentDateUseCase.value)
         spendsRepository.addSpent(spend)
 
-        assert(spendsRepository.getAllSpends().value!!.contains(spend))
+        assert(spendsRepository.getAllSpends().first().contains(spend))
         assert(spendsRepository.getSpentFromDailyBudget().first() == 10.toBigDecimal().setScale(2))
     }
 
@@ -240,7 +260,7 @@ class SpendsRepositoryTest {
         spendsRepository.addSpent(spend_1)
         spendsRepository.addSpent(spend_2)
         spendsRepository.removeSpent(spend_1)
-        val spends = spendsRepository.getAllSpends().value!!
+        val spends = spendsRepository.getAllSpends().first()
 
         assert(spends.isEmpty())
         assert(spendsRepository.getSpentFromDailyBudget().first() == 20.toBigDecimal().setScale(2))
@@ -262,7 +282,7 @@ class SpendsRepositoryTest {
         distributeBudget()
 
         spendsRepository.removeSpent(spend)
-        val spends = spendsRepository.getAllSpends().value!!
+        val spends = spendsRepository.getAllSpends().first()
 
         Log.d("SpendsRepositoryTest", "spentFromDailyBudget: ${spendsRepository.getSpentFromDailyBudget().first()}")
         Log.d("SpendsRepositoryTest", "dailyBudget: ${spendsRepository.nextDayBudget()}")
@@ -287,7 +307,7 @@ class SpendsRepositoryTest {
         spendsRepository.addSpent(spend)
         spendsRepository.removeSpent(spend)
         spendsRepository.addSpent(spend)
-        val spends = spendsRepository.getAllSpends().value!!
+        val spends = spendsRepository.getAllSpends().first()
 
         assert(spends.contains(spend))
         assert(spends.size == 1)
@@ -314,7 +334,7 @@ class SpendsRepositoryTest {
 
         spendsRepository.removeSpent(spend)
         spendsRepository.addSpent(spend)
-        val spends = spendsRepository.getAllSpends().value!!
+        val spends = spendsRepository.getAllSpends().first()
 
         assert(spends.contains(spend))
         assert(spends.size == 1)

@@ -39,7 +39,7 @@ class SpendForecastCalculatorTest {
         assertAmount("1860.00", forecast.projectedTotal)
         assertAmount("60.00", forecast.dailyAverage)
         assertAmount("600.00", forecast.spentSoFar)
-        assertEquals("medium", forecast.confidence)
+        assertEquals("low", forecast.confidence)
         // The confidence range brackets the projection and never starts below what is spent.
         assertTrue(forecast.projectedLow <= forecast.projectedTotal)
         assertTrue(forecast.projectedHigh >= forecast.projectedTotal)

@@ -62,8 +62,10 @@ fun AgentChatSheet(
     val messages by viewModel.filteredMessages.collectAsState()
     val allMessages by viewModel.messages.collectAsState()
     val artifactsByMessage by viewModel.artifactsByMessage.collectAsState()
-    val streamingText by viewModel.streamingText.collectAsState()
+    val streaming by viewModel.streaming.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
+    val localAiEnabled by viewModel.localAiEnabled.collectAsState()
+    val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
     val roleFilter by viewModel.roleFilter.collectAsState()
 
     var input by remember { mutableStateOf("") }
@@ -118,6 +120,15 @@ fun AgentChatSheet(
                 }
             }
 
+            if (!localAiEnabled) {
+                Text(
+                    text = stringResource(R.string.local_ai_chat_model_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+
             if (allMessages.isEmpty() && !isGenerating) {
                 Text(
                     text = stringResource(R.string.local_ai_chat_empty),
@@ -154,12 +165,12 @@ fun AgentChatSheet(
                                 }
                         }
                     }
-                    if (isGenerating) {
+                    if (showStreaming) {
                         item(key = "streaming") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator()
                                 Text(
-                                    text = streamingText.ifBlank { "…" },
+                                    text = streaming.text.ifBlank { "…" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(start = 12.dp),
                                 )

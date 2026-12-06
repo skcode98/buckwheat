@@ -21,7 +21,9 @@ object AppModule {
         DatabaseModule::class.java,
         "buckwheat-db",
     )
-        .fallbackToDestructiveMigration()
+        // No fallbackToDestructiveMigration: manual (4->16) + auto (1->4, 7->8, 16->18)
+        // migrations cover every version step, so a mismatch must fail loudly instead
+        // of silently wiping user data.
         .addMigrations(*DatabaseModule.MANUAL_MIGRATIONS)
         .build()
 
