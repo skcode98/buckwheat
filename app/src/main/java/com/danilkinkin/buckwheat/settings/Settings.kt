@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.BuildConfig
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppLockViewModel
@@ -119,6 +120,16 @@ fun Settings(
                     modifier = Modifier.clickable {
                         appViewModel.openSheet(
                             com.danilkinkin.buckwheat.data.PathState(AI_INSIGHT_SHEET)
+                        )
+                    },
+                )
+                TextRow(
+                    icon = painterResource(R.drawable.ic_analytics),
+                    text = stringResource(R.string.local_ai_title),
+                    endIcon = painterResource(R.drawable.ic_arrow_right),
+                    modifier = Modifier.clickable {
+                        appViewModel.openSheet(
+                            com.danilkinkin.buckwheat.data.PathState(LOCAL_AI_SETTINGS_SHEET)
                         )
                     },
                 )

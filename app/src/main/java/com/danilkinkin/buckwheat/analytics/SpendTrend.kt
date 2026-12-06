@@ -12,66 +12,85 @@ import kotlin.math.roundToInt
 fun java.util.Date.toLocalDate(): LocalDate =
     toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
 
-// ── Linear regression trend analysis over daily spend
-// Computes least-squares slope over a period of spends.
-// Result expressed as "up/down ~X% per period" for UI display.
-// All computation is deterministic Kotlin; model only narrates.
-
+// ── Linear regression trend over daily spend (plan §10) ──────────────────────────────
+// Spend is first bucketed into one total per calendar day. The regression x values are
+// days since the first bucketed day, never transaction indexes, so several spends on one
+// day (or empty days) cannot distort the slope. The rate is the fitted change across the
+// observed span expressed as a percentage of the period's daily average, and both the
+// direction and the rate string come from that same percentage (no scale-dependent
+// absolute thresholds). All computation is deterministic Kotlin; the model only narrates.
 data class SpendTrend(
     // Slope direction: "up", "down", or "stable"
     val direction: String,
 
-    // Rate of change as percentage: "up ~X%" or "down ~X%"
+    // Rate of change as percentage: "up ~X%" / "down ~X%" / "stable"
     val rate: String,
 
-    // Number of data points used
+    // Fitted percentage change across the observed span (0 when stable or not computable)
+    val ratePercent: Double,
+
+    // Number of daily buckets used
     val pointCount: Int,
 
-    // Raw slope value (positive = up, negative = down)
+    // Raw slope (money per day); positive = up, negative = down
     val slope: Double,
 
-    // Average daily spend over the period
-    val averageDaily: Double
+    // Average daily spend over the whole requested period (empty days count as zero)
+    val averageDaily: Double,
 )
 
 object SpendTrendCalculator {
 
-    // Compute linear regression trend over transactions (SPENT only) within a date range
+    // Daily totals (SPENT only) for transactions inside [startDate, endDate], ascending.
+    fun dailyTotals(
+        transactions: List<Transaction>,
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): List<Pair<LocalDate, Double>> {
+        return transactions
+            .asSequence()
+            .filter { it.type == TransactionType.SPENT }
+            .map { it.date.toLocalDate() to it.value.toDouble() }
+            .filter { (day, _) -> day >= startDate && day <= endDate }
+            .groupBy({ it.first }, { it.second })
+            .entries
+            .sortedBy { it.key }
+            .map { (day, values) -> day to values.sum() }
+    }
+
     fun computeTrend(
         transactions: List<Transaction>,
         startDate: LocalDate,
-        endDate: LocalDate
+        endDate: LocalDate,
     ): SpendTrend {
-        // Filter for SPEND transactions only within the date range
-        val periodTransactions = transactions.filter { it ->
-            it.date.toLocalDate() >= startDate && it.date.toLocalDate() <= endDate && it.type == TransactionType.SPENT
+        if (endDate < startDate) {
+            return SpendTrend("stable", "stable", 0.0, 0, 0.0, 0.0)
         }
 
-        val n = periodTransactions.size
-        if (n < 2) {
+        val daily = dailyTotals(transactions, startDate, endDate)
+        val spanDays = ChronoUnit.DAYS.between(startDate, endDate) + 1
+        val sumY = daily.sumOf { it.second }
+        val averageDaily = if (spanDays > 0) sumY / spanDays else 0.0
+
+        if (daily.size < 2) {
             return SpendTrend(
                 direction = "stable",
                 rate = "stable",
-                pointCount = n,
+                ratePercent = 0.0,
+                pointCount = daily.size,
                 slope = 0.0,
-                averageDaily = if (periodTransactions.isEmpty()) 0.0 else periodTransactions.map { it.value.toDouble() }.average()
+                averageDaily = averageDaily,
             )
         }
 
-        // Extract x (day index) and y (amount) pairs
-        // Use days since start as x values
-        val xVals = DoubleArray(n) { it.toDouble() }
-        val yVals = DoubleArray(n) { periodTransactions[it].value.toDouble() }
-
-        // Compute linear regression (least-squares)
-        // slope = (n * Σ(xy) - Σx * Σy) / (n * Σ(x²) - (Σx)²)
-        // intercept = (Σy - slope * Σx) / n
+        val firstDay = daily.first().first.toEpochDay()
+        val xVals = DoubleArray(daily.size) { (daily[it].first.toEpochDay() - firstDay).toDouble() }
+        val yVals = DoubleArray(daily.size) { daily[it].second }
+        val n = daily.size
 
         val sumX = xVals.sum()
-        val sumY = yVals.sum()
         val sumXY = xVals.indices.sumOf { i -> xVals[i] * yVals[i] }
         val sumX2 = xVals.indices.sumOf { i -> xVals[i] * xVals[i] }
-
         val denominator = n * sumX2 - sumX * sumX
         val slope = if (abs(denominator) > 1e-10) {
             (n * sumXY - sumX * sumY) / denominator
@@ -79,42 +98,38 @@ object SpendTrendCalculator {
             0.0
         }
 
-        // Average y
-        val averageDaily = sumY / n
+        val observedSpan = xVals.last() - xVals.first()
+        val totalChange = slope * observedSpan
+        val ratePercent = if (averageDaily == 0.0) 0.0 else totalChange / averageDaily * 100.0
 
-        // Determine direction and rate
         val direction = when {
-            slope > 0.1 -> "up"
-            slope < -0.1 -> "down"
+            ratePercent > 5.0 -> "up"
+            ratePercent < -5.0 -> "down"
             else -> "stable"
         }
-
-        // Rate as percentage change over the period
-        // Convert slope (per day) to total period change
-        val periodLength = n - 1 // days spanned
-        val totalChange = slope * periodLength
-        val rate = when {
-            slope > 0.05 -> "up ~${(totalChange / abs(averageDaily) * 100).roundToInt()}%"
-            slope < -0.05 -> "down ~${((-totalChange) / abs(averageDaily) * 100).roundToInt()}%"
+        val rate = when (direction) {
+            "up" -> "up ~${ratePercent.roundToInt()}%"
+            "down" -> "down ~${(-ratePercent).roundToInt()}%"
             else -> "stable"
         }
 
         return SpendTrend(
             direction = direction,
             rate = rate,
+            ratePercent = if (direction == "stable") 0.0 else ratePercent,
             pointCount = n,
             slope = slope,
-            averageDaily = averageDaily
+            averageDaily = averageDaily,
         )
     }
 
-    // Compute trend over last N days (e.g., last 7 days, last 30 days)
+    // Compute trend over the last [lookbackDays] days including today.
     fun computeRecentTrend(
         transactions: List<Transaction>,
-        lookbackDays: Int
+        lookbackDays: Int,
     ): SpendTrend {
         val endDate = LocalDate.now()
-        val startDate = endDate.minusDays(lookbackDays.toLong())
+        val startDate = endDate.minusDays((lookbackDays - 1).coerceAtLeast(0).toLong())
         return computeTrend(transactions, startDate, endDate)
     }
 }

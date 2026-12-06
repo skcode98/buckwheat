@@ -40,7 +40,9 @@ class Application : Application(), Configuration.Provider {
 
     private val configScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    override fun getWorkManagerConfiguration(): Configuration = Configuration.Builder().build()
+    // WorkManager 2.9 (pulled in by LiteRT-LM) turned Configuration.Provider into a
+    // Kotlin property; overriding the property keeps the default configuration.
+    override val workManagerConfiguration: Configuration = Configuration.Builder().build()
     override fun onCreate() {
         CrashLogger.install(this)
 

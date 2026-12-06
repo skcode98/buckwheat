@@ -48,4 +48,16 @@ object AppModule {
     @Singleton
     @Provides
     fun provideSavingsGoalDao(db: DatabaseModule) = db.savingsGoalDao()
+
+    @Singleton
+    @Provides
+    fun provideAgentConversationDao(db: DatabaseModule) = db.agentConversationDao()
+
+    @Singleton
+    @Provides
+    fun provideAgentMessageDao(db: DatabaseModule) = db.agentMessageDao()
+
+    @Singleton
+    @Provides
+    fun provideAgentArtifactDao(db: DatabaseModule) = db.agentArtifactDao()
 }

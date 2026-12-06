@@ -1,0 +1,350 @@
+package com.danilkinkin.buckwheat.agent.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.danilkinkin.buckwheat.LocalWindowInsets
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.agent.engine.AgentBackend
+import com.danilkinkin.buckwheat.agent.engine.EngineState
+import com.danilkinkin.buckwheat.agent.model.LocalModel
+import com.danilkinkin.buckwheat.agent.model.ModelCatalog
+import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
+
+const val LOCAL_AI_SETTINGS_SHEET = "local_ai_settings"
+
+// Settings sheet for the on-device agent (plan §11). Every control writes through
+// LocalAiViewModel into DataStore; the master switch defaults off and nothing is
+// downloaded or loaded until the user opts in.
+@Composable
+fun LocalAiSettingsSheet(
+    appViewModel: AppViewModel = hiltViewModel(),
+    viewModel: LocalAiViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsState()
+    var licenseCandidate by remember { mutableStateOf<LocalModel?>(null) }
+    var confirmDeleteChats by remember { mutableStateOf(false) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    val navigationBarHeight = androidx.compose.ui.unit.max(
+        LocalWindowInsets.current.calculateBottomPadding(),
+        16.dp,
+    )
+    val topPadding = LocalBottomSheetScrollState.current.topPadding
+
+    Surface(Modifier.padding(top = topPadding)) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = navigationBarHeight)
+        ) {
+            Text(
+                text = stringResource(R.string.local_ai_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(24.dp),
+            )
+
+            if (!state.deviceSupported) {
+                Text(
+                    text = stringResource(R.string.local_ai_device_unsupported),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+            }
+
+            SwitchRow(
+                title = stringResource(R.string.local_ai_enable_title),
+                description = stringResource(R.string.local_ai_enable_description),
+                checked = state.enabled,
+                onCheckedChange = viewModel::setEnabled,
+            )
+
+            SectionTitle(stringResource(R.string.local_ai_model_section))
+            ModelCatalog.all.forEach { model ->
+                val installed = model.id in state.installedModelIds
+                val downloading = (state.download as? DownloadUiState.Running)?.let { running ->
+                    // The running work was enqueued for the selected model; match by checking
+                    // the selected model as well as the progress ownership in the VM state.
+                    running.workId.isNotEmpty() && state.selectedModelId == model.id
+                } ?: false
+                val statusText = when {
+                    state.engineState is EngineState.Ready &&
+                        (state.engineState as EngineState.Ready).modelId == model.id ->
+                        stringResource(R.string.local_ai_model_ready)
+                    installed -> stringResource(R.string.local_ai_model_downloaded)
+                    downloading -> stringResource(
+                        R.string.local_ai_model_downloading,
+                        ((state.download as DownloadUiState.Running).progress * 100).toInt().toString(),
+                    )
+                    else -> stringResource(R.string.local_ai_model_not_downloaded)
+                }
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(model.displayName, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "${formatBytes(model.sizeBytes)} · ${model.licenseName} · $statusText",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        when {
+                            downloading -> TextButton(onClick = viewModel::cancelDownload) {
+                                Text(stringResource(R.string.local_ai_cancel_download))
+                            }
+                            installed -> TextButton(onClick = { viewModel.deleteModel(model.id) }) {
+                                Text(stringResource(R.string.local_ai_delete_model))
+                            }
+                            else -> TextButton(onClick = {
+                                if (model.requiresLicenseAcceptance && model.id !in state.acceptedLicenses) {
+                                    licenseCandidate = model
+                                } else {
+                                    viewModel.selectModel(model.id)
+                                    viewModel.downloadSelected()
+                                }
+                            }) {
+                                Text(stringResource(R.string.local_ai_download))
+                            }
+                        }
+                    }
+                    if (downloading) {
+                        LinearProgressIndicator(
+                            progress = { (state.download as DownloadUiState.Running).progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        )
+                    }
+                    if (installed && state.selectedModelId != model.id) {
+                        TextButton(onClick = { viewModel.selectModel(model.id) }) {
+                            Text(stringResource(R.string.local_ai_use_model))
+                        }
+                    } else if (installed) {
+                        Text(
+                            text = stringResource(R.string.local_ai_selected),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            val downloadError = state.download as? DownloadUiState.Failed
+            if (downloadError != null) {
+                Text(
+                    text = downloadError.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+            }
+
+            SectionTitle(stringResource(R.string.local_ai_backend_section))
+            AgentBackend.entries.forEach { backend ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                ) {
+                    RadioButton(
+                        selected = state.backend == backend,
+                        onClick = { viewModel.selectBackend(backend) },
+                    )
+                    Text(
+                        text = when (backend) {
+                            AgentBackend.AUTO -> stringResource(R.string.local_ai_backend_auto)
+                            AgentBackend.CPU -> stringResource(R.string.local_ai_backend_cpu)
+                            AgentBackend.GPU -> stringResource(R.string.local_ai_backend_gpu)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+
+            SwitchRow(
+                title = stringResource(R.string.local_ai_wifi_only_title),
+                description = stringResource(R.string.local_ai_wifi_only_description),
+                checked = state.wifiOnly,
+                onCheckedChange = viewModel::setWifiOnly,
+            )
+
+            Text(
+                text = stringResource(R.string.local_ai_storage, formatBytes(state.installedBytes)),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Button(
+                    onClick = {
+                        appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.local_ai_open_chat))
+                }
+                TextButton(
+                    onClick = { confirmDeleteChats = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.local_ai_delete_all_chats))
+                }
+                TextButton(
+                    onClick = { confirmDeleteAll = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(R.string.local_ai_delete_all_data),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.local_ai_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+    }
+
+    licenseCandidate?.let { model ->
+        AlertDialog(
+            onDismissRequest = { licenseCandidate = null },
+            title = { Text(stringResource(R.string.local_ai_license_title)) },
+            text = {
+                Text("${model.displayName} is distributed under ${model.licenseName}. ${model.licenseUrl}")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.acceptLicense(model.id)
+                        viewModel.selectModel(model.id)
+                        licenseCandidate = null
+                        viewModel.downloadSelected()
+                    }
+                ) {
+                    Text(stringResource(R.string.local_ai_license_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { licenseCandidate = null }) {
+                    Text(stringResource(R.string.screenshot_import_skip))
+                }
+            },
+        )
+    }
+
+    if (confirmDeleteChats) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteChats = false },
+            title = { Text(stringResource(R.string.local_ai_delete_all_chats)) },
+            text = { Text(stringResource(R.string.local_ai_disclaimer)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteAllConversations()
+                        confirmDeleteChats = false
+                    }
+                ) {
+                    Text(stringResource(R.string.screenshot_import_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteChats = false }) {
+                    Text(stringResource(R.string.screenshot_import_skip))
+                }
+            },
+        )
+    }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text(stringResource(R.string.local_ai_delete_all_data)) },
+            text = { Text(stringResource(R.string.local_ai_disclaimer)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteAllData()
+                        confirmDeleteAll = false
+                    }
+                ) {
+                    Text(stringResource(R.string.screenshot_import_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = false }) {
+                    Text(stringResource(R.string.screenshot_import_skip))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> "${bytes / (1024L * 1024L)} MB"
+    bytes >= 1024L -> "${bytes / 1024L} KB"
+    else -> "$bytes B"
+}

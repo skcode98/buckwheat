@@ -28,6 +28,13 @@ val voiceAiApiKeyStoreKey = stringPreferencesKey("voiceAiApiKey")
 val voiceAiProviderUrlStoreKey = stringPreferencesKey("voiceAiProviderUrl")
 val voiceAiModelStoreKey = stringPreferencesKey("voiceAiModel")
 val aiIntelligenceEnabledStoreKey = booleanPreferencesKey("aiIntelligenceEnabled")
+// On-device local AI agent (plan §11). Everything defaults off/empty: the feature is
+// opt-in, no model is downloaded and the engine is never loaded until the user enables it.
+val localAiEnabledStoreKey = booleanPreferencesKey("localAiEnabled")
+val localAiModelIdStoreKey = stringPreferencesKey("localAiModelId")
+val localAiBackendStoreKey = stringPreferencesKey("localAiBackend")
+val localAiWifiOnlyStoreKey = booleanPreferencesKey("localAiWifiOnly")
+val localAiLicenseAcceptedStoreKey = stringPreferencesKey("localAiLicenseAccepted")
 val voiceWidgetDesignStoreKey = stringPreferencesKey("voiceWidgetDesign")
 val categoryWidgetDesignStoreKey = stringPreferencesKey("categoryWidgetDesign")
 val roundValuesStoreKey = booleanPreferencesKey("roundValues")
@@ -133,6 +140,60 @@ class SettingsRepository @Inject constructor(
     }
     fun getVoiceAiModel() = context.settingsDataStore.data.map {
         it[voiceAiModelStoreKey] ?: ""
+    }
+
+    // ── On-device local AI agent ─────────────────────────────────────────────────────
+    fun isLocalAiEnabled() = context.settingsDataStore.data.map {
+        it[localAiEnabledStoreKey] ?: false
+    }
+
+    fun getLocalAiModelId() = context.settingsDataStore.data.map {
+        it[localAiModelIdStoreKey] ?: ""
+    }
+
+    fun getLocalAiBackend() = context.settingsDataStore.data.map {
+        it[localAiBackendStoreKey] ?: ""
+    }
+
+    fun isLocalAiWifiOnly() = context.settingsDataStore.data.map {
+        it[localAiWifiOnlyStoreKey] ?: true
+    }
+
+    // Ids of catalog models whose license the user has accepted, comma-separated.
+    fun getLocalAiLicenseAccepted() = context.settingsDataStore.data.map {
+        it[localAiLicenseAcceptedStoreKey]
+            ?.split(',')
+            ?.mapNotNull { id -> id.trim().takeIf { it.isNotEmpty() } }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    suspend fun switchLocalAiEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[localAiEnabledStoreKey] = enabled }
+    }
+
+    suspend fun setLocalAiModelId(modelId: String) {
+        context.settingsDataStore.edit { it[localAiModelIdStoreKey] = modelId }
+    }
+
+    suspend fun setLocalAiBackend(backend: String) {
+        context.settingsDataStore.edit { it[localAiBackendStoreKey] = backend }
+    }
+
+    suspend fun switchLocalAiWifiOnly(wifiOnly: Boolean) {
+        context.settingsDataStore.edit { it[localAiWifiOnlyStoreKey] = wifiOnly }
+    }
+
+    suspend fun acceptLocalAiLicense(modelId: String) {
+        context.settingsDataStore.edit {
+            val accepted = (it[localAiLicenseAcceptedStoreKey] ?: "")
+                .split(',')
+                .map { id -> id.trim() }
+                .filter { id -> id.isNotEmpty() }
+                .toMutableSet()
+            accepted += modelId
+            it[localAiLicenseAcceptedStoreKey] = accepted.joinToString(",")
+        }
     }
     fun getVoiceWidgetDesign() = context.settingsDataStore.data.map {
         runCatching {

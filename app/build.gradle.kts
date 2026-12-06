@@ -106,6 +106,12 @@ android {
     namespace = "com.danilkinkin.buckwheat"
 }
 
+// LiteRT-LM ships classes with Kotlin 2.4 metadata; allow the 2.2 compiler to read them
+// (plan §2). Remove once the project moves to Kotlin 2.4.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
+}
+
 dependencies {
     // Core
     implementation(libs.kotlin.stdlib)
@@ -159,6 +165,13 @@ dependencies {
     implementation(libs.commons.csv)
     implementation(libs.coil.compose)
     implementation(libs.mlkit.text.recognition)
+
+    // On-device LLM (LiteRT-LM 0.20.1 is built against Kotlin 2.4 metadata and coroutines
+    // 1.11; the metadata check is skipped below and kotlin-reflect is excluded so KSP symbol
+    // processing keeps working on the project's Kotlin 2.2 compiler. See plan §2.)
+    implementation(libs.litertlm.android) {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
+    }
 
     // Desugar
     coreLibraryDesugaring(libs.desugar.jdk.libs)

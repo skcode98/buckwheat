@@ -1,0 +1,246 @@
+package com.danilkinkin.buckwheat.agent.download
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.StatFs
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.danilkinkin.buckwheat.agent.model.LocalModel
+import com.danilkinkin.buckwheat.agent.model.ModelCatalog
+import com.danilkinkin.buckwheat.agent.model.ModelStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+// ── Real model download (plan §4) ────────────────────────────────────────────────────
+// Downloads into "<file>.part" with HTTP Range resume, verifies size and (when the catalog
+// has one) the SHA-256, then atomically renames into place. Cancelling leaves the .part
+// file behind so the next attempt resumes instead of starting over. A storage guard keeps
+// the download from starting when the device cannot hold the model plus headroom.
+@Singleton
+class ModelDownloader @Inject constructor(
+    private val modelStore: ModelStore,
+    @ApplicationContext private val context: Context,
+) {
+
+    sealed interface DownloadOutcome {
+        data object AlreadyInstalled : DownloadOutcome
+        data class Downloaded(val bytes: Long) : DownloadOutcome
+        data class Failed(val message: String) : DownloadOutcome
+    }
+
+    suspend fun download(
+        model: LocalModel,
+        wifiOnly: Boolean,
+        onProgress: (Float) -> Unit = {},
+    ): DownloadOutcome {
+        if (modelStore.isInstalled(model)) return DownloadOutcome.AlreadyInstalled
+
+        if (wifiOnly && !isOnWifi(context)) {
+            return DownloadOutcome.Failed("Wi-Fi is required for model download. Connect to Wi-Fi or turn off Wi-Fi only.")
+        }
+
+        val partFile = modelStore.pendingFileFor(model)
+        val existingBytes = if (partFile.isFile) partFile.length() else 0L
+        val requiredBytes = Math.round(model.sizeBytes * STORAGE_HEADROOM) - existingBytes
+        val availableBytes = availableBytes(modelStore.modelsDir)
+        if (availableBytes < requiredBytes) {
+            return DownloadOutcome.Failed(
+                "Not enough free storage: need about ${requiredBytes / BYTES_PER_MB} MB, " +
+                    "have ${availableBytes / BYTES_PER_MB} MB."
+            )
+        }
+
+        partFile.parentFile?.mkdirs()
+        val connection = (URL(model.downloadUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = true
+            if (existingBytes > 0) {
+                setRequestProperty("Range", "bytes=$existingBytes-")
+            }
+        }
+
+        var downloaded = existingBytes
+        try {
+            val append = when (connection.responseCode) {
+                HttpURLConnection.HTTP_PARTIAL -> true
+                HttpURLConnection.HTTP_OK -> {
+                    downloaded = 0L
+                    false
+                }
+                else -> return DownloadOutcome.Failed("Download failed: HTTP ${connection.responseCode}")
+            }
+
+            connection.inputStream.use { input ->
+                java.io.FileOutputStream(partFile, append).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        if (model.sizeBytes > 0) {
+                            onProgress((downloaded.toFloat() / model.sizeBytes).coerceIn(0f, 1f))
+                        }
+                    }
+                    output.flush()
+                }
+            }
+        } catch (e: CancellationException) {
+            // Leave the .part file in place so a later attempt resumes from here.
+            throw e
+        } catch (e: Exception) {
+            return DownloadOutcome.Failed(e.message ?: "Download failed")
+        } finally {
+            connection.disconnect()
+        }
+
+        if (downloaded != model.sizeBytes) {
+            return DownloadOutcome.Failed(
+                "Download incomplete: got $downloaded of ${model.sizeBytes} bytes. It will resume next time."
+            )
+        }
+
+        val expectedSha = model.sha256
+        if (expectedSha != null) {
+            val actualSha = sha256Hex(partFile)
+            if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                partFile.delete()
+                return DownloadOutcome.Failed("Downloaded file failed its integrity check and was discarded.")
+            }
+        }
+
+        val finalFile = modelStore.fileFor(model)
+        val renamed = partFile.renameTo(finalFile)
+        if (!renamed) {
+            partFile.copyTo(finalFile, overwrite = true)
+            partFile.delete()
+        }
+        // A fresh model file must not inherit the previous model's engine cache.
+        modelStore.deleteEngineCache()
+        onProgress(1f)
+        return DownloadOutcome.Downloaded(downloaded)
+    }
+
+    companion object {
+        private const val CONNECT_TIMEOUT_MS = 30_000
+        private const val READ_TIMEOUT_MS = 30_000
+        private const val STORAGE_HEADROOM = 1.5
+        private const val BYTES_PER_MB = 1024L * 1024L
+
+        fun availableBytes(dir: File): Long = runCatching {
+            StatFs(dir.absolutePath).availableBytes
+        }.getOrDefault(0L)
+
+        fun isOnWifi(context: Context): Boolean {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val network = manager.activeNetwork ?: return false
+            val capabilities = manager.getNetworkCapabilities(network) ?: return false
+            return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        }
+
+        fun sha256Hex(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+}
+
+// WorkManager wrapper so downloads survive leaving the settings screen, respect the
+// Wi-Fi-only constraint at the platform level and retry with backoff after failures.
+class ModelDownloadWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val modelId = inputData.getString(KEY_MODEL_ID) ?: return Result.failure()
+        val wifiOnly = inputData.getBoolean(KEY_WIFI_ONLY, true)
+        val model = ModelCatalog.byId(modelId)
+        if (model.id != modelId) return Result.failure(workDataOf(KEY_ERROR to "Unknown model"))
+
+        val store = ModelStore(applicationContext)
+        val downloader = ModelDownloader(store, applicationContext)
+        return try {
+            when (val outcome = downloader.download(model, wifiOnly) { progress ->
+                setProgressAsync(workDataOf(KEY_PROGRESS to progress))
+            }) {
+                is ModelDownloader.DownloadOutcome.Failed ->
+                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry()
+                    else Result.failure(workDataOf(KEY_ERROR to outcome.message))
+                else -> Result.success()
+            }
+        } catch (e: CancellationException) {
+            Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
+        }
+    }
+
+    companion object {
+        const val KEY_MODEL_ID = "modelId"
+        const val KEY_WIFI_ONLY = "wifiOnly"
+        const val KEY_PROGRESS = "progress"
+        const val KEY_ERROR = "error"
+        private const val MAX_ATTEMPTS = 3
+        private const val UNIQUE_WORK_PREFIX = "model-download-"
+
+        fun enqueue(context: Context, model: LocalModel, wifiOnly: Boolean): UUID {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .setInputData(
+                    workDataOf(
+                        KEY_MODEL_ID to model.id,
+                        KEY_WIFI_ONLY to wifiOnly,
+                    )
+                )
+                .addTag(UNIQUE_WORK_PREFIX + model.id)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_WORK_PREFIX + model.id,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+            return request.id
+        }
+
+        fun cancel(context: Context, workId: UUID) {
+            WorkManager.getInstance(context).cancelWorkById(workId)
+        }
+
+        fun observe(context: Context, workId: UUID) =
+            WorkManager.getInstance(context).getWorkInfoByIdFlow(workId)
+    }
+}

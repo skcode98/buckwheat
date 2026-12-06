@@ -1,0 +1,144 @@
+package com.danilkinkin.buckwheat.agent.tools
+
+import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.TemporalAdjusters
+
+// Deterministic intent router (plan §7): keyword/slot matching first, never the model.
+// A date range invented by a language model is never trusted; slots are only ever parsed
+// from explicit relative phrases ("last month", "last 7 days", ...).
+enum class AgentIntent {
+    BUDGET_STATUS,
+    SPEND_SUMMARY,
+    CATEGORY_BREAKDOWN,
+    DAILY_SERIES,
+    TOP_MERCHANTS,
+    TRANSACTION_SEARCH,
+    INCOME,
+    GOALS,
+    RECURRING,
+    FORECAST,
+    COMPARE_PERIODS,
+    PERIOD_LIST,
+    TREND,
+    GENERAL,
+}
+
+data class RoutedIntent(
+    val intent: AgentIntent,
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+    val query: String? = null,
+    val category: SpendCategory? = null,
+    val limit: Int = 10,
+)
+
+object IntentRouter {
+
+    private val LAST_N_DAYS = Regex("""last\s+(\d+)\s+days?""")
+
+    fun route(question: String, today: LocalDate = LocalDate.now()): RoutedIntent {
+        val lower = question.lowercase()
+        val (from, to) = dateSlots(lower, today)
+        val category = categorySlot(lower)
+        val query = searchQuery(question)
+
+        val intent = when {
+            containsAny(lower, "forecast", "predict", "project", "will i", "run out", "end of the month", "end of month") ->
+                AgentIntent.FORECAST
+
+            containsAny(lower, "compare", "versus", " vs", "previous period", "last period", "than last") ->
+                AgentIntent.COMPARE_PERIODS
+
+            containsAny(lower, "trend", "increasing", "decreasing", "going up", "going down", "spending more", "spending less") ->
+                AgentIntent.TREND
+
+            containsAny(lower, "recurring", "subscription", "every month", "regular payment") ->
+                AgentIntent.RECURRING
+
+            containsAny(lower, "goal", "savings", "save for", "saving for") ->
+                AgentIntent.GOALS
+
+            containsAny(lower, "income", "earned", "salary", "money in", "came in") ->
+                AgentIntent.INCOME
+
+            containsAny(lower, "merchant", "which shop", "which store", "where do i spend", "top shop", "favorite shop") ->
+                AgentIntent.TOP_MERCHANTS
+
+            category != null && containsAny(lower, "categor", "breakdown", "by category", "spend on") ->
+                AgentIntent.CATEGORY_BREAKDOWN
+
+            containsAny(lower, "per day", "each day", "daily", "chart", "graph") ->
+                AgentIntent.DAILY_SERIES
+
+            lower.contains("categor") || lower.contains("breakdown") ->
+                AgentIntent.CATEGORY_BREAKDOWN
+
+            containsAny(lower, "search", "find", "show me", "list transactions", "transactions for", "transactions about") ->
+                AgentIntent.TRANSACTION_SEARCH
+
+            containsAny(lower, "budget", "left to spend", "how much left", "remaining") ->
+                AgentIntent.BUDGET_STATUS
+
+            containsAny(lower, "periods", "past months", "history", "previous months") ->
+                AgentIntent.PERIOD_LIST
+
+            containsAny(lower, "summary", "total", "how much have i spent", "how much did i spend", "spent") ->
+                AgentIntent.SPEND_SUMMARY
+
+            else -> AgentIntent.GENERAL
+        }
+
+        return RoutedIntent(
+            intent = intent,
+            from = from,
+            to = to,
+            query = query,
+            category = category,
+        )
+    }
+
+    // Explicit relative date phrases only. Returns nulls when the question carries no slot,
+    // letting the orchestrator fall back to the current budget period.
+    fun dateSlots(lower: String, today: LocalDate): Pair<LocalDate?, LocalDate?> {
+        LAST_N_DAYS.find(lower)?.let { match ->
+            val n = match.groupValues[1].toLongOrNull()?.coerceIn(1, 366) ?: 7
+            return (today.minusDays(n - 1)) to today
+        }
+        return when {
+            lower.contains("last month") -> {
+                val last = YearMonth.from(today).minusMonths(1)
+                last.atDay(1) to last.atEndOfMonth()
+            }
+            lower.contains("this month") ->
+                today.withDayOfMonth(1) to today
+            lower.contains("yesterday") ->
+                today.minusDays(1) to today.minusDays(1)
+            lower.contains("this week") || lower.contains("last 7 days") ->
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) to today
+            lower.contains("today") ->
+                today to today
+            else -> null to null
+        }
+    }
+
+    private fun categorySlot(lower: String): SpendCategory? =
+        SpendCategory.entries.firstOrNull { category ->
+            category.keywords.any { keyword -> lower.contains(keyword.lowercase()) }
+        }
+
+    // Crude but deterministic search-phrase extraction: "search transactions for coffee"
+    // -> "coffee". Returns null when there is no explicit for/about/matching phrase.
+    private fun searchQuery(question: String): String? {
+        val match = Regex(
+            """^(?:please\s+)?(?:search|find|show(?:\s+me)?|list|get)\b[^?.]*?\b(?:for|about|matching)\s+(.+?)\??$""",
+            RegexOption.IGNORE_CASE,
+        ).find(question.trim()) ?: return null
+        return match.groupValues[1].trim().trim('.', '?').takeIf { it.isNotEmpty() }
+    }
+
+    private fun containsAny(text: String, vararg needles: String): Boolean =
+        needles.any { text.contains(it) }
+}

@@ -4,14 +4,19 @@ import androidx.room.*
 import androidx.room.migration.AutoMigrationSpec
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.danilkinkin.buckwheat.data.dao.AgentArtifactDao
+import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
+import com.danilkinkin.buckwheat.data.dao.AgentMessageDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
 import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.AgentArtifact
+import com.danilkinkin.buckwheat.data.entities.AgentConversation
+import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
-import com.danilkinkin.buckwheat.data.entities.ChatMessage
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
@@ -181,19 +186,29 @@ val AutoMigration15to16: Migration = object : Migration(15, 16) {
     }
 }
 
-// Auto-migration for chat_messages table (v16 → v17)
-// Room auto-generates CREATE TABLE from the ChatMessage entity; spec is empty like AutoMigration1to2.
+// Auto-migration for chat_messages table (v16 → v17), kept for schema history.
 class AutoMigration16to17 : AutoMigrationSpec
 
+// v17 → v18 replaces the flat chat_messages table with the plan §8 agent tables
+// (conversations/messages/artifacts). Room generates the creates; chat_messages is
+// dropped explicitly since the flat rows were never shipped behind the off-by-default switch.
+@DeleteTable.Entries(
+    DeleteTable(
+        tableName = "chat_messages",
+    )
+)
+class AutoMigration17to18 : AutoMigrationSpec
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, ChatMessage::class],
-    version = 17,
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class],
+    version = 18,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
         AutoMigration(from = 3, to = 4, spec = AutoMigration3to4::class),
         AutoMigration(from = 7, to = 8, spec = AutoMigration7to8::class),
         AutoMigration(from = 16, to = 17, spec = AutoMigration16to17::class),
+        AutoMigration(from = 17, to = 18, spec = AutoMigration17to18::class),
     ],
     exportSchema = true
 )
@@ -211,6 +226,12 @@ abstract class DatabaseModule : RoomDatabase() {
     abstract fun recurringDao(): RecurringDao
 
     abstract fun savingsGoalDao(): SavingsGoalDao
+
+    abstract fun agentConversationDao(): AgentConversationDao
+
+    abstract fun agentMessageDao(): AgentMessageDao
+
+    abstract fun agentArtifactDao(): AgentArtifactDao
 
     companion object {
         val MANUAL_MIGRATIONS = arrayOf<Migration>(

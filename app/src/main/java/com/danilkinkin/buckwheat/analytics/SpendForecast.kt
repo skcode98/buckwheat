@@ -2,121 +2,134 @@ package com.danilkinkin.buckwheat.analytics
 
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
-// ── End-of-period spend forecast
-// Projects total spend at end of current period based on daily average.
-// Formula: current_total + (daily_average × days_remaining)
-// All computation is deterministic Kotlin; the model only narrates the result.
-
+// ── End-of-period spend forecast (plan §10) ──────────────────────────────────────────
+// Same daily-average formula as the canonical wallet/SpendForecast.kt:
+// projectedTotal = (spentSoFar / elapsedDays) * totalDays, with money kept in BigDecimal.
+// On top of that single number a confidence *range* is reported (never a bare number):
+// the daily totals' standard deviation scaled by sqrt(daysRemaining) widens the range the
+// longer the unobserved remainder is. All arithmetic is deterministic Kotlin.
 data class SpendForecast(
-    // Projected total spend at end of period
-    val projectedTotal: Double,
+    // Projected total spend at the end of the period (best estimate)
+    val projectedTotal: BigDecimal,
 
-    // Daily average spend rate
-    val dailyAverage: Double,
+    // Lower bound of the projection range if the remaining days run below average
+    val projectedLow: BigDecimal,
 
-    // Days remaining in period
-    val daysRemaining: Int,
+    // Upper bound of the projection range if the remaining days run above average
+    val projectedHigh: BigDecimal,
 
-    // Confidence indicator (simple: based on number of days observed)
+    // Average daily spend over the elapsed part of the period
+    val dailyAverage: BigDecimal,
+
+    // Spend accumulated in the elapsed part of the period
+    val spentSoFar: BigDecimal,
+
+    val daysElapsed: Long,
+    val daysRemaining: Long,
+    val totalDays: Long,
+
+    // "high" / "medium" / "low", from how much of the period has been observed
     val confidence: String,
 
-    // Whether trend is up or down
-    val trend: String
+    // Trend over the elapsed part, e.g. "up ~12%" (see SpendTrendCalculator)
+    val trend: String,
 )
 
-// ── Compute end-of-period spend forecast
-// Uses existing Transaction data from Room database (filtered for SPENT type)
 object SpendForecastCalculator {
 
-    // Calculate forecast from a list of transactions (SPENT only)
     fun calculateForecast(
         transactions: List<Transaction>,
+        periodStart: LocalDate,
         endDate: LocalDate,
-        currentDate: LocalDate = LocalDate.now()
+        currentDate: LocalDate = LocalDate.now(),
     ): SpendForecast {
-        // Filter for SPENT transactions only
-        val spentTransactions = transactions.filter { it.type == TransactionType.SPENT }
+        if (endDate < periodStart) {
+            return SpendForecast(
+                projectedTotal = BigDecimal.ZERO,
+                projectedLow = BigDecimal.ZERO,
+                projectedHigh = BigDecimal.ZERO,
+                dailyAverage = BigDecimal.ZERO,
+                spentSoFar = BigDecimal.ZERO,
+                daysElapsed = 0,
+                daysRemaining = 0,
+                totalDays = 0,
+                confidence = "low",
+                trend = "stable",
+            )
+        }
 
-        // Total spend so far
-        val totalSpent = spentTransactions.sumOf { it.value.toDouble() }
+        val clampedCurrent = currentDate.coerceIn(periodStart, endDate)
+        val daysElapsed = ChronoUnit.DAYS.between(periodStart, clampedCurrent) + 1
+        val totalDays = ChronoUnit.DAYS.between(periodStart, endDate) + 1
+        val daysRemaining = totalDays - daysElapsed
 
-        // Days elapsed so far
-        val daysElapsed = ChronoUnit.DAYS.between(currentDate, endDate) + 1
+        val spentSoFar = transactions
+            .filter { it.type == TransactionType.SPENT }
+            .filter { tx -> tx.date.toLocalDate() in periodStart..clampedCurrent }
+            .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 
-        // Daily average
-        val dailyAverage = if (daysElapsed > 0) totalSpent / daysElapsed else 0.0
+        val dailyAverage = spentSoFar.divide(daysElapsed.toBigDecimal(), 4, RoundingMode.HALF_UP)
+        val projectedTotal = dailyAverage
+            .multiply(totalDays.toBigDecimal())
+            .setScale(2, RoundingMode.HALF_UP)
 
-        // Days remaining in period
-        val daysRemaining = ChronoUnit.DAYS.between(currentDate, endDate).toInt()
+        // Confidence range from the observed daily totals (empty days count as zero spend).
+        val dailyTotals = SpendTrendCalculator.dailyTotals(transactions, periodStart, clampedCurrent)
+            .associate { it.first to it.second }
+        val dailySeries = (0 until daysElapsed).map { offset ->
+            dailyTotals[periodStart.plusDays(offset)] ?: 0.0
+        }
+        val mean = dailySeries.average()
+        val variance = if (dailySeries.isEmpty()) 0.0 else dailySeries.sumOf { (it - mean) * (it - mean) } / dailySeries.size
+        val margin = sqrt(variance) * sqrt(daysRemaining.coerceAtLeast(0).toDouble())
+        val projectedLow = projectedTotal.subtract(BigDecimal.valueOf(margin))
+            .max(spentSoFar)
+            .max(BigDecimal.ZERO)
+            .setScale(2, RoundingMode.HALF_UP)
+        val projectedHigh = projectedTotal.add(BigDecimal.valueOf(margin))
+            .coerceAtLeast(projectedTotal)
+            .setScale(2, RoundingMode.HALF_UP)
 
-        // Projected total at end of period
-        val projectedTotal = totalSpent + (dailyAverage * daysRemaining)
-
-        // Confidence based on observation period length
         val confidence = when {
-            daysElapsed >= 30 -> "high"
+            daysElapsed >= 21 -> "high"
             daysElapsed >= 7 -> "medium"
             else -> "low"
         }
 
-        // Trend determination: compare recent daily average vs early period average
-        val trend = determineTrend(spentTransactions, currentDate, endDate)
+        val trend = SpendTrendCalculator
+            .computeTrend(transactions, periodStart, clampedCurrent)
+            .rate
 
         return SpendForecast(
             projectedTotal = projectedTotal,
-            dailyAverage = dailyAverage,
+            projectedLow = projectedLow,
+            projectedHigh = projectedHigh,
+            dailyAverage = dailyAverage.setScale(2, RoundingMode.HALF_UP),
+            spentSoFar = spentSoFar.setScale(2, RoundingMode.HALF_UP),
+            daysElapsed = daysElapsed,
             daysRemaining = daysRemaining,
+            totalDays = totalDays,
             confidence = confidence,
-            trend = trend
+            trend = trend,
         )
-    }
-
-    // Determine if spend trend is up or down
-    private fun determineTrend(
-        transactions: List<Transaction>,
-        currentDate: LocalDate,
-        endDate: LocalDate
-    ): String {
-        if (transactions.isEmpty()) return "stable"
-
-        // Split transactions into early and late periods
-        val sortedTransactions = transactions.sortedBy { -it.date.time.toLong() } // newest first
-        val midPoint = sortedTransactions.size / 2
-        val earlyPeriod = sortedTransactions.drop(midPoint).take(midPoint)
-        val latePeriod = sortedTransactions.take(midPoint)
-
-        val earlyAverage = if (earlyPeriod.isNotEmpty()) earlyPeriod.map { it.value.toDouble() }.average() else 0.0
-        val lateAverage = if (latePeriod.isNotEmpty()) latePeriod.map { it.value.toDouble() }.average() else 0.0
-
-        return if (earlyAverage > lateAverage * 1.05) {
-            "down ~${((earlyAverage - lateAverage) / earlyAverage * 100).roundToInt()}%"
-        } else if (lateAverage > earlyAverage * 1.05) {
-            "up ~${((lateAverage - earlyAverage) / earlyAverage * 100).roundToInt()}%"
-        } else {
-            "stable"
-        }
     }
 }
 
-// ── Period month forecast
-// Forecast for a specific month given existing data
+// ── Forecast for one calendar month ──────────────────────────────────────────────────
 data class MonthForecast(
-    // Month being forecast
     val month: YearMonth,
-
-    // Projected total spend for the month
-    val projectedTotal: Double,
-
-    // Daily average for the month
-    val dailyAverage: Double,
-
-    // Confidence level
-    val confidence: String
+    val projectedTotal: BigDecimal,
+    val dailyAverage: BigDecimal,
+    val daysElapsed: Long,
+    val daysRemaining: Long,
+    val confidence: String,
 )
 
 object MonthForecastCalculator {
@@ -124,43 +137,38 @@ object MonthForecastCalculator {
     fun calculateMonthForecast(
         transactions: List<Transaction>,
         targetMonth: YearMonth,
-        currentDate: LocalDate = LocalDate.now()
+        currentDate: LocalDate = LocalDate.now(),
     ): MonthForecast {
-        // Transactions within the target month
-        val monthTransactions = transactions.filter { it ->
-            YearMonth.from(it.date.toLocalDate()) == targetMonth && it.type == TransactionType.SPENT
-        }
-
-        val daysInMonth = targetMonth.lengthOfMonth()
-
-        // Month start and end
         val monthStart = targetMonth.atDay(1)
         val monthEnd = targetMonth.atEndOfMonth()
 
-        val monthExistingTransactions = transactions.filter { it ->
-            it.date.toLocalDate() >= monthStart && it.date.toLocalDate() <= monthEnd && it.type == TransactionType.SPENT
+        // A month that has not started yet has nothing to project from.
+        if (currentDate < monthStart) {
+            return MonthForecast(
+                month = targetMonth,
+                projectedTotal = BigDecimal.ZERO,
+                dailyAverage = BigDecimal.ZERO,
+                daysElapsed = 0,
+                daysRemaining = targetMonth.lengthOfMonth().toLong(),
+                confidence = "low",
+            )
         }
 
-        val totalSoFar = monthExistingTransactions.sumOf { it.value.toDouble() }
-
-        // Days elapsed from month start to current date
-        val daysElapsed = ChronoUnit.DAYS.between(monthStart, currentDate) + 1
-        val daysRemaining = daysInMonth - daysElapsed.toInt()
-
-        val dailyAverage = if (daysElapsed > 0) totalSoFar / daysElapsed else 0.0
-        val projectedTotal = totalSoFar + (dailyAverage * daysRemaining)
-
-        val confidence = when {
-            daysElapsed >= daysInMonth * 0.75 -> "high"
-            daysElapsed >= daysInMonth * 0.5 -> "medium"
-            else -> "low"
-        }
-
+        // Past months are fully elapsed; the current month clamps to today inside
+        // calculateForecast, so elapsed/remaining can never go negative here.
+        val forecast = SpendForecastCalculator.calculateForecast(
+            transactions = transactions,
+            periodStart = monthStart,
+            endDate = monthEnd,
+            currentDate = currentDate,
+        )
         return MonthForecast(
             month = targetMonth,
-            projectedTotal = projectedTotal,
-            dailyAverage = dailyAverage,
-            confidence = confidence
+            projectedTotal = forecast.projectedTotal,
+            dailyAverage = forecast.dailyAverage,
+            daysElapsed = forecast.daysElapsed,
+            daysRemaining = forecast.daysRemaining,
+            confidence = forecast.confidence,
         )
     }
 }

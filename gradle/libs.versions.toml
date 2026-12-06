@@ -1,7 +1,7 @@
 [versions]
 kotlin = "2.2.0"
 agp = "8.11.1"
-coroutines = "1.10.2"
+coroutines = "1.11.0"
 robolectric = "4.15.1"
 androidxTest = "1.6.1"
 androidxTestExt = "1.2.1"

@@ -36,6 +36,12 @@ import com.danilkinkin.buckwheat.patterns.PatternsSheet
 import com.danilkinkin.buckwheat.recalcBudget.RECALCULATE_DAILY_BUDGET_SHEET
 import com.danilkinkin.buckwheat.recalcBudget.RecalcBudget
 import com.danilkinkin.buckwheat.settings.*
+import com.danilkinkin.buckwheat.agent.settings.AGENT_CHART_SHEET
+import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
+import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
+import com.danilkinkin.buckwheat.agent.settings.AgentChatSheet
+import com.danilkinkin.buckwheat.agent.settings.LocalAiChartSheet
+import com.danilkinkin.buckwheat.agent.settings.LocalAiSettingsSheet
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.ScreenshotImportSheet
 import com.danilkinkin.buckwheat.wallet.*
@@ -138,6 +144,26 @@ fun BottomSheets(
         name = AI_INSIGHT_SHEET,
     ) {
         AiInsightSheet()
+    }
+
+    BottomSheetWrapper(
+        name = LOCAL_AI_SETTINGS_SHEET,
+    ) {
+        LocalAiSettingsSheet()
+    }
+
+    BottomSheetWrapper(
+        name = AGENT_CHAT_SHEET,
+    ) {
+        AgentChatSheet()
+    }
+
+    BottomSheetWrapper(
+        name = AGENT_CHART_SHEET,
+    ) { state ->
+        LocalAiChartSheet(
+            specJson = state.args["specJson"] as? String,
+        )
     }
 
     BottomSheetWrapper(

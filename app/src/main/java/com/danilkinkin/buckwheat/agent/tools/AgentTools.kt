@@ -1,0 +1,488 @@
+package com.danilkinkin.buckwheat.agent.tools
+
+import com.danilkinkin.buckwheat.analytics.SpendForecastCalculator
+import com.danilkinkin.buckwheat.analytics.SpendTrendCalculator
+import com.danilkinkin.buckwheat.agent.chart.ChartSpec
+import com.danilkinkin.buckwheat.agent.chart.ChartSeries
+import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
+import com.danilkinkin.buckwheat.data.dao.RecurringDao
+import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
+import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.wallet.forecastEndOfPeriodSpend
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.ceil
+
+// The FactSheet for one routed question (plan §6): the intent, the currency, the facts as
+// JSON, an optional chart spec built from the same numbers, and the trace string persisted
+// with the assistant message.
+data class FactSheet(
+    val intent: AgentIntent,
+    val currencyCode: String,
+    val facts: JSONObject,
+    val chartSpec: ChartSpec? = null,
+) {
+    val toolTrace: String get() = facts.toString().take(MAX_TRACE_CHARS)
+
+    private companion object {
+        const val MAX_TRACE_CHARS = 4000
+    }
+}
+
+// The 12 deterministic tools from plan §6. DAOs/repository only fetch; all arithmetic is
+// SpendAggregator / analytics calculators, and every result is compact JSON (max 50 rows
+// per array) so it fits a 1B model's context and the number guard's allowed set.
+@Singleton
+class AgentTools @Inject constructor(
+    private val transactionDao: TransactionDao,
+    private val budgetPeriodDao: BudgetPeriodDao,
+    private val savingsGoalDao: SavingsGoalDao,
+    private val recurringDao: RecurringDao,
+    private val spendsRepository: SpendsRepository,
+) {
+
+    suspend fun buildFactSheet(routed: RoutedIntent, today: LocalDate = LocalDate.now()): FactSheet {
+        val currencyCode = currencyCode()
+        val (from, to) = resolveRange(routed, today)
+        return when (routed.intent) {
+            AgentIntent.BUDGET_STATUS, AgentIntent.GENERAL ->
+                FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
+
+            AgentIntent.SPEND_SUMMARY -> {
+                val txs = spendsIn(from, to)
+                val total = SpendAggregator.total(txs)
+                val facts = baseRangeFacts(from, to)
+                    .put("totalSpent", total.asDouble())
+                    .put("transactionCount", txs.size)
+                    .put("averageTransaction", total.divideCount(txs.size).asDouble())
+                FactSheet(routed.intent, currencyCode, facts)
+            }
+
+            AgentIntent.CATEGORY_BREAKDOWN -> {
+                val txs = spendsIn(from, to)
+                val total = SpendAggregator.total(txs)
+                val breakdown = SpendAggregator.categoryBreakdown(txs).take(SpendAggregator.MAX_ROWS)
+                val array = JSONArray()
+                breakdown.forEach { c ->
+                    array.put(
+                        JSONObject()
+                            .put("name", c.label)
+                            .put("total", c.total.asDouble())
+                            .put("percent", c.total.percentOf(total))
+                            .put("count", c.count)
+                    )
+                }
+                val facts = baseRangeFacts(from, to)
+                    .put("totalSpent", total.asDouble())
+                    .put("categories", array)
+                val chart = breakdown.take(12).takeIf { it.isNotEmpty() }?.let { top ->
+                    ChartSpec(
+                        kind = "bar",
+                        title = "Spending by category",
+                        labels = top.map { it.label },
+                        series = listOf(
+                            ChartSeries("Spent", top.map { it.total.toDouble() })
+                        ),
+                    )
+                }
+                FactSheet(routed.intent, currencyCode, facts, chart)
+            }
+
+            AgentIntent.DAILY_SERIES -> {
+                val txs = spendsIn(from, to)
+                val buckets = bucketDaily(txs, from, to)
+                val array = JSONArray()
+                buckets.forEach { b ->
+                    array.put(JSONObject().put("date", b.label).put("total", b.total.asDouble()))
+                }
+                val total = SpendAggregator.total(txs)
+                val days = ChronoUnit.DAYS.between(from, to) + 1
+                val facts = baseRangeFacts(from, to)
+                    .put("totalSpent", total.asDouble())
+                    .put("averageDaily", total.divide(days.toBigDecimal()).asDouble())
+                    .put("days", array)
+                FactSheet(routed.intent, currencyCode, facts, chartFromBuckets(buckets, "line", "Daily spending"))
+            }
+
+            AgentIntent.TOP_MERCHANTS -> {
+                val txs = spendsIn(from, to)
+                val merchants = SpendAggregator.topMerchants(txs, routed.limit)
+                val array = JSONArray()
+                merchants.forEach { m ->
+                    array.put(
+                        JSONObject()
+                            .put("name", m.name)
+                            .put("total", m.total.asDouble())
+                            .put("count", m.count)
+                    )
+                }
+                val facts = baseRangeFacts(from, to).put("merchants", array)
+                FactSheet(routed.intent, currencyCode, facts)
+            }
+
+            AgentIntent.TRANSACTION_SEARCH -> {
+                val all = transactionDao.getAllNow()
+                val found = SpendAggregator.search(all, routed.query, routed.category, SpendAggregator.MAX_ROWS)
+                val searchAll = SpendAggregator.search(all, routed.query, routed.category, Int.MAX_VALUE)
+                val array = JSONArray()
+                found.forEach { tx ->
+                    array.put(
+                        JSONObject()
+                            .put("date", tx.date.toLocalDate().toString())
+                            .put("comment", tx.comment)
+                            .put("amount", tx.value.asDouble())
+                            .put("type", tx.type.name)
+                    )
+                }
+                val facts = JSONObject()
+                    .put("query", routed.query ?: routed.category?.name ?: "")
+                    .put("foundCount", searchAll.size)
+                    .put("transactions", array)
+                FactSheet(routed.intent, currencyCode, facts)
+            }
+
+            AgentIntent.INCOME -> {
+                val txs = transactionDao.getAllNow(
+                    TransactionType.INCOME,
+                    from.startMillis(),
+                    to.endMillis(),
+                )
+                val total = SpendAggregator.total(txs)
+                val facts = baseRangeFacts(from, to)
+                    .put("totalIncome", total.asDouble())
+                    .put("incomeCount", txs.size)
+                    .put("averageIncome", total.divideCount(txs.size).asDouble())
+                FactSheet(routed.intent, currencyCode, facts)
+            }
+
+            AgentIntent.GOALS -> FactSheet(routed.intent, currencyCode, goalsFacts(today))
+            AgentIntent.RECURRING -> FactSheet(routed.intent, currencyCode, recurringFacts(today))
+
+            AgentIntent.FORECAST -> {
+                val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
+                val periodFinish = spendsRepository.getFinishPeriodDate().first()?.toLocalDate() ?: today
+                val all = transactionDao.getAllNow(
+                    TransactionType.SPENT,
+                    periodStart.startMillis(),
+                    periodFinish.endMillis(),
+                )
+                val forecast = SpendForecastCalculator.calculateForecast(all, periodStart, periodFinish, today)
+                val spent = spendsRepository.getSpent().first()
+                val budget = spendsRepository.getBudget().first()
+                val facts = JSONObject()
+                    .put("periodStart", periodStart.toString())
+                    .put("periodFinish", periodFinish.toString())
+                    .put("projectedTotal", forecast.projectedTotal.asDouble())
+                    .put("projectedLow", forecast.projectedLow.asDouble())
+                    .put("projectedHigh", forecast.projectedHigh.asDouble())
+                    .put("dailyAverage", forecast.dailyAverage.asDouble())
+                    .put("spentSoFar", forecast.spentSoFar.asDouble())
+                    .put("daysElapsed", forecast.daysElapsed)
+                    .put("daysRemaining", forecast.daysRemaining)
+                    .put("confidence", forecast.confidence)
+                    .put("trend", forecast.trend)
+                    .put("budget", budget.asDouble())
+                    .put("spentPercent", spent.percentOf(budget))
+                val clampedTo = today.coerceIn(periodStart, periodFinish)
+                val buckets = bucketDaily(all, periodStart, clampedTo)
+                FactSheet(
+                    routed.intent,
+                    currencyCode,
+                    facts,
+                    chartFromBuckets(buckets, "line", "Daily spending this period"),
+                )
+            }
+
+            AgentIntent.COMPARE_PERIODS -> {
+                val lengthDays = ChronoUnit.DAYS.between(from, to) + 1
+                val previousTo = from.minusDays(1)
+                val previousFrom = previousTo.minusDays(lengthDays - 1)
+                val currentTotal = SpendAggregator.total(spendsIn(from, to))
+                val previousTotal = SpendAggregator.total(spendsIn(previousFrom, previousTo))
+                val percentChange = if (previousTotal > BigDecimal.ZERO) {
+                    currentTotal.subtract(previousTotal)
+                        .multiply(BigDecimal(100))
+                        .divide(previousTotal, 2, RoundingMode.HALF_UP)
+                        .asDouble()
+                } else {
+                    null
+                }
+                val facts = baseRangeFacts(from, to)
+                    .put("currentTotal", currentTotal.asDouble())
+                    .put("previousTotal", previousTotal.asDouble())
+                    .put("previousFrom", previousFrom.toString())
+                    .put("previousTo", previousTo.toString())
+                if (percentChange != null) facts.put("percentChange", percentChange)
+                val chart = ChartSpec(
+                    kind = "bar",
+                    title = "Spending compared",
+                    labels = listOf("Previous", "Current"),
+                    series = listOf(
+                        ChartSeries(
+                            "Spent",
+                            listOf(previousTotal.toDouble(), currentTotal.toDouble()),
+                        )
+                    ),
+                )
+                FactSheet(routed.intent, currencyCode, facts, chart)
+            }
+
+            AgentIntent.PERIOD_LIST -> {
+                val periods = budgetPeriodDao.getAllNow()
+                    .sortedByDescending { it.startDate.time }
+                    .take(SpendAggregator.MAX_ROWS)
+                val array = JSONArray()
+                periods.forEach { p ->
+                    array.put(
+                        JSONObject()
+                            .put("start", p.startDate.toLocalDate().toString())
+                            .put("finish", p.finishDate.toLocalDate().toString())
+                            .put("budget", p.budget.asDouble())
+                            .put("spent", p.totalSpent.asDouble())
+                    )
+                }
+                FactSheet(routed.intent, currencyCode, JSONObject().put("periods", array))
+            }
+
+            AgentIntent.TREND -> {
+                val txs = transactionDao.getAllNow(
+                    TransactionType.SPENT,
+                    from.startMillis(),
+                    to.endMillis(),
+                )
+                val trend = SpendTrendCalculator.computeTrend(txs, from, to)
+                val facts = baseRangeFacts(from, to)
+                    .put("direction", trend.direction)
+                    .put("rate", trend.rate)
+                    .put("ratePercent", trend.ratePercent)
+                    .put("averageDaily", trend.averageDaily)
+                    .put("pointCount", trend.pointCount)
+                FactSheet(routed.intent, currencyCode, facts)
+            }
+        }
+    }
+
+    // ── individual fact builders ─────────────────────────────────────────────────────
+
+    private suspend fun budgetStatusFacts(today: LocalDate): JSONObject {
+        val budget = spendsRepository.getBudget().first()
+        val spent = spendsRepository.getSpent().first()
+        val dailyBudget = spendsRepository.getDailyBudget().first()
+        val startDate = spendsRepository.getStartPeriodDate().first()
+        val finishDate = spendsRepository.getFinishPeriodDate().first()
+        val facts = JSONObject()
+            .put("budget", budget.asDouble())
+            .put("spent", spent.asDouble())
+            .put("remaining", budget.subtract(spent).asDouble())
+            .put("spentPercent", spent.percentOf(budget))
+            .put("dailyBudget", dailyBudget.asDouble())
+            .put("periodStart", startDate.toLocalDate().toString())
+            .put("periodFinish", finishDate?.toLocalDate()?.toString() ?: today.toString())
+
+        val finish = finishDate ?: return facts
+        forecastEndOfPeriodSpend(
+            budget,
+            spent,
+            startDate,
+            finish,
+            java.util.Date.from(today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()),
+        )
+            ?.let { forecast ->
+                facts.put("forecastProjectedTotal", forecast.projectedTotal.asDouble())
+                facts.put("forecastProjectedPercent", forecast.projectedPercent.asDouble())
+            }
+        return facts
+    }
+
+    private suspend fun goalsFacts(today: LocalDate): JSONObject {
+        val goals = savingsGoalDao.getAllNow().take(SpendAggregator.MAX_ROWS)
+        val monthlySavings = monthlySavings(today)
+        val array = JSONArray()
+        goals.forEach { goal ->
+            val remaining = goal.targetAmount - goal.currentAmount
+            val obj = JSONObject()
+                .put("name", goal.name)
+                .put("target", goal.targetAmount.asDouble())
+                .put("current", goal.currentAmount.asDouble())
+                .put("remaining", remaining.asDouble())
+                .put("percent", goal.currentAmount.percentOf(goal.targetAmount))
+                .put("completed", goal.completed)
+            if (monthlySavings > BigDecimal.ZERO && remaining > BigDecimal.ZERO) {
+                val etaMonths = ceil(
+                    remaining.divide(monthlySavings, 4, RoundingMode.HALF_UP).toDouble()
+                )
+                obj.put("etaMonths", etaMonths)
+            }
+            array.put(obj)
+        }
+        return JSONObject()
+            .put("goals", array)
+            .put("monthlySavings", monthlySavings.asDouble())
+    }
+
+    // Net saving over the last 30 days: income minus spend. Used only for goal ETAs.
+    private suspend fun monthlySavings(today: LocalDate): BigDecimal {
+        val from = today.minusDays(29)
+        val income = transactionDao.getAllNow(
+            TransactionType.INCOME,
+            from.startMillis(),
+            today.endMillis(),
+        )
+        val spent = transactionDao.getAllNow(
+            TransactionType.SPENT,
+            from.startMillis(),
+            today.endMillis(),
+        )
+        return SpendAggregator.total(income) - SpendAggregator.total(spent)
+    }
+
+    private suspend fun recurringFacts(today: LocalDate): JSONObject {
+        val templates = recurringDao.getAllNow().take(SpendAggregator.MAX_ROWS)
+        val templateArray = JSONArray()
+        templates.forEach { t ->
+            templateArray.put(
+                JSONObject()
+                    .put("comment", t.comment)
+                    .put("amount", t.amount.asDouble())
+                    .put("dayOfMonth", t.dayOfMonth)
+                    .put("enabled", t.enabled)
+            )
+        }
+
+        // Detect likely repeats the user has not set up: at least 3 spends with the same
+        // comment within 90 days whose amounts stay within 5% of each other.
+        val from = today.minusDays(89)
+        val recent = transactionDao.getAllNow(
+            TransactionType.SPENT,
+            from.startMillis(),
+            today.endMillis(),
+        )
+        val detectedArray = JSONArray()
+        recent
+            .groupBy { it.comment.trim().lowercase() }
+            .filter { (comment, txs) -> comment.isNotEmpty() && txs.size >= 3 }
+            .forEach { (comment, txs) ->
+                val amounts = txs.map { it.value }
+                val min = amounts.min()
+                val max = amounts.max()
+                val withinFivePercent = min <= BigDecimal.ZERO ||
+                    (max - min).multiply(BigDecimal(100)) <= min.multiply(BigDecimal(5))
+                if (withinFivePercent) {
+                    val average = amounts.fold(BigDecimal.ZERO) { a, b -> a + b }
+                        .divide(txs.size.toBigDecimal(), 2, RoundingMode.HALF_UP)
+                    detectedArray.put(
+                        JSONObject()
+                            .put("comment", txs.first().comment.trim())
+                            .put("amount", average.asDouble())
+                            .put("count", txs.size)
+                    )
+                }
+            }
+
+        return JSONObject()
+            .put("templates", templateArray)
+            .put("detected", detectedArray)
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────────────────
+
+    private suspend fun currencyCode(): String =
+        spendsRepository.getCurrency().first().value ?: ""
+
+    private suspend fun resolveRange(routed: RoutedIntent, today: LocalDate): Pair<LocalDate, LocalDate> {
+        val from = routed.from
+        val to = routed.to
+        if (from != null && to != null) return from to to
+
+        val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
+        val periodFinish = spendsRepository.getFinishPeriodDate().first()?.toLocalDate() ?: today
+        val effectiveTo = minOf(periodFinish, today).let { if (it < periodStart) periodStart else it }
+        return periodStart to effectiveTo
+    }
+
+    private suspend fun spendsIn(from: LocalDate, to: LocalDate): List<Transaction> =
+        transactionDao.getAllNow(TransactionType.SPENT, from.startMillis(), to.endMillis())
+
+    private fun baseRangeFacts(from: LocalDate, to: LocalDate): JSONObject =
+        JSONObject()
+            .put("from", from.toString())
+            .put("to", to.toString())
+
+    private data class Bucket(val label: String, val total: BigDecimal)
+
+    // Daily buckets for ranges up to 50 days, weekly buckets beyond that, so the fact
+    // array stays within the row cap from plan §6.
+    private fun bucketDaily(
+        transactions: List<Transaction>,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<Bucket> {
+        val days = ChronoUnit.DAYS.between(from, to) + 1
+        return if (days <= 50) {
+            SpendAggregator.dailySeries(transactions, from, to)
+                .map { Bucket(it.day.toString(), it.total) }
+        } else {
+            val daily = SpendAggregator.dailySeries(transactions, from, to)
+            daily.chunked(7).map { week ->
+                Bucket(
+                    label = week.first().day.toString(),
+                    total = week.fold(BigDecimal.ZERO) { acc, d -> acc + d.total },
+                )
+            }
+        }
+    }
+
+    // Charts are capped at 12 categories by the parser; wider ranges chunk into 12 groups.
+    private fun chartFromBuckets(buckets: List<Bucket>, kind: String, title: String): ChartSpec? {
+        if (buckets.isEmpty()) return null
+        val grouped = if (buckets.size <= 12) {
+            buckets
+        } else {
+            val chunkSize = ceil(buckets.size / 12.0).toInt()
+            buckets.chunked(chunkSize).map { chunk ->
+                Bucket(
+                    label = chunk.first().label,
+                    total = chunk.fold(BigDecimal.ZERO) { acc, b -> acc + b.total },
+                )
+            }
+        }
+        return ChartSpec(
+            kind = kind,
+            title = title,
+            labels = grouped.map { it.label },
+            series = listOf(ChartSeries("Spent", grouped.map { it.total.toDouble() })),
+        )
+    }
+
+    private fun BigDecimal.asDouble(): Double = setScale(2, RoundingMode.HALF_UP).toDouble()
+
+    private fun BigDecimal.percentOf(total: BigDecimal): Double =
+        if (total <= BigDecimal.ZERO) {
+            0.0
+        } else {
+            multiply(BigDecimal(100)).divide(total, 1, RoundingMode.HALF_UP).toDouble()
+        }
+
+    private fun BigDecimal.divideCount(count: Int): BigDecimal =
+        if (count <= 0) {
+            BigDecimal.ZERO
+        } else {
+            divide(count.toBigDecimal(), 2, RoundingMode.HALF_UP)
+        }
+
+    private fun LocalDate.startMillis(): Long =
+        atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun LocalDate.endMillis(): Long =
+        plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
+}

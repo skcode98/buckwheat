@@ -1,0 +1,59 @@
+package com.danilkinkin.buckwheat.agent.model
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+// Owns where model files live. Models are never bundled in the APK: they are downloaded on
+// demand into the app's private files directory, so removing the app or the model frees them.
+@Singleton
+class ModelStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    val modelsDir: File
+        get() = File(context.filesDir, MODELS_DIR).apply { if (!exists()) mkdirs() }
+
+    // LiteRT-LM writes temporary compilation artifacts here and grows on every engine
+    // creation, so deleting a model must clear it too.
+    val engineCacheDir: File
+        get() = File(context.cacheDir, ENGINE_CACHE_DIR)
+
+    fun fileFor(model: LocalModel): File = File(modelsDir, model.fileName)
+
+    fun pendingFileFor(model: LocalModel): File = File(modelsDir, "${model.fileName}.part")
+
+    // A file only counts as installed when it is complete: the final name is only used after
+    // the download has been verified and atomically renamed.
+    fun isInstalled(model: LocalModel): Boolean {
+        val file = fileFor(model)
+        return file.isFile && file.length() == model.sizeBytes
+    }
+
+    fun installedBytes(): Long = modelsDir.listFiles()
+        ?.filter { it.isFile && it.extension != "part" }
+        ?.sumOf { it.length() }
+        ?: 0L
+
+    fun installedModels(): List<LocalModel> = ModelCatalog.all.filter { isInstalled(it) }
+
+    fun delete(model: LocalModel): Boolean {
+        pendingFileFor(model).delete()
+        return fileFor(model).delete()
+    }
+
+    fun deleteEngineCache() {
+        engineCacheDir.deleteRecursively()
+    }
+
+    fun deleteAll() {
+        modelsDir.deleteRecursively()
+        deleteEngineCache()
+    }
+
+    private companion object {
+        const val MODELS_DIR = "models"
+        const val ENGINE_CACHE_DIR = "litertlm"
+    }
+}
