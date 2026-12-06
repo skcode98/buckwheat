@@ -11,13 +11,13 @@ import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.ChatMessage
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.SavedTag
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
-
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -181,14 +181,28 @@ val AutoMigration15to16: Migration = object : Migration(15, 16) {
     }
 }
 
+// Auto-migration for chat_messages table (v16 → v17)
+class AutoMigration16to17 : AutoMigrationSpec {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `chat_messages` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`role` TEXT NOT NULL, " +
+                    "`content` TEXT NOT NULL, " +
+                    "`date` INTEGER NOT NULL)"
+        )
+    }
+}
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class],
-    version = 16,
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, ChatMessage::class],
+    version = 17,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
         AutoMigration(from = 3, to = 4, spec = AutoMigration3to4::class),
         AutoMigration(from = 7, to = 8, spec = AutoMigration7to8::class),
+        AutoMigration(from = 16, to = 17, spec = AutoMigration16to17::class),
     ],
     exportSchema = true
 )
@@ -206,8 +220,4 @@ abstract class DatabaseModule : RoomDatabase() {
     abstract fun recurringDao(): RecurringDao
 
     abstract fun savingsGoalDao(): SavingsGoalDao
-
-    companion object {
-        val MANUAL_MIGRATIONS = arrayOf<Migration>(AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9, AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13, AutoMigration13to14, AutoMigration14to15, AutoMigration15to16)
-    }
 }

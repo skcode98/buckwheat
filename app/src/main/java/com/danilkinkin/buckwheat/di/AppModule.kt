@@ -21,8 +21,6 @@ object AppModule {
         DatabaseModule::class.java,
         "buckwheat-db",
     )
-        .fallbackToDestructiveMigration()
-        .addMigrations(*DatabaseModule.MANUAL_MIGRATIONS)
         .build()
 
     @Singleton
