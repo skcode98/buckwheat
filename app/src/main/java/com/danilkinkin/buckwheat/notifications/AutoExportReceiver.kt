@@ -9,9 +9,12 @@ import androidx.core.app.NotificationCompat
 import androidx.datastore.preferences.core.edit
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.autoExportEnabledStoreKey
+import com.danilkinkin.buckwheat.di.budgetStoreKey
+import com.danilkinkin.buckwheat.di.currencyStoreKey
 import com.danilkinkin.buckwheat.di.finishPeriodActualDateStoreKey
 import com.danilkinkin.buckwheat.di.finishPeriodDateStoreKey
 import com.danilkinkin.buckwheat.di.lastAutoExportedPeriodStartStoreKey
@@ -19,13 +22,18 @@ import com.danilkinkin.buckwheat.di.startPeriodDateStoreKey
 import com.danilkinkin.buckwheat.export.MediaStoreDownloadsWriter
 import com.danilkinkin.buckwheat.export.buildAutoExportFileName
 import com.danilkinkin.buckwheat.export.buildPeriodCsv
+import com.danilkinkin.buckwheat.settings.buildPeriodSummary
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.statementimport.PeriodPdfReport
+import com.danilkinkin.buckwheat.statementimport.XlsxWriter
+import com.danilkinkin.buckwheat.statementimport.buildPeriodReportData
 import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.util.Date
 import javax.inject.Inject
 
@@ -36,6 +44,9 @@ import javax.inject.Inject
 class AutoExportReceiver : BroadcastReceiver() {
     @Inject
     lateinit var transactionDao: TransactionDao
+
+    @Inject
+    lateinit var accountDao: AccountDao
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != AutoExportScheduler.ACTION_AUTO_EXPORT) return
@@ -70,8 +81,8 @@ class AutoExportReceiver : BroadcastReceiver() {
             )
         ) return
 
-        val spends = transactionDao
-            .getAllNow(TransactionType.SPENT, startMillis, finishMillis)
+        val periodTransactions = transactionDao.getAllNowInRange(startMillis, finishMillis)
+        val spends = periodTransactions.filter { it.type == TransactionType.SPENT }
         if (spends.isEmpty()) return
 
         val csv = buildPeriodCsv(spends)
@@ -81,6 +92,37 @@ class AutoExportReceiver : BroadcastReceiver() {
             Date(finishMillis).toLocalDate(),
         )
         val uri = MediaStoreDownloadsWriter.writeCsv(context, fileName, csv) ?: return
+
+        // PDF + XLSX companions, best-effort: the CSV above remains the primary export.
+        try {
+            val report = buildPeriodReportData(
+                title = context.getString(R.string.period_report_title),
+                summary = buildPeriodSummary(
+                    startDate = Date(startMillis),
+                    finishDate = Date(finishMillis),
+                    actualFinishDate = budget[finishPeriodActualDateStoreKey]?.let { Date(it) },
+                    budget = budget[budgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
+                    spends = spends,
+                ),
+                spends = periodTransactions,
+                accountNames = accountDao.getAllNow().associate { it.id to it.name },
+                currencyCode = budget[currencyStoreKey] ?: "",
+            )
+            MediaStoreDownloadsWriter.writeBinary(
+                context,
+                "$fileName.pdf",
+                "application/pdf",
+                PeriodPdfReport.buildPeriodPdf(report),
+            )
+            MediaStoreDownloadsWriter.writeBinary(
+                context,
+                "$fileName.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                XlsxWriter.buildPeriodXlsx(report),
+            )
+        } catch (e: Exception) {
+            Log.e("AutoExportReceiver", "PDF/XLSX companion export failed", e)
+        }
 
         context.budgetDataStore.edit {
             it[lastAutoExportedPeriodStartStoreKey] = startMillis

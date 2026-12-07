@@ -10,10 +10,28 @@ import android.provider.MediaStore
 // no permission for the app's own writes (min SDK 29); the file becomes visible to other apps
 // once IS_PENDING is cleared.
 object MediaStoreDownloadsWriter {
-    fun writeCsv(context: Context, displayName: String, content: String): Uri? {
+    fun writeCsv(context: Context, displayName: String, content: String): Uri? =
+        writeToDownloads(context, "$displayName.csv", "text/csv") { output ->
+            output.writer().use { writer ->
+                writer.write(content)
+                writer.flush()
+            }
+        }
+
+    fun writeBinary(context: Context, displayName: String, mimeType: String, bytes: ByteArray): Uri? =
+        writeToDownloads(context, displayName, mimeType) { output ->
+            output.write(bytes)
+        }
+
+    private fun writeToDownloads(
+        context: Context,
+        displayName: String,
+        mimeType: String,
+        write: (java.io.OutputStream) -> Unit,
+    ): Uri? {
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "$displayName.csv")
-            put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -26,11 +44,7 @@ object MediaStoreDownloadsWriter {
                 context.contentResolver.delete(uri, null, null)
                 false
             } else {
-                stream.use { output ->
-                    val writer = output.writer()
-                    writer.write(content)
-                    writer.flush()
-                }
+                stream.use { output -> write(output) }
                 true
             }
         } catch (e: Exception) {

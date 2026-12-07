@@ -48,7 +48,7 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] Pure line-parser unit tests with sample OCR text (accuracy best-effort, documented)
 
 ## S10 Scheduled PDF/XLSX auto-export
-- [ ] Period-finish auto-export writes PDF + XLSX alongside CSV into the stored SAF folder
+- [x] Period-finish auto-export writes PDF + XLSX alongside CSV into the stored SAF folder
 
 ## S11 Baseline profiles
 - [ ] Add `profileinstaller`; attempt profile generation on emulator; if generator unavailable, document deferral (needs device calibration)

@@ -39,6 +39,10 @@ class FakeTransactionDao : TransactionDao {
         }
     }
 
+    override suspend fun getAllNowInRange(startDate: Long, endDate: Long): List<Transaction> {
+        return spends.filter { it.date.time in startDate..endDate }
+    }
+
     override fun getUncategorizedCount(): Flow<Int> {
         return flow {
             emit(spends.count { it.type == TransactionType.SPENT && it.category.isNullOrBlank() })
