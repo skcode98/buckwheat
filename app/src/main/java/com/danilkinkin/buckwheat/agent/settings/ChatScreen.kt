@@ -185,17 +185,21 @@ fun AgentChatSheet(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                Button(onClick = viewModel::createConversation) {
+                    Text(stringResource(R.string.local_ai_new_chat))
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 8.dp),
+            ) {
                 OutlinedButton(onClick = { showConversations = true }) {
                     Text(stringResource(R.string.local_ai_chats))
                 }
-                TextButton(onClick = viewModel::yearReview) {
+                OutlinedButton(onClick = viewModel::yearReview) {
                     Text(stringResource(R.string.local_ai_year_review))
-                }
-                Button(
-                    onClick = viewModel::createConversation,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) {
-                    Text(stringResource(R.string.local_ai_new_chat))
                 }
             }
 
@@ -222,18 +226,23 @@ fun AgentChatSheet(
             }
 
             if (insights.isNotEmpty()) {
-                Column(Modifier.padding(bottom = 8.dp)) {
-                    Text(
-                        stringResource(R.string.local_ai_insights_title),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    insights.take(3).forEach { insight ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
                         Text(
-                            text = "${insight.title}: ${insight.body}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
+                            stringResource(R.string.local_ai_insights_title),
+                            style = MaterialTheme.typography.titleSmall,
                         )
+                        insights.take(3).forEach { insight ->
+                            Text(
+                                text = "${insight.title}: ${insight.body}",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -532,25 +541,27 @@ private fun PendingDraftCard(
                 stringResource(R.string.local_ai_draft_title),
                 style = MaterialTheme.typography.titleSmall,
             )
-            OutlinedTextField(
-                value = draft.amount,
-                onValueChange = { onChange(draft.copy(amount = it)) },
-                label = { Text(stringResource(R.string.local_ai_draft_amount)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
+            Row(Modifier.padding(top = 8.dp)) {
+                OutlinedTextField(
+                    value = draft.amount,
+                    onValueChange = { onChange(draft.copy(amount = it)) },
+                    label = { Text(stringResource(R.string.local_ai_draft_amount)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = draft.date,
+                    onValueChange = { onChange(draft.copy(date = it)) },
+                    label = { Text(stringResource(R.string.local_ai_draft_date)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
+            }
             OutlinedTextField(
                 value = draft.comment,
                 onValueChange = { onChange(draft.copy(comment = it)) },
                 label = { Text(stringResource(R.string.local_ai_draft_comment)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            OutlinedTextField(
-                value = draft.date,
-                onValueChange = { onChange(draft.copy(date = it)) },
-                label = { Text(stringResource(R.string.local_ai_draft_date)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
@@ -566,12 +577,15 @@ private fun PendingDraftCard(
                     )
                 }
             }
-            Row(Modifier.padding(top = 8.dp)) {
-                Button(onClick = onConfirm) {
-                    Text(stringResource(R.string.local_ai_draft_confirm))
-                }
-                TextButton(onClick = onCancel, modifier = Modifier.padding(start = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onCancel) {
                     Text(stringResource(R.string.local_ai_draft_cancel))
+                }
+                Button(onClick = onConfirm, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(stringResource(R.string.local_ai_draft_confirm))
                 }
             }
         }
