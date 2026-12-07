@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -368,17 +369,22 @@ fun MainScreen(
 
         BottomSheets(activityResultRegistryOwner)
 
-        FloatingActionButton(
-            onClick = { appViewModel.openSheet(PathState(AGENT_CHAT_SHEET)) },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 16.dp, bottom = 16.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_comment),
-                contentDescription = stringResource(R.string.local_ai_chat_title),
-            )
+        // Sheets render above this layer; hide the FAB while any sheet is open so it
+        // never covers sheet controls (chat Send, switches, export buttons).
+        val sheetStates by appViewModel.sheetStates.collectAsState()
+        if (sheetStates.isEmpty()) {
+            FloatingActionButton(
+                onClick = { appViewModel.openSheet(PathState(AGENT_CHAT_SHEET)) },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 16.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_comment),
+                    contentDescription = stringResource(R.string.local_ai_chat_title),
+                )
+            }
         }
 
         if (windowSizeClass == WindowWidthSizeClass.Compact) {
