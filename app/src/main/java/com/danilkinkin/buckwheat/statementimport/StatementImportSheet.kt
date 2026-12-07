@@ -21,6 +21,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -367,18 +368,30 @@ private fun MappingDropdown(
     val noneLabel = stringResource(R.string.statement_import_mapping_none)
     val selectedLabel = options.getOrNull(selectedIndex) ?: noneLabel
 
-    Box(Modifier.padding(vertical = 4.dp)) {
+    // The field is disabled on purpose: an enabled read-only TextField consumes the
+    // tap for focus and the menu never opens. Disabled fields pass clicks through to
+    // the wrapping Box; explicit colors keep it looking like a normal field.
+    Box(
+        Modifier
+            .padding(vertical = 4.dp)
+            .clickable { menuExpanded = true },
+    ) {
         OutlinedTextField(
             value = selectedLabel,
             onValueChange = {},
             readOnly = true,
+            enabled = false,
             label = { Text(label) },
             trailingIcon = {
                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded)
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { menuExpanded = true },
+            colors = OutlinedTextFieldDefaults.colors(
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledBorderColor = MaterialTheme.colorScheme.outline,
+                disabledContainerColor = MaterialTheme.colorScheme.surface,
+            ),
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
         androidx.compose.material3.DropdownMenu(
