@@ -249,8 +249,9 @@ fun AgentChatSheet(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .heightIn(min = 180.dp, max = 420.dp),
+                        .heightIn(min = 180.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(messages, key = { it.id }) { message ->
