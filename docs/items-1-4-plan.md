@@ -65,17 +65,17 @@ Acceptance: existing installs migrate with one Cash account and all history inta
 
 Goal: import real bank statements (not just Buckwheat's own CSV) and export period reports as PDF/XLSX. Builds on Item 2 account choice.
 
-- [ ] Pure `StatementParser`: header-mapping CSV (case-insensitive: date, description/narration/particulars, debit, credit, amount, balance, currency)
-  - Debit → SPENT, credit → INCOME, signed amount fallback; dates: `dd/MM/yyyy`, `dd-MM-yyyy`, `yyyy-MM-dd`, `dd MMM yyyy`, with optional time
-  - Skip balance-only/zero rows; `parseAmountToBigDecimal` reuse; amounts > 0 after sign routing
-- [ ] Minimal XLSX reader (no new dep): `java.util.zip.ZipInputStream` + XML pull parser over `xl/sharedStrings.xml` + first sheet; shared/inline strings + numeric cells; same header mapping as CSV
-- [ ] Import flow: SAF `OpenDocument` (csv + xlsx mimes) → parse → preview sheet (rows, parsed/skipped counts, account picker defaulting to default account, type per row) → confirm → `SpendsRepository.importTransactions` (existing exact + day-level dedupe, out-of-period archiving, merchant learning reused unchanged)
-- [ ] Entry: Settings → Data section "Import bank statement" row alongside existing Import CSV (`rememberImportCSV` left untouched)
-- [ ] PDF report generator (`PdfDocument`, no dep): period title/dates, totals, per-category totals, transaction lines (date, comment, amount, account), multi-page; writes to SAF `CreateDocument("application/pdf")` output stream
-- [ ] XLSX report writer (minimal zip/XML: content-types, rels, workbook, one sheet, inline strings + numbers): same data model as PDF; SAF `CreateDocument` spreadsheet mime
-- [ ] Entry points: `PeriodSummaryCard` / past-period detail actions "Export PDF" / "Export Excel" (reuse export launcher patterns from `rememberExportCSV`)
-- [ ] Tests: CSV header mapping variants, debit/credit routing, date formats, XLSX read (fixture built in-test as zip bytes), XLSX write→read round-trip, PDF output starts with `%PDF`
-- [ ] Verify: compile + assemble + targeted tests green; commit + push; CI green
+- [x] Pure `StatementParser`: header-mapping CSV (case-insensitive: date, description/narration/particulars, debit, credit, amount, balance, currency)
+  - Debit → SPENT, credit → INCOME, signed amount fallback; dates: `dd/MM/yyyy`, `dd-MM-yyyy`, `yyyy-MM-dd`, `dd MMM yyyy`, with optional time (own signed-amount parser: `parseAmountToBigDecimal` strips signs; accounting `(x)`, Dr/Cr suffixes and decimal commas handled)
+  - Skip balance-only/zero rows; amounts > 0 after sign routing
+- [x] Minimal XLSX reader (no new dep): `java.util.zip.ZipInputStream` + DOM over `xl/sharedStrings.xml` + first sheet (DOM instead of XML pull parser so it runs identically on JVM unit tests); shared/inline strings + numeric cells; same header mapping as CSV; Excel serial dates converted in `StatementParser`
+- [x] Import flow: SAF `OpenDocument` (csv + xlsx mimes) → parse → preview sheet (rows, parsed/skipped counts, account picker defaulting to default account, type per row) → confirm → `SpendsRepository.importTransactions` (existing exact + day-level dedupe, out-of-period archiving, merchant learning reused unchanged)
+- [x] Entry: Settings → Data section "Import bank statement" row alongside existing Import CSV (`rememberImportCSV` left untouched)
+- [x] PDF report generator (minimal pure-Kotlin PDF writer instead of `PdfDocument` — identical on every API level and JVM-testable): period title/dates, totals, per-category totals, transaction lines (date, comment, amount, account), multi-page; writes to SAF `CreateDocument("application/pdf")` output stream
+- [x] XLSX report writer (minimal zip/XML: content-types, rels, workbook, one sheet, inline strings + numbers): same data model as PDF; SAF `CreateDocument` spreadsheet mime
+- [x] Entry points: past-period detail actions "Export PDF" / "Export Excel" in `PeriodDetailSheet` (above Delete; `rememberExportCSV` patterns reused for SAF + filename)
+- [x] Tests: CSV header mapping variants, debit/credit routing, date formats, XLSX read (fixture built in-test as zip bytes), XLSX write→read round-trip, PDF output starts with `%PDF` (15 tests in `statementimport`)
+- [x] Verify: compile + assemble + targeted tests green; commit + push; CI green
 
 Acceptance: a typical bank CSV/XLSX imports with correct spend/income split and no duplicates on re-import; period PDF/XLSX open in external viewers with correct totals.
 

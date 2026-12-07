@@ -432,6 +432,17 @@
   <string name="over_budget_amount">Over by %1$s</string>
   <string name="import_csv">Import from CSV</string>
   <string name="import_csv_success">Transactions imported</string>
+  <string name="statement_import_title">Import bank statement</string>
+  <string name="statement_import_no_rows">No transactions found in this statement</string>
+  <string name="statement_import_counts">%1$d rows ready to import · %2$d skipped</string>
+  <string name="statement_import_account_label">Import into account</string>
+  <string name="statement_import_preview_note">Debits import as spends, credits as income. Duplicates are skipped automatically.</string>
+  <string name="statement_import_more_rows">…and %1$d more rows</string>
+  <string name="statement_import_confirm">Import</string>
+  <string name="period_report_title">Buckwheat period report</string>
+  <string name="period_report_export_pdf">Export PDF</string>
+  <string name="period_report_export_excel">Export Excel</string>
+  <string name="period_report_export_success">Report exported</string>
   <string name="import_csv_failed">Failed to import CSV</string>
   <string name="import_csv_empty">No valid transactions found in CSV</string>
   <string name="backup_data">Back up data</string>

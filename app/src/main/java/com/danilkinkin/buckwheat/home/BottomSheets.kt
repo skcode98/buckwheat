@@ -44,6 +44,8 @@ import com.danilkinkin.buckwheat.agent.settings.LocalAiChartSheet
 import com.danilkinkin.buckwheat.agent.settings.LocalAiSettingsSheet
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.ScreenshotImportSheet
+import com.danilkinkin.buckwheat.statementimport.STATEMENT_IMPORT_SHEET
+import com.danilkinkin.buckwheat.statementimport.StatementImportSheet
 import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.capture.PendingCapturesSheet
 import com.danilkinkin.buckwheat.wallet.*
@@ -398,6 +400,12 @@ fun BottomSheets(
         name = SCREENSHOT_IMPORT_SHEET,
     ) {
         ScreenshotImportSheet()
+    }
+
+    BottomSheetWrapper(
+        name = STATEMENT_IMPORT_SHEET,
+    ) {
+        StatementImportSheet()
     }
 
     BottomSheetWrapper(

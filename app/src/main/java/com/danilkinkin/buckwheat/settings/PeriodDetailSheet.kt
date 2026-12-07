@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +53,14 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.history.categoryLabelFor
+import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.export.buildAutoExportFileName
+import com.danilkinkin.buckwheat.statementimport.PeriodPdfReport
+import com.danilkinkin.buckwheat.statementimport.PeriodReportData
+import com.danilkinkin.buckwheat.statementimport.XlsxWriter
+import com.danilkinkin.buckwheat.statementimport.buildPeriodReportData
 import com.danilkinkin.buckwheat.util.numberFormat
+import com.danilkinkin.buckwheat.util.toLocalDate
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.wallet.FINISH_DATE_SELECTOR_SHEET
 import java.math.BigDecimal
@@ -63,6 +72,7 @@ fun PeriodDetailSheet(
     appViewModel: AppViewModel = hiltViewModel(),
     archivesViewModel: ArchivesViewModel = hiltViewModel(),
     categoriesManagementViewModel: CategoriesManagementViewModel = hiltViewModel(),
+    spendsViewModel: SpendsViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val context = LocalContext.current
@@ -75,6 +85,49 @@ fun PeriodDetailSheet(
     }
 
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    var pendingReport by remember { mutableStateOf<PeriodReportData?>(null) }
+    val exportSuccess = stringResource(R.string.period_report_export_success)
+    val exportFailed = stringResource(R.string.export_to_csv_failed)
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val report = pendingReport
+        pendingReport = null
+        if (uri == null || report == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    PeriodPdfReport.writePeriodPdf(report, stream)
+                } ?: error("No output stream for $uri")
+                appViewModel.showSnackbar(exportSuccess)
+            }.onFailure {
+                appViewModel.showSnackbar(exportFailed)
+            }
+        }
+    }
+
+    val xlsxExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+    ) { uri ->
+        val report = pendingReport
+        pendingReport = null
+        if (uri == null || report == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(XlsxWriter.buildPeriodXlsx(report))
+                } ?: error("No output stream for $uri")
+                appViewModel.showSnackbar(exportSuccess)
+            }.onFailure {
+                appViewModel.showSnackbar(exportFailed)
+            }
+        }
+    }
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -195,6 +248,48 @@ fun PeriodDetailSheet(
                                 }
                             },
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val reportData = remember(p.id, summarySpends, accounts) {
+                            buildPeriodReportData(
+                                title = context.getString(R.string.period_report_title),
+                                summary = buildPeriodSummary(
+                                    startDate = p.startDate,
+                                    finishDate = p.finishDate,
+                                    actualFinishDate = p.actualFinishDate,
+                                    budget = p.budget,
+                                    spends = summarySpends,
+                                ),
+                                spends = summarySpends,
+                                accountNames = accounts.associate { it.id to it.name },
+                                currencyCode = p.currencyCode,
+                            )
+                        }
+                        val exportFileName = buildAutoExportFileName(
+                            stringResource(R.string.export_to_csv_file_name),
+                            p.startDate.toLocalDate(),
+                            p.finishDate.toLocalDate(),
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    pendingReport = reportData
+                                    pdfExportLauncher.launch("$exportFileName.pdf")
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.period_report_export_pdf))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    pendingReport = reportData
+                                    xlsxExportLauncher.launch("$exportFileName.xlsx")
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.period_report_export_excel))
+                            }
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { showDeleteDialog = true },

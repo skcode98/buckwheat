@@ -37,6 +37,7 @@ import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.wallet.rememberImportCSV
+import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
 
 const val SETTINGS_SHEET = "settings"
 
@@ -252,6 +253,13 @@ fun Settings(
                             com.danilkinkin.buckwheat.data.PathState(SCREENSHOT_IMPORT_SHEET)
                         )
                     },
+                    endIcon = painterResource(R.drawable.ic_arrow_right),
+                )
+                val importStatement = rememberImportStatement()
+                TextRow(
+                    icon = painterResource(R.drawable.ic_file_download),
+                    text = stringResource(R.string.statement_import_title),
+                    modifier = Modifier.clickable { importStatement() },
                     endIcon = painterResource(R.drawable.ic_arrow_right),
                 )
                 TextRow(
