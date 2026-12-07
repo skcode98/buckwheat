@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.danilkinkin.buckwheat.agent.engine.EngineState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,10 @@ fun AgentChatSheet(
     val streaming by viewModel.streaming.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
     val localAiEnabled by viewModel.localAiEnabled.collectAsState()
+    val engineState by viewModel.engineState.collectAsState()
+    LaunchedEffect(localAiEnabled) {
+        if (localAiEnabled) viewModel.checkEngineAvailability()
+    }
     val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
     val roleFilter by viewModel.roleFilter.collectAsState()
     val pendingDraft by viewModel.pendingDraft.collectAsState()
@@ -217,9 +222,21 @@ fun AgentChatSheet(
                 }
             }
 
-            if (!localAiEnabled) {
+            // Honest AI state: “off” alone hid the common cases (enabled but model not
+            // downloaded / still loading / failed to load), which made every answer
+            // look predefined with no explanation.
+            val aiBanner = when {
+                !localAiEnabled -> stringResource(R.string.local_ai_chat_model_off)
+                engineState is EngineState.NotDownloaded ->
+                    stringResource(R.string.local_ai_chat_model_not_downloaded)
+                engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
+                engineState is EngineState.Error ->
+                    stringResource(R.string.local_ai_chat_model_error, (engineState as EngineState.Error).message)
+                else -> null
+            }
+            if (aiBanner != null) {
                 Text(
-                    text = stringResource(R.string.local_ai_chat_model_off),
+                    text = aiBanner,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),

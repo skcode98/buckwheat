@@ -665,6 +665,7 @@
   <string name="local_ai_model_waiting">Waiting to start… connect to Wi-Fi, or turn off “Wi-Fi only” below to use mobile data</string>
   <string name="local_ai_chat_model_not_downloaded">AI model is not downloaded yet. Answers below are factual summaries. Download a model in Settings → On-device AI assistant to get AI-written answers.</string>
   <string name="local_ai_chat_model_loading">AI model is loading…</string>
+  <string name="local_ai_chat_model_error">AI model could not be loaded (%1$s). Answers below are factual summaries generated on this device without AI narration.</string>
   <string name="local_ai_license_gated_note">Note: if this model is gated on the publisher’s server, the in-app download may be refused — you can download the .litertlm file in a browser instead and use “Import model file” below.</string>
   <string name="local_ai_download">Download</string>
   <string name="local_ai_cancel_download">Cancel download</string>

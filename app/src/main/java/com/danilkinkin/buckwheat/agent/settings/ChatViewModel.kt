@@ -123,6 +123,15 @@ class ChatViewModel @Inject constructor(
     val localAiEnabled: StateFlow<Boolean> = settingsRepository.isLocalAiEnabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    // Engine lifecycle for the chat banner: off / not-downloaded / loading / failed
+    // must be distinguishable, otherwise every answer silently looks "predefined".
+    val engineState: StateFlow<EngineState> = engine.state
+
+    // Last model whose native load failed, with the attempt time. Without this guard
+    // EVERY chat message paid a multi-second failed load before the template answer.
+    private var lastLoadFailureModelId: String? = null
+    private var lastLoadFailureAtMillis: Long = 0L
+
     private val pendingDraftState = MutableStateFlow<PendingTransactionDraft?>(null)
     val pendingDraft: StateFlow<PendingTransactionDraft?> = pendingDraftState
 
@@ -559,14 +568,38 @@ class ChatViewModel @Inject constructor(
 
     private suspend fun loadEngineIfNeeded() {
         if (!settingsRepository.isLocalAiEnabled().first()) return
-        if (engine.state.value is EngineState.Ready) return
+        val current = engine.state.value
+        if (current is EngineState.Ready || current is EngineState.Loading) return
         val model = ModelCatalog.byId(settingsRepository.getLocalAiModelId().first())
-        if (!modelStore.isInstalled(model)) return
+        if (!modelStore.isInstalled(model)) {
+            // Sets EngineState.NotDownloaded so the chat banner can say so honestly
+            // instead of silently answering with templates.
+            engine.load(model)
+            return
+        }
+        if (current is EngineState.Error &&
+            lastLoadFailureModelId == model.id &&
+            System.currentTimeMillis() - lastLoadFailureAtMillis < LOAD_FAILURE_COOLDOWN_MS
+        ) {
+            return
+        }
         val backend = runCatching {
             AgentBackend.valueOf(settingsRepository.getLocalAiBackend().first())
         }.getOrDefault(AgentBackend.AUTO)
         val bigContext = settingsRepository.isLocalAiBigContext().first()
-        engine.load(model, backend, bigContext)
+        val result = engine.load(model, backend, bigContext)
+        if (result is EngineState.Error) {
+            lastLoadFailureModelId = model.id
+            lastLoadFailureAtMillis = System.currentTimeMillis()
+        } else {
+            lastLoadFailureModelId = null
+        }
+    }
+
+    // Called when the chat opens with AI enabled: resolves NotDownloaded promptly and
+    // pre-warms an installed model so the first answer is not delayed by the load.
+    fun checkEngineAvailability() {
+        viewModelScope.launch { loadEngineIfNeeded() }
     }
 
     private suspend fun refreshArtifacts(conversationId: Long) {
@@ -582,5 +615,6 @@ class ChatViewModel @Inject constructor(
 
         private const val NEW_CHAT_TITLE = "New chat"
         private const val MAX_TITLE_CHARS = 40
+        private const val LOAD_FAILURE_COOLDOWN_MS = 120_000L
     }
 }
