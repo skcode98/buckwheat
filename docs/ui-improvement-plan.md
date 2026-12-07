@@ -24,6 +24,6 @@ Problems: model rows are flat text+TextButton lines; unsupported warning is bare
 - [x] Bulk bar (`History.kt`): leading icons (label for Category, delete for Delete) in bar buttons; keep `statusBarsPadding()`
 
 ## Final
-- [ ] Full `testDebugUnitTest` (via CI) green on final HEAD
+- [x] Full `testDebugUnitTest` (via CI) green on final HEAD — Build `47773336059`, Tests `47773336112` on `319ff71d`
 - [x] Emulator screenshots spot-checked per slice
-- [ ] Record slice SHAs below
+- [x] Record slice SHAs below — A `32972041`, B `a879ac40`, C `713bb9f5`, plan ticks `319ff71d`
