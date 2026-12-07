@@ -1,0 +1,59 @@
+# Improvement plan — all remaining fixes/features (tracked)
+
+Baseline: `f6fc58c8` (Items 1–4 + 8 emulator fixes + UI polish A–C done, CI green).
+Order: correctness pack → DB-backed features → intelligence → polish → bigger swings. Each slice: implement → compile → targeted tests (+ emulator spot-check for UI) → commit. Push + CI watch at milestones (after S2, S5, final).
+
+## S1 Correctness pack
+- [x] Central `SpendsRepository.getPeriodSpent()` (spent + spentFromDailyBudget); replace ad-hoc sums / raw `getSpent()` call sites (`AgentTools` first)
+- [x] Insights daily average: active-days denominator instead of 30-day window (less twitchy unusual-spend alerts); update tests
+- [x] Hide chat FAB while snackbar visible (derived currentSnackbarData) — snackbar Undo reachable
+- [x] Editor: auto-store effective account (selector sets default account into `currentAccountId` on load; commits no longer rely on null→default resolution)
+
+## S2 Account transfers (DB v21)
+- [ ] `transactions.to_account_id` + `archived_transactions.to_account_id` (manual migration 20→21, schema 21.json); `Transaction.toAccountId`
+- [ ] `AccountBalances`: TRANSFER moves from→to, excluded from spent/income totals; backup codec `toAccountId` (tolerant)
+- [ ] `SpendsRepository.transfer(fromId, toId, amount, date, comment)` — direct insert, no budget counters
+- [ ] `AccountsSheet`: Transfer action (≥2 accounts): from/to chips + amount → creates transfer; History row shows destination account
+
+## S3 Pending capture intelligence
+- [ ] Parser: extract account hint (last-4 digits from `a/c XX1234` / card ending) — unit tests
+- [ ] `accounts.last4_digits` (same v21 migration, default ''); Accounts form field for it
+- [ ] `pending_captures.account_id` (v21): matched on insert (hint ↔ last4), editable in sheet
+- [ ] Pending sheet: account chips + category chips; confirm writes tx with account+category
+
+## S4 Recurring auto-suggest
+- [ ] Pure detector: merchant-key groups, ≥3 occurrences ~monthly (±6d), amount within ±5% of median → suggestion
+- [ ] `RecurringPaymentsSheet`: "Suggested recurring" section, one-tap create template; unit tests
+
+## S5 Budget intelligence: safe-to-spend + forecast alerts
+- [ ] Pure `SafeToSpend` calculator: (budget − period spent − recurring due ≤7d) / days remaining, minus today's spend so far
+- [ ] Home surface for safe-to-spend (under "For today" pill area) + chat answer support
+- [ ] InsightsEngine: end-of-period projection > budget (elapsed ≥30%) → proactive insight via existing worker; tests
+
+## S6 Polish pack
+- [ ] Settings search field filtering rows
+- [ ] History search: amount min/max filter (SearchHistorySheet)
+- [ ] Accessibility: custom editor keyboard icon keys get contentDescriptions; audit new-sheet icon buttons
+
+## S7 Chat actions v2
+- [ ] `delete last spend` intent → delete most recent SPENT + undo row (reuse undo machinery, restore via addSpent)
+- [ ] Verify `add income …` confirm-card path e2e (regex already supports)
+- [ ] "Why is X higher?" delta intent: category vs previous period (existing compare aggregator), templated answer + tests
+
+## S8 Encrypted backup
+- [ ] AES-GCM + PBKDF2 export (magic header), import prompts password when encrypted; wrong-password error path; crypto round-trip tests
+
+## S9 PDF statement import
+- [ ] PdfRenderer page render → ML Kit OCR (existing dep) → line parser (date + description + amount[s]) → reuse import preview/dedupe
+- [ ] Pure line-parser unit tests with sample OCR text (accuracy best-effort, documented)
+
+## S10 Scheduled PDF/XLSX auto-export
+- [ ] Period-finish auto-export writes PDF + XLSX alongside CSV into the stored SAF folder
+
+## S11 Baseline profiles
+- [ ] Add `profileinstaller`; attempt profile generation on emulator; if generator unavailable, document deferral (needs device calibration)
+
+## Final
+- [ ] Full test suite via CI green on final HEAD
+- [ ] Emulator spot-checks per UI slice (S2 transfer, S3 pending, S5 home, S6 search, S9 import)
+- [ ] Record slice SHAs

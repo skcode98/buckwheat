@@ -186,6 +186,13 @@ class SpendsRepository @Inject constructor(
         (it[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
+    // True period spend total: the rolled-over counter plus today's spends (which live in
+    // spentFromDailyBudget until the day rollover merges them into spent). Prefer this
+    // over getSpent() anywhere a single "spent this period" figure is shown or sent.
+    fun getPeriodSpent() = combine(getSpent(), getSpentFromDailyBudget()) { spent, todaySpent ->
+        (spent + todaySpent).setScale(2, RoundingMode.HALF_EVEN)
+    }
+
     fun getStartPeriodDate() = context.budgetDataStore.data.map {
         it[startPeriodDateStoreKey]?.let { value -> Date(value) } ?: getCurrentDateUseCase()
     }

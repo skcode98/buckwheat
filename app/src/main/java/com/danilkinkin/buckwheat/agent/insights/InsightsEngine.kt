@@ -31,8 +31,12 @@ object InsightsEngine {
             !day.isBefore(windowStart) && !day.isAfter(today)
         }
         if (monthSpends.isEmpty()) return emptyList()
+        // Average over days that actually had spend, not the whole 30-day window:
+        // a single purchase in an otherwise quiet month is not "unusual", but dividing
+        // by 30 made almost any single spend look like 2x the daily average.
+        val activeDays = monthSpends.map { it.date.toLocalDate() }.distinct().size.coerceAtLeast(1)
         val dailyAverage = SpendAggregator.total(monthSpends)
-            .divide(BigDecimal(30), 4, RoundingMode.HALF_UP)
+            .divide(BigDecimal(activeDays), 4, RoundingMode.HALF_UP)
         if (dailyAverage <= BigDecimal.ZERO) return emptyList()
         val threshold = dailyAverage.multiply(BigDecimal(2))
         val weekStart = today.minusDays(6)

@@ -96,7 +96,7 @@ class AiInsightViewModel @Inject constructor(
         val finishPeriodDate = spendsRepository.getFinishPeriodActualDate().first()
             ?: spendsRepository.getFinishPeriodDate().first()
             ?: getCurrentDateUseCase()
-        val spent = spendsRepository.getSpent().first()
+        val spent = spendsRepository.getPeriodSpent().first()
         val spends = spendsRepository.getAllSpends().first()
         val transactions = spendsRepository.getAllTransactions().first()
         val periods = spendsRepository.getAllBudgetPeriods().first()

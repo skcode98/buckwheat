@@ -30,10 +30,11 @@ class InsightsEngineTest {
 
     @Test
     fun anomalyAboveTwiceDailyAverageIsFlagged() {
-        val txs = listOf(
-            tx(LocalDate.of(2026, 7, 15), "1000"),
-            tx(today.minusDays(1), "201", "big purchase"),
-        )
+        // 10 active days of 50 plus a 201 purchase yesterday: active-day average is
+        // 701/11 ≈ 63.7, threshold ≈127, so 201 is flagged.
+        val txs = (0 until 10).map { i ->
+            tx(today.minusDays(20 - i.toLong()), "50")
+        } + tx(today.minusDays(1), "201", "big purchase")
         val anomalies = InsightsEngine.anomalies(txs, today)
         assertEquals(1, anomalies.size)
         assertEquals(Insight.Kind.ANOMALY, anomalies[0].kind)
@@ -42,11 +43,22 @@ class InsightsEngineTest {
 
     @Test
     fun spendExactlyTwiceDailyAverageIsNotFlagged() {
-        // Other total 1400 + candidate 100 = 1500; daily avg 50; threshold 100 == candidate.
+        // 4 active days totalling 400 (100+50+50+200): average 100, threshold 200.
+        // The 200 candidate equals (not exceeds) twice the average, so it is not flagged.
         val txs = listOf(
-            tx(LocalDate.of(2026, 7, 15), "1400"),
-            tx(today.minusDays(1), "100"),
+            tx(today.minusDays(9), "100"),
+            tx(today.minusDays(8), "50"),
+            tx(today.minusDays(7), "50"),
+            tx(today.minusDays(1), "200"),
         )
+        assertTrue(InsightsEngine.anomalies(txs, today).isEmpty())
+    }
+
+    @Test
+    fun singleSpendIsNotAnomalousAgainstItself() {
+        // One spend in the window: active-day average equals the spend itself, so it
+        // can never exceed twice the average.
+        val txs = listOf(tx(today.minusDays(1), "250"))
         assertTrue(InsightsEngine.anomalies(txs, today).isEmpty())
     }
 

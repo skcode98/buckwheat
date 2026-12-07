@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,9 +27,9 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 
 // Account picker for the editor (Item 2): a horizontally scrollable chip row under the
-// category selector. Null currentAccountId means "no explicit choice" and displays as
-// the default (first) account; tapping a chip stores that account's id explicitly, so
-// the transaction carries it into history even if the default later changes.
+// category selector. When no account has been chosen yet the default (first) account is
+// written into currentAccountId as soon as accounts load, so commits always store an
+// explicit account instead of relying on null→default resolution later.
 @Composable
 fun AccountSelector(
     editorViewModel: EditorViewModel = hiltViewModel(),
@@ -38,6 +39,12 @@ fun AccountSelector(
     val selectedId by editorViewModel.currentAccountId.collectAsStateWithLifecycle()
 
     if (accounts.isEmpty()) return
+
+    LaunchedEffect(accounts, selectedId) {
+        if (selectedId == null) {
+            editorViewModel.currentAccountId.value = accounts.first().id
+        }
+    }
 
     val effectiveId = selectedId ?: accounts.first().id
 

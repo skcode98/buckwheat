@@ -92,7 +92,7 @@ fun rememberShareSummary(
         try {
             val spends = spendsViewModel.periodSpends.value ?: emptyList()
             val budget = spendsViewModel.budget.value ?: BigDecimal.ZERO
-            val spent = spendsViewModel.spent.value ?: BigDecimal.ZERO
+            val spent = spendsViewModel.periodSpent.value ?: BigDecimal.ZERO
             val startDate = spendsViewModel.startPeriodDate.value ?: Date()
             val finishDate = spendsViewModel.finishPeriodDate.value ?: Date()
             val currency = spendsViewModel.currency.value ?: ExtendCurrency.none()

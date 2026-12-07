@@ -372,7 +372,10 @@ fun MainScreen(
         // Sheets render above this layer; hide the FAB while any sheet is open so it
         // never covers sheet controls (chat Send, switches, export buttons).
         val sheetStates by appViewModel.sheetStates.collectAsState()
-        if (sheetStates.isEmpty()) {
+        val snackbarData by remember {
+            derivedStateOf { appViewModel.snackbarHostState.currentSnackbarData }
+        }
+        if (sheetStates.isEmpty() && snackbarData == null) {
             FloatingActionButton(
                 onClick = { appViewModel.openSheet(PathState(AGENT_CHAT_SHEET)) },
                 modifier = Modifier

@@ -66,6 +66,8 @@ class SpendsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BigDecimal.ZERO)
     val spent: StateFlow<BigDecimal> = spendsRepository.getSpent()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BigDecimal.ZERO)
+    val periodSpent: StateFlow<BigDecimal> = spendsRepository.getPeriodSpent()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BigDecimal.ZERO)
     val dailyBudget: StateFlow<BigDecimal> = spendsRepository.getDailyBudget()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BigDecimal.ZERO)
     val spentFromDailyBudget: StateFlow<BigDecimal> = spendsRepository.getSpentFromDailyBudget()

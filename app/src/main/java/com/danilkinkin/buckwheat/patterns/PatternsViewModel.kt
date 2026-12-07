@@ -239,7 +239,7 @@ class PatternsViewModel @Inject constructor(
             start = start,
             finish = finish,
             budget = spendsRepository.getBudget().first(),
-            totalSpent = spendsRepository.getSpent().first(),
+            totalSpent = spendsRepository.getPeriodSpent().first(),
             isImported = false,
         )
     }

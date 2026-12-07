@@ -20,7 +20,7 @@ fun BudgetSummary(
 ) {
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
-    val spent by spendsViewModel.spent.collectAsStateWithLifecycle()
+    val spent by spendsViewModel.periodSpent.collectAsStateWithLifecycle()
     val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
 
