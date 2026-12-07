@@ -1,7 +1,9 @@
 package com.danilkinkin.buckwheat.agent.download
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelDownloaderTest {
@@ -25,5 +27,31 @@ class ModelDownloaderTest {
         assertNull(ModelDownloader.decodePartMeta(null))
         assertNull(ModelDownloader.decodePartMeta(""))
         assertNull(ModelDownloader.decodePartMeta("\n\n"))
+    }
+
+    @Test
+    fun gatedHttpCodesFailFastWithInstructions() {
+        // Gemma on Hugging Face answers 401 to anonymous downloads: retrying can never
+        // succeed, and the user must be told about the Import-file alternative.
+        for (code in listOf(401, 403)) {
+            val failure = ModelDownloader.httpFailure(code)
+            assertFalse("HTTP $code must not retry", failure.retryable)
+            assertTrue(failure.message.contains("Import model file"))
+        }
+    }
+
+    @Test
+    fun notFoundFailsFast() {
+        val failure = ModelDownloader.httpFailure(404)
+        assertFalse(failure.retryable)
+        assertTrue(failure.message.contains("404"))
+    }
+
+    @Test
+    fun serverErrorsAreRetryable() {
+        for (code in listOf(500, 502, 503)) {
+            assertTrue("HTTP $code should retry", ModelDownloader.httpFailure(code).retryable)
+        }
+        assertFalse(ModelDownloader.httpFailure(400).retryable)
     }
 }

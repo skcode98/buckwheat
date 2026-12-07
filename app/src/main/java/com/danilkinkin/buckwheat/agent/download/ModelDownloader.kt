@@ -46,7 +46,9 @@ class ModelDownloader @Inject constructor(
     sealed interface DownloadOutcome {
         data object AlreadyInstalled : DownloadOutcome
         data class Downloaded(val bytes: Long) : DownloadOutcome
-        data class Failed(val message: String) : DownloadOutcome
+        // retryable=false fails the work immediately (gated model, no storage, bad
+        // checksum): retrying those would just spin at 0% and look stuck to the user.
+        data class Failed(val message: String, val retryable: Boolean = true) : DownloadOutcome
     }
 
     suspend fun download(
@@ -57,7 +59,10 @@ class ModelDownloader @Inject constructor(
         if (modelStore.isInstalled(model)) return DownloadOutcome.AlreadyInstalled
 
         if (wifiOnly && !isOnWifi(context)) {
-            return DownloadOutcome.Failed("Wi-Fi is required for model download. Connect to Wi-Fi or turn off Wi-Fi only.")
+            return DownloadOutcome.Failed(
+                "Wi-Fi is required for model download. Connect to Wi-Fi or turn off Wi-Fi only below.",
+                retryable = false,
+            )
         }
 
         val partFile = modelStore.pendingFileFor(model)
@@ -77,7 +82,8 @@ class ModelDownloader @Inject constructor(
         if (availableBytes < requiredBytes) {
             return DownloadOutcome.Failed(
                 "Not enough free storage: need about ${requiredBytes / BYTES_PER_MB} MB, " +
-                    "have ${availableBytes / BYTES_PER_MB} MB."
+                    "have ${availableBytes / BYTES_PER_MB} MB.",
+                retryable = false,
             )
         }
 
@@ -110,9 +116,12 @@ class ModelDownloader @Inject constructor(
                     // discard the partial so the retry starts from a clean slate.
                     partFile.delete()
                     metaFile.delete()
-                    return DownloadOutcome.Failed("Download resume point was rejected; it will restart next time.")
+                    return DownloadOutcome.Failed(
+                        "Download resume point was rejected; it will restart next time.",
+                        retryable = false,
+                    )
                 }
-                else -> return DownloadOutcome.Failed("Download failed: HTTP ${connection.responseCode}")
+                else -> return httpFailure(connection.responseCode)
             }
 
             // Persist validators for the next resume. A fresh (200) response replaces the
@@ -164,7 +173,10 @@ class ModelDownloader @Inject constructor(
             if (!actualSha.equals(expectedSha, ignoreCase = true)) {
                 partFile.delete()
                 metaFile.delete()
-                return DownloadOutcome.Failed("Downloaded file failed its integrity check and was discarded.")
+                return DownloadOutcome.Failed(
+                    "Downloaded file failed its integrity check and was discarded.",
+                    retryable = false,
+                )
             }
         }
 
@@ -190,6 +202,28 @@ class ModelDownloader @Inject constructor(
         fun availableBytes(dir: File): Long = runCatching {
             StatFs(dir.absolutePath).availableBytes
         }.getOrDefault(0L)
+
+        // Maps an HTTP status to a user-visible failure. 401/403 mean the weights are
+        // gated on Hugging Face (Gemma): an anonymous download can never succeed there,
+        // so fail fast with instructions instead of retrying silently. 5xx is transient
+        // and worth the worker's bounded retries.
+        fun httpFailure(code: Int): DownloadOutcome.Failed = when (code) {
+            401, 403 -> DownloadOutcome.Failed(
+                "The model server refused the download (HTTP $code): this model is gated and " +
+                    "needs a Hugging Face account. Use the Qwen model instead, or download the " +
+                    ".litertlm file yourself in a browser and tap “Import model file”.",
+                retryable = false,
+            )
+            404 -> DownloadOutcome.Failed(
+                "Model file was not found on the server (HTTP 404). It may have moved — " +
+                    "check for an app update.",
+                retryable = false,
+            )
+            else -> DownloadOutcome.Failed(
+                "Download failed: HTTP $code",
+                retryable = code >= 500,
+            )
+        }
 
         fun metaFileFor(partFile: File): File = File(partFile.path + ".meta")
 
@@ -251,12 +285,17 @@ class ModelDownloadWorker(
                 setProgressAsync(workDataOf(KEY_PROGRESS to progress))
             }) {
                 is ModelDownloader.DownloadOutcome.Failed ->
-                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry()
+                    if (outcome.retryable && runAttemptCount < MAX_ATTEMPTS) Result.retry()
                     else Result.failure(workDataOf(KEY_ERROR to outcome.message))
                 else -> Result.success()
             }
         } catch (e: CancellationException) {
             Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
+        } catch (e: Exception) {
+            // Never let a worker exception surface as an app crash: bounded retry, then
+            // a plain failure the settings screen can show.
+            if (runAttemptCount < MAX_ATTEMPTS) Result.retry()
+            else Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Download failed")))
         }
     }
 
@@ -269,9 +308,11 @@ class ModelDownloadWorker(
         private const val UNIQUE_WORK_PREFIX = "model-download-"
 
         fun enqueue(context: Context, model: LocalModel, wifiOnly: Boolean): UUID {
+            // No battery constraint: at low battery the work would sit ENQUEUED forever
+            // at 0% with no explanation. Wi-Fi-only is the one constraint that matters
+            // for a ~500 MB download, and the UI now says when it is waiting on that.
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
                 .build()
             val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                 .setConstraints(constraints)

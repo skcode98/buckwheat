@@ -121,6 +121,8 @@ fun LocalAiSettingsSheet(
                         (state.engineState as EngineState.Ready).modelId == model.id ->
                         stringResource(R.string.local_ai_model_ready)
                     installed -> stringResource(R.string.local_ai_model_downloaded)
+                    downloading && (state.download as DownloadUiState.Running).isWaiting ->
+                        stringResource(R.string.local_ai_model_waiting)
                     downloading -> stringResource(
                         R.string.local_ai_model_downloading,
                         ((state.download as DownloadUiState.Running).progress * 100).toInt().toString(),
@@ -163,8 +165,9 @@ fun LocalAiSettingsSheet(
                                 if (model.requiresLicenseAcceptance && model.id !in state.acceptedLicenses) {
                                     licenseCandidate = model
                                 } else {
-                                    viewModel.selectModel(model.id)
-                                    viewModel.downloadSelected()
+                                    // One call: the VM persists the selection, then
+                                    // enqueues THIS model (no stale-state race).
+                                    viewModel.downloadModel(model.id)
                                 }
                             }) {
                                 Text(stringResource(R.string.local_ai_download))
@@ -172,12 +175,21 @@ fun LocalAiSettingsSheet(
                         }
                     }
                     if (downloading) {
-                        LinearProgressIndicator(
-                            progress = { (state.download as DownloadUiState.Running).progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                        )
+                        val running = state.download as DownloadUiState.Running
+                        if (running.isWaiting) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { running.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                            )
+                        }
                     }
                     if (installed && state.selectedModelId != model.id) {
                         TextButton(onClick = { viewModel.selectModel(model.id) }) {
@@ -333,15 +345,25 @@ fun LocalAiSettingsSheet(
             onDismissRequest = { licenseCandidate = null },
             title = { Text(stringResource(R.string.local_ai_license_title)) },
             text = {
-                Text("${model.displayName} is distributed under ${model.licenseName}. ${model.licenseUrl}")
+                Column {
+                    Text("${model.displayName} is distributed under ${model.licenseName}. ${model.licenseUrl}")
+                    if (model.requiresLicenseAcceptance) {
+                        Text(
+                            text = stringResource(R.string.local_ai_license_gated_note),
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.acceptLicense(model.id)
-                        viewModel.selectModel(model.id)
+                        // Accept + select + download in ONE VM call: persisting happens
+                        // before enqueueing, so the license check and the enqueued
+                        // model can never race the dialog dismissal (the old trio of
+                        // async calls read stale state and could crash on tap).
                         licenseCandidate = null
-                        viewModel.downloadSelected()
+                        viewModel.downloadModel(model.id, acceptLicenseNow = true)
                     }
                 ) {
                     Text(stringResource(R.string.local_ai_license_accept))

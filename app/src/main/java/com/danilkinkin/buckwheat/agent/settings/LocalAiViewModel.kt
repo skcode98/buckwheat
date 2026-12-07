@@ -34,7 +34,10 @@ import javax.inject.Inject
 
 sealed interface DownloadUiState {
     data object Idle : DownloadUiState
-    data class Running(val progress: Float, val workId: String) : DownloadUiState
+
+    // isWaiting=true while WorkManager holds the work ENQUEUED/BLOCKED (e.g. Wi-Fi-only
+    // on mobile data): progress stays 0 and the UI must say WHY instead of “0%”.
+    data class Running(val progress: Float, val workId: String, val isWaiting: Boolean = false) : DownloadUiState
     data class Failed(val message: String) : DownloadUiState
 }
 
@@ -205,28 +208,59 @@ class LocalAiViewModel @Inject constructor(
     }
 
     fun downloadSelected() {
-        val state = uiState.value
-        val model = ModelCatalog.byId(state.selectedModelId)
-        if (modelStore.isInstalled(model)) {
-            refreshInstalled()
-            return
-        }
-        if (!state.deviceSupported) {
-            downloadState.value = DownloadUiState.Failed(
-                "This device does not meet the minimum requirements for on-device AI (Android 11+, about 6 GB RAM and 2 GB free storage)."
-            )
-            return
-        }
-        if (model.requiresLicenseAcceptance && model.id !in state.acceptedLicenses) {
-            downloadState.value = DownloadUiState.Failed("Please accept the ${model.licenseName} before downloading.")
-            return
-        }
+        downloadModel(uiState.value.selectedModelId)
+    }
 
+    // Single entry point for every Download tap (model card + license dialog). Persists
+    // the selection (and license acceptance, when the user just accepted) and reads the
+    // Wi-Fi preference from DataStore BEFORE enqueueing, all inside one coroutine.
+    //
+    // The previous flow called selectModel() + acceptLicense() (each its own async
+    // launch) and then downloadSelected() synchronously, which read the stale uiState:
+    // tapping Gemma's Download could enqueue Qwen (or fail the license check), and any
+    // throw from WorkManager.getInstance() in the click handler crashed the app with no
+    // way to cancel. Everything here is caught and reported as Failed instead.
+    fun downloadModel(modelId: String, acceptLicenseNow: Boolean = false) {
+        val model = ModelCatalog.byId(modelId)
+        if (model.id != modelId) {
+            downloadState.value = DownloadUiState.Failed("Unknown model.")
+            return
+        }
         downloadJob?.cancel()
-        val workId: UUID = ModelDownloadWorker.enqueue(context, model, state.wifiOnly)
-        downloadState.value = DownloadUiState.Running(0f, workId.toString())
         downloadJob = viewModelScope.launch {
             try {
+                settingsRepository.setLocalAiModelId(model.id)
+                if (acceptLicenseNow) {
+                    settingsRepository.acceptLocalAiLicense(model.id)
+                }
+                withContext(Dispatchers.Default) { engine.unload() }
+
+                if (modelStore.isInstalled(model)) {
+                    downloadState.value = DownloadUiState.Idle
+                    refreshInstalled()
+                    return@launch
+                }
+                if (!deviceSupported) {
+                    downloadState.value = DownloadUiState.Failed(
+                        "This device does not meet the minimum requirements for on-device AI (Android 11+, about 6 GB RAM and 2 GB free storage)."
+                    )
+                    return@launch
+                }
+                if (model.requiresLicenseAcceptance) {
+                    val accepted = settingsRepository.getLocalAiLicenseAccepted().first()
+                    if (model.id !in accepted) {
+                        downloadState.value = DownloadUiState.Failed(
+                            "Please accept the ${model.licenseName} before downloading."
+                        )
+                        return@launch
+                    }
+                }
+
+                val wifiOnly = settingsRepository.isLocalAiWifiOnly().first()
+                val workId = withContext(Dispatchers.IO) {
+                    ModelDownloadWorker.enqueue(context, model, wifiOnly)
+                }
+                downloadState.value = DownloadUiState.Running(0f, workId.toString(), isWaiting = true)
                 ModelDownloadWorker.observe(context, workId).collect { info ->
                     if (info == null) return@collect
                     when {
@@ -240,6 +274,13 @@ class LocalAiViewModel @Inject constructor(
                             downloadState.value = DownloadUiState.Failed(message)
                             refreshInstalled()
                         }
+                        info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED -> {
+                            downloadState.value = DownloadUiState.Running(
+                                info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f),
+                                workId.toString(),
+                                isWaiting = true,
+                            )
+                        }
                         else -> {
                             val progress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f)
                             downloadState.value = DownloadUiState.Running(progress, workId.toString())
@@ -247,7 +288,10 @@ class LocalAiViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
+                // Enqueue/observe must never crash the settings screen.
                 if (downloadState.value is DownloadUiState.Running) {
+                    downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed")
+                } else {
                     downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed")
                 }
             }
@@ -256,7 +300,12 @@ class LocalAiViewModel @Inject constructor(
 
     fun cancelDownload() {
         val running = downloadState.value as? DownloadUiState.Running ?: return
-        runCatching { ModelDownloadWorker.cancel(context, UUID.fromString(running.workId)) }
+        // workId is a UUID for WorkManager downloads but the literal "saf-import" during
+        // a SAF file import: UUID.fromString("saf-import") throws, which used to crash
+        // on Cancel tap. Parse leniently.
+        runCatching { UUID.fromString(running.workId) }
+            .getOrNull()
+            ?.let { workId -> runCatching { ModelDownloadWorker.cancel(context, workId) } }
         downloadJob?.cancel()
         downloadState.value = DownloadUiState.Idle
     }
