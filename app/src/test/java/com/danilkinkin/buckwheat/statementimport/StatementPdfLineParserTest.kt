@@ -70,6 +70,19 @@ class StatementPdfLineParserTest {
     }
 
     @Test
+    fun creditWordMakesUnsignedAmountIncome() {
+        // Our own period-report PDFs print income amounts unsigned without a Cr marker;
+        // the description word must still route them to INCOME, not SPENT.
+        val result = StatementParser.parseTextLines(
+            listOf("2026-12-02 | Salary Credited | [Cash]  50000.00"),
+        )
+
+        assertEquals(1, result.rows.size)
+        assertEquals(TransactionType.INCOME, result.rows[0].type)
+        assertAmount("50000.00", result.rows[0].amount)
+    }
+
+    @Test
     fun secondDateStrippedFromDescription() {
         val result = StatementParser.parseTextLines(
             listOf("03/12/2026 04/12/2026 Groceries Mart 1,500.00"),

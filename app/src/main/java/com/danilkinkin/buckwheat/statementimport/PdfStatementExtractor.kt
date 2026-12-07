@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -28,7 +29,20 @@ suspend fun extractPdfTextLines(context: Context, uri: Uri): List<String> =
                         val height = (page.height * 2).coerceAtLeast(1)
                         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                         try {
+                            // PdfRenderer does not clear the bitmap in DISPLAY mode: without
+                            // this the page renders black-on-transparent and OCR sees nothing.
+                            bitmap.eraseColor(android.graphics.Color.WHITE)
                             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            // Diagnostic: sampled transparent pixel count (no image data logged).
+                            var transparent = 0
+                            var sampled = 0
+                            for (y in 0 until bitmap.height step 8) {
+                                for (x in 0 until bitmap.width step 8) {
+                                    if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) == 0) transparent++
+                                    sampled++
+                                }
+                            }
+                            Log.i("PdfStatementExtractor", "page $pageIndex transparentSamples=$transparent/$sampled")
                             lines += recognizeLineTexts(bitmap)
                         } finally {
                             bitmap.recycle()
@@ -39,6 +53,8 @@ suspend fun extractPdfTextLines(context: Context, uri: Uri): List<String> =
                 }
             }
         } ?: throw IllegalStateException("Unable to open selected PDF file")
+        // Count only — OCR line contents are financial data and must not hit logcat.
+        Log.i("PdfStatementExtractor", "OCR lines extracted: ${lines.size}")
         lines
     }
 

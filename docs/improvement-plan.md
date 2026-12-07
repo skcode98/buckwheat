@@ -46,6 +46,7 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 ## S9 PDF statement import
 - [x] PdfRenderer page render → ML Kit OCR (existing dep) → line parser (date + description + amount[s]) → reuse import preview/dedupe
 - [x] Pure line-parser unit tests with sample OCR text (accuracy best-effort, documented)
+- [x] Emulator fix: pre-fill bitmap white (PdfRenderer DISPLAY mode doesn't clear; transparent page OCRs to 0 lines) + income-word routing for unsigned credit lines
 
 ## S10 Scheduled PDF/XLSX auto-export
 - [x] Period-finish auto-export writes PDF + XLSX alongside CSV into the stored SAF folder

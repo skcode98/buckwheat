@@ -102,6 +102,7 @@ object StatementParser {
                 firstMatch.value.trimStart().startsWith("+") -> TransactionType.INCOME
                 DR_TOKEN_REGEX.containsMatchIn(line) -> TransactionType.SPENT
                 CR_TOKEN_REGEX.containsMatchIn(line) -> TransactionType.INCOME
+                INCOME_WORD_REGEX.containsMatchIn(line) -> TransactionType.INCOME
                 else -> TransactionType.SPENT
             }
             var description = line.substring(dateMatch.range.last + 1, firstMatch.range.first)
@@ -196,6 +197,7 @@ object StatementParser {
     private val AMOUNT_TOKEN_REGEX = Regex("""\(?-?\+?[\d][\d,]*(?:\.\d{2})\)?""")
     private val DR_TOKEN_REGEX = Regex("""(?i)\bdr\.?\b""")
     private val CR_TOKEN_REGEX = Regex("""(?i)\bcr\.?\b""")
+    private val INCOME_WORD_REGEX = Regex("""(?i)\b(credited|received|deposited|refund)\b""")
     private val BALANCE_LINE_MARKERS = listOf(
         "opening balance", "closing balance", "balance b/f", "brought forward", "carried forward",
     )
