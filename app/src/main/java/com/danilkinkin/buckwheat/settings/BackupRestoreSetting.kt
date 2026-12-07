@@ -7,8 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,9 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.backup.BackupCrypto
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
@@ -42,6 +47,9 @@ fun BackupRestoreSetting(
     val snackBarBackupFailed = stringResource(R.string.backup_failed)
 
     var isExporting by remember { mutableStateOf(false) }
+    var showExportPasswordDialog by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf("") }
+    var pendingPassword by remember { mutableStateOf("") }
 
     val launchRestore = restoreBackupFlow(
         appViewModel = appViewModel,
@@ -64,7 +72,14 @@ fun BackupRestoreSetting(
                     isExporting = false
                     return@launch
                 }
-                output.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                val plainBytes = json.toByteArray(Charsets.UTF_8)
+                val bytes = if (pendingPassword.isNotBlank()) {
+                    BackupCrypto.encrypt(plainBytes, pendingPassword)
+                } else {
+                    plainBytes
+                }
+                pendingPassword = ""
+                output.use { it.write(bytes) }
                 appViewModel.showSnackbar(snackBarBackupSuccess)
             } catch (e: Exception) {
                 context.errorForReport = e.stackTraceToString()
@@ -83,8 +98,7 @@ fun BackupRestoreSetting(
             { CircularProgressIndicator(strokeWidth = 2.dp) }
         } else null,
         modifier = Modifier.clickable(enabled = !isExporting) {
-            val fileName = "buckwheat-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(LocalDate.now())}.json"
-            createBackupLauncher.launch(fileName)
+            showExportPasswordDialog = true
         },
     )
     TextRow(
@@ -93,4 +107,47 @@ fun BackupRestoreSetting(
         endIcon = painterResource(R.drawable.ic_arrow_right),
         modifier = Modifier.clickable { launchRestore() },
     )
+
+    if (showExportPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showExportPasswordDialog = false
+                exportPassword = ""
+            },
+            title = { Text(stringResource(R.string.backup_encrypt_title)) },
+            text = {
+                OutlinedTextField(
+                    value = exportPassword,
+                    onValueChange = { exportPassword = it },
+                    label = { Text(stringResource(R.string.backup_password_hint)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingPassword = exportPassword
+                        showExportPasswordDialog = false
+                        exportPassword = ""
+                        val date = DateTimeFormatter.ofPattern("yyyy-MM-dd").format(LocalDate.now())
+                        val extension = if (pendingPassword.isNotBlank()) "bwenc" else "json"
+                        createBackupLauncher.launch("buckwheat-backup-$date.$extension")
+                    },
+                ) {
+                    Text(stringResource(R.string.backup_encrypt_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showExportPasswordDialog = false
+                        exportPassword = ""
+                    },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }

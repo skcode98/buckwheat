@@ -9,6 +9,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,8 +21,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.backup.BackupCrypto
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,9 @@ fun restoreBackupFlow(
 
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    var pendingEncryptedBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
+    var passwordText by remember { mutableStateOf("") }
     var isRestoring by remember { mutableStateOf(false) }
 
     fun handleSelectedBackup(uri: Uri?) {
@@ -76,15 +82,20 @@ fun restoreBackupFlow(
                 Log.i("BackupRestore", "Backup file selected; reading content")
                 // Reading a possibly large backup file must never run on the main thread,
                 // otherwise the UI blocks and the system reports an ANR.
-                val json = withContext(Dispatchers.IO) {
+                val bytes = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)
-                        ?.bufferedReader(Charsets.UTF_8)
-                        ?.use { it.readText() }
+                        ?.use { it.readBytes() }
                         ?: throw IllegalStateException("Unable to open selected backup file")
                 }
 
-                pendingRestoreJson = json
-                showRestoreConfirm = true
+                if (BackupCrypto.isEncrypted(bytes)) {
+                    pendingEncryptedBytes = bytes
+                    passwordText = ""
+                    showPasswordDialog = true
+                } else {
+                    pendingRestoreJson = bytes.toString(Charsets.UTF_8)
+                    showRestoreConfirm = true
+                }
             } catch (e: Exception) {
                 Log.e("BackupRestore", "Failed to read selected backup file", e)
                 context.errorForReport = e.stackTraceToString()
@@ -115,6 +126,61 @@ fun restoreBackupFlow(
         openBackupLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
             onResult = ::handleSelectedBackup,
+        )
+    }
+
+    if (showPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showPasswordDialog = false
+                pendingEncryptedBytes = null
+                passwordText = ""
+            },
+            title = { Text(stringResource(R.string.backup_password_title)) },
+            text = {
+                OutlinedTextField(
+                    value = passwordText,
+                    onValueChange = { passwordText = it },
+                    label = { Text(stringResource(R.string.backup_password_hint)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val bytes = pendingEncryptedBytes ?: return@TextButton
+                        coroutineScope.launch {
+                            try {
+                                val json = withContext(Dispatchers.IO) {
+                                    BackupCrypto.decrypt(bytes, passwordText)
+                                        .toString(Charsets.UTF_8)
+                                }
+                                pendingRestoreJson = json
+                                pendingEncryptedBytes = null
+                                passwordText = ""
+                                showPasswordDialog = false
+                                showRestoreConfirm = true
+                            } catch (e: Exception) {
+                                appViewModel.showSnackbar(snackBarRestoreInvalid)
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.backup_unlock))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showPasswordDialog = false
+                        pendingEncryptedBytes = null
+                        passwordText = ""
+                    },
+                ) {
+                    Text(stringResource(R.string.restore_cancel))
+                }
+            },
         )
     }
 

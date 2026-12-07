@@ -41,7 +41,7 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] "Why is X higher?" delta intent: category vs previous period (existing compare aggregator), templated answer + tests
 
 ## S8 Encrypted backup
-- [ ] AES-GCM + PBKDF2 export (magic header), import prompts password when encrypted; wrong-password error path; crypto round-trip tests
+- [x] AES-GCM + PBKDF2 export (magic header), import prompts password when encrypted; wrong-password error path; crypto round-trip tests
 
 ## S9 PDF statement import
 - [ ] PdfRenderer page render → ML Kit OCR (existing dep) → line parser (date + description + amount[s]) → reuse import preview/dedupe
