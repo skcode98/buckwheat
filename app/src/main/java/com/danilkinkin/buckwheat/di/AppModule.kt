@@ -21,7 +21,7 @@ object AppModule {
         DatabaseModule::class.java,
         "buckwheat-db",
     )
-        // No fallbackToDestructiveMigration: manual (4->16) + auto (1->4, 7->8, 16->18)
+        // No fallbackToDestructiveMigration: manual (4->16, 18->19) + auto (1->4, 7->8, 16->18)
         // migrations cover every version step, so a mismatch must fail loudly instead
         // of silently wiping user data.
         .addMigrations(*DatabaseModule.MANUAL_MIGRATIONS)
@@ -62,4 +62,8 @@ object AppModule {
     @Singleton
     @Provides
     fun provideAgentArtifactDao(db: DatabaseModule) = db.agentArtifactDao()
+
+    @Singleton
+    @Provides
+    fun providePendingCaptureDao(db: DatabaseModule) = db.pendingCaptureDao()
 }

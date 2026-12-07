@@ -60,6 +60,10 @@ val categoryCapNotifiedStoreKey = stringPreferencesKey("categoryCapNotified")
 val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
 val autoExportEnabledStoreKey = booleanPreferencesKey("autoExportEnabled")
 val recurringAutoApplyModeStoreKey = stringPreferencesKey("recurringAutoApplyMode")
+// Notification auto-capture (Item 1). Off by default: the listener service ignores every
+// notification until the user enables this AND grants notification-listener access in
+// system settings. Parsed captures stay pending until the user confirms them.
+val notificationAutoCaptureEnabledStoreKey = booleanPreferencesKey("notificationAutoCaptureEnabled")
 // App lock keys moved to AppLockRepository (com.danilkinkin.buckwheat.data)
 
 const val RECURRING_ALERT_DEFAULT_HOUR = 9
@@ -261,6 +265,10 @@ class SettingsRepository @Inject constructor(
         it[periodFinishEnabledStoreKey] ?: false
     }
 
+    fun isNotificationAutoCaptureEnabled() = context.settingsDataStore.data.map {
+        it[notificationAutoCaptureEnabledStoreKey] ?: false
+    }
+
     // How due recurring payments are recorded. Defaults to SILENT to preserve the historical
     // auto-apply behavior until the user opts into Ask/Off from the Recurring Payments sheet.
     fun getRecurringAutoApplyMode() = context.settingsDataStore.data.map {
@@ -357,6 +365,12 @@ class SettingsRepository @Inject constructor(
     suspend fun switchPeriodFinishEnabled(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[periodFinishEnabledStoreKey] = enabled
+        }
+    }
+
+    suspend fun switchNotificationAutoCaptureEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[notificationAutoCaptureEnabledStoreKey] = enabled
         }
     }
 

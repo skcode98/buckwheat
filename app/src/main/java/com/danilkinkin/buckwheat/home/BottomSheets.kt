@@ -44,6 +44,8 @@ import com.danilkinkin.buckwheat.agent.settings.LocalAiChartSheet
 import com.danilkinkin.buckwheat.agent.settings.LocalAiSettingsSheet
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.ScreenshotImportSheet
+import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
+import com.danilkinkin.buckwheat.capture.PendingCapturesSheet
 import com.danilkinkin.buckwheat.wallet.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -396,6 +398,12 @@ fun BottomSheets(
         name = SCREENSHOT_IMPORT_SHEET,
     ) {
         ScreenshotImportSheet()
+    }
+
+    BottomSheetWrapper(
+        name = PENDING_CAPTURES_SHEET,
+    ) {
+        PendingCapturesSheet()
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

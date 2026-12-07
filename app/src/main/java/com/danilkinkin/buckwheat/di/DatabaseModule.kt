@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.danilkinkin.buckwheat.data.dao.AgentArtifactDao
 import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
 import com.danilkinkin.buckwheat.data.dao.AgentMessageDao
+import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
@@ -16,6 +17,7 @@ import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.AgentArtifact
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
+import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
@@ -199,9 +201,31 @@ class AutoMigration16to17 : AutoMigrationSpec
 )
 class AutoMigration17to18 : AutoMigrationSpec
 
+// Create pending_captures for notification auto-capture (Item 1): parsed money movements
+// waiting for explicit user confirmation before they become transactions.
+val AutoMigration18to19: Migration = object : Migration(18, 19) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `pending_captures` " +
+                    "(`package_name` TEXT NOT NULL, " +
+                    "`amount` TEXT NOT NULL, " +
+                    "`type` TEXT NOT NULL, " +
+                    "`merchant` TEXT NOT NULL, " +
+                    "`currency_code` TEXT, " +
+                    "`detected_at` INTEGER NOT NULL, " +
+                    "`dedup_key` TEXT NOT NULL, " +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_captures_dedup_key` " +
+                    "ON `pending_captures`(`dedup_key`)"
+        )
+    }
+}
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class],
-    version = 18,
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class],
+    version = 19,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -233,11 +257,13 @@ abstract class DatabaseModule : RoomDatabase() {
 
     abstract fun agentArtifactDao(): AgentArtifactDao
 
+    abstract fun pendingCaptureDao(): PendingCaptureDao
+
     companion object {
         val MANUAL_MIGRATIONS = arrayOf<Migration>(
             AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9,
             AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13,
-            AutoMigration13to14, AutoMigration14to15, AutoMigration15to16
+            AutoMigration13to14, AutoMigration14to15, AutoMigration15to16, AutoMigration18to19
         )
     }
 }

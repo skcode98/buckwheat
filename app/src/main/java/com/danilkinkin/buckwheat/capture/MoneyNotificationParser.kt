@@ -1,0 +1,189 @@
+package com.danilkinkin.buckwheat.capture
+
+import com.danilkinkin.buckwheat.data.entities.TransactionType
+import java.math.BigDecimal
+import java.util.Locale
+
+/** A money movement extracted from a notification. Raw notification text never leaves the parser. */
+data class ParsedCapture(
+    val amount: BigDecimal,
+    val type: TransactionType,
+    val merchant: String,
+    val currencyCode: String?,
+    val dedupKey: String,
+)
+
+/**
+ * Pure parser turning bank/payment notification text into a pending capture.
+ *
+ * Security posture:
+ * - Only amounts next to a spend/income cue are accepted; balance-only alerts are rejected.
+ * - OTP/verification texts are rejected before any amount scan.
+ * - The returned value contains only the parsed amount/merchant/currency — callers must not
+ *   persist or log the raw notification text.
+ */
+object MoneyNotificationParser {
+
+    private val otpCues = listOf(
+        "otp", "one-time", "one time password", "verification code", "verify your",
+        "code is", "pin is", "do not share", "never share",
+    )
+
+    // Strong verbs decide the direction. Checked in order: debited/spent beats credited
+    // only when both appear and the debited amount is closer (handled by distance below).
+    private val spentCues = listOf(
+        "debited", "spent", "paid to", "payment of", "withdrawn", "you paid", "purchase of",
+    )
+    private val incomeCues = listOf(
+        "credited", "received", "deposited", "you received", "refund",
+    )
+
+    private val currencyPrefix = """(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)"""
+    private val amountBody = """[0-9][0-9,]*(?:\.[0-9]{1,2})?"""
+    private val markedAmountRegex =
+        Regex("""([+\-−]?)\s*$currencyPrefix\s*($amountBody)""", RegexOption.IGNORE_CASE)
+    private val plainAmountRegex = Regex("""[0-9][0-9,]*(?:\.[0-9]{1,2})?""")
+    private val codeAfterRegex = Regex("""[0-9][0-9,]*(?:\.[0-9]{1,2})?\s*(INR|USD|EUR|GBP)\b""", RegexOption.IGNORE_CASE)
+
+    private val symbolToCode = mapOf(
+        "₹" to "INR", "$" to "USD", "€" to "EUR", "£" to "GBP",
+        "rs" to "INR", "rs." to "INR",
+    )
+
+    private data class AmountHit(
+        val value: BigDecimal,
+        val start: Int,
+        val sign: String,
+        val currencyCode: String?,
+    )
+
+    fun parse(
+        packageName: String,
+        title: String,
+        text: String,
+        detectedAtEpochMillis: Long,
+    ): ParsedCapture? {
+        val combined = "$title $text"
+        val lower = combined.lowercase(Locale.ROOT)
+        if (otpCues.any { it in lower }) return null
+
+        val spentIdx = spentCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
+        val incomeIdx = incomeCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
+        if (spentIdx.isEmpty() && incomeIdx.isEmpty()) {
+            // An explicit sign on a currency amount ("-€45.00", "+$10") is itself a cue.
+            val signed = Regex("""[+\-−]\s*$currencyPrefix""", RegexOption.IGNORE_CASE)
+            if (!signed.containsMatchIn(combined)) return null
+        }
+
+        val hit = pickAmount(combined, spentIdx + incomeIdx) ?: return null
+        if (hit.value <= BigDecimal.ZERO) return null
+        if (hit.value > MAX_AMOUNT) return null
+
+        // Direction: explicit sign wins; otherwise the cue nearest the chosen amount decides.
+        val type = when {
+            hit.sign == "-" || hit.sign == "−" -> TransactionType.SPENT
+            hit.sign == "+" -> TransactionType.INCOME
+            spentIdx.isEmpty() -> TransactionType.INCOME
+            incomeIdx.isEmpty() -> TransactionType.SPENT
+            else -> {
+                val dSpent = spentIdx.minOf { kotlin.math.abs(it - hit.start) }
+                val dIncome = incomeIdx.minOf { kotlin.math.abs(it - hit.start) }
+                if (dIncome < dSpent) TransactionType.INCOME else TransactionType.SPENT
+            }
+        }
+
+        val merchant = extractMerchant(title, text, type, packageName)
+        val minuteBucket = detectedAtEpochMillis / 60_000L
+        val dedupKey = "$packageName|${hit.value.toPlainString()}|${merchant.lowercase(Locale.ROOT)}|$minuteBucket"
+        return ParsedCapture(
+            amount = hit.value,
+            type = type,
+            merchant = merchant,
+            currencyCode = hit.currencyCode,
+            dedupKey = dedupKey,
+        )
+    }
+
+    private val MAX_AMOUNT = BigDecimal("999999999999")
+
+    private fun pickAmount(text: String, cuePositions: List<Int>): AmountHit? {
+        val marked = markedAmountRegex.findAll(text).mapNotNull { m ->
+            val raw = m.groupValues[3].replace(",", "")
+            val value = raw.toBigDecimalOrNull() ?: return@mapNotNull null
+            val prefix = m.groupValues[2].lowercase(Locale.ROOT)
+            AmountHit(
+                value = value,
+                start = m.range.first,
+                sign = m.groupValues[1],
+                currencyCode = symbolToCode[prefix] ?: prefix.uppercase(Locale.ROOT),
+            )
+        }.toList()
+        if (marked.isNotEmpty()) {
+            // The amount closest to a direction cue is the transaction amount; balances
+            // mentioned elsewhere in the same alert lose.
+            return marked.minByOrNull { hit ->
+                cuePositions.minOfOrNull { kotlin.math.abs(it - hit.start) } ?: Int.MAX_VALUE
+            } ?: marked.first()
+        }
+
+        val codeAfter = codeAfterRegex.find(text)
+        if (codeAfter != null) {
+            val raw = codeAfter.value.filter { it.isDigit() || it == '.' }
+            val value = raw.toBigDecimalOrNull()
+            if (value != null) {
+                return AmountHit(value, codeAfter.range.first, "", codeAfter.groupValues[1].uppercase(Locale.ROOT))
+            }
+        }
+
+        // No currency marker: accept a single plausible decimal amount only.
+        val plain = plainAmountRegex.findAll(text).mapNotNull { m ->
+            val token = m.value
+            if (!token.contains('.')) return@mapNotNull null
+            val value = token.replace(",", "").toBigDecimalOrNull() ?: return@mapNotNull null
+            if (value <= BigDecimal.ZERO) return@mapNotNull null
+            AmountHit(value, m.range.first, "", null)
+        }.toList()
+        return plain.singleOrNull()
+    }
+
+    private fun extractMerchant(
+        title: String,
+        text: String,
+        type: TransactionType,
+        packageName: String,
+    ): String {
+        val patterns = if (type == TransactionType.SPENT) {
+            listOf(
+                Regex("""\bat\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})"""),
+                Regex("""\bpaid to\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),
+                Regex("""\bto\s+([A-Z][A-Za-z0-9 .&'\-]{1,39})"""),
+            )
+        } else {
+            listOf(
+                Regex("""\bfrom\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),
+                Regex("""\bat\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})"""),
+            )
+        }
+        val source = if (text.isNotBlank()) text else title
+        for (pattern in patterns) {
+            val raw = pattern.find(source)?.groupValues?.get(1)?.trim() ?: continue
+            val cleaned = raw
+                .substringBefore(" on ")
+                .substringBefore('.')
+                .substringBefore(',')
+                .substringBefore(" via ")
+                .substringBefore(" using ")
+                .trim()
+                .trimEnd('-', ' ')
+            if (cleaned.length >= 2) return cleaned.take(40)
+        }
+        val fallback = title.trim().substringBefore('.').trim()
+        val genericTitles = setOf("bank alert", "payment alert", "notification", "alert", "upi")
+        return when {
+            fallback.length >= 2 && fallback.lowercase(Locale.ROOT) !in genericTitles -> fallback.take(40)
+            else -> packageName.substringAfterLast('.').replace('_', ' ').trim()
+                .ifBlank { "Payment" }
+                .take(40)
+        }
+    }
+}

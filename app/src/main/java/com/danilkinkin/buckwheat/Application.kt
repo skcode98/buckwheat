@@ -15,6 +15,7 @@ import com.danilkinkin.buckwheat.notifications.RecurringPaymentAlertReceiver
 import com.danilkinkin.buckwheat.notifications.AutoExportReceiver
 import com.danilkinkin.buckwheat.notifications.PeriodFinishReceiver
 import com.danilkinkin.buckwheat.notifications.SpendDigestReceiver
+import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.widget.extend.ExtendWidgetReceiver
 import com.danilkinkin.buckwheat.widget.minimal.MinimalWidgetReceiver
@@ -198,6 +199,15 @@ class Application : Application(), Configuration.Provider {
             )
             bubbleChannel.setShowBadge(false)
             notificationManager.createNotificationChannel(bubbleChannel)
+
+            val moneyCaptureChannel = NotificationChannel(
+                PendingCaptureNotifier.CHANNEL_ID,
+                getString(R.string.pending_capture_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.pending_capture_channel_description)
+            }
+            notificationManager.createNotificationChannel(moneyCaptureChannel)
         }
     }
 }

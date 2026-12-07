@@ -54,6 +54,7 @@ fun NotificationsSheet() {
                 OnTrackAlertSetting()
                 PeriodFinishSetting()
                 AutoExportSetting()
+                NotificationAutoCaptureSetting()
             }
         }
     }

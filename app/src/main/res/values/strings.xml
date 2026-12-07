@@ -696,4 +696,22 @@
   <string name="local_ai_year_review">Year in review</string>
   <string name="local_ai_listen">Listen</string>
   <string name="local_ai_voice_hint">Voice input</string>
+  <string name="pending_capture_channel_name">Payment detection</string>
+  <string name="pending_capture_channel_description">Alerts when a payment notification creates a capture to review</string>
+  <string name="pending_capture_listener_label">Buckwheat payment detection</string>
+  <string name="pending_capture_notify_title">Payment detected</string>
+  <string name="pending_capture_notify_text">%1$s at %2$s — tap to review</string>
+  <string name="notification_auto_capture_title">Auto-capture payments</string>
+  <string name="notification_auto_capture_listener_on">Notification access granted</string>
+  <string name="notification_auto_capture_listener_off">Notification access not granted yet</string>
+  <string name="notification_auto_capture_disclaimer">Bank and payment notifications are read on this device only. The raw text is discarded after parsing, and nothing is added to your history until you confirm it.</string>
+  <string name="notification_auto_capture_open_system">Open notification access settings</string>
+  <string name="pending_captures_title">Pending captures</string>
+  <string name="pending_captures_empty">No pending captures. Detected payments will appear here for your review.</string>
+  <string name="pending_capture_type_spend">Spend</string>
+  <string name="pending_capture_type_income">Income</string>
+  <string name="pending_capture_amount">Amount</string>
+  <string name="pending_capture_merchant">Merchant / comment</string>
+  <string name="pending_capture_confirm">Add to history</string>
+  <string name="pending_capture_discard">Discard</string>
 </resources>

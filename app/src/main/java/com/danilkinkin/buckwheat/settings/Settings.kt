@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -21,10 +22,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.BuildConfig
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
+import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
+import com.danilkinkin.buckwheat.capture.PendingCapturesViewModel
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppLockViewModel
@@ -58,9 +62,11 @@ private fun SettingsSection(title: String) {
 fun Settings(
     appViewModel: AppViewModel = hiltViewModel(),
     appLockViewModel: AppLockViewModel = hiltViewModel(),
+    pendingCapturesViewModel: PendingCapturesViewModel = hiltViewModel(),
     onTriedWidget: () -> Unit = {},
     activityResultRegistryOwner: androidx.activity.result.ActivityResultRegistryOwner? = null,
 ) {
+    val pendingCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
@@ -234,6 +240,17 @@ fun Settings(
                     modifier = Modifier.clickable {
                         appViewModel.openSheet(
                             com.danilkinkin.buckwheat.data.PathState(SCREENSHOT_IMPORT_SHEET)
+                        )
+                    },
+                    endIcon = painterResource(R.drawable.ic_arrow_right),
+                )
+                TextRow(
+                    icon = painterResource(R.drawable.ic_notifications),
+                    text = stringResource(R.string.pending_captures_title),
+                    endCaption = pendingCaptureCount.takeIf { it > 0 }?.toString(),
+                    modifier = Modifier.clickable {
+                        appViewModel.openSheet(
+                            com.danilkinkin.buckwheat.data.PathState(PENDING_CAPTURES_SHEET)
                         )
                     },
                     endIcon = painterResource(R.drawable.ic_arrow_right),

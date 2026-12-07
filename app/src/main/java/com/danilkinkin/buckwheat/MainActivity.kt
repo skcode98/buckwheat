@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat
 import OverrideLocalize
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -30,7 +31,11 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.danilkinkin.buckwheat.base.balloon.BalloonProvider
+import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
+import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.data.AppLockViewModel
+import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.home.MainScreen
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
 import dagger.hilt.android.AndroidEntryPoint
@@ -91,6 +96,24 @@ class MainActivity : FragmentActivity() {
 
     private val appLockViewModel: AppLockViewModel by viewModels()
 
+    private val appViewModel: AppViewModel by viewModels()
+
+    // Notification auto-capture deep link: tapping the "spend detected" notification
+    // routes straight to the pending-captures sheet. Handles both cold start and the
+    // already-running case (onNewIntent).
+    private fun handlePendingCaptureIntent(source: Intent?) {
+        if (source?.getBooleanExtra(PendingCaptureNotifier.EXTRA_OPEN_PENDING_CAPTURES, false) == true) {
+            source.removeExtra(PendingCaptureNotifier.EXTRA_OPEN_PENDING_CAPTURES)
+            appViewModel.openSheet(PathState(PENDING_CAPTURES_SHEET))
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePendingCaptureIntent(intent)
+    }
+
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
             val showBubble = intent?.getBooleanExtra(
@@ -148,6 +171,8 @@ class MainActivity : FragmentActivity() {
             }
             micPermissionLauncher.launch(permissions.toTypedArray())
         }
+
+        handlePendingCaptureIntent(intent)
 
         setContent {
             val localContext = LocalContext.current
