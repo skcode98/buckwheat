@@ -44,8 +44,8 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] AES-GCM + PBKDF2 export (magic header), import prompts password when encrypted; wrong-password error path; crypto round-trip tests
 
 ## S9 PDF statement import
-- [ ] PdfRenderer page render → ML Kit OCR (existing dep) → line parser (date + description + amount[s]) → reuse import preview/dedupe
-- [ ] Pure line-parser unit tests with sample OCR text (accuracy best-effort, documented)
+- [x] PdfRenderer page render → ML Kit OCR (existing dep) → line parser (date + description + amount[s]) → reuse import preview/dedupe
+- [x] Pure line-parser unit tests with sample OCR text (accuracy best-effort, documented)
 
 ## S10 Scheduled PDF/XLSX auto-export
 - [ ] Period-finish auto-export writes PDF + XLSX alongside CSV into the stored SAF folder

@@ -37,18 +37,24 @@ fun rememberImportStatement(
 
         coroutineScope.launch(Dispatchers.IO) {
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Could not open statement stream")
-
                 val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: ""
-                val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
-                    mime.contains("spreadsheet", ignoreCase = true) ||
-                    uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true
+                val isPdf = mime.contains("pdf", ignoreCase = true) ||
+                    uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
 
-                val result = if (isXlsx) {
-                    StatementParser.parseTable(XlsxReader.read(bytes))
+                val result = if (isPdf) {
+                    val lines = extractPdfTextLines(context, uri)
+                    StatementParser.parseTextLines(lines)
                 } else {
-                    StatementParser.parseCsv(bytes.toString(Charsets.UTF_8))
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Could not open statement stream")
+                    val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
+                        mime.contains("spreadsheet", ignoreCase = true) ||
+                        uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true
+                    if (isXlsx) {
+                        StatementParser.parseTable(XlsxReader.read(bytes))
+                    } else {
+                        StatementParser.parseCsv(bytes.toString(Charsets.UTF_8))
+                    }
                 }
 
                 withContext(Dispatchers.Main) {
@@ -77,6 +83,7 @@ fun rememberImportStatement(
                 "text/comma-separated-values",
                 "text/plain",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/pdf",
             )
         )
     }

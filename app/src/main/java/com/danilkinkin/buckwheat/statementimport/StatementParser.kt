@@ -57,6 +57,72 @@ object StatementParser {
 
     fun parseCsv(text: String): StatementParseResult = parseTable(splitCsv(text))
 
+    // Best-effort statement extraction from OCR lines (PDF imports): one transaction per
+    // line carrying a date and at least one amount. The first amount is the transaction
+    // amount (later amounts are treated as the running balance typical of bank PDFs);
+    // explicit signs and Dr/Cr markers decide direction, unsigned amounts default to
+    // SPENT. Lines without a date are treated as headers/continuations and ignored;
+    // balance-carried lines and date-without-amount lines count as skipped. The import
+    // preview screen lets the user verify rows before anything is written.
+    fun parseTextLines(lines: List<String>): StatementParseResult {
+        val rows = mutableListOf<ParsedStatementRow>()
+        var skipped = 0
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val lower = line.lowercase(Locale.ROOT)
+            val dateMatch = DATE_TOKEN_REGEXES.firstNotNullOfOrNull { it.find(line) }
+            if (dateMatch == null) continue
+            val date = parseStatementDate(dateMatch.value)
+            if (date == null) {
+                skipped++
+                continue
+            }
+            if (BALANCE_LINE_MARKERS.any { it in lower }) {
+                skipped++
+                continue
+            }
+            val amounts = AMOUNT_TOKEN_REGEX.findAll(line)
+                .filter { it.range.first > dateMatch.range.last }
+                .mapNotNull { match ->
+                    parseStatementAmount(match.value)?.let { match to it }
+                }
+                .toList()
+            if (amounts.isEmpty()) {
+                skipped++
+                continue
+            }
+            val (firstMatch, firstAmount) = amounts.first()
+            if (firstAmount.signum() == 0) {
+                skipped++
+                continue
+            }
+            val type = when {
+                firstAmount.signum() < 0 -> TransactionType.SPENT
+                firstMatch.value.trimStart().startsWith("+") -> TransactionType.INCOME
+                DR_TOKEN_REGEX.containsMatchIn(line) -> TransactionType.SPENT
+                CR_TOKEN_REGEX.containsMatchIn(line) -> TransactionType.INCOME
+                else -> TransactionType.SPENT
+            }
+            var description = line.substring(dateMatch.range.last + 1, firstMatch.range.first)
+            for (regex in DATE_TOKEN_REGEXES) {
+                description = regex.replaceFirst(description, " ")
+            }
+            description = description
+                .trim(' ', '|', '-', '–', '—', ':', ',', ';')
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(MAX_COMMENT_LENGTH)
+            rows += ParsedStatementRow(
+                date = date,
+                comment = description,
+                type = type,
+                amount = firstAmount.abs().setScale(2, RoundingMode.HALF_EVEN),
+            )
+        }
+        return StatementParseResult(rows, skipped)
+    }
+
     fun parseTable(table: List<List<String>>): StatementParseResult {
         val headerIndex = table.indexOfFirst { row ->
             row.any { normalizeHeader(it) in allHeaderNames }
@@ -120,6 +186,19 @@ object StatementParser {
     }
 
     private const val MAX_COMMENT_LENGTH = 120
+
+    private val DATE_TOKEN_REGEXES = listOf(
+        Regex("""\d{4}-\d{2}-\d{2}"""),
+        Regex("""\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"""),
+        Regex("""\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}""", RegexOption.IGNORE_CASE),
+        Regex("""(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}""", RegexOption.IGNORE_CASE),
+    )
+    private val AMOUNT_TOKEN_REGEX = Regex("""\(?-?\+?[\d][\d,]*(?:\.\d{2})\)?""")
+    private val DR_TOKEN_REGEX = Regex("""(?i)\bdr\.?\b""")
+    private val CR_TOKEN_REGEX = Regex("""(?i)\bcr\.?\b""")
+    private val BALANCE_LINE_MARKERS = listOf(
+        "opening balance", "closing balance", "balance b/f", "brought forward", "carried forward",
+    )
 
     // Returns (direction, positive amount) or null for zero/unparseable rows.
     private fun routeAmount(
