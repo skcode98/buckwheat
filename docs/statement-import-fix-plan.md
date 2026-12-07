@@ -27,4 +27,4 @@ User report (2026-12-07): imported values are wrong, many duplicates, multi-mont
 ## Final
 
 - [x] Targeted + full unit tests green locally (statementimport suite; full suite via CI)
-- [ ] Commit per slice, push, CI Build+Tests green on final HEAD
+- [x] Commit per slice, push, CI Build+Tests green on final HEAD (`26cf10dc`)
