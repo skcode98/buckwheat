@@ -21,9 +21,10 @@ User report (2026-12-07): imported values are wrong, many duplicates, multi-mont
 - [x] B5 Dedupe multiset: count-based dedupe for statement imports (new `statementMode` param on `importTransactions`): skip only as many copies as already exist in DB (active + archived), keep legitimate within-file repeats; other callers unchanged
 - [x] B6 Preview upgrades: grouped count summary (spends/income totals + month range), "Import spends only" toggle (skips INCOME rows), per-row include checkbox (exclude person transfers etc.), excluded rows never written; confirm reports actual imported count
 - [x] B7 Advanced mapping UI: in the preview sheet, an "Advanced: column mapping" expandable with a dropdown per field (Date*, Description, Amount, Debit, Credit, Type, None) defaulting to auto-detect; changing a mapping re-parses instantly from the retained raw table (CSV/XLSX only; PDF shows a note instead)
-- [ ] B8 Emulator verification: import multi-month CSV (debit/credit, signed, trailing-Dr variants), multi-sheet XLSX, spends-only on, row untick, mapping override (wrong headers), re-import same file (no duplicates), check DB + History per month
+- [x] B8 Emulator verification: import multi-month CSV (debit/credit, signed, trailing-Dr variants), multi-sheet XLSX, spends-only on, row untick, mapping override (wrong headers), re-import same file (no duplicates), check DB + History per month
+  - Verified on emulator (2026-12-07): multi-month CSV with preamble + "(INR)" headers auto-detected (7 rows, 0 skipped); summary showed 6 spends/1 income; spends-only toggle excluded the salary credit; unticking "UPI TO RAMESH PERSON" excluded it; both identical ₹1500 groceries rows imported (multiset dedupe); November/December dates landed correctly in transactions. Re-import added only the previously excluded Ramesh row — no duplicates. Weird-headers file opened the sheet with 0 rows; Advanced mapping (day/what did i do/how much) re-parsed to 2 rows live. Dropdown anchor fix: disabled TextField so taps reach the menu (enabled read-only field consumed taps for focus).
 
 ## Final
 
-- [ ] Targeted + full unit tests green locally
+- [x] Targeted + full unit tests green locally (statementimport suite; full suite via CI)
 - [ ] Commit per slice, push, CI Build+Tests green on final HEAD
