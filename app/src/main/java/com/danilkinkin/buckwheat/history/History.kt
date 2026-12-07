@@ -156,7 +156,8 @@ fun History(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (selectionMode && !readOnly) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                // Expanded history panel runs edge-to-edge; keep the bar below the status bar.
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.statusBarsPadding()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
