@@ -30,6 +30,8 @@ object AnswerTemplates {
             AgentIntent.TREND -> trend(facts, currency)
             AgentIntent.WHAT_IF -> whatIf(facts, currency)
             AgentIntent.ADD_TRANSACTION -> budgetStatus(facts, currency)
+            AgentIntent.DELETE_LAST -> budgetStatus(facts, currency)
+            AgentIntent.CATEGORY_DELTA -> categoryDelta(facts, currency)
             AgentIntent.GENERAL -> budgetStatus(facts, currency)
         }
     }
@@ -241,6 +243,22 @@ object AnswerTemplates {
             "${p.optString("start")} budget ${money(p, "budget")} $currency, spent ${money(p, "spent")} $currency"
         }
         return "Your recorded budget periods: " + parts.joinToString("; ") + "."
+    }
+
+    private fun categoryDelta(facts: JSONObject, currency: String): String {
+        val category = facts.optString("category")
+        val current = money(facts, "currentTotal")
+        val previous = money(facts, "previousTotal")
+        val percent = facts.optDoubleOrNull("percentChange")
+            ?: return "$category spending is $current $currency in the selected period, " +
+                "with no spending in the previous period."
+        val direction = when {
+            percent > 0 -> "up"
+            percent < 0 -> "down"
+            else -> "unchanged"
+        }
+        return "$category spending is $direction ${formatNumber(abs(percent))}% versus the previous period " +
+            "($previous $currency then, $current $currency now)."
     }
 
     private fun trend(facts: JSONObject, currency: String): String {

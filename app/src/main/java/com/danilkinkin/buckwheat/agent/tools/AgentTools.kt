@@ -4,6 +4,7 @@ import com.danilkinkin.buckwheat.analytics.SpendForecastCalculator
 import com.danilkinkin.buckwheat.analytics.SpendTrendCalculator
 import com.danilkinkin.buckwheat.agent.chart.ChartSpec
 import com.danilkinkin.buckwheat.agent.chart.ChartSeries
+import com.danilkinkin.buckwheat.data.categories.categoryKey
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
@@ -186,6 +187,54 @@ class AgentTools @Inject constructor(
                 // Normally intercepted by ChatViewModel's confirm card; if it reaches tools,
                 // fall back to budget facts instead of writing anything.
                 FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
+
+            AgentIntent.DELETE_LAST ->
+                // Normally intercepted by ChatViewModel (delete + undo); never write from tools.
+                FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
+
+            AgentIntent.CATEGORY_DELTA -> {
+                val category = routed.category
+                if (category == null) {
+                    FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
+                } else {
+                    val lengthDays = ChronoUnit.DAYS.between(from, to) + 1
+                    val previousTo = from.minusDays(1)
+                    val previousFrom = previousTo.minusDays(lengthDays - 1)
+                    suspend fun categoryTotal(rangeFrom: java.time.LocalDate, rangeTo: java.time.LocalDate): BigDecimal =
+                        SpendAggregator.total(
+                            spendsIn(rangeFrom, rangeTo).filter { tx ->
+                                SpendAggregator.categoryLabel(categoryKey(tx)) == category.name
+                            },
+                        )
+                    val currentTotal = categoryTotal(from, to)
+                    val previousTotal = categoryTotal(previousFrom, previousTo)
+                    val percentChange = if (previousTotal > BigDecimal.ZERO) {
+                        currentTotal.subtract(previousTotal)
+                            .multiply(BigDecimal(100))
+                            .divide(previousTotal, 2, RoundingMode.HALF_UP)
+                            .asDouble()
+                    } else {
+                        null
+                    }
+                    val facts = baseRangeFacts(from, to)
+                        .put("category", category.name)
+                        .put("currentTotal", currentTotal.asMoneyString())
+                        .put("previousTotal", previousTotal.asMoneyString())
+                    if (percentChange != null) facts.put("percentChange", percentChange)
+                    val chart = ChartSpec(
+                        kind = "bar",
+                        title = "${category.name} spending compared",
+                        labels = listOf("Previous", "Current"),
+                        series = listOf(
+                            ChartSeries(
+                                "Spent",
+                                listOf(previousTotal.toDouble(), currentTotal.toDouble()),
+                            ),
+                        ),
+                    )
+                    FactSheet(routed.intent, currencyCode, facts, chart)
+                }
+            }
 
             AgentIntent.WHAT_IF -> {
                 val from30 = today.minusDays(29)

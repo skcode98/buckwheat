@@ -36,9 +36,9 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] Accessibility: custom editor keyboard icon keys get contentDescriptions; audit new-sheet icon buttons
 
 ## S7 Chat actions v2
-- [ ] `delete last spend` intent → delete most recent SPENT + undo row (reuse undo machinery, restore via addSpent)
-- [ ] Verify `add income …` confirm-card path e2e (regex already supports)
-- [ ] "Why is X higher?" delta intent: category vs previous period (existing compare aggregator), templated answer + tests
+- [x] `delete last spend` intent → delete most recent SPENT + undo row (reuse undo machinery, restore via addSpent)
+- [x] Verify `add income …` confirm-card path e2e (regex already supports)
+- [x] "Why is X higher?" delta intent: category vs previous period (existing compare aggregator), templated answer + tests
 
 ## S8 Encrypted backup
 - [ ] AES-GCM + PBKDF2 export (magic header), import prompts password when encrypted; wrong-password error path; crypto round-trip tests

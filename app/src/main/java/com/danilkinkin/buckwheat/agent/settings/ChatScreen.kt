@@ -92,6 +92,7 @@ fun AgentChatSheet(
     val roleFilter by viewModel.roleFilter.collectAsState()
     val pendingDraft by viewModel.pendingDraft.collectAsState()
     val undoableUid by viewModel.undoableUid.collectAsState()
+    val undoableDeleted by viewModel.undoableDeleted.collectAsState()
     val insights by viewModel.insights.collectAsState()
     val yearReviewChart by viewModel.yearReviewChart.collectAsState()
     val listState = rememberLazyListState()
@@ -331,6 +332,24 @@ fun AgentChatSheet(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = viewModel::undoDraft) {
+                        Text(stringResource(R.string.local_ai_undo))
+                    }
+                    TextButton(onClick = viewModel::clearUndo) {
+                        Text(stringResource(R.string.screenshot_import_skip))
+                    }
+                }
+            }
+            undoableDeleted?.let {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.local_ai_deleted),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = viewModel::undoDelete) {
                         Text(stringResource(R.string.local_ai_undo))
                     }
                     TextButton(onClick = viewModel::clearUndo) {

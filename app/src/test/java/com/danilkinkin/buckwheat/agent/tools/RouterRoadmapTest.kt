@@ -49,4 +49,19 @@ class RouterRoadmapTest {
         assertEquals(10.0, routed.percent!!, 0.001)
         assertEquals(SpendCategory.FOOD, routed.category)
     }
+
+    @Test
+    fun routeDetectsDeleteLast() {
+        val routed = IntentRouter.route("delete last spend")
+        assertEquals(AgentIntent.DELETE_LAST, routed.intent)
+        assertTrue(IntentRouter.isDeleteLastRequest("remove the last transaction"))
+        assertFalse(IntentRouter.isDeleteLastRequest("delete groceries from list"))
+    }
+
+    @Test
+    fun routeDetectsCategoryDelta() {
+        val routed = IntentRouter.route("why is my food spending higher this month")
+        assertEquals(AgentIntent.CATEGORY_DELTA, routed.intent)
+        assertEquals(SpendCategory.FOOD, routed.category)
+    }
 }

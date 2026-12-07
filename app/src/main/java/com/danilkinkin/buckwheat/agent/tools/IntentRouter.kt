@@ -25,6 +25,8 @@ enum class AgentIntent {
     PERIOD_LIST,
     TREND,
     ADD_TRANSACTION,
+    DELETE_LAST,
+    CATEGORY_DELTA,
     WHAT_IF,
     GENERAL,
 }
@@ -69,6 +71,8 @@ object IntentRouter {
         val intent = when {
             draft != null -> AgentIntent.ADD_TRANSACTION
 
+            isDeleteLastRequest(lower) -> AgentIntent.DELETE_LAST
+
             whatIfPercent != null -> AgentIntent.WHAT_IF
 
             containsAny(lower, "forecast", "predict", "project", "will i", "run out", "end of the month", "end of month") ->
@@ -76,6 +80,11 @@ object IntentRouter {
 
             containsAny(lower, "compare", "versus", " vs", "previous period", "last period", "than last") ->
                 AgentIntent.COMPARE_PERIODS
+
+            category != null && containsAny(
+                lower, "why", "higher", "more than", "increase", "increased", "went up", "gone up",
+            ) ->
+                AgentIntent.CATEGORY_DELTA
 
             containsAny(lower, "trend", "increasing", "decreasing", "going up", "going down", "spending more", "spending less") ->
                 AgentIntent.TREND
@@ -212,4 +221,12 @@ object IntentRouter {
 
     private fun containsAny(text: String, vararg needles: String): Boolean =
         needles.any { text.contains(it) }
+
+    // "delete last spend" / "remove the last transaction": intercepted by ChatViewModel,
+    // which deletes the most recent spend (with undo) instead of routing to tools.
+    internal fun isDeleteLastRequest(lower: String): Boolean = containsAny(
+        lower,
+        "delete last", "delete the last", "remove last", "remove the last",
+        "delete that spend", "delete that transaction",
+    )
 }

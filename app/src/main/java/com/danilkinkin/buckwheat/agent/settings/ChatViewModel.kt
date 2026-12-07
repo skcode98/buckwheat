@@ -129,6 +129,9 @@ class ChatViewModel @Inject constructor(
     private val undoableUidState = MutableStateFlow<Int?>(null)
     val undoableUid: StateFlow<Int?> = undoableUidState
 
+    private val undoableDeletedState = MutableStateFlow<Transaction?>(null)
+    val undoableDeleted: StateFlow<Transaction?> = undoableDeletedState
+
     private val insightsState = MutableStateFlow<List<Insight>>(emptyList())
     val insights: StateFlow<List<Insight>> = insightsState
 
@@ -281,6 +284,39 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
 
+                if (IntentRouter.isDeleteLastRequest(text.lowercase())) {
+                    val last = transactionDao.getAllNow()
+                        .filter { it.type == TransactionType.SPENT }
+                        .maxByOrNull { it.date }
+                    if (last == null) {
+                        messageDao.insert(
+                            AgentMessage(
+                                conversationId = id,
+                                role = AgentMessageRole.ASSISTANT,
+                                content = "There are no spends to delete.",
+                                status = AgentMessageStatus.DONE,
+                            )
+                        )
+                    } else {
+                        spendsRepository.removeSpent(last)
+                        undoableDeletedState.value = last
+                        val label = listOf(moneyStr(last.value), last.comment.trim())
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+                        messageDao.insert(
+                            AgentMessage(
+                                conversationId = id,
+                                role = AgentMessageRole.ASSISTANT,
+                                content = "Deleted $label.",
+                                status = AgentMessageStatus.DONE,
+                            )
+                        )
+                    }
+                    refreshArtifacts(id)
+                    refreshInsights()
+                    return@launch
+                }
+
                 streamingState.value = StreamingUiState(id)
                 loadEngineIfNeeded()
 
@@ -378,6 +414,17 @@ class ChatViewModel @Inject constructor(
 
     fun clearUndo() {
         undoableUidState.value = null
+        undoableDeletedState.value = null
+    }
+
+    fun undoDelete() {
+        val deleted = undoableDeletedState.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            // copy() drops the old uid (body property), so the restore inserts a fresh row.
+            spendsRepository.addSpent(deleted.copy(category = deleted.category))
+            undoableDeletedState.value = null
+            refreshInsights()
+        }
     }
 
     // Writes the confirmed draft. Only reachable from the explicit Add tap in the UI.
