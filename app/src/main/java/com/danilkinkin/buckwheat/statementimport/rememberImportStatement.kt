@@ -16,6 +16,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// One picked file, fully parsed: the result plus (for CSV/XLSX) the raw table and the
+// auto-detected mapping, retained so the preview sheet's Advanced mapping can re-parse.
+private data class LoadedStatement(
+    val parse: StatementParseResult,
+    val table: List<List<String>>?,
+    val mapping: ColumnMapping?,
+    val isPdf: Boolean,
+)
+
 // File-picker entry point for bank statement import (CSV/XLSX). Parses off the main
 // thread, then hands the rows to StatementImportViewModel and opens the preview sheet
 // where the user picks the target account and confirms. Nothing is imported here.
@@ -43,25 +52,41 @@ fun rememberImportStatement(
 
                 val result = if (isPdf) {
                     val lines = extractPdfTextLines(context, uri)
-                    StatementParser.parseTextLines(lines)
+                    LoadedStatement(StatementParser.parseTextLines(lines), null, null, isPdf = true)
                 } else {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("Could not open statement stream")
                     val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
                         mime.contains("spreadsheet", ignoreCase = true) ||
                         uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true
-                    if (isXlsx) {
-                        StatementParser.parseTable(XlsxReader.read(bytes))
+                    val table = if (isXlsx) {
+                        XlsxReader.read(bytes)
                     } else {
-                        StatementParser.parseCsv(bytes.toString(Charsets.UTF_8))
+                        StatementParser.splitCsv(bytes.toString(Charsets.UTF_8))
                     }
+                    val mapping = StatementParser.detectColumns(table)
+                    LoadedStatement(
+                        StatementParser.parseTable(table, mapping),
+                        table,
+                        mapping,
+                        isPdf = false,
+                    )
                 }
 
                 withContext(Dispatchers.Main) {
-                    if (result.rows.isEmpty()) {
+                    // Table imports with zero parsed rows still open the sheet: the
+                    // Advanced mapping may rescue headers auto-detection could not read.
+                    val looksEmpty = result.parse.rows.isEmpty() &&
+                        ((result.table?.size ?: 0) <= 1 || result.isPdf)
+                    if (looksEmpty) {
                         appViewModel.showSnackbar(snackbarEmpty)
                     } else {
-                        importViewModel.load(result)
+                        importViewModel.load(
+                            result = result.parse,
+                            sourceTable = result.table,
+                            detectedMapping = result.mapping,
+                            isPdf = result.isPdf,
+                        )
                         appViewModel.openSheet(PathState(STATEMENT_IMPORT_SHEET))
                     }
                 }

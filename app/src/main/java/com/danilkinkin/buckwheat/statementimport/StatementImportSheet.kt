@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.statementimport
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +13,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +64,8 @@ fun StatementImportSheet(
     val state by importViewModel.state.collectAsStateWithLifecycle()
     val accounts by importViewModel.accounts.collectAsStateWithLifecycle()
     val selectedAccountId by importViewModel.selectedAccountId.collectAsStateWithLifecycle()
+    val excludedIndexes by importViewModel.excludedIndexes.collectAsStateWithLifecycle()
+    val spendsOnly by importViewModel.spendsOnly.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -120,6 +132,69 @@ fun StatementImportSheet(
                         }
                         Spacer(Modifier.height(8.dp))
                     }
+                    Spacer(Modifier.height(8.dp))
+                    // Totals by direction + selected count: a wrong-column parse is
+                    // visible here before anything is written.
+                    val spendRows = current.rows.filter { it.type == TransactionType.SPENT }
+                    val incomeRows = current.rows.filter { it.type == TransactionType.INCOME }
+                    val selectedCount = current.rows.size - excludedIndexes.size
+                    Text(
+                        text = stringResource(
+                            R.string.statement_import_summary,
+                            spendRows.size,
+                            spendRows.fold(java.math.BigDecimal.ZERO) { acc, row -> acc + row.amount }
+                                .setScale(2).toPlainString(),
+                            incomeRows.size,
+                            incomeRows.fold(java.math.BigDecimal.ZERO) { acc, row -> acc + row.amount }
+                                .setScale(2).toPlainString(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.statement_import_selected_count,
+                            selectedCount,
+                            current.rows.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.statement_import_spends_only),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = stringResource(R.string.statement_import_spends_only_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            )
+                        }
+                        Switch(
+                            checked = spendsOnly,
+                            onCheckedChange = { importViewModel.setSpendsOnly(it) },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (current.isPdf) {
+                        Text(
+                            text = stringResource(R.string.statement_import_mapping_pdf_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        )
+                    } else if (current.sourceTable != null && current.currentMapping != null) {
+                        ColumnMappingSection(
+                            state = current,
+                            onApply = { mapping -> importViewModel.applyMapping(mapping) },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.statement_import_preview_note),
                         style = MaterialTheme.typography.bodySmall,
@@ -130,22 +205,30 @@ fun StatementImportSheet(
                         if (index > 0) {
                             HorizontalDivider()
                         }
+                        val excluded = index in excludedIndexes
+                        val dimAlpha = if (excluded) 0.35f else 1f
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Checkbox(
+                                checked = !excluded,
+                                onCheckedChange = { importViewModel.toggleRow(index) },
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = prettyDate(row.date),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                        .copy(alpha = 0.5f * dimAlpha),
                                 )
                                 if (row.comment.isNotEmpty()) {
                                     Text(
                                         text = row.comment,
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = dimAlpha),
                                     )
                                 }
                             }
@@ -157,7 +240,7 @@ fun StatementImportSheet(
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
-                                },
+                                }.copy(alpha = dimAlpha),
                             )
                         }
                     }
@@ -183,6 +266,7 @@ fun StatementImportSheet(
                         }
                         Spacer(Modifier.weight(1f))
                         Button(
+                            enabled = selectedCount > 0,
                             onClick = {
                                 coroutineScope.launch {
                                     importViewModel.confirm()
@@ -195,6 +279,127 @@ fun StatementImportSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// Advanced section: manual column mapping for CSV/XLSX statements whose headers
+// auto-detection got wrong. Defaults are the detected mapping; choosing a source
+// column per field and tapping Apply re-parses the retained table immediately
+// (row exclusions and the spends-only switch reset, since indexes change meaning).
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ColumnMappingSection(
+    state: StatementImportState,
+    onApply: (ColumnMapping) -> Unit,
+) {
+    val table = state.sourceTable ?: return
+    val detected = state.currentMapping ?: return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var draft by remember(detected) { mutableStateOf(detected) }
+
+    Column(Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(stringResource(R.string.statement_import_advanced_title))
+        }
+        if (expanded) {
+            val headerRow = table.getOrNull(detected.headerRowIndex).orEmpty()
+            val columnLabels: List<String> = headerRow.indices.map { index ->
+                headerRow[index].trim().ifBlank { "Column ${index + 1}" }
+            }
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_field_date),
+                selectedIndex = draft.dateIndex,
+                options = columnLabels,
+                onSelect = { draft = draft.copy(dateIndex = it) },
+            )
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_field_description),
+                selectedIndex = draft.descriptionIndex,
+                options = columnLabels,
+                onSelect = { draft = draft.copy(descriptionIndex = it) },
+            )
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_field_amount),
+                selectedIndex = draft.amountIndex,
+                options = columnLabels,
+                onSelect = { draft = draft.copy(amountIndex = it) },
+            )
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_field_debit),
+                selectedIndex = draft.debitIndex,
+                options = columnLabels,
+                onSelect = { draft = draft.copy(debitIndex = it) },
+            )
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_field_credit),
+                selectedIndex = draft.creditIndex,
+                options = columnLabels,
+                onSelect = { draft = draft.copy(creditIndex = it) },
+            )
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_field_type),
+                selectedIndex = draft.typeIndex,
+                options = columnLabels,
+                onSelect = { draft = draft.copy(typeIndex = it) },
+            )
+            Button(
+                onClick = { onApply(draft) },
+                enabled = draft.isUsable,
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Text(stringResource(R.string.statement_import_confirm))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MappingDropdown(
+    label: String,
+    selectedIndex: Int,
+    options: List<String>,
+    onSelect: (Int) -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val noneLabel = stringResource(R.string.statement_import_mapping_none)
+    val selectedLabel = options.getOrNull(selectedIndex) ?: noneLabel
+
+    Box(Modifier.padding(vertical = 4.dp)) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { menuExpanded = true },
+            singleLine = true,
+        )
+        androidx.compose.material3.DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text(noneLabel) },
+                onClick = {
+                    onSelect(-1)
+                    menuExpanded = false
+                },
+            )
+            options.forEachIndexed { index, option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onSelect(index)
+                        menuExpanded = false
+                    },
+                )
             }
         }
     }
