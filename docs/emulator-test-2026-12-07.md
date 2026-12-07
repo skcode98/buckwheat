@@ -79,3 +79,22 @@ Method: MCP android-emulator tools + adb (`uiautomator dump`, DB pulls via run-a
 - `uiautomator dump` intermittent timeouts (their own FATAL traces in logcat); adb `input text` char drops / `%`→`%25` artifacts — all cross-checked vs DB before logging.
 - Speech: Soda language pack missing on this image (error 13).
 - No `FATAL EXCEPTION` for `com.danilkinkin.buckwheat` in logcat during the whole pass.
+
+## Fixes verification — 2026-12-07 (same emulator, snapshot boot)
+
+All 8 issues fixed, each re-verified on emulator with the new APK (fresh data where needed):
+
+| # | Fix | Commit | Verified |
+|---|---|---|---|
+| 1 | Bulk bar `statusBarsPadding()` | `7bebc9ff` | Bar at y≈202 (was 74); Delete tap opens confirm dialog; bulk delete removes row (DB-confirmed) |
+| 2 | Hide FAB while sheet open | `cef06451` | Screenshot: no FAB over Settings sheet |
+| 3 | `imePadding()` (chat/accounts/pending) + weighted chat list | `295a18bc`, `ca74450f` | Screenshots: input+Send fully above Gboard, incl. long conversation |
+| 4 | Confirm card inside LazyColumn + auto-scroll | `295a18bc` | Card + Add/Cancel reachable; Add writes tx (500 groceries, DB uid 4) + Undo row |
+| 5 | Budget spent = spent + spentFromDailyBudget | `2d39c3b4` | Chat budget answer: "spent 250.00 INR" (was 0.00); forecast line correct |
+| 6 | Add `text/comma-separated-values` MIME | `854771a2` | CSV tile selectable → 4-row preview → import archived |
+| 7 | Seed Cash on DB create (Room callback) + Robolectric test | `0e23849c` | Fresh-install DB has Cash id=1; UI default account = Cash |
+| 8 | Reports use all archived tx types | `713ebe76` | PDF: Total income 50125.50, Salary/Interest rows present |
+
+Minor fixes included: chat title single-line ellipsis (`295a18bc`), "1 transaction" singular (`2d39c3b4`).
+Issue 11 (insight daily-average window) left as-is — 30-day window average appears intentional.
+Targeted tests green pre-push (AccountSeedCallback, statementimport, agent.tools, accounts); full suite via CI on final HEAD.
