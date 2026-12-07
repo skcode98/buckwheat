@@ -45,6 +45,19 @@
             android:name="libOpenCL.so"
             android:required="false" />
 
+        <!-- On-demand WorkManager: Application implements Configuration.Provider, so the
+             default startup initializer must be removed (release lint requires this, and
+             double initialization is exactly what on-demand mode exists to avoid). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

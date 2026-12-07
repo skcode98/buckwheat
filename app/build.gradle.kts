@@ -97,6 +97,19 @@ android {
         }
     }
 
+    // Per-ABI splits: the universal debug APK was ~147 MB because LiteRT-LM/ML Kit
+    // ship native libraries for four ABIs (~88 MB of .so alone). Each split APK now
+    // carries only its own ABI. Emulator installs must pick the x86_64 split; phones
+    // take arm64-v8a. AAB builds are unaffected.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     packaging {
         // Multiple dependency bring these files in. Exclude them to enable
         // our test APK to build (has no effect on our AARs)

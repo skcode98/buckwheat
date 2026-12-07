@@ -774,4 +774,17 @@
   <string name="bulk_delete_message">%1$d items will be deleted. You can undo right after.</string>
   <string name="bulk_no_category">No category</string>
   <string name="bulk_removed">%1$d items removed</string>
+  <!-- Defaults for translations that exist in locale files (about screen links).
+       Without these, release lintVital fails with ExtraTranslation. -->
+  <string name="report_bug">Report a bug</string>
+  <string name="contribute">Contribute</string>
+  <string name="developer">Development &amp; design:</string>
+  <string name="report_bug_title">Report a bug</string>
+  <string name="report_via_github">Via GitHub issues</string>
+  <string name="report_via_email">Via email</string>
+  <string name="copy_in_clipboard">Copied to clipboard</string>
+  <string name="not_found_email_clients">No email app found</string>
+  <string name="crash_report_ready">An error occurred</string>
+  <string name="send_crash_report">Send report</string>
+  <string name="add_your_comment_to_report">Add your comment here if you want. You can delete the block with device information if you think it is not relevant.</string>
 </resources>
