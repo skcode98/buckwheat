@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.capture
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.di.SettingsRepository
@@ -28,6 +29,7 @@ import javax.inject.Inject
 class MoneyNotificationListenerService : NotificationListenerService() {
 
     @Inject lateinit var pendingCaptureDao: PendingCaptureDao
+    @Inject lateinit var accountDao: AccountDao
     @Inject lateinit var settingsRepository: SettingsRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -54,6 +56,12 @@ class MoneyNotificationListenerService : NotificationListenerService() {
                 detectedAtEpochMillis = detectedAt,
             ) ?: return@launch
 
+            val matchedAccountId = parsed.accountHintDigits?.let { hint ->
+                accountDao.getAllNow()
+                    .firstOrNull { !it.archived && it.last4Digits.isNotBlank() && it.last4Digits == hint }
+                    ?.id
+            }
+
             val inserted = pendingCaptureDao.insert(
                 PendingCapture(
                     packageName = posted.packageName,
@@ -63,6 +71,7 @@ class MoneyNotificationListenerService : NotificationListenerService() {
                     currencyCode = parsed.currencyCode,
                     detectedAt = java.util.Date(detectedAt),
                     dedupKey = parsed.dedupKey,
+                    accountId = matchedAccountId,
                 ),
             )
             if (inserted != -1L) {

@@ -132,4 +132,41 @@ class MoneyNotificationParserTest {
         assertEquals(a!!.dedupKey, b!!.dedupKey)
         assertTrue(a.dedupKey != c!!.dedupKey)
     }
+
+    @Test
+    fun hintFromMaskedAccount() {
+        val result = parse(
+            title = "Axis Bank",
+            text = "Rs. 1,234.00 debited from a/c xx1234 at AMAZON on 05 Jan.Available balance Rs.10,000.00",
+        )
+        assertNotNull(result)
+        assertEquals("1234", result!!.accountHintDigits)
+    }
+
+    @Test
+    fun hintFromCardEnding() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.750.00 debited from card ending 5678 at Metro",
+        )
+        assertNotNull(result)
+        assertEquals("5678", result!!.accountHintDigits)
+    }
+
+    @Test
+    fun noHintWhenAbsent() {
+        val result = parse(title = "Card alert", text = "You spent $12.30 at Starbucks")
+        assertNotNull(result)
+        assertNull(result!!.accountHintDigits)
+    }
+
+    @Test
+    fun fullAccountNumberIsNotAHint() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.100.00 debited from a/c 1234567890 at SHOP",
+        )
+        assertNotNull(result)
+        assertNull(result!!.accountHintDigits)
+    }
 }

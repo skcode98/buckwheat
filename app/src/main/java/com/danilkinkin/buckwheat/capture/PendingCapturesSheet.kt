@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -29,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
@@ -40,6 +45,7 @@ fun PendingCapturesSheet(
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val captures by viewModel.captures.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -75,7 +81,10 @@ fun PendingCapturesSheet(
                     captures.forEach { capture ->
                         PendingCaptureRow(
                             capture = capture,
-                            onConfirm = { amount, merchant -> viewModel.confirm(capture, amount, merchant) },
+                            accounts = accounts,
+                            onConfirm = { amount, merchant, accountId, category ->
+                                viewModel.confirm(capture, amount, merchant, accountId, category)
+                            },
                             onDiscard = { viewModel.discard(capture) },
                         )
                     }
@@ -85,10 +94,12 @@ fun PendingCapturesSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PendingCaptureRow(
     capture: PendingCapture,
-    onConfirm: (BigDecimal, String) -> Unit,
+    accounts: List<Account>,
+    onConfirm: (BigDecimal, String, Long?, String?) -> Unit,
     onDiscard: () -> Unit,
 ) {
     var amountText by remember(capture.id) {
@@ -96,6 +107,12 @@ private fun PendingCaptureRow(
     }
     var merchantText by remember(capture.id) {
         mutableStateOf(capture.merchant)
+    }
+    var accountId by remember(capture.id) {
+        mutableStateOf(capture.accountId)
+    }
+    var category by remember(capture.id) {
+        mutableStateOf<String?>(null)
     }
     val dateText = remember(capture.detectedAt) {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(capture.detectedAt)
@@ -142,13 +159,57 @@ private fun PendingCaptureRow(
                 .padding(top = 8.dp),
             singleLine = true,
         )
+        if (accounts.isNotEmpty()) {
+            val effectiveAccountId = accountId ?: accounts.first().id
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                accounts.forEach { account ->
+                    FilterChip(
+                        selected = account.id == effectiveAccountId,
+                        onClick = { accountId = account.id },
+                        label = { Text(account.name) },
+                    )
+                }
+            }
+        }
+        if (capture.type == TransactionType.SPENT) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = category == null,
+                    onClick = { category = null },
+                    label = { Text(stringResource(R.string.bulk_no_category)) },
+                )
+                SpendCategory.entries.forEach { spendCategory ->
+                    FilterChip(
+                        selected = category == spendCategory.name,
+                        onClick = { category = spendCategory.name },
+                        label = { Text(stringResource(spendCategory.labelRes)) },
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End,
         ) {
             Button(
-                onClick = { parsedAmount?.let { onConfirm(it, merchantText) } },
+                onClick = {
+                    parsedAmount?.let {
+                        onConfirm(it, merchantText, accountId ?: accounts.firstOrNull()?.id, category)
+                    }
+                },
                 enabled = canConfirm,
             ) {
                 Text(stringResource(R.string.pending_capture_confirm))

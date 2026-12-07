@@ -11,6 +11,9 @@ data class ParsedCapture(
     val merchant: String,
     val currencyCode: String?,
     val dedupKey: String,
+    // Last-4 digits of the debited/credited account or card when the text masks it
+    // ("a/c XX1234", "card ending 5678"); used to auto-match the user's account.
+    val accountHintDigits: String? = null,
 )
 
 /**
@@ -101,6 +104,7 @@ object MoneyNotificationParser {
             merchant = merchant,
             currencyCode = hit.currencyCode,
             dedupKey = dedupKey,
+            accountHintDigits = extractAccountHint(combined),
         )
     }
 
@@ -144,6 +148,27 @@ object MoneyNotificationParser {
             AmountHit(value, m.range.first, "", null)
         }.toList()
         return plain.singleOrNull()
+    }
+
+    // Last-4 account hint from masked account/card references ("a/c XX1234", "card ending
+    // 5678"). Only a standalone 4-digit group counts — amounts and full account numbers
+    // (longer digit runs) never match via the lookarounds.
+    private val maskedHintRegex = Regex("""(?i)(?:xx|\*\*+|••+)(\d{4})(?!\d)""")
+    private val hintDigitsRegex = Regex("""(?<![\d])(\d{4})(?!\d)""")
+    private val hintKeywords = listOf("a/c", "account", "acct", "card ending", "ending", "ends with", "last 4")
+
+    private fun extractAccountHint(combined: String): String? {
+        maskedHintRegex.find(combined)?.let { return it.groupValues[1] }
+        val lower = combined.lowercase(Locale.ROOT)
+        for (keyword in hintKeywords) {
+            var idx = lower.indexOf(keyword)
+            while (idx >= 0) {
+                val window = combined.substring(idx, (idx + 40).coerceAtMost(combined.length))
+                hintDigitsRegex.find(window)?.let { return it.groupValues[1] }
+                idx = lower.indexOf(keyword, idx + keyword.length)
+            }
+        }
+        return null
     }
 
     private fun extractMerchant(

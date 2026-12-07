@@ -16,10 +16,10 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] `AccountsSheet`: Transfer action (≥2 accounts): from/to chips + amount → creates transfer; History row shows destination account
 
 ## S3 Pending capture intelligence
-- [ ] Parser: extract account hint (last-4 digits from `a/c XX1234` / card ending) — unit tests
-- [ ] `accounts.last4_digits` (same v21 migration, default ''); Accounts form field for it
-- [ ] `pending_captures.account_id` (v21): matched on insert (hint ↔ last4), editable in sheet
-- [ ] Pending sheet: account chips + category chips; confirm writes tx with account+category
+- [x] Parser: extract account hint (last-4 digits from `a/c XX1234` / card ending) — unit tests
+- [x] `accounts.last4_digits` (same v21 migration, default ''); Accounts form field for it
+- [x] `pending_captures.account_id` (v21): matched on insert (hint ↔ last4), editable in sheet
+- [x] Pending sheet: account chips + category chips; confirm writes tx with account+category
 
 ## S4 Recurring auto-suggest
 - [ ] Pure detector: merchant-key groups, ≥3 occurrences ~monthly (±6d), amount within ±5% of median → suggestion

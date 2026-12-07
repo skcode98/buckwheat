@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -33,13 +34,22 @@ class PendingCapturesViewModel @Inject constructor(
     val count: StateFlow<Int> = pendingCaptureDao.getCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    val accounts: StateFlow<List<Account>> = spendsRepository.getAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     init {
         viewModelScope.launch {
             pendingCaptureDao.deleteDetectedBefore(System.currentTimeMillis() - PENDING_RETENTION_MS)
         }
     }
 
-    fun confirm(capture: PendingCapture, amount: BigDecimal, merchant: String) {
+    fun confirm(
+        capture: PendingCapture,
+        amount: BigDecimal,
+        merchant: String,
+        accountId: Long? = capture.accountId,
+        category: String? = null,
+    ) {
         if (amount <= BigDecimal.ZERO) return
         viewModelScope.launch {
             val transaction = Transaction(
@@ -47,6 +57,8 @@ class PendingCapturesViewModel @Inject constructor(
                 value = amount,
                 date = capture.detectedAt,
                 comment = merchant.trim(),
+                category = if (capture.type == TransactionType.SPENT) category else null,
+                accountId = accountId,
             )
             when (capture.type) {
                 TransactionType.SPENT -> spendsRepository.addSpent(transaction)
