@@ -48,9 +48,13 @@ fun AccountSelector(
 
     val effectiveId = selectedId ?: accounts.first().id
 
+    // With a single account there is nothing to choose: show no chip row at all (the
+    // LaunchedEffect above still stores the default account id for commits).
+    if (accounts.size <= 1) return
+
     Box(
         modifier = Modifier
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 24.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),

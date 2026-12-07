@@ -1,18 +1,11 @@
 package com.danilkinkin.buckwheat.editor
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
@@ -23,10 +16,11 @@ import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
 import java.time.LocalDate
 
-// Slim "Safe today" line under the date pill: what can still be spent today after
-// reserving for recurring payments due this week. Hidden until a budget exists.
+// Compact "Safe today ₹X" label that lives INSIDE the date/time pill row (left side),
+// sharing its vertical space instead of taking a full-width row of its own in the
+// editor column. Hidden until a budget exists.
 @Composable
-fun SafeToSpendRow(
+fun SafeTodayText(
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     recurringViewModel: RecurringPaymentsViewModel = hiltViewModel(),
 ) {
@@ -53,21 +47,10 @@ fun SafeToSpendRow(
         periodFinish = finishDate?.toLocalDate() ?: today,
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.safe_to_spend_label),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = numberFormat(context, result.safeToday, currency),
-            style = MaterialTheme.typography.titleSmall,
-        )
-    }
+    Text(
+        text = "${stringResource(R.string.safe_to_spend_label)} ${numberFormat(context, result.safeToday, currency)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+    )
 }

@@ -42,8 +42,13 @@ fun DateTimeEditPill(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        // "Safe today ₹X" shares this row (left) instead of owning a full-width row
+        // in the editor column below the pill.
+        Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+            com.danilkinkin.buckwheat.editor.SafeTodayText()
+        }
         Row(
             modifier = Modifier
                 .offset(x = 8.dp)

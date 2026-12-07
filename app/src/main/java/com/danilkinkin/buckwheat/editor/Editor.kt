@@ -51,7 +51,6 @@ fun Editor(
         ) {
             EditorToolbar()
             DateTimeEditPill()
-            SafeToSpendRow()
             CurrentSpendEditor(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -61,9 +60,10 @@ fun Editor(
             TaggingToolbar(editorFocusController = focusController)
             Spacer(Modifier.height(8.dp))
             CategorySelector()
-            Spacer(Modifier.height(8.dp))
+            // AccountSelector renders nothing with a single account (no choice to make),
+            // so it carries its own spacing instead of fixed spacers here.
             AccountSelector()
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
