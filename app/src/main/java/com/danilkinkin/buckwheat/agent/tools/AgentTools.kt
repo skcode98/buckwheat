@@ -11,6 +11,7 @@ import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.wallet.forecastEndOfPeriodSpend
 import kotlinx.coroutines.Dispatchers
@@ -207,7 +208,18 @@ class AgentTools @Inject constructor(
                             },
                         )
                     val currentTotal = categoryTotal(from, to)
-                    val previousTotal = categoryTotal(previousFrom, previousTo)
+                    // Previous window may be archived already (periods rotate out of the
+                    // transactions table), so archived rows in that range count too.
+                    val archivedPreviousTotal = budgetPeriodDao.getAllArchivedNow()
+                        .filter { tx ->
+                            val day = tx.date.toLocalDate()
+                            !day.isBefore(previousFrom) && !day.isAfter(previousTo)
+                        }
+                        .filter { tx ->
+                            SpendAggregator.categoryLabel(categoryKey(tx.toTransaction())) == category.name
+                        }
+                        .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                    val previousTotal = categoryTotal(previousFrom, previousTo) + archivedPreviousTotal
                     val percentChange = if (previousTotal > BigDecimal.ZERO) {
                         currentTotal.subtract(previousTotal)
                             .multiply(BigDecimal(100))
