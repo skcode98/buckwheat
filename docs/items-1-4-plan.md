@@ -8,11 +8,11 @@ Excluded: cloud backup (no accounts/server/sync).
 
 ## Cross-cutting rules
 
-- [ ] New strings only in `app/src/main/res/values/strings.xml` (Crowdin source locale, per `fb3727c4` pattern)
-- [ ] No new dependencies unless a slice explicitly justifies one (prefer framework/minimal parsers)
-- [ ] Room: one version bump per slice that needs it, `exportSchema` JSON committed (`app/schemas/.../19.json`, `20.json`), migration must fail loudly not destructively (no `fallbackToDestructiveMigration`)
-- [ ] Reuse existing paths: `SpendsRepository.addSpent/editSpent/removeSpent/importTransactions`, sheet registry in `home/BottomSheets.kt`, settings rows in `settings/Settings.kt`, SAF launchers (`rememberLauncherForActivityResult`)
-- [ ] Verify working tree clean of unrelated files before each commit; stage only slice files
+- [x] New strings only in `app/src/main/res/values/strings.xml` (Crowdin source locale, per `fb3727c4` pattern)
+- [x] No new dependencies unless a slice explicitly justifies one (prefer framework/minimal parsers) — none added, all four slices
+- [x] Room: one version bump per slice that needs it, `exportSchema` JSON committed (`app/schemas/.../19.json`, `20.json`), migration must fail loudly not destructively (no `fallbackToDestructiveMigration`)
+- [x] Reuse existing paths: `SpendsRepository.addSpent/editSpent/removeSpent/importTransactions`, sheet registry in `home/BottomSheets.kt`, settings rows in `settings/Settings.kt`, SAF launchers (`rememberLauncherForActivityResult`)
+- [x] Verify working tree clean of unrelated files before each commit; stage only slice files
 
 ---
 
@@ -89,7 +89,7 @@ Goal: multi-select spends in History and delete / re-categorize them in one oper
 - [x] Selection bar in `History`: count + selected total, Select all visible, Cancel, Delete (confirm dialog), Set category (existing category list)
 - [x] Repo bulk ops in `SpendsViewModel`/`SpendsRepository`: bulk delete via sequential `removeSpent` (counters stay correct), bulk category via `TransactionDao.updateCategory` loop (+ cap-tracker resync/check per item, mirroring `editSpent`); bulk undo restores deleted batch via `addSpent` (extend single-item `lastRemovedTransaction` pattern to a batch)
 - [x] Tests: selection helper logic; repository bulk delete/category against existing test harness (counters + category persisted)
-- [ ] Verify: compile + assemble + targeted tests green; commit + push; CI green
+- [x] Verify: compile + assemble + targeted tests green; commit + push; CI green
 
 Acceptance: long-press → select N → bulk delete removes exactly those with correct budget counters and working undo; bulk category updates all selected rows; exiting selection mode restores normal swipe/edit behaviour.
 
@@ -97,6 +97,14 @@ Acceptance: long-press → select N → bulk delete removes exactly those with c
 
 ## Final
 
-- [ ] Full `testDebugUnitTest` green locally
-- [ ] Push all slices; GitHub Actions (Build APK + Tests) green on final HEAD
-- [ ] Update this file with commit SHAs per slice
+- [x] Full `testDebugUnitTest` green locally (10m01s, BUILD SUCCESSFUL on `e4b1798c`)
+- [x] Push all slices; GitHub Actions (Build APK + Tests) green on final HEAD
+- [x] Update this file with commit SHAs per slice
+
+| Slice | Commit | CI (Build APK / Tests) |
+|---|---|---|
+| 1. Notification auto-capture | `538340c9` | 47734601195 ✓ / 47734601291 ✓ |
+| 2. Multi-account | `ed57a480` | 47736280970 ✓ / 47736280972 ✓ |
+| 3. Statement import + PDF/Excel | `a58a2502` | 47738079631 ✓ / 47738079605 ✓ |
+| 4. Bulk History actions | `e4b1798c` | 47739806730 ✓ / 47739806716 ✓ |
+| Docs close-out (this change) | (next commit) | — |
