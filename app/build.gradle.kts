@@ -179,6 +179,9 @@ dependencies {
     // Work
     implementation(libs.work.runtime.ktx)
 
+    // Transcodes a generated baseline profile when one is committed (see improvement-plan S11)
+    implementation(libs.profileinstaller)
+
     // Debug
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

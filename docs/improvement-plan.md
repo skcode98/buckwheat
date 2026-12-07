@@ -51,7 +51,8 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] Period-finish auto-export writes PDF + XLSX alongside CSV into the stored SAF folder
 
 ## S11 Baseline profiles
-- [ ] Add `profileinstaller`; attempt profile generation on emulator; if generator unavailable, document deferral (needs device calibration)
+- [x] Add `profileinstaller`; attempt profile generation on emulator; if generator unavailable, document deferral (needs device calibration)
+  - Added androidx.profileinstaller 1.4.1 (libs.versions.toml + app dep). Generation deferred: needs a `:baselineprofile` macrobenchmark module run against a physical/calibrated device (emulator startup traces here are dominated by swiftshader/snapshot noise and would produce a misleading profile). Drop a generated `baselineProfiles/*.prof` + `.txt` into `app/src/main/` later — the installer transcodes automatically, no code change needed.
 
 ## Final
 - [ ] Full test suite via CI green on final HEAD

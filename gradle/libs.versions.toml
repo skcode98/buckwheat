@@ -30,6 +30,7 @@ commonsCsv = "1.14.0"
 coil = "2.7.0"
 desugar = "2.1.5"
 work = "2.7.1"
+profileinstaller = "1.4.1"
 ksp = "2.2.0-2.0.2"
 litertlm = "0.20.1"
 
@@ -110,6 +111,10 @@ mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version
 
 # Desugar
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
+
+# Baseline profiles groundwork (see improvement-plan S11): installer only until a
+# generated profile is produced on a real device and committed under src/main/baselineProfiles.
+profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }
