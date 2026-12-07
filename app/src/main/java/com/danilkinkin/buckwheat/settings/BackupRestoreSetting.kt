@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,6 +31,7 @@ import com.danilkinkin.buckwheat.backup.BackupCrypto
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -62,7 +64,9 @@ fun BackupRestoreSetting(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
 
-        coroutineScope.launch {
+        // Export + encryption (PBKDF2) can take seconds on slow devices; keep all of it
+        // (and the write) off the main thread to avoid ANR.
+        coroutineScope.launch(Dispatchers.IO) {
             isExporting = true
             try {
                 val json = backupRestoreViewModel.exportBackup()
@@ -82,6 +86,7 @@ fun BackupRestoreSetting(
                 output.use { it.write(bytes) }
                 appViewModel.showSnackbar(snackBarBackupSuccess)
             } catch (e: Exception) {
+                Log.e("BackupRestoreSetting", "Backup export failed", e)
                 context.errorForReport = e.stackTraceToString()
                 appViewModel.showSnackbar(snackBarBackupFailed)
             } finally {
