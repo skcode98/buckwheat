@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -14,6 +16,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -88,6 +91,21 @@ fun History(
 
     val sourceSpends = if (onlyCategoryKey != null && showAllPeriods) allSpends else periodSpends
 
+    // Bulk selection (Item 4): only current-period transactions are selectable. Archived
+    // rows share the uid space of a different table, so they are excluded by construction.
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUids by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+    var showBulkCategoryDialog by remember { mutableStateOf(false) }
+    val selectableUids = remember(sourceSpends) { sourceSpends.map { it.uid }.toSet() }
+    val selectedBulkTransactions = remember(sourceSpends, selectedUids) {
+        BulkSelection.selectedTransactions(sourceSpends, selectedUids)
+            .filter { it.type == TransactionType.SPENT }
+    }
+    val selectedBulkTotal = remember(selectedBulkTransactions) {
+        selectedBulkTransactions.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+    }
+
     val historyList = derivedStateOf {
         loadHistoryRowsSync(
             periodSpends = sourceSpends,
@@ -96,6 +114,22 @@ fun History(
             onlyDay = onlyDay,
             onlyCategoryKey = onlyCategoryKey,
         )
+    }
+
+    LaunchedEffect(historyList.value) {
+        val pruned = BulkSelection.prune(selectedUids, selectableUids)
+        if (pruned != selectedUids) selectedUids = pruned
+    }
+
+    val visibleSelectableUids = remember(historyList.value, selectableUids) {
+        historyList.value.flatMap { it.transactions }
+            .filter { it.uid in selectableUids }
+            .map { it.uid }
+    }
+
+    fun exitSelectionMode() {
+        selectionMode = false
+        selectedUids = BulkSelection.clear()
     }
 
     DisposableEffect(Unit) {
@@ -121,6 +155,58 @@ fun History(
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            if (selectionMode && !readOnly) {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { exitSelectionMode() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.cancel),
+                            )
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.bulk_selected_count_total,
+                                selectedUids.size,
+                                numberFormat(context, selectedBulkTotal, currency.value),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                selectedUids = BulkSelection.selectAll(
+                                    selectedUids,
+                                    visibleSelectableUids,
+                                )
+                            },
+                            enabled = visibleSelectableUids.isNotEmpty(),
+                        ) {
+                            Text(stringResource(R.string.bulk_select_all))
+                        }
+                        TextButton(
+                            onClick = { showBulkCategoryDialog = true },
+                            enabled = selectedUids.isNotEmpty(),
+                        ) {
+                            Text(stringResource(R.string.bulk_set_category))
+                        }
+                        TextButton(
+                            onClick = { showBulkDeleteConfirm = true },
+                            enabled = selectedUids.isNotEmpty(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.bulk_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
             LazyColumn(
                 reverseLayout = true,
                 state = scrollState
@@ -157,6 +243,19 @@ fun History(
                         categoryEmojis = categoryEmojis,
                         accountNames = accountNames,
                         readOnly = readOnly,
+                        selectionMode = selectionMode && !readOnly,
+                        selectedUids = selectedUids,
+                        onToggleSelect = { transaction ->
+                            if (transaction.uid in selectableUids) {
+                                selectedUids = BulkSelection.toggle(selectedUids, transaction.uid)
+                            }
+                        },
+                        onEnterSelection = { transaction ->
+                            if (!readOnly && transaction.uid in selectableUids) {
+                                selectionMode = true
+                                selectedUids = BulkSelection.toggle(selectedUids, transaction.uid)
+                            }
+                        },
                         onEdit = { transaction ->
                             editorViewModel.startEditingSpent(transaction)
                             onClose()
@@ -250,6 +349,78 @@ fun History(
 
                 }
             }
+        }
+
+        if (showBulkDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { showBulkDeleteConfirm = false },
+                title = { Text(stringResource(R.string.bulk_delete_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.bulk_delete_message,
+                            selectedBulkTransactions.size,
+                        )
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showBulkDeleteConfirm = false
+                            val toRemove = selectedBulkTransactions
+                            exitSelectionMode()
+                            spendsViewModel.removeSpentBulk(toRemove)
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.bulk_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkDeleteConfirm = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (showBulkCategoryDialog) {
+            val applyCategory: (String?) -> Unit = { category ->
+                showBulkCategoryDialog = false
+                val toUpdate = selectedBulkTransactions
+                exitSelectionMode()
+                spendsViewModel.setSpentCategoryBulk(toUpdate, category)
+            }
+            AlertDialog(
+                onDismissRequest = { showBulkCategoryDialog = false },
+                title = { Text(stringResource(R.string.bulk_set_category)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        TextButton(onClick = { applyCategory(null) }) {
+                            Text(stringResource(R.string.bulk_no_category))
+                        }
+                        allCategories.forEach { category ->
+                            TextButton(onClick = { applyCategory(category.name) }) {
+                                Text(
+                                    if (category.emoji.isBlank()) {
+                                        category.name
+                                    } else {
+                                        "${category.emoji} ${category.name}"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showBulkCategoryDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
     }
 }

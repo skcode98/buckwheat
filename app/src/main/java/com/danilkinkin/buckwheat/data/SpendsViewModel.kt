@@ -207,6 +207,7 @@ class SpendsViewModel @Inject constructor(
     var requireSetBudget = MutableStateFlow(false)
     var periodFinished = MutableStateFlow(false)
     var lastRemovedTransaction: MutableStateFlow<Transaction?> = MutableStateFlow(null)
+    var lastRemovedBatch: MutableStateFlow<List<Transaction>> = MutableStateFlow(emptyList())
     var pendingRecurringCharges: MutableStateFlow<List<Transaction>> = MutableStateFlow(emptyList())
 
     private val changeDayMutex = Mutex()
@@ -296,6 +297,31 @@ class SpendsViewModel @Inject constructor(
     fun undoRemoveSpent(transaction: Transaction) {
         viewModelScope.launch {
             spendsRepository.addSpent(transaction)
+        }
+    }
+
+    fun removeSpentBulk(transactionsForRemove: List<Transaction>) {
+        viewModelScope.launch {
+            transactionsForRemove.forEach {
+                spendsRepository.removeSpent(it, silent = true)
+            }
+            lastRemovedBatch.value = transactionsForRemove
+        }
+    }
+
+    fun undoRemoveSpentBulk(transactions: List<Transaction>) {
+        viewModelScope.launch {
+            transactions.forEach {
+                spendsRepository.addSpent(it)
+            }
+        }
+    }
+
+    fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?) {
+        viewModelScope.launch {
+            transactions.forEach {
+                spendsRepository.setSpentCategory(it, category)
+            }
         }
     }
 

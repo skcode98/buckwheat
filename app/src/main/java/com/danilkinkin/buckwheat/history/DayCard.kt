@@ -77,6 +77,10 @@ fun DayCard(
     categoryEmojis: Map<String, String> = emptyMap(),
     accountNames: Map<Long, String> = emptyMap(),
     readOnly: Boolean = false,
+    selectionMode: Boolean = false,
+    selectedUids: Set<Int> = emptySet(),
+    onToggleSelect: (Transaction) -> Unit = {},
+    onEnterSelection: (Transaction) -> Unit = {},
     onEdit: (Transaction) -> Unit = {},
     onDelete: (Transaction) -> Unit = {},
     onCopy: (Transaction) -> Unit = {},
@@ -105,6 +109,20 @@ fun DayCard(
                         currency = currency,
                         category = category,
                         accountName = transaction.accountId?.let { accountNames[it] },
+                    )
+                } else if (selectionMode) {
+                    SpentItemActions(
+                        transaction = transaction,
+                        currency = currency,
+                        categoryEmojis = categoryEmojis,
+                        accountName = transaction.accountId?.let { accountNames[it] },
+                        selectionMode = true,
+                        isSelected = transaction.uid in selectedUids,
+                        onToggleSelect = { onToggleSelect(transaction) },
+                        onEnterSelection = { onEnterSelection(transaction) },
+                        onEdit = { onEdit(transaction) },
+                        onDelete = { onDelete(transaction) },
+                        onCopy = { onCopy(transaction) },
                     )
                 } else {
                     SwipeActions(
@@ -135,6 +153,7 @@ fun DayCard(
                                 currency = currency,
                                 categoryEmojis = categoryEmojis,
                                 accountName = transaction.accountId?.let { accountNames[it] },
+                                onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },
                                 onCopy = { onCopy(transaction) },

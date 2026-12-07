@@ -83,12 +83,12 @@ Acceptance: a typical bank CSV/XLSX imports with correct spend/income split and 
 
 Goal: multi-select spends in History and delete / re-categorize them in one operation. Single-item swipe/long-press behaviours unchanged outside selection mode.
 
-- [ ] Pure selection helper (`BulkSelection`): toggle, select-all-visible, prune ids that disappeared, count/total
-- [ ] `History` state: selection mode + `Set<Int>` selected uids (current-period transactions only; archived/readOnly rows excluded)
-- [ ] `DayCard` + `SpentItemActions`: thread `selectionMode/isSelected/onToggleSelect`; long-press enters selection mode (tap toggles while selecting); swipe actions disabled while selecting (plain `TimelineRowContent` + selection indicator)
-- [ ] Selection bar in `History`: count + selected total, Select all visible, Cancel, Delete (confirm dialog), Set category (existing category list)
-- [ ] Repo bulk ops in `SpendsViewModel`/`SpendsRepository`: bulk delete via sequential `removeSpent` (counters stay correct), bulk category via `TransactionDao.updateCategory` loop (+ cap-tracker resync/check per item, mirroring `editSpent`); bulk undo restores deleted batch via `addSpent` (extend single-item `lastRemovedTransaction` pattern to a batch)
-- [ ] Tests: selection helper logic; repository bulk delete/category against existing test harness (counters + category persisted)
+- [x] Pure selection helper (`BulkSelection`): toggle, select-all-visible, prune ids that disappeared, count/total
+- [x] `History` state: selection mode + `Set<Int>` selected uids (current-period transactions only; archived/readOnly rows excluded)
+- [x] `DayCard` + `SpentItemActions`: thread `selectionMode/isSelected/onToggleSelect`; long-press enters selection mode (tap toggles while selecting); swipe actions disabled while selecting (plain `TimelineRowContent` + selection indicator)
+- [x] Selection bar in `History`: count + selected total, Select all visible, Cancel, Delete (confirm dialog), Set category (existing category list)
+- [x] Repo bulk ops in `SpendsViewModel`/`SpendsRepository`: bulk delete via sequential `removeSpent` (counters stay correct), bulk category via `TransactionDao.updateCategory` loop (+ cap-tracker resync/check per item, mirroring `editSpent`); bulk undo restores deleted batch via `addSpent` (extend single-item `lastRemovedTransaction` pattern to a batch)
+- [x] Tests: selection helper logic; repository bulk delete/category against existing test harness (counters + category persisted)
 - [ ] Verify: compile + assemble + targeted tests green; commit + push; CI green
 
 Acceptance: long-press → select N → bulk delete removes exactly those with correct budget counters and working undo; bulk category updates all selected rows; exiting selection mode restores normal swipe/edit behaviour.

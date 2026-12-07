@@ -57,6 +57,7 @@ class SpendsRepositoryTest {
                 transactionDao,
             ),
             budgetCalculator = BudgetCalculator(appContext, currentDateUseCase),
+            accountDao = db.accountDao(),
         )
     }
 

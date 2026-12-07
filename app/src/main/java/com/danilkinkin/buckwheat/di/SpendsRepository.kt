@@ -854,6 +854,12 @@ class SpendsRepository @Inject constructor(
         categoryCapTracker.checkCategoryCapAlert(newTransaction)
     }
 
+    suspend fun setSpentCategory(transaction: Transaction, category: String?) {
+        transactionDao.updateCategory(transaction.uid, category)
+        categoryCapTracker.resyncCategoryCapNotified(transaction)
+        categoryCapTracker.checkCategoryCapAlert(transaction.copy(category = category))
+    }
+
     suspend fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false) {
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()

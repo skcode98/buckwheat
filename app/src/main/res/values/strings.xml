@@ -741,4 +741,12 @@
   <string name="account_archive_confirm_title">Archive this account?</string>
   <string name="account_archive_confirm_text">Its transactions and balance history stay intact, but it will not be offered for new spends.</string>
   <string name="account_archived_section">Archived</string>
+  <string name="bulk_selected_count_total">%1$d selected · %2$s</string>
+  <string name="bulk_select_all">Select all</string>
+  <string name="bulk_set_category">Category</string>
+  <string name="bulk_delete">Delete</string>
+  <string name="bulk_delete_title">Delete selected spends?</string>
+  <string name="bulk_delete_message">%1$d items will be deleted. You can undo right after.</string>
+  <string name="bulk_no_category">No category</string>
+  <string name="bulk_removed">%1$d items removed</string>
 </resources>

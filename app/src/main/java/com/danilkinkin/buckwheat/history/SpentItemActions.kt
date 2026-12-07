@@ -1,17 +1,22 @@
 package com.danilkinkin.buckwheat.history
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -31,6 +36,10 @@ fun SpentItemActions(
     modifier: Modifier = Modifier,
     categoryEmojis: Map<String, String> = emptyMap(),
     accountName: String? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    onEnterSelection: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
@@ -41,59 +50,88 @@ fun SpentItemActions(
         categoryLabelFor(context, transaction, categoryEmojis)
     }
 
-    Box(modifier.combinedClickable(
-        onClick = onEdit,
-        onLongClick = { actionsMenuExpanded = true },
-    )) {
-        TimelineRowContent(
-            transaction = transaction,
-            currency = currency,
-            category = category,
-            accountName = accountName,
-        )
-        DropdownMenu(
-            expanded = actionsMenuExpanded,
-            onDismissRequest = { actionsMenuExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.history_actions_edit)) },
-                onClick = {
-                    actionsMenuExpanded = false
-                    onEdit()
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_edit),
-                        contentDescription = null,
-                    )
+    Box(
+        modifier
+            .background(
+                if (isSelected) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                } else {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                }
+            )
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() else onEdit() },
+                onLongClick = {
+                    if (selectionMode) {
+                        onToggleSelect()
+                    } else if (onEnterSelection != null) {
+                        onEnterSelection()
+                    } else {
+                        actionsMenuExpanded = true
+                    }
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.history_actions_delete)) },
-                onClick = {
-                    actionsMenuExpanded = false
-                    onDelete()
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete_forever),
-                        contentDescription = null,
-                    )
-                },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selectionMode) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelect() },
+                )
+            }
+            TimelineRowContent(
+                transaction = transaction,
+                currency = currency,
+                category = category,
+                accountName = accountName,
+                modifier = Modifier.weight(1f),
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.history_actions_copy)) },
-                onClick = {
-                    actionsMenuExpanded = false
-                    onCopy()
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_content_copy),
-                        contentDescription = null,
-                    )
-                },
-            )
+        }
+        if (!selectionMode && onEnterSelection == null) {
+            DropdownMenu(
+                expanded = actionsMenuExpanded,
+                onDismissRequest = { actionsMenuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.history_actions_edit)) },
+                    onClick = {
+                        actionsMenuExpanded = false
+                        onEdit()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_edit),
+                            contentDescription = null,
+                        )
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.history_actions_delete)) },
+                    onClick = {
+                        actionsMenuExpanded = false
+                        onDelete()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete_forever),
+                            contentDescription = null,
+                        )
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.history_actions_copy)) },
+                    onClick = {
+                        actionsMenuExpanded = false
+                        onCopy()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_content_copy),
+                            contentDescription = null,
+                        )
+                    },
+                )
+            }
         }
     }
 }
