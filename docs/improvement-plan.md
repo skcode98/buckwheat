@@ -22,8 +22,8 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] Pending sheet: account chips + category chips; confirm writes tx with account+category
 
 ## S4 Recurring auto-suggest
-- [ ] Pure detector: merchant-key groups, ≥3 occurrences ~monthly (±6d), amount within ±5% of median → suggestion
-- [ ] `RecurringPaymentsSheet`: "Suggested recurring" section, one-tap create template; unit tests
+- [x] Pure detector: merchant-key groups, ≥3 occurrences ~monthly (median gap 27–33d), amount within ±15% of median → suggestion
+- [x] `RecurringPaymentsSheet`: "Suggested recurring" section, one-tap create template; unit tests
 
 ## S5 Budget intelligence: safe-to-spend + forecast alerts
 - [ ] Pure `SafeToSpend` calculator: (budget − period spent − recurring due ≤7d) / days remaining, minus today's spend so far

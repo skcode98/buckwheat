@@ -87,7 +87,9 @@ fun RecurringPaymentsSheet(
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val autoApplyMode by viewModel.autoApplyMode.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -193,6 +195,65 @@ fun RecurringPaymentsSheet(
                                         },
                                         modifier = Modifier.weight(1f),
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (suggestions.isNotEmpty()) {
+                    item(key = "suggestions_header") {
+                        Text(
+                            text = stringResource(R.string.recurring_suggestions_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    items(suggestions, key = { "suggestion-" + it.comment }) { suggestion ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = suggestion.comment,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = numberFormat(context, suggestion.amount, currency),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.recurring_suggestion_occurrences,
+                                            suggestion.occurrences,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        viewModel.addTemplate(
+                                            suggestion.amount,
+                                            suggestion.comment,
+                                            suggestion.dayOfMonth,
+                                        )
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.recurring_suggestion_add))
                                 }
                             }
                         }

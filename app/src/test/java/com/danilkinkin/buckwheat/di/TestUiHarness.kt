@@ -59,6 +59,7 @@ fun buildTestUiHarness(): TestUiHarness {
         recurringPaymentsViewModel = RecurringPaymentsViewModel(
             recurringDao = FakeRecurringDao(),
             settingsRepository = settingsRepository,
+            spendsRepository = spendsRepository,
         ),
         transactionDao = transactionDao,
         settingsRepository = settingsRepository,

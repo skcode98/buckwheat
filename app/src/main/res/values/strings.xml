@@ -470,6 +470,9 @@
   <string name="search_history_title">Search History</string>
   <string name="recurring_payments_title">Recurring Payments</string>
   <string name="recurring_add_new">Add new payment</string>
+  <string name="recurring_suggestions_title">Suggested recurring payments</string>
+  <string name="recurring_suggestion_occurrences">%1$d payments found</string>
+  <string name="recurring_suggestion_add">Add</string>
   <string name="recurring_empty">No recurring payments yet. Add one to automate your tracking.</string>
   <string name="recurring_auto_apply_title">Auto-add payments</string>
   <string name="recurring_auto_apply_description">How new recurring payments are recorded as spends</string>
