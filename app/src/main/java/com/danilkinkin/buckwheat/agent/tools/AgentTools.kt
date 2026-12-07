@@ -198,8 +198,13 @@ class AgentTools @Inject constructor(
                 if (category == null) {
                     FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
                 } else {
-                    val lengthDays = ChronoUnit.DAYS.between(from, to) + 1
-                    val previousTo = from.minusDays(1)
+                    // Explicit date slots win; otherwise compare the current budget
+                    // period against the equal-length window right before it.
+                    val deltaFrom = routed.from
+                        ?: spendsRepository.getStartPeriodDate().first().toLocalDate()
+                    val deltaTo = routed.to ?: today
+                    val lengthDays = ChronoUnit.DAYS.between(deltaFrom, deltaTo) + 1
+                    val previousTo = deltaFrom.minusDays(1)
                     val previousFrom = previousTo.minusDays(lengthDays - 1)
                     suspend fun categoryTotal(rangeFrom: java.time.LocalDate, rangeTo: java.time.LocalDate): BigDecimal =
                         SpendAggregator.total(
@@ -207,7 +212,7 @@ class AgentTools @Inject constructor(
                                 SpendAggregator.categoryLabel(categoryKey(tx)) == category.name
                             },
                         )
-                    val currentTotal = categoryTotal(from, to)
+                    val currentTotal = categoryTotal(deltaFrom, deltaTo)
                     // Previous window may be archived already (periods rotate out of the
                     // transactions table), so archived rows in that range count too.
                     val archivedPreviousTotal = budgetPeriodDao.getAllArchivedNow()
@@ -228,7 +233,7 @@ class AgentTools @Inject constructor(
                     } else {
                         null
                     }
-                    val facts = baseRangeFacts(from, to)
+                    val facts = baseRangeFacts(deltaFrom, deltaTo)
                         .put("category", category.name)
                         .put("currentTotal", currentTotal.asMoneyString())
                         .put("previousTotal", previousTotal.asMoneyString())
