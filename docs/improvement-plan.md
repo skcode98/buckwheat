@@ -31,9 +31,9 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] InsightsEngine: end-of-period projection > budget (elapsed ≥30%) → proactive insight via existing worker; tests
 
 ## S6 Polish pack
-- [ ] Settings search field filtering rows
-- [ ] History search: amount min/max filter (SearchHistorySheet)
-- [ ] Accessibility: custom editor keyboard icon keys get contentDescriptions; audit new-sheet icon buttons
+- [x] Settings search field filtering rows
+- [x] History search: amount min/max filter (SearchHistorySheet)
+- [x] Accessibility: custom editor keyboard icon keys get contentDescriptions; audit new-sheet icon buttons
 
 ## S7 Chat actions v2
 - [ ] `delete last spend` intent → delete most recent SPENT + undo row (reuse undo machinery, restore via addSpent)

@@ -62,6 +62,8 @@ fun History(
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
     showAllPeriods: Boolean = false,
+    amountMin: BigDecimal? = null,
+    amountMax: BigDecimal? = null,
 ) {
     val scrollState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -89,7 +91,19 @@ fun History(
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
 
-    val sourceSpends = if (onlyCategoryKey != null && showAllPeriods) allSpends else periodSpends
+    val rawSourceSpends = if (onlyCategoryKey != null && showAllPeriods) allSpends else periodSpends
+    val sourceSpends = remember(rawSourceSpends, amountMin, amountMax) {
+        if (amountMin == null && amountMax == null) rawSourceSpends
+        else rawSourceSpends.filter { tx ->
+            (amountMin == null || tx.value >= amountMin) && (amountMax == null || tx.value <= amountMax)
+        }
+    }
+    val filteredArchivedTransactions = remember(archivedTransactions, amountMin, amountMax) {
+        if (amountMin == null && amountMax == null) archivedTransactions
+        else archivedTransactions.filter { tx ->
+            (amountMin == null || tx.value >= amountMin) && (amountMax == null || tx.value <= amountMax)
+        }
+    }
 
     // Bulk selection (Item 4): only current-period transactions are selectable. Archived
     // rows share the uid space of a different table, so they are excluded by construction.
@@ -109,7 +123,7 @@ fun History(
     val historyList = derivedStateOf {
         loadHistoryRowsSync(
             periodSpends = sourceSpends,
-            archivedTransactions = archivedTransactions,
+            archivedTransactions = filteredArchivedTransactions,
             searchQuery = searchQuery,
             onlyDay = onlyDay,
             onlyCategoryKey = onlyCategoryKey,

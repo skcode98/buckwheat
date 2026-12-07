@@ -483,6 +483,7 @@ fun Keyboard(
                     .padding(BUTTON_GAP),
                 type = KeyboardButtonType.SECONDARY,
                 icon = painterResource(R.drawable.ic_backspace),
+                contentDescription = stringResource(R.string.editor_key_backspace),
                 onClick = {
                     dispatch(KeyboardAction.REMOVE_LAST, null)
                     debugProgress = 0
@@ -619,6 +620,7 @@ fun Keyboard(
                                 .padding(BUTTON_GAP),
                             type = KeyboardButtonType.DELETE,
                             icon = painterResource(R.drawable.ic_delete_forever),
+                            contentDescription = stringResource(R.string.history_actions_delete),
                             onClick = {
                                 editorViewModel.editedTransaction?.let {
                                     spendsViewModel.removeSpent(
@@ -636,6 +638,7 @@ fun Keyboard(
                                 .padding(BUTTON_GAP),
                             type = KeyboardButtonType.PRIMARY,
                             icon = painterResource(R.drawable.ic_apply),
+                            contentDescription = stringResource(R.string.editor_key_apply),
                             onClick = {
                                 if (debugProgress == -1) {
                                     editorViewModel.resetEditingSpent()

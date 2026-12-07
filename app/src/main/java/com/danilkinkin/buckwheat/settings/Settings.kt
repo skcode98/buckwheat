@@ -10,11 +10,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -68,6 +74,9 @@ fun Settings(
     activityResultRegistryOwner: androidx.activity.result.ActivityResultRegistryOwner? = null,
 ) {
     val pendingCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    fun visible(vararg titles: String): Boolean =
+        settingsQuery.isBlank() || titles.any { it.contains(settingsQuery, ignoreCase = true) }
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
@@ -93,6 +102,21 @@ fun Settings(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = navigationBarHeight)
             ) {
+                OutlinedTextField(
+                    value = settingsQuery,
+                    onValueChange = { settingsQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search),
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                )
                 SettingsSection(stringResource(R.string.settings_section_appearance))
                 ThemeSwitcher()
                 LangSwitcher()
@@ -100,185 +124,221 @@ fun Settings(
                 AppLockSetting(viewModel = appLockViewModel)
 
                 SettingsSection(stringResource(R.string.settings_section_features))
-                TextRow(
-                    icon = painterResource(R.drawable.ic_notifications),
-                    text = stringResource(R.string.notifications_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(NOTIFICATIONS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_mic),
-                    text = stringResource(R.string.voice_ai_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(VOICE_AI_SETTINGS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_analytics),
-                    text = stringResource(R.string.ai_insight_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(AI_INSIGHT_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_analytics),
-                    text = stringResource(R.string.local_ai_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(LOCAL_AI_SETTINGS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_equalizer),
-                    text = stringResource(R.string.patterns_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(PATTERN_INSIGHTS_SHEET)
-                        )
-                    },
-                )
+                if (visible(stringResource(R.string.notifications_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_notifications),
+                        text = stringResource(R.string.notifications_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(NOTIFICATIONS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.voice_ai_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_mic),
+                        text = stringResource(R.string.voice_ai_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(VOICE_AI_SETTINGS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.ai_insight_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_analytics),
+                        text = stringResource(R.string.ai_insight_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(AI_INSIGHT_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.local_ai_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_analytics),
+                        text = stringResource(R.string.local_ai_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(LOCAL_AI_SETTINGS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.patterns_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_equalizer),
+                        text = stringResource(R.string.patterns_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(PATTERN_INSIGHTS_SHEET)
+                            )
+                        },
+                    )
+                }
                 VoiceWidgetDesignSetting(appViewModel = appViewModel)
                 BubbleOverlaySetting()
                 CategoryWidgetDesignSetting(appViewModel = appViewModel)
                 TryWidget(onTried = {
                     onTriedWidget()
                 })
-                TextRow(
-                    icon = painterResource(R.drawable.ic_label),
-                    text = stringResource(R.string.tags_management_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(TAGS_MANAGEMENT_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_label),
-                    text = stringResource(R.string.categories_management_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(CATEGORIES_MANAGEMENT_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_money),
-                    text = stringResource(R.string.category_caps_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(CATEGORY_CAPS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_autorenew),
-                    text = stringResource(R.string.recurring_payments_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(RECURRING_PAYMENTS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_balance_wallet),
-                    text = stringResource(R.string.goals_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(GOALS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_currency),
-                    text = stringResource(R.string.accounts_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(ACCOUNTS_SHEET)
-                        )
-                    },
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_analytics),
-                    text = stringResource(R.string.past_periods_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(PAST_PERIODS_SHEET)
-                        )
-                    },
-                )
+                if (visible(stringResource(R.string.tags_management_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_label),
+                        text = stringResource(R.string.tags_management_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(TAGS_MANAGEMENT_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.categories_management_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_label),
+                        text = stringResource(R.string.categories_management_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(CATEGORIES_MANAGEMENT_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.category_caps_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_money),
+                        text = stringResource(R.string.category_caps_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(CATEGORY_CAPS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.recurring_payments_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_autorenew),
+                        text = stringResource(R.string.recurring_payments_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(RECURRING_PAYMENTS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.goals_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_balance_wallet),
+                        text = stringResource(R.string.goals_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(GOALS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.accounts_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_currency),
+                        text = stringResource(R.string.accounts_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(ACCOUNTS_SHEET)
+                            )
+                        },
+                    )
+                }
+                if (visible(stringResource(R.string.past_periods_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_analytics),
+                        text = stringResource(R.string.past_periods_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(PAST_PERIODS_SHEET)
+                            )
+                        },
+                    )
+                }
 
                 SettingsSection(stringResource(R.string.settings_section_data))
-                TextRow(
-                    icon = painterResource(R.drawable.ic_search),
-                    text = stringResource(R.string.search_history_title),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(SEARCH_HISTORY_SHEET)
-                        )
-                    },
-                )
+                if (visible(stringResource(R.string.search_history_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_search),
+                        text = stringResource(R.string.search_history_title),
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(SEARCH_HISTORY_SHEET)
+                            )
+                        },
+                    )
+                }
                 val importCSV = rememberImportCSV()
-                TextRow(
-                    icon = painterResource(R.drawable.ic_file_download),
-                    text = stringResource(R.string.import_csv),
-                    modifier = Modifier.clickable { importCSV() },
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_file_download),
-                    text = stringResource(R.string.screenshot_import_title),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(SCREENSHOT_IMPORT_SHEET)
-                        )
-                    },
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                )
+                if (visible(stringResource(R.string.import_csv))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_file_download),
+                        text = stringResource(R.string.import_csv),
+                        modifier = Modifier.clickable { importCSV() },
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                    )
+                }
+                if (visible(stringResource(R.string.screenshot_import_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_file_download),
+                        text = stringResource(R.string.screenshot_import_title),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(SCREENSHOT_IMPORT_SHEET)
+                            )
+                        },
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                    )
+                }
                 val importStatement = rememberImportStatement()
-                TextRow(
-                    icon = painterResource(R.drawable.ic_file_download),
-                    text = stringResource(R.string.statement_import_title),
-                    modifier = Modifier.clickable { importStatement() },
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                )
-                TextRow(
-                    icon = painterResource(R.drawable.ic_notifications),
-                    text = stringResource(R.string.pending_captures_title),
-                    endCaption = pendingCaptureCount.takeIf { it > 0 }?.toString(),
-                    modifier = Modifier.clickable {
-                        appViewModel.openSheet(
-                            com.danilkinkin.buckwheat.data.PathState(PENDING_CAPTURES_SHEET)
-                        )
-                    },
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                )
+                if (visible(stringResource(R.string.statement_import_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_file_download),
+                        text = stringResource(R.string.statement_import_title),
+                        modifier = Modifier.clickable { importStatement() },
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                    )
+                }
+                if (visible(stringResource(R.string.pending_captures_title))) {
+                    TextRow(
+                        icon = painterResource(R.drawable.ic_notifications),
+                        text = stringResource(R.string.pending_captures_title),
+                        endCaption = pendingCaptureCount.takeIf { it > 0 }?.toString(),
+                        modifier = Modifier.clickable {
+                            appViewModel.openSheet(
+                                com.danilkinkin.buckwheat.data.PathState(PENDING_CAPTURES_SHEET)
+                            )
+                        },
+                        endIcon = painterResource(R.drawable.ic_arrow_right),
+                    )
+                }
                 BackupRestoreSetting(
                     activityResultRegistryOwner = activityResultRegistryOwner,
                 )
-                TextRow(
-                    text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
-                )
+                if (visible(stringResource(R.string.version))) {
+                    TextRow(
+                        text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
+                    )
+                }
                 About(Modifier.padding(start = 16.dp, end = 16.dp))
             }
         }

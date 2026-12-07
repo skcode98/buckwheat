@@ -746,6 +746,11 @@
   <string name="account_transfer_to">To</string>
   <string name="account_transfer_amount">Amount</string>
   <string name="safe_to_spend_label">Safe today</string>
+  <string name="settings_search_hint">Search settings</string>
+  <string name="search_amount_min">Min amount</string>
+  <string name="search_amount_max">Max amount</string>
+  <string name="editor_key_backspace">Backspace</string>
+  <string name="editor_key_apply">Confirm amount</string>
   <string name="account_archive">Archive</string>
   <string name="account_archive_confirm_title">Archive this account?</string>
   <string name="account_archive_confirm_text">Its transactions and balance history stay intact, but it will not be offered for new spends.</string>

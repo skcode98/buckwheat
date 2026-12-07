@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -41,6 +43,7 @@ fun KeyboardButton(
     type: KeyboardButtonType,
     text: String? = null,
     icon: Painter? = null,
+    contentDescription: String? = null,
     onClick: (() -> Unit) = {},
     onLongClick: (() -> Unit) = {},
 ) {
@@ -82,6 +85,15 @@ fun KeyboardButton(
                 .background(color = color)
                 .fillMaxSize()
                 .clip(RoundedCornerShape(radius.value))
+                .then(
+                    if (contentDescription != null) {
+                        Modifier.semantics(mergeDescendants = true) {
+                            this.contentDescription = contentDescription
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = ripple(),
@@ -108,7 +120,7 @@ fun KeyboardButton(
                     painter = icon,
                     tint = contentColor,
                     modifier = Modifier.size(min(minSize * 0.34f, 154.dp)),
-                    contentDescription = null,
+                    contentDescription = contentDescription,
                 )
             }
         }
