@@ -40,6 +40,12 @@ class ArchivesViewModel @Inject constructor(
         if (id != null) budgetPeriodDao.getSpendsForPeriod(id) else flowOf(emptyList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // All transaction types (income included) for period reports; selectedPeriodSpends
+    // above is SPENT-only by design for the summary card.
+    val selectedPeriodTransactions: StateFlow<List<ArchivedTransaction>> = _selectedPeriodId.flatMapLatest { id ->
+        if (id != null) budgetPeriodDao.getTransactionsForPeriod(id) else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun updatePeriodDates(periodId: Int, startDate: Date, finishDate: Date) = viewModelScope.launch {
         budgetPeriodDao.updateDates(periodId, startDate, finishDate)
     }

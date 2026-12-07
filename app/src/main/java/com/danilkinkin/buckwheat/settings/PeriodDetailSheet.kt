@@ -79,6 +79,7 @@ fun PeriodDetailSheet(
     val coroutineScope = rememberCoroutineScope()
     val period by archivesViewModel.selectedPeriod.collectAsStateWithLifecycle()
     val spends by archivesViewModel.selectedPeriodSpends.collectAsStateWithLifecycle()
+    val reportTransactions by archivesViewModel.selectedPeriodTransactions.collectAsStateWithLifecycle()
     val allCategories by categoriesManagementViewModel.allCategories.collectAsStateWithLifecycle()
     val categoryEmojis = remember(allCategories) {
         allCategories.associate { it.name to it.emoji }
@@ -249,7 +250,7 @@ fun PeriodDetailSheet(
                             },
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        val reportData = remember(p.id, summarySpends, accounts) {
+                        val reportData = remember(p.id, reportTransactions, accounts) {
                             buildPeriodReportData(
                                 title = context.getString(R.string.period_report_title),
                                 summary = buildPeriodSummary(
@@ -259,7 +260,8 @@ fun PeriodDetailSheet(
                                     budget = p.budget,
                                     spends = summarySpends,
                                 ),
-                                spends = summarySpends,
+                                // Reports include income rows too; summarySpends is SPENT-only.
+                                spends = reportTransactions.map { it.toTransaction() },
                                 accountNames = accounts.associate { it.id to it.name },
                                 currencyCode = p.currencyCode,
                             )
