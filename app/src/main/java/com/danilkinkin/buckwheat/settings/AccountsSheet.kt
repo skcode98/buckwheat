@@ -60,9 +60,11 @@ fun AccountsSheet(
     var currencyText by remember { mutableStateOf("") }
     var balanceText by remember { mutableStateOf("") }
     var archiveTarget by remember { mutableStateOf<Account?>(null) }
+    var showForm by remember { mutableStateOf(false) }
 
     fun resetForm() {
         editingId = null
+        showForm = false
         nameText = ""
         type = AccountType.CASH
         currencyText = ""
@@ -71,6 +73,7 @@ fun AccountsSheet(
 
     fun startEdit(account: Account) {
         editingId = account.id
+        showForm = true
         nameText = account.name
         type = account.type
         currencyText = account.currencyCode
@@ -166,6 +169,23 @@ fun AccountsSheet(
                     }
                 }
 
+                if (!showForm) {
+                    Button(
+                        onClick = {
+                            resetForm()
+                            showForm = true
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    ) {
+                        Text(stringResource(R.string.account_add))
+                    }
+                } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                ) {
+                Column(Modifier.padding(12.dp)) {
                 Text(
                     text = stringResource(
                         if (editingId == null) R.string.account_add else R.string.account_edit,
@@ -286,8 +306,11 @@ fun AccountsSheet(
                         }
                     }
                 }
+                }
+                }
             }
         }
+    }
     }
 
     archiveTarget?.let { account ->

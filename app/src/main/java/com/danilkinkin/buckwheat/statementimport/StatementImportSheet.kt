@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -125,7 +126,10 @@ fun StatementImportSheet(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     )
                     Spacer(Modifier.height(8.dp))
-                    current.rows.take(PREVIEW_ROW_LIMIT).forEach { row ->
+                    current.rows.take(PREVIEW_ROW_LIMIT).forEachIndexed { index, row ->
+                        if (index > 0) {
+                            HorizontalDivider()
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -149,6 +153,11 @@ fun StatementImportSheet(
                                 text = (if (row.type == TransactionType.INCOME) "+" else "-") +
                                     row.amount.setScale(2).toPlainString(),
                                 style = MaterialTheme.typography.titleSmall,
+                                color = if (row.type == TransactionType.INCOME) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                             )
                         }
                     }

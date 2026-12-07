@@ -194,12 +194,25 @@ fun History(
                             onClick = { showBulkCategoryDialog = true },
                             enabled = selectedUids.isNotEmpty(),
                         ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_label),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.bulk_set_category))
                         }
                         TextButton(
                             onClick = { showBulkDeleteConfirm = true },
                             enabled = selectedUids.isNotEmpty(),
                         ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete_forever),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.bulk_delete),
                                 color = MaterialTheme.colorScheme.error,

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.capture
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -102,10 +103,15 @@ private fun PendingCaptureRow(
     val parsedAmount = amountText.replace(",", "").trim().toBigDecimalOrNull()
     val canConfirm = parsedAmount != null && parsedAmount > BigDecimal.ZERO
 
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(12.dp),
     ) {
         Text(
             text = stringResource(
@@ -137,8 +143,9 @@ private fun PendingCaptureRow(
             singleLine = true,
         )
         Row(
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
         ) {
             Button(
                 onClick = { parsedAmount?.let { onConfirm(it, merchantText) } },
@@ -150,5 +157,6 @@ private fun PendingCaptureRow(
                 Text(stringResource(R.string.pending_capture_discard))
             }
         }
+    }
     }
 }
