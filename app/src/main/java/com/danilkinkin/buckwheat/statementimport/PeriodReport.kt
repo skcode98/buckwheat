@@ -63,7 +63,11 @@ fun buildPeriodReportData(
                 total = category.total,
             )
         },
-        transactions = spends.map { tx ->
+        // Transfer and budget-marker rows are not spend/income lines; keep them out of
+        // the report listing (totals above already exclude both types).
+        transactions = spends
+            .filter { it.type == TransactionType.SPENT || it.type == TransactionType.INCOME }
+            .map { tx ->
             ReportTransaction(
                 date = tx.date,
                 comment = tx.comment,

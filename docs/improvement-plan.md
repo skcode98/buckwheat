@@ -10,10 +10,10 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] Editor: auto-store effective account (selector sets default account into `currentAccountId` on load; commits no longer rely on null→default resolution)
 
 ## S2 Account transfers (DB v21)
-- [ ] `transactions.to_account_id` + `archived_transactions.to_account_id` (manual migration 20→21, schema 21.json); `Transaction.toAccountId`
-- [ ] `AccountBalances`: TRANSFER moves from→to, excluded from spent/income totals; backup codec `toAccountId` (tolerant)
-- [ ] `SpendsRepository.transfer(fromId, toId, amount, date, comment)` — direct insert, no budget counters
-- [ ] `AccountsSheet`: Transfer action (≥2 accounts): from/to chips + amount → creates transfer; History row shows destination account
+- [x] `transactions.to_account_id` + `archived_transactions.to_account_id` (manual migration 20→21, schema 21.json); `Transaction.toAccountId`
+- [x] `AccountBalances`: TRANSFER moves from→to, excluded from spent/income totals; backup codec `toAccountId` (tolerant)
+- [x] `SpendsRepository.transfer(fromId, toId, amount, date, comment)` — direct insert, no budget counters
+- [x] `AccountsSheet`: Transfer action (≥2 accounts): from/to chips + amount → creates transfer; History row shows destination account
 
 ## S3 Pending capture intelligence
 - [ ] Parser: extract account hint (last-4 digits from `a/c XX1234` / card ending) — unit tests

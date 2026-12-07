@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +49,7 @@ import java.math.BigDecimal
 
 const val ACCOUNTS_SHEET = "accounts"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsSheet(
     viewModel: AccountsViewModel = hiltViewModel(),
@@ -59,6 +64,11 @@ fun AccountsSheet(
     var type by remember { mutableStateOf(AccountType.CASH) }
     var currencyText by remember { mutableStateOf("") }
     var balanceText by remember { mutableStateOf("") }
+    var last4Text by remember { mutableStateOf("") }
+    var showTransfer by remember { mutableStateOf(false) }
+    var transferFromId by remember { mutableStateOf<Long?>(null) }
+    var transferToId by remember { mutableStateOf<Long?>(null) }
+    var transferAmountText by remember { mutableStateOf("") }
     var archiveTarget by remember { mutableStateOf<Account?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
@@ -68,6 +78,7 @@ fun AccountsSheet(
         nameText = ""
         type = AccountType.CASH
         currencyText = ""
+        last4Text = ""
         balanceText = ""
     }
 
@@ -77,6 +88,7 @@ fun AccountsSheet(
         nameText = account.name
         type = account.type
         currencyText = account.currencyCode
+        last4Text = account.last4Digits
         balanceText = account.initialBalance.toPlainString()
     }
 
@@ -179,6 +191,18 @@ fun AccountsSheet(
                     ) {
                         Text(stringResource(R.string.account_add))
                     }
+                    if (accounts.size > 1 && !showTransfer) {
+                        OutlinedButton(
+                            onClick = {
+                                transferFromId = accounts.firstOrNull()?.id
+                                transferToId = accounts.firstOrNull { it.id != transferFromId }?.id
+                                showTransfer = true
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        ) {
+                            Text(stringResource(R.string.account_transfer))
+                        }
+                    }
                 } else {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -254,6 +278,15 @@ fun AccountsSheet(
                     singleLine = true,
                 )
                 OutlinedTextField(
+                    value = last4Text,
+                    onValueChange = { last4Text = it },
+                    label = { Text(stringResource(R.string.account_last4_digits)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    singleLine = true,
+                )
+                OutlinedTextField(
                     value = balanceText,
                     onValueChange = { balanceText = it },
                     label = { Text(stringResource(R.string.account_initial_balance)) },
@@ -272,7 +305,7 @@ fun AccountsSheet(
                             val initial = parsedBalance ?: BigDecimal.ZERO
                             val currentId = editingId
                             if (currentId == null) {
-                                viewModel.create(nameText, type, currencyText, initial)
+                                viewModel.create(nameText, type, currencyText, initial, last4Text)
                             } else {
                                 val existing = allAccounts.firstOrNull { it.id == currentId }
                                 if (existing != null) {
@@ -281,6 +314,7 @@ fun AccountsSheet(
                                             name = nameText.trim(),
                                             type = type,
                                             currencyCode = currencyText.trim(),
+                                            last4Digits = last4Text.trim(),
                                             initialBalance = initial,
                                         ).also { it.id = existing.id },
                                     )
@@ -307,6 +341,100 @@ fun AccountsSheet(
                     }
                 }
                 }
+                }
+                if (showTransfer) {
+                    val parsedTransferAmount =
+                        transferAmountText.replace(",", "").trim().toBigDecimalOrNull()
+                    val canTransfer = parsedTransferAmount != null &&
+                        parsedTransferAmount > BigDecimal.ZERO &&
+                        transferFromId != null && transferToId != null &&
+                        transferFromId != transferToId
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                text = stringResource(R.string.account_transfer),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = stringResource(R.string.account_transfer_from),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(top = 4.dp),
+                            ) {
+                                accounts.forEachIndexed { index, account ->
+                                    if (index > 0) Spacer(Modifier.width(8.dp))
+                                    FilterChip(
+                                        selected = account.id == transferFromId,
+                                        onClick = { transferFromId = account.id },
+                                        label = { Text(account.name) },
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.account_transfer_to),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(top = 4.dp),
+                            ) {
+                                accounts.forEachIndexed { index, account ->
+                                    if (index > 0) Spacer(Modifier.width(8.dp))
+                                    FilterChip(
+                                        selected = account.id == transferToId,
+                                        onClick = { transferToId = account.id },
+                                        label = { Text(account.name) },
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = transferAmountText,
+                                onValueChange = { transferAmountText = it },
+                                label = { Text(stringResource(R.string.account_transfer_amount)) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                singleLine = true,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(onClick = { showTransfer = false }) {
+                                    Text(stringResource(R.string.cancel))
+                                }
+                                Button(
+                                    onClick = {
+                                        val fromId = transferFromId
+                                        val toId = transferToId
+                                        if (fromId != null && toId != null && parsedTransferAmount != null) {
+                                            viewModel.transfer(fromId, toId, parsedTransferAmount)
+                                        }
+                                        showTransfer = false
+                                        transferAmountText = ""
+                                    },
+                                    enabled = canTransfer,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.account_transfer))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

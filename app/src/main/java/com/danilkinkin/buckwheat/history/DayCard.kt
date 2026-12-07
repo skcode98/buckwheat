@@ -65,6 +65,16 @@ val DayCardContainerColor: Color
         0.3f,
     )
 
+// History secondary-line label: plain account name, or "From → To" for transfers.
+private fun Transaction.accountLabel(accountNames: Map<Long, String>): String? =
+    if (type == TransactionType.TRANSFER) {
+        val from = accountId?.let { accountNames[it] } ?: "?"
+        val to = toAccountId?.let { accountNames[it] } ?: "?"
+        "$from → $to"
+    } else {
+        accountId?.let { accountNames[it] }
+    }
+
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun DayCard(
@@ -103,19 +113,21 @@ fun DayCard(
                     categoryLabelFor(context, transaction, categoryEmojis)
                 }
 
-                if (readOnly) {
+                // Transfers render read-only: editing/deleting them through the spend
+                // editor would corrupt account balances and budget counters.
+                if (readOnly || transaction.type == TransactionType.TRANSFER) {
                     TimelineRowContent(
                         transaction = transaction,
                         currency = currency,
                         category = category,
-                        accountName = transaction.accountId?.let { accountNames[it] },
+                        accountName = transaction.accountLabel(accountNames),
                     )
                 } else if (selectionMode) {
                     SpentItemActions(
                         transaction = transaction,
                         currency = currency,
                         categoryEmojis = categoryEmojis,
-                        accountName = transaction.accountId?.let { accountNames[it] },
+                        accountName = transaction.accountLabel(accountNames),
                         selectionMode = true,
                         isSelected = transaction.uid in selectedUids,
                         onToggleSelect = { onToggleSelect(transaction) },
@@ -152,7 +164,7 @@ fun DayCard(
                                 transaction = transaction,
                                 currency = currency,
                                 categoryEmojis = categoryEmojis,
-                                accountName = transaction.accountId?.let { accountNames[it] },
+                                accountName = transaction.accountLabel(accountNames),
                                 onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },

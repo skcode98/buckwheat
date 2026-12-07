@@ -25,6 +25,11 @@ data class Account(
     @ColumnInfo(name = "currency_code")
     val currencyCode: String = "",
 
+    // Last 4 digits of the bank account/card, used to auto-match notification captures
+    // to this account. Blank when unknown.
+    @ColumnInfo(name = "last4_digits", defaultValue = "")
+    val last4Digits: String = "",
+
     @ColumnInfo(name = "initial_balance")
     val initialBalance: BigDecimal = BigDecimal.ZERO,
 

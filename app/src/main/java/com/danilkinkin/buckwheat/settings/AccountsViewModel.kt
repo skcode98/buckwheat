@@ -25,9 +25,15 @@ class AccountsViewModel @Inject constructor(
     val balances = spendsRepository.getAccountBalances()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    fun create(name: String, type: AccountType, currencyCode: String, initialBalance: BigDecimal) {
+    fun create(name: String, type: AccountType, currencyCode: String, initialBalance: BigDecimal, last4Digits: String = "") {
         viewModelScope.launch {
-            spendsRepository.createAccount(name, type, currencyCode, initialBalance)
+            spendsRepository.createAccount(name, type, currencyCode, initialBalance, last4Digits)
+        }
+    }
+
+    fun transfer(fromAccountId: Long, toAccountId: Long, amount: BigDecimal) {
+        viewModelScope.launch {
+            spendsRepository.transfer(fromAccountId, toAccountId, amount)
         }
     }
 

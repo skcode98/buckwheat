@@ -113,12 +113,14 @@ class SpendsRepository @Inject constructor(
         type: com.danilkinkin.buckwheat.data.entities.AccountType,
         currencyCode: String = "",
         initialBalance: BigDecimal = BigDecimal.ZERO,
+        last4Digits: String = "",
     ): Long = accountDao.insert(
         Account(
             name = name.trim(),
             type = type,
             currencyCode = currencyCode.trim(),
             initialBalance = initialBalance,
+            last4Digits = last4Digits.trim(),
         )
     )
 
@@ -135,6 +137,31 @@ class SpendsRepository @Inject constructor(
         accountDao.archiveById(id)
         return true
     }
+
+    // Move money between accounts as a single TRANSFER row (value is the amount leaving
+    // the source account into toAccountId). No budget counters change: a transfer is
+    // neither spend nor income for the period budget.
+    suspend fun transfer(
+        fromAccountId: Long,
+        toAccountId: Long,
+        amount: BigDecimal,
+        date: Date = getCurrentDateUseCase(),
+        comment: String = "",
+    ): Boolean {
+        if (amount <= BigDecimal.ZERO || fromAccountId == toAccountId) return false
+        transactionDao.insert(
+            Transaction(
+                type = TransactionType.TRANSFER,
+                value = amount.setScale(2, RoundingMode.HALF_EVEN),
+                date = date,
+                comment = comment.trim(),
+                accountId = fromAccountId,
+                toAccountId = toAccountId,
+            )
+        )
+        return true
+    }
+
     fun getTransactionsInRange(startDate: Date, endDate: Date): Flow<List<Transaction>> =
         transactionDao.getAll(startDate.time, endDate.time)
     fun getSpendsInRange(startDate: Date, endDate: Date): Flow<List<Transaction>> =
@@ -381,6 +408,9 @@ class SpendsRepository @Inject constructor(
                     value = tx.value,
                     date = tx.date,
                     comment = tx.comment,
+                    category = tx.category,
+                    accountId = tx.accountId,
+                    toAccountId = tx.toAccountId,
                 )
             }
         )
@@ -785,6 +815,7 @@ class SpendsRepository @Inject constructor(
                         comment = tx.comment,
                         category = tx.category,
                         accountId = tx.accountId,
+                        toAccountId = tx.toAccountId,
                     )
                 }
             )

@@ -38,6 +38,11 @@ data class PendingCapture(
 
     @ColumnInfo(name = "dedup_key")
     val dedupKey: String,
+
+    // Account matched from the notification hint (last-4 digits) or picked by the user in
+    // the pending sheet. Null = default account at confirm time.
+    @ColumnInfo(name = "account_id")
+    val accountId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var id: Int = 0
 }

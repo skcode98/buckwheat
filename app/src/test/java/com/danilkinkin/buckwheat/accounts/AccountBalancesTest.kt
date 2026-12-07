@@ -25,11 +25,13 @@ class AccountBalancesTest {
         type: TransactionType,
         value: String,
         accountId: Long? = null,
+        toAccountId: Long? = null,
     ): Transaction = Transaction(
         type = type,
         value = BigDecimal(value),
         date = Date(1_700_000_000_000L),
         accountId = accountId,
+        toAccountId = toAccountId,
     )
 
     private fun archivedTx(
@@ -124,5 +126,34 @@ class AccountBalancesTest {
         )
 
         assertTrue(balances.isEmpty())
+    }
+
+    @Test
+    fun transferMovesMoneyBetweenAccounts() {
+        val balances = AccountBalances.calculate(
+            accounts = listOf(account(1, "1000"), account(2, "100")),
+            transactions = listOf(
+                tx(TransactionType.TRANSFER, "250", accountId = 1, toAccountId = 2),
+            ),
+        )
+
+        assertAmount("750", balances[1])
+        assertAmount("350", balances[2])
+    }
+
+    @Test
+    fun transferDoesNotCountAsSpendOrIncome() {
+        // A transfer between accounts must be balance-neutral overall and must not
+        // touch the other account's spend/income-derived balance beyond the move.
+        val balances = AccountBalances.calculate(
+            accounts = listOf(account(1, "0"), account(2, "0")),
+            transactions = listOf(
+                tx(TransactionType.TRANSFER, "100", accountId = 1, toAccountId = 2),
+                tx(TransactionType.TRANSFER, "100", accountId = 2, toAccountId = 1),
+            ),
+        )
+
+        assertAmount("0", balances[1])
+        assertAmount("0", balances[2])
     }
 }

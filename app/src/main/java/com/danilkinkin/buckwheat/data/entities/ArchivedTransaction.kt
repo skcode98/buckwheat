@@ -33,6 +33,8 @@ data class ArchivedTransaction(
     // Owning account (accounts.id), preserved from the original transaction on archive.
     // Null on rows archived before multi-account support (default account applies).
     @ColumnInfo(name = "account_id") val accountId: Long? = null,
+    // Destination account for TRANSFER rows, preserved on archive (null otherwise).
+    @ColumnInfo(name = "to_account_id") val toAccountId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -45,4 +47,5 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         comment = this.comment,
         category = this.category,
         accountId = this.accountId,
+        toAccountId = this.toAccountId,
     ).also { it.uid = this.uid }

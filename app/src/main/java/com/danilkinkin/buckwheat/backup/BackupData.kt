@@ -151,6 +151,7 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("comment", comment)
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
+    .put("toAccountId", toAccountId ?: JSONObject.NULL)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -160,6 +161,7 @@ private fun JSONObject.toTransaction(): Transaction {
         comment = optString("comment"),
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
+        toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -198,6 +200,7 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("comment", comment)
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
+    .put("toAccountId", toAccountId ?: JSONObject.NULL)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -208,6 +211,7 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         comment = optString("comment"),
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
+        toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -273,6 +277,7 @@ private fun Account.toJson(): JSONObject = JSONObject()
     .put("name", name)
     .put("type", type.name)
     .put("currencyCode", currencyCode)
+    .put("last4Digits", last4Digits)
     .put("initialBalance", initialBalance.toPlainString())
     .put("archived", archived)
     .put("createdAt", createdAt.time)
@@ -283,6 +288,7 @@ private fun JSONObject.toAccount(): Account {
         type = runCatching { AccountType.valueOf(optString("type")) }
             .getOrDefault(AccountType.OTHER),
         currencyCode = optString("currencyCode"),
+        last4Digits = optString("last4Digits"),
         initialBalance = BigDecimal(optString("initialBalance", "0")),
         archived = optBoolean("archived"),
         createdAt = Date(optLong("createdAt")),

@@ -26,21 +26,25 @@ object AccountBalances {
 
         val balances = accounts.associate { it.id to it.initialBalance }.toMutableMap()
 
-        fun apply(type: TransactionType, value: BigDecimal, accountId: Long?) {
-            val delta = when (type) {
-                TransactionType.INCOME -> value
-                TransactionType.SPENT -> -value
-                TransactionType.SET_DAILY_BUDGET -> return
+        fun apply(type: TransactionType, value: BigDecimal, accountId: Long?, toAccountId: Long? = null) {
+            fun add(key: Long, delta: BigDecimal) {
+                balances[key] = (balances[key] ?: BigDecimal.ZERO) + delta
             }
-            val key = accountId ?: defaultId
-            // Transactions may reference an archived (kept in the list above) or, after a
-            // restore edge case, a missing account; unknown ids get their own bucket so
-            // money never silently vanishes from the totals.
-            balances[key] = (balances[key] ?: BigDecimal.ZERO) + delta
+            when (type) {
+                TransactionType.INCOME -> add(accountId ?: defaultId, value)
+                TransactionType.SPENT -> add(accountId ?: defaultId, -value)
+                TransactionType.SET_DAILY_BUDGET -> return
+                // Money leaving one account into another: source decreases, destination
+                // increases. Transfers never count as budget spend/income.
+                TransactionType.TRANSFER -> {
+                    add(accountId ?: defaultId, -value)
+                    add(toAccountId ?: defaultId, value)
+                }
+            }
         }
 
-        transactions.forEach { apply(it.type, it.value, it.accountId) }
-        archivedTransactions.forEach { apply(it.type, it.value, it.accountId) }
+        transactions.forEach { apply(it.type, it.value, it.accountId, it.toAccountId) }
+        archivedTransactions.forEach { apply(it.type, it.value, it.accountId, it.toAccountId) }
 
         return balances
     }

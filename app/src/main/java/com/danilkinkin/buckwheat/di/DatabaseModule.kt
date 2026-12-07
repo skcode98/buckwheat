@@ -258,9 +258,29 @@ val AutoMigration19to20: Migration = object : Migration(19, 20) {
     }
 }
 
+// Transfers + capture intelligence (v20 → v21): destination account on transactions and
+// archived rows, last-4 account hint on accounts, and the matched/picked account on
+// pending captures. All nullable/defaulted so existing rows keep their meaning.
+val AutoMigration20to21: Migration = object : Migration(20, 21) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "ALTER TABLE `transactions` ADD COLUMN `to_account_id` INTEGER"
+        )
+        database.execSQL(
+            "ALTER TABLE `archived_transactions` ADD COLUMN `to_account_id` INTEGER"
+        )
+        database.execSQL(
+            "ALTER TABLE `accounts` ADD COLUMN `last4_digits` TEXT NOT NULL DEFAULT ''"
+        )
+        database.execSQL(
+            "ALTER TABLE `pending_captures` ADD COLUMN `account_id` INTEGER"
+        )
+    }
+}
+
 @Database(
     entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class],
-    version = 20,
+    version = 21,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -301,7 +321,7 @@ abstract class DatabaseModule : RoomDatabase() {
             AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9,
             AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13,
             AutoMigration13to14, AutoMigration14to15, AutoMigration15to16, AutoMigration18to19,
-            AutoMigration19to20
+            AutoMigration19to20, AutoMigration20to21
         )
     }
 }

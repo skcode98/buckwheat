@@ -10,7 +10,8 @@ import java.util.*
 enum class TransactionType {
     SET_DAILY_BUDGET,
     INCOME,
-    SPENT
+    SPENT,
+    TRANSFER
 }
 
 @Entity(
@@ -40,6 +41,11 @@ data class Transaction(
     // those belong to the default account (see AccountBalances).
     @ColumnInfo(name = "account_id")
     val accountId: Long? = null,
+
+    // Destination account for TRANSFER rows (money leaving accountId into this account).
+    // Null for every non-transfer row.
+    @ColumnInfo(name = "to_account_id")
+    val toAccountId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
