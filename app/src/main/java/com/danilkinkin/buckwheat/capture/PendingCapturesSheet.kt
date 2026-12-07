@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,7 @@ fun PendingCapturesSheet(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
             ) {
                 if (captures.isEmpty()) {

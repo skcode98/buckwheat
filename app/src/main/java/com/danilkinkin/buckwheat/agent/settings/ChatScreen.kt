@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -91,6 +94,7 @@ fun AgentChatSheet(
     val undoableUid by viewModel.undoableUid.collectAsState()
     val insights by viewModel.insights.collectAsState()
     val yearReviewChart by viewModel.yearReviewChart.collectAsState()
+    val listState = rememberLazyListState()
 
     var input by remember { mutableStateOf("") }
     var showConversations by remember { mutableStateOf(false) }
@@ -150,6 +154,16 @@ fun AgentChatSheet(
         }
     }
 
+    // Keep the newest message (and the write-action confirm card) in view.
+    LaunchedEffect(messages.size, pendingDraft, showStreaming) {
+        val lastIndex = messages.size +
+            (if (showStreaming) 1 else 0) +
+            (if (pendingDraft != null) 1 else 0) - 1
+        if (lastIndex >= 0) {
+            listState.animateScrollToItem(lastIndex)
+        }
+    }
+
     fun shareExport(conversationId: Long) {
         scope.launch {
             val markdown = viewModel.exportMarkdown(conversationId)
@@ -162,11 +176,13 @@ fun AgentChatSheet(
     }
 
     Surface(Modifier.padding(top = LocalBottomSheetScrollState.current.topPadding)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.local_ai_chat_title),
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedButton(onClick = { showConversations = true }) {
@@ -231,6 +247,7 @@ fun AgentChatSheet(
                 )
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 180.dp, max = 420.dp),
@@ -279,16 +296,19 @@ fun AgentChatSheet(
                             }
                         }
                     }
+                    // Inside the list (not pinned below it) so the card scrolls into
+                    // view instead of pushing its buttons off the sheet.
+                    pendingDraft?.let { draft ->
+                        item(key = "pending_draft") {
+                            PendingDraftCard(
+                                draft = draft,
+                                onChange = viewModel::updateDraft,
+                                onConfirm = viewModel::confirmDraft,
+                                onCancel = viewModel::cancelDraft,
+                            )
+                        }
+                    }
                 }
-            }
-
-            pendingDraft?.let { draft ->
-                PendingDraftCard(
-                    draft = draft,
-                    onChange = viewModel::updateDraft,
-                    onConfirm = viewModel::confirmDraft,
-                    onCancel = viewModel::cancelDraft,
-                )
             }
             undoableUid?.let {
                 Row(
