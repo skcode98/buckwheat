@@ -3,6 +3,8 @@ package com.danilkinkin.buckwheat.agent.settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,12 +87,18 @@ fun LocalAiSettingsSheet(
             )
 
             if (!state.deviceSupported) {
-                Text(
-                    text = stringResource(R.string.local_ai_device_unsupported),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.local_ai_device_unsupported),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
 
             SwitchRow(
@@ -119,7 +127,22 @@ fun LocalAiSettingsSheet(
                     )
                     else -> stringResource(R.string.local_ai_model_not_downloaded)
                 }
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.selectedModelId == model.id) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                ) {
+                Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(model.displayName, style = MaterialTheme.typography.bodyLarge)
@@ -168,6 +191,7 @@ fun LocalAiSettingsSheet(
                         )
                     }
                 }
+                }
             }
 
             OutlinedButton(
@@ -191,7 +215,10 @@ fun LocalAiSettingsSheet(
             AgentBackend.entries.forEach { backend ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.selectBackend(backend) }
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
                 ) {
                     RadioButton(
                         selected = state.backend == backend,
@@ -247,6 +274,20 @@ fun LocalAiSettingsSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
 
+            if (state.installedBytes > 0) {
+                val totalBytes = ModelCatalog.all.sumOf { it.sizeBytes }
+                if (totalBytes > 0) {
+                    LinearProgressIndicator(
+                        progress = {
+                            (state.installedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Button(
                     onClick = {
@@ -273,12 +314,17 @@ fun LocalAiSettingsSheet(
                 }
             }
 
-            Text(
-                text = stringResource(R.string.local_ai_disclaimer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.local_ai_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
         }
     }
 
