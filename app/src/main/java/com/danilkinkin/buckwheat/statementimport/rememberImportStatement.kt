@@ -72,6 +72,9 @@ fun rememberImportStatement(
         launcher.launch(
             arrayOf(
                 "text/csv",
+                // Stock Android reports .csv files with this MIME type; without it
+                // DocumentsUI greys CSVs out in the picker and they can't be chosen.
+                "text/comma-separated-values",
                 "text/plain",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
