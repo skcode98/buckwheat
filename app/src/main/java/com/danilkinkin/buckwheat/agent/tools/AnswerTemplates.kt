@@ -56,7 +56,8 @@ object AnswerTemplates {
         val count = count(facts, "transactionCount")
         val average = money(facts, "averageTransaction")
         return "Between ${facts.optString("from")} and ${facts.optString("to")} you spent " +
-            "$total $currency across $count transactions, an average of $average $currency each."
+            "$total $currency across $count ${if (count == 1L) "transaction" else "transactions"}, " +
+            "an average of $average $currency each."
     }
 
     private fun categoryBreakdown(facts: JSONObject, currency: String): String {

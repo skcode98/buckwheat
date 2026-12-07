@@ -354,7 +354,11 @@ class AgentTools @Inject constructor(
 
     private suspend fun budgetStatusFacts(today: LocalDate): JSONObject {
         val budget = spendsRepository.getBudget().first()
-        val spent = spendsRepository.getSpent().first()
+        // getSpent() is the rolled-over period counter; today's spends sit in
+        // spentFromDailyBudget until the day rollover merges them, so the true
+        // period total is the sum (otherwise same-day budget answers report 0).
+        val spent = spendsRepository.getSpent().first() +
+            spendsRepository.getSpentFromDailyBudget().first()
         val dailyBudget = spendsRepository.getDailyBudget().first()
         val startDate = spendsRepository.getStartPeriodDate().first()
         val finishDate = spendsRepository.getFinishPeriodDate().first()
