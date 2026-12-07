@@ -401,6 +401,12 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = ACCOUNTS_SHEET,
+    ) {
+        AccountsSheet()
+    }
+
+    BottomSheetWrapper(
         name = PENDING_CAPTURES_SHEET,
     ) {
         PendingCapturesSheet()

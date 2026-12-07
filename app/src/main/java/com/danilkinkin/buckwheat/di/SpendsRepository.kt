@@ -14,10 +14,13 @@ import com.danilkinkin.buckwheat.data.normalizePeriodStart
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.util.DAY
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.accounts.AccountBalances
+import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
 import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -79,11 +82,59 @@ class SpendsRepository @Inject constructor(
     private val categoryAssignmentScheduler: CategoryAssignmentScheduler,
     private val categoryCapTracker: CategoryCapTracker,
     private val budgetCalculator: BudgetCalculator,
+    private val accountDao: AccountDao,
 ) {
     fun getAllTransactions(): Flow<List<Transaction>> = transactionDao.getAll()
     fun getAllArchivedTransactions(): Flow<List<ArchivedTransaction>> = budgetPeriodDao.getAllArchived()
     fun getAllBudgetPeriods(): Flow<List<BudgetPeriod>> = budgetPeriodDao.getAll()
     fun getAllSpends(): Flow<List<Transaction>> = transactionDao.getAll(TransactionType.SPENT)
+
+    // ── Multi-account support (Item 2) ──────────────────────────────────────────────
+    // Balances are lifetime figures (initial + income − spent over current + archived
+    // rows); see AccountBalances. Archived accounts stay in the balance map so their
+    // history never disappears from totals.
+    fun getAccounts(): Flow<List<Account>> = accountDao.getAll()
+
+    fun getAllAccounts(): Flow<List<Account>> = accountDao.getAllIncludingArchived()
+
+    fun getAccountBalances(): Flow<Map<Long, BigDecimal>> = combine(
+        accountDao.getAllIncludingArchived(),
+        transactionDao.getAll(),
+        budgetPeriodDao.getAllArchived(),
+    ) { accounts, transactions, archived ->
+        AccountBalances.calculate(accounts, transactions, archived)
+    }
+
+    suspend fun getDefaultAccountId(): Long? =
+        accountDao.getAllNow().minByOrNull { it.id }?.id
+
+    suspend fun createAccount(
+        name: String,
+        type: com.danilkinkin.buckwheat.data.entities.AccountType,
+        currencyCode: String = "",
+        initialBalance: BigDecimal = BigDecimal.ZERO,
+    ): Long = accountDao.insert(
+        Account(
+            name = name.trim(),
+            type = type,
+            currencyCode = currencyCode.trim(),
+            initialBalance = initialBalance,
+        )
+    )
+
+    suspend fun updateAccount(account: Account) {
+        accountDao.update(account)
+    }
+
+    // Archive (never hard-delete): transactions keep pointing at the account and its
+    // balance stays computable. The last remaining active account cannot be archived —
+    // the editor always needs somewhere to record new spends.
+    suspend fun archiveAccount(id: Long): Boolean {
+        val active = accountDao.getAllNow().filter { !it.archived }
+        if (active.size <= 1) return false
+        accountDao.archiveById(id)
+        return true
+    }
     fun getTransactionsInRange(startDate: Date, endDate: Date): Flow<List<Transaction>> =
         transactionDao.getAll(startDate.time, endDate.time)
     fun getSpendsInRange(startDate: Date, endDate: Date): Flow<List<Transaction>> =
@@ -726,6 +777,7 @@ class SpendsRepository @Inject constructor(
                         date = tx.date,
                         comment = tx.comment,
                         category = tx.category,
+                        accountId = tx.accountId,
                     )
                 }
             )

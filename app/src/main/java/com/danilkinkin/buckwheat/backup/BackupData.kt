@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.backup
 
+import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
@@ -78,6 +80,10 @@ data class BackupData(
     val savingsGoals: List<SavingsGoal>,
     val budgetPreferences: Map<String, BackupValue>,
     val settingsPreferences: Map<String, BackupValue>,
+    // Added with multi-account support (Item 2) as a defaulted trailing field so
+    // backups written before accounts existed still parse (empty list → seeded default
+    // account on restore).
+    val accounts: List<Account> = emptyList(),
 )
 
 // ---------- Serialization ----------
@@ -96,6 +102,7 @@ fun BackupData.toJsonString(): String {
         .put("savingsGoals", JSONArray(savingsGoals.map { it.toJson() }))
         .put("budgetPreferences", preferencesToJson(budgetPreferences))
         .put("settingsPreferences", preferencesToJson(settingsPreferences))
+        .put("accounts", JSONArray(accounts.map { it.toJson() }))
     return root.toString()
 }
 
@@ -127,6 +134,7 @@ fun parseBackupData(json: String): BackupData? {
             settingsPreferences = preferencesFromJson(
                 root.optJSONObject("settingsPreferences") ?: JSONObject()
             ),
+            accounts = root.optJSONArray("accounts")?.toAccountList() ?: emptyList(),
         )
     } catch (_: Exception) {
         null
@@ -142,6 +150,7 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("date", date.time)
     .put("comment", comment)
     .put("category", category ?: JSONObject.NULL)
+    .put("accountId", accountId ?: JSONObject.NULL)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -150,6 +159,7 @@ private fun JSONObject.toTransaction(): Transaction {
         date = Date(optLong("date")),
         comment = optString("comment"),
         category = if (isNull("category")) null else optString("category", null),
+        accountId = if (isNull("accountId")) null else optLong("accountId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -187,6 +197,7 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("date", date.time)
     .put("comment", comment)
     .put("category", category ?: JSONObject.NULL)
+    .put("accountId", accountId ?: JSONObject.NULL)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -196,6 +207,7 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         date = Date(optLong("date")),
         comment = optString("comment"),
         category = if (isNull("category")) null else optString("category", null),
+        accountId = if (isNull("accountId")) null else optLong("accountId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -256,6 +268,29 @@ private fun JSONObject.toSavingsGoal(): SavingsGoal = SavingsGoal(
     id = optLong("id"),
 )
 
+private fun Account.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("type", type.name)
+    .put("currencyCode", currencyCode)
+    .put("initialBalance", initialBalance.toPlainString())
+    .put("archived", archived)
+    .put("createdAt", createdAt.time)
+
+private fun JSONObject.toAccount(): Account {
+    val account = Account(
+        name = optString("name"),
+        type = runCatching { AccountType.valueOf(optString("type")) }
+            .getOrDefault(AccountType.OTHER),
+        currencyCode = optString("currencyCode"),
+        initialBalance = BigDecimal(optString("initialBalance", "0")),
+        archived = optBoolean("archived"),
+        createdAt = Date(optLong("createdAt")),
+    )
+    account.id = optLong("id")
+    return account
+}
+
 // ---------- Preferences codecs ----------
 
 private fun preferencesToJson(prefs: Map<String, BackupValue>): JSONObject {
@@ -315,5 +350,11 @@ private fun JSONArray.toRecurringTemplateList(): List<RecurringTemplate> = build
 private fun JSONArray.toSavingsGoalList(): List<SavingsGoal> = buildList {
     for (i in 0 until length()) {
         optJSONObject(i)?.let { add(it.toSavingsGoal()) }
+    }
+}
+
+private fun JSONArray.toAccountList(): List<Account> = buildList {
+    for (i in 0 until length()) {
+        optJSONObject(i)?.let { add(it.toAccount()) }
     }
 }

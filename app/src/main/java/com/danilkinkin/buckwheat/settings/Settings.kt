@@ -206,6 +206,16 @@ fun Settings(
                     },
                 )
                 TextRow(
+                    icon = painterResource(R.drawable.ic_currency),
+                    text = stringResource(R.string.accounts_title),
+                    endIcon = painterResource(R.drawable.ic_arrow_right),
+                    modifier = Modifier.clickable {
+                        appViewModel.openSheet(
+                            com.danilkinkin.buckwheat.data.PathState(ACCOUNTS_SHEET)
+                        )
+                    },
+                )
+                TextRow(
                     icon = painterResource(R.drawable.ic_analytics),
                     text = stringResource(R.string.past_periods_title),
                     endIcon = painterResource(R.drawable.ic_arrow_right),

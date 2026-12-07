@@ -18,6 +18,7 @@ import com.danilkinkin.buckwheat.backup.BackupValue
 import com.danilkinkin.buckwheat.backup.parseBackupData
 import com.danilkinkin.buckwheat.backup.toJsonString
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
@@ -61,6 +62,7 @@ class BackupRepository @Inject constructor(
     private val budgetPeriodDao: BudgetPeriodDao,
     private val recurringDao: RecurringDao,
     private val savingsGoalDao: SavingsGoalDao,
+    private val accountDao: AccountDao,
 ) {
     suspend fun exportBackup(): String {
         val backup = BackupData(
@@ -75,6 +77,7 @@ class BackupRepository @Inject constructor(
             savingsGoals = savingsGoalDao.getAllNow(),
             budgetPreferences = context.budgetDataStore.data.first().asBackupMap(),
             settingsPreferences = context.settingsDataStore.data.first().asBackupMap(),
+            accounts = accountDao.getAllNow(),
         )
         return backup.toJsonString()
     }
@@ -93,9 +96,22 @@ class BackupRepository @Inject constructor(
                 savedCategoryDao.deleteAll()
                 recurringDao.deleteAll()
                 savingsGoalDao.deleteAll()
+                accountDao.deleteAll()
                 budgetPeriodDao.deleteAll()
 
                 // Insert in FK-safe order, preserving ids so archived_transactions keep their period link.
+                // Accounts go first (no FK) so transactions referencing them restore cleanly;
+                // pre-account backups seed the default Cash account like migration 19→20.
+                if (backup.accounts.isEmpty()) {
+                    accountDao.insert(
+                        com.danilkinkin.buckwheat.data.entities.Account(
+                            name = "Cash",
+                            type = com.danilkinkin.buckwheat.data.entities.AccountType.CASH,
+                        )
+                    )
+                } else {
+                    accountDao.insertAll(backup.accounts)
+                }
                 budgetPeriodDao.insertAll(backup.budgetPeriods)
                 budgetPeriodDao.insertArchivedTransactions(backup.archivedTransactions)
                 transactionDao.insertAll(backup.transactions)

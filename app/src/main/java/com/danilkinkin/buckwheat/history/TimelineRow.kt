@@ -177,6 +177,7 @@ internal fun TimelineRowContent(
     currency: ExtendCurrency,
     modifier: Modifier = Modifier,
     category: Pair<String, String>? = null,
+    accountName: String? = null,
 ) {
     val context = LocalContext.current
     val palette = timelinePaletteFor(transaction)
@@ -207,7 +208,11 @@ internal fun TimelineRowContent(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = if (comment.isBlank()) time else "$name · $time",
+                text = buildList {
+                    if (comment.isNotBlank()) add(name)
+                    add(time)
+                    if (!accountName.isNullOrBlank()) add(accountName)
+                }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

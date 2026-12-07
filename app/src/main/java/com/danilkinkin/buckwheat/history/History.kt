@@ -83,6 +83,8 @@ fun History(
     val allSpends by spendsViewModel.spends.collectAsStateWithLifecycle(emptyList())
     val periodSpends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
     val archivedTransactions by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
+    val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
 
     val sourceSpends = if (onlyCategoryKey != null && showAllPeriods) allSpends else periodSpends
 
@@ -153,6 +155,7 @@ fun History(
                         firstTransactionIndex = row.firstTransactionIndex,
                         currency = currency.value,
                         categoryEmojis = categoryEmojis,
+                        accountNames = accountNames,
                         readOnly = readOnly,
                         onEdit = { transaction ->
                             editorViewModel.startEditingSpent(transaction)

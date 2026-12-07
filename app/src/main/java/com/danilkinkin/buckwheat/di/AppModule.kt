@@ -66,4 +66,8 @@ object AppModule {
     @Singleton
     @Provides
     fun providePendingCaptureDao(db: DatabaseModule) = db.pendingCaptureDao()
+
+    @Singleton
+    @Provides
+    fun provideAccountDao(db: DatabaseModule) = db.accountDao()
 }

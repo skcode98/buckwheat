@@ -1,0 +1,328 @@
+package com.danilkinkin.buckwheat.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.danilkinkin.buckwheat.LocalWindowInsets
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.AccountType
+import java.math.BigDecimal
+
+const val ACCOUNTS_SHEET = "accounts"
+
+@Composable
+fun AccountsSheet(
+    viewModel: AccountsViewModel = hiltViewModel(),
+) {
+    val localBottomSheetScrollState = LocalBottomSheetScrollState.current
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
+    val balances by viewModel.balances.collectAsStateWithLifecycle()
+
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    var nameText by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(AccountType.CASH) }
+    var currencyText by remember { mutableStateOf("") }
+    var balanceText by remember { mutableStateOf("") }
+    var archiveTarget by remember { mutableStateOf<Account?>(null) }
+
+    fun resetForm() {
+        editingId = null
+        nameText = ""
+        type = AccountType.CASH
+        currencyText = ""
+        balanceText = ""
+    }
+
+    fun startEdit(account: Account) {
+        editingId = account.id
+        nameText = account.name
+        type = account.type
+        currencyText = account.currencyCode
+        balanceText = account.initialBalance.toPlainString()
+    }
+
+    val parsedBalance = balanceText.replace(",", "").trim().toBigDecimalOrNull()
+    val canSave = nameText.isNotBlank() && (balanceText.isBlank() || parsedBalance != null)
+
+    val navigationBarHeight = androidx.compose.ui.unit.max(
+        LocalWindowInsets.current.calculateBottomPadding(),
+        16.dp,
+    )
+
+    Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.accounts_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
+            ) {
+                accounts.forEach { account ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { startEdit(account) }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = account.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(accountTypeLabel(account.type)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = formatBalance(balances[account.id], account.currencyCode),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                val archived = allAccounts.filter { it.archived }
+                if (archived.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.account_archived_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                    )
+                    archived.forEach { account ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = account.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = formatBalance(balances[account.id], account.currencyCode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(
+                        if (editingId == null) R.string.account_add else R.string.account_edit,
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 4.dp),
+                )
+                OutlinedTextField(
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                    label = { Text(stringResource(R.string.account_name)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    singleLine = true,
+                )
+
+                Row(
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AccountType.entries.forEachIndexed { index, accountType ->
+                        if (index > 0) Spacer(Modifier.width(8.dp))
+                        val isSelected = accountType == type
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .clickable { type = accountType },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(accountTypeLabel(accountType)),
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = currencyText,
+                    onValueChange = { currencyText = it },
+                    label = { Text(stringResource(R.string.account_currency_code)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = balanceText,
+                    onValueChange = { balanceText = it },
+                    label = { Text(stringResource(R.string.account_initial_balance)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    singleLine = true,
+                )
+
+                Row(
+                    modifier = Modifier.padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = {
+                            val initial = parsedBalance ?: BigDecimal.ZERO
+                            val currentId = editingId
+                            if (currentId == null) {
+                                viewModel.create(nameText, type, currencyText, initial)
+                            } else {
+                                val existing = allAccounts.firstOrNull { it.id == currentId }
+                                if (existing != null) {
+                                    viewModel.update(
+                                        existing.copy(
+                                            name = nameText.trim(),
+                                            type = type,
+                                            currencyCode = currencyText.trim(),
+                                            initialBalance = initial,
+                                        ).also { it.id = existing.id },
+                                    )
+                                }
+                            }
+                            resetForm()
+                        },
+                        enabled = canSave,
+                    ) {
+                        Text(stringResource(R.string.account_save))
+                    }
+                    if (editingId != null) {
+                        TextButton(onClick = { resetForm() }) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        TextButton(
+                            onClick = {
+                                archiveTarget = allAccounts.firstOrNull { it.id == editingId }
+                            },
+                            enabled = accounts.size > 1,
+                        ) {
+                            Text(stringResource(R.string.account_archive))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    archiveTarget?.let { account ->
+        AlertDialog(
+            onDismissRequest = { archiveTarget = null },
+            title = { Text(stringResource(R.string.account_archive_confirm_title)) },
+            text = { Text(stringResource(R.string.account_archive_confirm_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.archive(account)
+                        archiveTarget = null
+                        resetForm()
+                    },
+                ) {
+                    Text(stringResource(R.string.account_archive))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { archiveTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@StringRes
+private fun accountTypeLabel(type: AccountType): Int = when (type) {
+    AccountType.CASH -> R.string.account_type_cash
+    AccountType.BANK -> R.string.account_type_bank
+    AccountType.CARD -> R.string.account_type_card
+    AccountType.WALLET -> R.string.account_type_wallet
+    AccountType.OTHER -> R.string.account_type_other
+}
+
+private fun formatBalance(balance: BigDecimal?, currencyCode: String): String {
+    val amount = (balance ?: BigDecimal.ZERO).toPlainString()
+    return if (currencyCode.isBlank()) amount else "$amount $currencyCode"
+}

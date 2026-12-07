@@ -63,6 +63,7 @@ class BackupRepositoryTest {
             budgetPeriodDao = budgetPeriodDao,
             recurringDao = recurringDao,
             savingsGoalDao = savingsGoalDao,
+            accountDao = FakeAccountDao(),
         )
     }
 

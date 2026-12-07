@@ -714,4 +714,20 @@
   <string name="pending_capture_merchant">Merchant / comment</string>
   <string name="pending_capture_confirm">Add to history</string>
   <string name="pending_capture_discard">Discard</string>
+  <string name="accounts_title">Accounts</string>
+  <string name="account_add">Add account</string>
+  <string name="account_edit">Edit account</string>
+  <string name="account_name">Name</string>
+  <string name="account_type_cash">Cash</string>
+  <string name="account_type_bank">Bank account</string>
+  <string name="account_type_card">Card</string>
+  <string name="account_type_wallet">Wallet</string>
+  <string name="account_type_other">Other</string>
+  <string name="account_currency_code">Currency code (optional)</string>
+  <string name="account_initial_balance">Initial balance</string>
+  <string name="account_save">Save</string>
+  <string name="account_archive">Archive</string>
+  <string name="account_archive_confirm_title">Archive this account?</string>
+  <string name="account_archive_confirm_text">Its transactions and balance history stay intact, but it will not be offered for new spends.</string>
+  <string name="account_archived_section">Archived</string>
 </resources>

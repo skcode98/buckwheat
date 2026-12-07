@@ -46,18 +46,18 @@ Acceptance: with toggle OFF, listener ignores everything. With ON + system permi
 
 Goal: cash/bank/card/wallet accounts with balances; every transaction optionally belongs to one. Legacy rows map to the default account.
 
-- [ ] DB v20: `accounts` table (`id, name, type(CASH/BANK/CARD/WALLET/OTHER), currency_code, initial_balance TEXT, archived INTEGER, created_at`)
+- [x] DB v20: `accounts` table (`id, name, type(CASH/BANK/CARD/WALLET/OTHER), currency_code, initial_balance TEXT, archived INTEGER, created_at`)
   - Manual migration `19→20`: create table + seed one default "Cash" account; `ALTER transactions ADD account_id INTEGER` (nullable) + index; same column on `archived_transactions`
   - `Transaction.accountId: Long? = null` (`@ColumnInfo(name="account_id")`)
-- [ ] `AccountDao` (Flow all non-archived, insert/update/archive) + providers in `AppModule`
-- [ ] `SpendsRepository`: accounts Flow; balances via pure calculator (opening + INCOME − SPENT per account, `SET_DAILY_BUDGET` ignored, null account ⇒ default account); create/rename/update/archive (archive only — never hard-delete an account that has transactions)
-- [ ] Editor: `EditorViewModel.currentAccountId` (set in `startEditingSpent`, cleared in `startCreatingSpent/resetEditingSpent`); account chip selector row in `Editor.kt` under `CategorySelector` (visible when ≥1 account exists, default preselected); all 4 commit sites in `Keyboard.kt` pass `accountId` (apply-add, apply-edit copy, voice-add, voice-edit copy)
-- [ ] History: `DayCard`/`TimelineRowContent` shows account name chip when `accountId` set and accounts loaded
-- [ ] Accounts sheet (`ACCOUNTS_SHEET`, Settings entry): list with balances, add/edit (name, type, currency, initial balance), archive with confirm
-- [ ] Backup compatibility: check `BackupRepository` JSON — add accounts + `accountId` as optional fields if straightforward, else document exclusion in code comment
-- [ ] Pending-capture confirm + statement import (Item 3) default to default account (wired when those slices land/adjust)
-- [ ] Tests: balance calculator (income/spent/null→default/budget-ignored/archive keeps history), account dao CRUD round-trip if harness allows
-- [ ] Verify: compile + assemble + targeted tests green; commit `19.json`+`20.json` schemas; push; CI green
+- [x] `AccountDao` (Flow all non-archived, insert/update/archive) + providers in `AppModule`
+- [x] `SpendsRepository`: accounts Flow; balances via pure calculator (opening + INCOME − SPENT per account, `SET_DAILY_BUDGET` ignored, null account ⇒ default account); create/rename/update/archive (archive only — never hard-delete an account that has transactions)
+- [x] Editor: `EditorViewModel.currentAccountId` (set in `startEditingSpent`, cleared in `startCreatingSpent/resetEditingSpent`); account chip selector row in `Editor.kt` under `CategorySelector` (visible when ≥1 account exists, default preselected); all 4 commit sites in `Keyboard.kt` pass `accountId` (apply-add, apply-edit copy, voice-add, voice-edit copy)
+- [x] History: `DayCard`/`TimelineRowContent` shows account name chip when `accountId` set and accounts loaded
+- [x] Accounts sheet (`ACCOUNTS_SHEET`, Settings entry): list with balances, add/edit (name, type, currency, initial balance), archive with confirm
+- [x] Backup compatibility: check `BackupRepository` JSON — add accounts + `accountId` as optional fields if straightforward, else document exclusion in code comment
+- [x] Pending-capture confirm + statement import (Item 3) default to default account (pending confirm writes null accountId, which resolves to the default account; Item 3 import defaults its picker to it)
+- [x] Tests: balance calculator (income/spent/null→default/budget-ignored/archive keeps history), account dao CRUD round-trip if harness allows
+- [x] Verify: compile + assemble + targeted tests green; commit `19.json`+`20.json` schemas; push; CI green
 
 Acceptance: existing installs migrate with one Cash account and all history intact; balances sum to previous totals; new spends can be assigned per account in editor.
 

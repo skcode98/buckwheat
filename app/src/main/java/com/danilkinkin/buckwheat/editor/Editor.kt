@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.editor.account.AccountSelector
 import com.danilkinkin.buckwheat.editor.category.CategorySelector
 import com.danilkinkin.buckwheat.editor.dateTimeEdit.DateTimeEditPill
 import com.danilkinkin.buckwheat.editor.tagging.TaggingToolbar
@@ -59,6 +60,8 @@ fun Editor(
             TaggingToolbar(editorFocusController = focusController)
             Spacer(Modifier.height(8.dp))
             CategorySelector()
+            Spacer(Modifier.height(8.dp))
+            AccountSelector()
             Spacer(Modifier.height(24.dp))
         }
     }

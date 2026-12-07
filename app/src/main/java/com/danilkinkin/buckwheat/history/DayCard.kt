@@ -75,6 +75,7 @@ fun DayCard(
     modifier: Modifier = Modifier,
     currency: ExtendCurrency,
     categoryEmojis: Map<String, String> = emptyMap(),
+    accountNames: Map<Long, String> = emptyMap(),
     readOnly: Boolean = false,
     onEdit: (Transaction) -> Unit = {},
     onDelete: (Transaction) -> Unit = {},
@@ -103,6 +104,7 @@ fun DayCard(
                         transaction = transaction,
                         currency = currency,
                         category = category,
+                        accountName = transaction.accountId?.let { accountNames[it] },
                     )
                 } else {
                     SwipeActions(
@@ -132,6 +134,7 @@ fun DayCard(
                                 transaction = transaction,
                                 currency = currency,
                                 categoryEmojis = categoryEmojis,
+                                accountName = transaction.accountId?.let { accountNames[it] },
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },
                                 onCopy = { onCopy(transaction) },

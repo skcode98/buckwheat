@@ -8,6 +8,7 @@ import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.di.BudgetCalculator
 import com.danilkinkin.buckwheat.di.CategoryCapTracker
+import com.danilkinkin.buckwheat.di.FakeAccountDao
 import com.danilkinkin.buckwheat.di.FakeBudgetPeriodDao
 import com.danilkinkin.buckwheat.di.FakeGetCurrentDateUseCase
 import com.danilkinkin.buckwheat.di.FakeSavedCategoryDao
@@ -68,6 +69,7 @@ class GoalsViewModelAutoAllocationTest {
             CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao)),
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
+            FakeAccountDao(),
         )
         viewModel = GoalsViewModel(
             savingsGoalDao = goalDao,

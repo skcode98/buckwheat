@@ -15,7 +15,7 @@ enum class TransactionType {
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("type", "date")]
+    indices = [Index("type", "date"), Index("account_id")]
 )
 data class Transaction(
     @ColumnInfo(name = "type")
@@ -35,6 +35,11 @@ data class Transaction(
     // keyword matching (SpendCategorizer.categoryFor).
     @ColumnInfo(name = "category")
     val category: String? = null,
+
+    // Owning account (accounts.id). Null for rows created before multi-account support;
+    // those belong to the default account (see AccountBalances).
+    @ColumnInfo(name = "account_id")
+    val accountId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }

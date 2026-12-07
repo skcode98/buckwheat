@@ -30,6 +30,9 @@ data class ArchivedTransaction(
     // shown in analytics for archived periods. Null until categorized; display falls back to
     // offline keyword matching (SpendCategorizer.categoryFor).
     @ColumnInfo(name = "category") val category: String? = null,
+    // Owning account (accounts.id), preserved from the original transaction on archive.
+    // Null on rows archived before multi-account support (default account applies).
+    @ColumnInfo(name = "account_id") val accountId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -41,4 +44,5 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         date = this.date,
         comment = this.comment,
         category = this.category,
+        accountId = this.accountId,
     ).also { it.uid = this.uid }

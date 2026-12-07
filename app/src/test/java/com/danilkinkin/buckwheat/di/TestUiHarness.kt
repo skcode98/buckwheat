@@ -46,6 +46,7 @@ fun buildTestUiHarness(): TestUiHarness {
         ),
         categoryCapTracker = CategoryCapTracker(context, settingsRepository, transactionDao),
         budgetCalculator = BudgetCalculator(context, currentDateUseCase),
+        accountDao = FakeAccountDao(),
     )
     return TestUiHarness(
         spendsViewModel = SpendsViewModel(

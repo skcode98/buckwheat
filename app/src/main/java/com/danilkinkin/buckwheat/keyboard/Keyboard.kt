@@ -117,6 +117,7 @@ fun Keyboard(
                         date = first.date,
                         comment = first.comment.trim(),
                         category = editorViewModel.currentCategory.value,
+                        accountId = editorViewModel.currentAccountId.value,
                     )
                 )
             }
@@ -129,6 +130,7 @@ fun Keyboard(
                         date = record.date,
                         comment = record.comment,
                         category = editorViewModel.currentCategory.value,
+                        accountId = editorViewModel.currentAccountId.value,
                     )
                 )
             }
@@ -667,7 +669,8 @@ fun Keyboard(
                                                      date = editorViewModel.currentDate,
                                                      comment = (editorViewModel.currentComment.value
                                                          ?: "").trim(),
-                                                     category = editorViewModel.currentCategory.value
+                                                     category = editorViewModel.currentCategory.value,
+                                                     accountId = editorViewModel.currentAccountId.value
                                                  )
 
                                              spendsViewModel.editSpent(edited, newVersionOfSpent)
@@ -679,7 +682,8 @@ fun Keyboard(
                                                     date = editorViewModel.currentDate,
                                                     comment = (editorViewModel.currentComment.value
                                                         ?: "").trim(),
-                                                    category = editorViewModel.currentCategory.value
+                                                    category = editorViewModel.currentCategory.value,
+                                                    accountId = editorViewModel.currentAccountId.value
                                                 )
                                             )
                                             appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)

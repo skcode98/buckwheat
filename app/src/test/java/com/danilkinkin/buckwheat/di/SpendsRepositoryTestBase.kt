@@ -52,6 +52,7 @@ abstract class SpendsRepositoryTestBase {
             CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao)),
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
+            FakeAccountDao(),
         )
     }
 

@@ -30,6 +30,7 @@ fun SpentItemActions(
     currency: ExtendCurrency,
     modifier: Modifier = Modifier,
     categoryEmojis: Map<String, String> = emptyMap(),
+    accountName: String? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
@@ -48,6 +49,7 @@ fun SpentItemActions(
             transaction = transaction,
             currency = currency,
             category = category,
+            accountName = accountName,
         )
         DropdownMenu(
             expanded = actionsMenuExpanded,
