@@ -26,9 +26,9 @@ Order: correctness pack → DB-backed features → intelligence → polish → b
 - [x] `RecurringPaymentsSheet`: "Suggested recurring" section, one-tap create template; unit tests
 
 ## S5 Budget intelligence: safe-to-spend + forecast alerts
-- [ ] Pure `SafeToSpend` calculator: (budget − period spent − recurring due ≤7d) / days remaining, minus today's spend so far
-- [ ] Home surface for safe-to-spend (under "For today" pill area) + chat answer support
-- [ ] InsightsEngine: end-of-period projection > budget (elapsed ≥30%) → proactive insight via existing worker; tests
+- [x] Pure `SafeToSpend` calculator: (budget − period spent − recurring due ≤7d) / days remaining, minus today's spend so far
+- [x] Home surface for safe-to-spend (under "For today" pill area) + chat answer support
+- [x] InsightsEngine: end-of-period projection > budget (elapsed ≥30%) → proactive insight via existing worker; tests
 
 ## S6 Polish pack
 - [ ] Settings search field filtering rows

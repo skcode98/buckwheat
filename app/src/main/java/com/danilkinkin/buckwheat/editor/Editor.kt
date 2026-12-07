@@ -51,6 +51,7 @@ fun Editor(
         ) {
             EditorToolbar()
             DateTimeEditPill()
+            SafeToSpendRow()
             CurrentSpendEditor(
                 modifier = Modifier
                     .fillMaxWidth()

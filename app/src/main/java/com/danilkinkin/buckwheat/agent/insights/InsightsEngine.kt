@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.agent.insights
 
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.analytics.SpendForecastCalculator
 import com.danilkinkin.buckwheat.agent.tools.SpendAggregator
 import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
@@ -131,14 +132,45 @@ object InsightsEngine {
         )
     }
 
+    // End-of-period pace check: once at least 30% of the period has elapsed, project the
+    // total with the M5 forecast and warn when it overshoots the budget.
+    fun forecastAlert(
+        transactions: List<Transaction>,
+        budget: BigDecimal?,
+        periodStart: LocalDate?,
+        periodFinish: LocalDate?,
+        today: LocalDate,
+    ): Insight? {
+        if (budget == null || periodStart == null || periodFinish == null) return null
+        if (budget <= BigDecimal.ZERO || periodFinish.isBefore(periodStart)) return null
+        val totalDays = ChronoUnit.DAYS.between(periodStart, periodFinish) + 1
+        val elapsedDays = ChronoUnit.DAYS.between(periodStart, today) + 1
+        if (elapsedDays < 3 || elapsedDays * 100 < totalDays * 30) return null
+        val forecast = SpendForecastCalculator.calculateForecast(
+            transactions, periodStart, periodFinish, today,
+        )
+        if (forecast.projectedTotal <= budget) return null
+        val over = forecast.projectedTotal - budget
+        return Insight(
+            kind = Insight.Kind.DIGEST,
+            title = "Budget forecast",
+            body = "At the current pace you are projected to spend ${money(forecast.projectedTotal)} " +
+                "by $periodFinish, over your ${money(budget)} budget by ${money(over)}.",
+        )
+    }
+
     fun buildAll(
         transactions: List<Transaction>,
         budget: BigDecimal?,
         periodStart: LocalDate?,
         today: LocalDate = LocalDate.now(),
+        periodFinish: LocalDate? = null,
     ): List<Insight> =
         anomalies(transactions, today) + priceRises(transactions) +
-            listOfNotNull(weeklyDigest(transactions, budget, periodStart, today))
+            listOfNotNull(
+                forecastAlert(transactions, budget, periodStart, periodFinish, today),
+                weeklyDigest(transactions, budget, periodStart, today),
+            )
 
     private fun money(value: BigDecimal): String =
         value.setScale(2, RoundingMode.HALF_UP).toPlainString()

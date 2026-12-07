@@ -108,4 +108,43 @@ class InsightsEngineTest {
         val digest = InsightsEngine.weeklyDigest(emptyList(), BigDecimal("3000"), today.minusDays(9), today)
         assertNull(digest)
     }
+
+    @Test
+    fun forecastAlertWhenPaceOvershootsBudget() {
+        // 30-day period, 16 days elapsed at 1000/day = 16000 spent; projection 30000
+        // against a 20000 budget must warn.
+        val start = LocalDate.of(2026, 8, 1)
+        val finish = LocalDate.of(2026, 8, 30)
+        val txs = (1..15).map { tx(LocalDate.of(2026, 8, it), "1000") }
+
+        val alert = InsightsEngine.forecastAlert(txs, BigDecimal("20000"), start, finish, today)
+
+        assertNotNull(alert)
+        assertEquals("Budget forecast", alert!!.title)
+        assertTrue(alert.body.contains("30000.00"))
+    }
+
+    @Test
+    fun forecastAlertSkippedEarlyInPeriod() {
+        val start = LocalDate.of(2026, 8, 1)
+        val finish = LocalDate.of(2026, 8, 30)
+        val txs = (1..4).map { tx(LocalDate.of(2026, 8, it), "1000") }
+
+        val alert = InsightsEngine.forecastAlert(
+            txs, BigDecimal("20000"), start, finish, LocalDate.of(2026, 8, 5),
+        )
+
+        assertNull(alert)
+    }
+
+    @Test
+    fun forecastAlertSilentWithinBudget() {
+        val start = LocalDate.of(2026, 8, 1)
+        val finish = LocalDate.of(2026, 8, 30)
+        val txs = (1..15).map { tx(LocalDate.of(2026, 8, it), "1000") }
+
+        val alert = InsightsEngine.forecastAlert(txs, BigDecimal("40000"), start, finish, today)
+
+        assertNull(alert)
+    }
 }

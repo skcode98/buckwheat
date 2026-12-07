@@ -19,7 +19,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.agent.tools.toLocalDate
+import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.di.AppModule
+import com.danilkinkin.buckwheat.di.budgetStoreKey
+import com.danilkinkin.buckwheat.di.finishPeriodDateStoreKey
+import com.danilkinkin.buckwheat.di.startPeriodDateStoreKey
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
@@ -44,11 +49,22 @@ class InsightsWorker(
             try {
                 val transactions = db.transactionDao().getAllNow()
                 val period = db.budgetPeriodDao().getAllNow().firstOrNull()
+                // Active period dates/budget live in DataStore prefs; the periods table
+                // only holds archived periods, so prefer prefs and fall back to it.
+                val prefs = appContext.budgetDataStore.data.first()
+                val budget = prefs[budgetStoreKey]?.toBigDecimalOrNull() ?: period?.budget
+                val periodStart = prefs[startPeriodDateStoreKey]
+                    ?.let { java.util.Date(it).toLocalDate() }
+                    ?: period?.startDate?.toLocalDate()
+                val periodFinish = prefs[finishPeriodDateStoreKey]
+                    ?.let { java.util.Date(it).toLocalDate() }
+                    ?: period?.finishDate?.toLocalDate()
                 val insights = InsightsEngine.buildAll(
                     transactions,
-                    period?.budget,
-                    period?.startDate?.toLocalDate(),
+                    budget,
+                    periodStart,
                     LocalDate.now(),
+                    periodFinish,
                 )
                 val first = insights.firstOrNull()
                 if (first != null) {

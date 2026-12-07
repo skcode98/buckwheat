@@ -745,6 +745,7 @@
   <string name="account_transfer_from">From</string>
   <string name="account_transfer_to">To</string>
   <string name="account_transfer_amount">Amount</string>
+  <string name="safe_to_spend_label">Safe today</string>
   <string name="account_archive">Archive</string>
   <string name="account_archive_confirm_title">Archive this account?</string>
   <string name="account_archive_confirm_text">Its transactions and balance history stay intact, but it will not be offered for new spends.</string>

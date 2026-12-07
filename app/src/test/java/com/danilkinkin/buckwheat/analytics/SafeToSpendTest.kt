@@ -1,0 +1,98 @@
+package com.danilkinkin.buckwheat.analytics
+
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
+
+class SafeToSpendTest {
+
+    private fun assertAmount(expected: String, actual: BigDecimal) {
+        assertEquals(0, BigDecimal(expected).compareTo(actual))
+    }
+
+    @Test
+    fun allowanceAndSafeToday() {
+        val result = SafeToSpend.calculate(
+            budget = BigDecimal("50000"),
+            periodSpent = BigDecimal("250"),
+            spentToday = BigDecimal("250"),
+            upcomingRecurringTotal = BigDecimal.ZERO,
+            today = LocalDate.of(2026, 12, 7),
+            periodFinish = LocalDate.of(2026, 12, 31),
+        )
+
+        assertEquals(25L, result.daysRemaining)
+        assertAmount("1990.00", result.dailyAllowance)
+        assertAmount("1740.00", result.safeToday)
+    }
+
+    @Test
+    fun upcomingRecurringReservesBudget() {
+        val result = SafeToSpend.calculate(
+            budget = BigDecimal("50000"),
+            periodSpent = BigDecimal("250"),
+            spentToday = BigDecimal("250"),
+            upcomingRecurringTotal = BigDecimal("1000"),
+            today = LocalDate.of(2026, 12, 7),
+            periodFinish = LocalDate.of(2026, 12, 31),
+        )
+
+        assertAmount("1950.00", result.dailyAllowance)
+        assertAmount("1700.00", result.safeToday)
+    }
+
+    @Test
+    fun overspentFloorsAtZero() {
+        val result = SafeToSpend.calculate(
+            budget = BigDecimal("100"),
+            periodSpent = BigDecimal("200"),
+            spentToday = BigDecimal("50"),
+            upcomingRecurringTotal = BigDecimal.ZERO,
+            today = LocalDate.of(2026, 12, 7),
+            periodFinish = LocalDate.of(2026, 12, 31),
+        )
+
+        assertAmount("0.00", result.dailyAllowance)
+        assertAmount("0.00", result.safeToday)
+    }
+
+    private fun template(day: Int, amount: String, enabled: Boolean = true) = RecurringTemplate(
+        amount = BigDecimal(amount),
+        comment = "T$day",
+        dayOfMonth = day,
+        enabled = enabled,
+    )
+
+    @Test
+    fun upcomingWindowIncludesTodayThroughPlusSeven() {
+        val today = LocalDate.of(2026, 12, 7)
+        val total = SafeToSpend.upcomingRecurringTotal(
+            templates = listOf(
+                template(7, "100"), // today
+                template(8, "100"), // tomorrow
+                template(14, "50"), // +7 days
+                template(15, "999"), // +8 days: outside window
+                template(8, "5555", enabled = false), // disabled
+            ),
+            today = today,
+        )
+
+        assertAmount("250", total)
+    }
+
+    @Test
+    fun nextDueClampsToMonthLength() {
+        val template = template(31, "100")
+
+        assertEquals(
+            LocalDate.of(2027, 2, 28),
+            SafeToSpend.nextDueDate(template, LocalDate.of(2027, 2, 1)),
+        )
+        assertEquals(
+            LocalDate.of(2027, 1, 31),
+            SafeToSpend.nextDueDate(template, LocalDate.of(2027, 1, 15)),
+        )
+    }
+}

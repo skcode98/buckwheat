@@ -435,7 +435,8 @@ class ChatViewModel @Inject constructor(
             val txs = transactionDao.getAllNow()
             val budget = spendsRepository.getBudget().first()
             val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
-            insightsState.value = InsightsEngine.buildAll(txs, budget, periodStart, LocalDate.now())
+            val periodFinish = spendsRepository.getFinishPeriodDate().first()?.toLocalDate()
+            insightsState.value = InsightsEngine.buildAll(txs, budget, periodStart, LocalDate.now(), periodFinish)
         }
     }
 
