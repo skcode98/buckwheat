@@ -131,4 +131,125 @@ class StatementParserTest {
         assertAmount("-500.00", StatementParser.parseStatementAmount("(500.00)")!!)
         assertAmount("500.00", StatementParser.parseStatementAmount("500.00 DR")!!.let { it })
     }
+
+    @Test
+    fun trailingDrCrInAmountCellDecidesDirection() {
+        // Single unsigned Amount column with the direction written in the cell: the
+        // parser used to strip the marker and call every positive amount INCOME.
+        val csv = """
+            Date,Description,Amount
+            12/01/2026,UPI PAYMENT,"1,250.00 Dr"
+            13/01/2026,SALARY CREDIT,"50,000.00 Cr"
+            14/01/2026,TRAILING MINUS,"250.00-"
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(3, result.rows.size)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertAmount("1250.00", result.rows[0].amount)
+        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertAmount("50000.00", result.rows[1].amount)
+        assertEquals(TransactionType.SPENT, result.rows[2].type)
+        assertAmount("250.00", result.rows[2].amount)
+    }
+
+    @Test
+    fun hyphenatedMonthDatesParse() {
+        val csv = """
+            Date,Description,Debit
+            01-Dec-2026,COFFEE,250.00
+            02-DEC-26,SALARY DEBIT SIDE,100.00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(2, result.rows.size)
+        assertEquals(LocalDate.of(2026, 12, 1), result.rows[0].date.toLocalDate())
+        assertEquals(LocalDate.of(2026, 12, 2), result.rows[1].date.toLocalDate())
+    }
+
+    @Test
+    fun hdfcStyleHeadersWithSuffixes() {
+        // "Debit Amount (INR)" normalizes to debitamountinr: the old exact-set matching
+        // missed it entirely; contains-based detection must map it to Debit.
+        val csv = """
+            Date,Description,Chq/Ref Number,Debit Amount (INR),Credit Amount (INR),Balance (INR)
+            01/12/2026,COFFEE SHOP,REF1,250.00,,9750.00
+            02/12/2026,SALARY,REF2,,50000.00,59750.00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(2, result.rows.size)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertAmount("250.00", result.rows[0].amount)
+        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertAmount("50000.00", result.rows[1].amount)
+    }
+
+    @Test
+    fun iciciStyleHeadersPreferTransactionDate() {
+        val csv = """
+            Srl No,Value Date,Transaction Date,Cheque Number,Transaction Remarks,Withdrawal Amount,Deposit Amount,Balance
+            1,01/12/2026,02/12/2026,,UPI PAYMENT,499.00,,9501.00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(1, result.rows.size)
+        assertEquals(LocalDate.of(2026, 12, 2), result.rows[0].date.toLocalDate())
+        assertEquals("UPI PAYMENT", result.rows[0].comment)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+    }
+
+    @Test
+    fun preambleLinesAndRepeatedHeadersAreTolerated() {
+        val csv = """
+            HDFC BANK LTD - ACCOUNT STATEMENT
+            Account No: 50100XXXXX1234
+            Date,Description,Debit,Credit,Balance
+            01/11/2026,NOV COFFEE,250.00,,9750.00
+            Date,Description,Debit,Credit,Balance
+            01/12/2026,DEC COFFEE,300.00,,9450.00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(2, result.rows.size)
+        assertEquals(0, result.skipped)
+        assertEquals("NOV COFFEE", result.rows[0].comment)
+        assertEquals(LocalDate.of(2026, 11, 1), result.rows[0].date.toLocalDate())
+        assertEquals(LocalDate.of(2026, 12, 1), result.rows[1].date.toLocalDate())
+    }
+
+    @Test
+    fun manualMappingOverridesDetection() {
+        // Headers auto-detect would misread (no known names); the user-mapped indexes
+        // (as chosen in the Advanced UI) must drive the parse instead.
+        val table = StatementParser.splitCsv(
+            """
+            day,what did i do,how much
+            2026-12-01,COFFEE,250.00
+            """.trimIndent(),
+        )
+        val detected = StatementParser.detectColumns(table)
+        assertTrue(!detected.isUsable) // nothing usable detected
+
+        val mapping = ColumnMapping(
+            headerRowIndex = 0,
+            dateIndex = 0,
+            descriptionIndex = 1,
+            amountIndex = 2,
+        )
+        val result = StatementParser.parseTable(table, mapping)
+
+        assertEquals(1, result.rows.size)
+        assertEquals("COFFEE", result.rows[0].comment)
+        assertAmount("250.00", result.rows[0].amount)
+        assertEquals(LocalDate.of(2026, 12, 1), result.rows[0].date.toLocalDate())
+        // Unsigned single Amount with no type marker routes positive to INCOME by the
+        // signed convention; direction comes from the mapping/signs in real files.
+        assertEquals(TransactionType.INCOME, result.rows[0].type)
+    }
 }

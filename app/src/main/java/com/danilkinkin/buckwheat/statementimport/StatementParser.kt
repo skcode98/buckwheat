@@ -25,6 +25,22 @@ data class StatementParseResult(
     val skipped: Int,
 )
 
+// Which source-table columns feed each app field. -1 = column not mapped. Detected
+// automatically from the header row (detectColumns) but overridable by the user in the
+// Advanced mapping UI when a bank's headers don't match expectations.
+data class ColumnMapping(
+    val headerRowIndex: Int = -1,
+    val dateIndex: Int = -1,
+    val descriptionIndex: Int = -1,
+    val amountIndex: Int = -1,
+    val debitIndex: Int = -1,
+    val creditIndex: Int = -1,
+    val typeIndex: Int = -1,
+) {
+    val isUsable: Boolean
+        get() = dateIndex >= 0 && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)
+}
+
 // Pure, dependency-free bank statement parser. Handles the shapes real bank exports use:
 // a header row naming date/description/debit/credit/amount columns, debit+credit column
 // pairs, or one signed amount column (optionally with a Dr/Cr type column). Dates may be
@@ -32,28 +48,11 @@ data class StatementParseResult(
 // etc. Neither balance columns nor zero rows ever produce a transaction.
 object StatementParser {
 
-    private val dateColumnNames = setOf(
-        "date", "valuedate", "txnDate".lowercase(), "transactiondate", "postingdate", "postdate",
+    // Substrings that mark a description/narration column in bank statement headers.
+    private val DESCRIPTION_HEADER_WORDS = listOf(
+        "description", "narration", "particulars", "details", "comment", "remark",
+        "merchant", "payee", "purpose",
     )
-    private val descriptionColumnNames = setOf(
-        "description", "narration", "particulars", "details", "comment", "comments",
-        "remark", "remarks", "transactiondetails", "merchant", "payee", "purpose",
-    )
-    private val debitColumnNames = setOf(
-        "debit", "debitamount", "withdrawal", "withdrawals", "dr", "debits", "out",
-    )
-    private val creditColumnNames = setOf(
-        "credit", "creditamount", "deposit", "deposits", "cr", "credits", "in",
-    )
-    private val amountColumnNames = setOf(
-        "amount", "txnamount", "transactionamount", "value", "sum",
-    )
-    private val typeColumnNames = setOf(
-        "type", "txntype", "transactiontype", "drcr", "direction",
-    )
-    private val allHeaderNames = dateColumnNames + descriptionColumnNames + debitColumnNames +
-        creditColumnNames + amountColumnNames + typeColumnNames +
-        setOf("balance", "runningbalance", "availablebalance", "currency")
 
     fun parseCsv(text: String): StatementParseResult = parseTable(splitCsv(text))
 
@@ -124,52 +123,44 @@ object StatementParser {
         return StatementParseResult(rows, skipped)
     }
 
-    fun parseTable(table: List<List<String>>): StatementParseResult {
-        val headerIndex = table.indexOfFirst { row ->
-            row.any { normalizeHeader(it) in allHeaderNames }
-        }
-        if (headerIndex < 0) return StatementParseResult(emptyList(), table.size)
+    fun parseTable(table: List<List<String>>): StatementParseResult =
+        parseTable(table, detectColumns(table))
 
-        fun columnIndex(names: Set<String>): Int? {
-            val header = table[headerIndex]
-            return header.indexOfFirst { normalizeHeader(it) in names }.takeIf { it >= 0 }
-        }
-
-        val dateIndex = columnIndex(dateColumnNames)
-            ?: return StatementParseResult(emptyList(), table.size)
-        val descriptionIndex = columnIndex(descriptionColumnNames)
-        val debitIndex = columnIndex(debitColumnNames)
-        val creditIndex = columnIndex(creditColumnNames)
-        val amountIndex = columnIndex(amountColumnNames)
-        val typeIndex = columnIndex(typeColumnNames)
-        if (amountIndex == null && debitIndex == null && creditIndex == null) {
+    fun parseTable(table: List<List<String>>, mapping: ColumnMapping): StatementParseResult {
+        if (!mapping.isUsable || mapping.headerRowIndex !in table.indices) {
             return StatementParseResult(emptyList(), table.size)
         }
 
-        fun cell(row: List<String>, index: Int?): String =
-            if (index == null || index < 0 || index >= row.size) "" else row[index].trim()
+        fun cell(row: List<String>, index: Int): String =
+            if (index < 0 || index >= row.size) "" else row[index].trim()
 
+        val headerRow = table[mapping.headerRowIndex]
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
-        for (row in table.subList(headerIndex + 1, table.size)) {
+        for (row in table.subList(mapping.headerRowIndex + 1, table.size)) {
             if (row.all { it.isBlank() }) continue
-
-            val date = parseStatementDate(cell(row, dateIndex))
-            if (date == null) {
-                skipped++
+            // Repeated header rows (multi-month concatenated exports) are not data rows.
+            if (row.size == headerRow.size &&
+                row.indices.all { normalizeHeader(row[it]) == normalizeHeader(headerRow[it]) }
+            ) {
                 continue
             }
-            val comment = cell(row, descriptionIndex)
+
+            val date = parseStatementDate(cell(row, mapping.dateIndex)) ?: run {
+                skipped++
+                return@run null
+            } ?: continue
+            val comment = cell(row, mapping.descriptionIndex)
                 .replace(Regex("\\s+"), " ")
                 .trim()
                 .take(MAX_COMMENT_LENGTH)
 
             val routed = routeAmount(
-                debit = cell(row, debitIndex),
-                credit = cell(row, creditIndex),
-                amount = cell(row, amountIndex),
-                typeCell = cell(row, typeIndex),
-                hasDebitCreditColumns = debitIndex != null || creditIndex != null,
+                debit = cell(row, mapping.debitIndex),
+                credit = cell(row, mapping.creditIndex),
+                amount = cell(row, mapping.amountIndex),
+                typeCell = cell(row, mapping.typeIndex),
+                hasDebitCreditColumns = mapping.debitIndex >= 0 || mapping.creditIndex >= 0,
             )
             if (routed == null) {
                 skipped++
@@ -186,12 +177,93 @@ object StatementParser {
         return StatementParseResult(rows, skipped)
     }
 
+    // Auto-detect the column layout from the most header-like row in the first rows of
+    // the table (bank statements often carry preamble lines before the real header).
+    // Matching is contains-based on normalized headers, so variants like
+    // "Debit Amount (INR)" or "Txn Amount" still map; debit/credit win over the
+    // generic amount match, and a transaction-date column wins over value date.
+    fun detectColumns(table: List<List<String>>): ColumnMapping {
+        var best: ColumnMapping? = null
+        var bestScore = -1
+        val scanLimit = minOf(table.size, MAX_HEADER_SCAN_ROWS)
+        for (rowIndex in 0 until scanLimit) {
+            val candidate = mapHeaderRow(table[rowIndex], rowIndex)
+            val score = headerScore(candidate)
+            if (score > bestScore) {
+                bestScore = score
+                best = candidate
+            }
+        }
+        return best ?: ColumnMapping()
+    }
+
+    private fun headerScore(mapping: ColumnMapping): Int {
+        var score = 0
+        if (mapping.dateIndex >= 0) score += 3
+        if (mapping.amountIndex >= 0 || mapping.debitIndex >= 0 || mapping.creditIndex >= 0) score += 3
+        if (mapping.descriptionIndex >= 0) score += 1
+        if (mapping.debitIndex >= 0 && mapping.creditIndex >= 0) score += 1
+        if (mapping.typeIndex >= 0) score += 1
+        return score
+    }
+
+    private fun mapHeaderRow(header: List<String>, rowIndex: Int): ColumnMapping {
+        val normalized = header.map { normalizeHeader(it) }
+        var dateIndex = -1
+        var datePreference = Int.MAX_VALUE
+        var descriptionIndex = -1
+        var amountIndex = -1
+        var debitIndex = -1
+        var creditIndex = -1
+        var typeIndex = -1
+
+        normalized.forEachIndexed { index, name ->
+            if (name.isEmpty()) return@forEachIndexed
+            when {
+                debitIndex < 0 && (name.contains("debit") || name.contains("withdraw")) -> debitIndex = index
+                creditIndex < 0 && (name.contains("credit") || name.contains("deposit")) -> creditIndex = index
+                name == "dr" || name == "dramount" -> if (debitIndex < 0) debitIndex = index
+                name == "cr" || name == "cramount" -> if (creditIndex < 0) creditIndex = index
+                name.contains("date") -> {
+                    // Prefer a transaction/posting date over value date (ICICI has both).
+                    val preference = when {
+                        name.contains("transaction") || name.contains("txn") -> 0
+                        name.contains("posting") || name.contains("post") -> 1
+                        name.contains("value") -> 3
+                        else -> 2
+                    }
+                    if (preference < datePreference) {
+                        datePreference = preference
+                        dateIndex = index
+                    }
+                }
+                amountIndex < 0 && (name.contains("amount") || name == "value" || name == "sum") -> amountIndex = index
+                descriptionIndex < 0 && DESCRIPTION_HEADER_WORDS.any { name.contains(it) } -> descriptionIndex = index
+                typeIndex < 0 && (name == "type" || name == "drcr" || name == "direction" ||
+                    name == "txntype" || name == "transactiontype") -> typeIndex = index
+            }
+        }
+
+        return ColumnMapping(
+            headerRowIndex = rowIndex,
+            dateIndex = dateIndex,
+            descriptionIndex = descriptionIndex,
+            amountIndex = amountIndex,
+            debitIndex = debitIndex,
+            creditIndex = creditIndex,
+            typeIndex = typeIndex,
+        )
+    }
+
+    private const val MAX_HEADER_SCAN_ROWS = 50
+
     private const val MAX_COMMENT_LENGTH = 120
 
     private val DATE_TOKEN_REGEXES = listOf(
         Regex("""\d{4}-\d{2}-\d{2}"""),
         Regex("""\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"""),
         Regex("""\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}""", RegexOption.IGNORE_CASE),
+        Regex("""\d{1,2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*-\d{2,4}""", RegexOption.IGNORE_CASE),
         Regex("""(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}""", RegexOption.IGNORE_CASE),
     )
     private val AMOUNT_TOKEN_REGEX = Regex("""\(?-?\+?[\d][\d,]*(?:\.\d{2})\)?""")
@@ -214,7 +286,7 @@ object StatementParser {
             val raw = amount.ifBlank { debit.ifBlank { credit } }
             val value = parseStatementAmount(raw)?.abs() ?: return null
             if (value.signum() == 0) return null
-            val marker = typeCell.lowercase()
+            val marker = typeCell.lowercase().trim().trimEnd('.')
             return when {
                 "credit" in marker || "deposit" in marker ||
                     marker == "cr" || marker == "in" -> TransactionType.INCOME to value
@@ -234,9 +306,29 @@ object StatementParser {
         }
 
         val signed = parseStatementAmount(amount) ?: return null
+        // An explicit trailing Dr/Cr (or trailing minus) in the amount cell outranks the
+        // sign convention: parseStatementAmount strips those markers, and losing them
+        // turned every unsigned debit into INCOME.
+        directionSuffix(amount)?.let { direction ->
+            val magnitude = signed.abs()
+            if (magnitude.signum() == 0) return null
+            return direction to magnitude
+        }
         return when {
             signed.signum() > 0 -> TransactionType.INCOME to signed
             signed.signum() < 0 -> TransactionType.SPENT to signed.abs()
+            else -> null
+        }
+    }
+
+    // Direction written inside the amount cell itself: "1,250.00 Dr", "500.00 CR",
+    // "250.00-" (trailing-minus accounting). Null when the cell carries no marker.
+    private fun directionSuffix(raw: String): TransactionType? {
+        val upper = raw.trim().uppercase(Locale.ROOT).trimEnd('.')
+        return when {
+            upper.endsWith(" DR") || upper.endsWith("DR") && upper.length > 2 -> TransactionType.SPENT
+            upper.endsWith(" CR") || upper.endsWith("CR") && upper.length > 2 -> TransactionType.INCOME
+            upper.endsWith("-") -> TransactionType.SPENT
             else -> null
         }
     }
@@ -350,7 +442,7 @@ object StatementParser {
     }
 
     internal fun parseStatementDate(raw: String): Date? {
-        val text = raw.trim()
+        val text = normalizeMonthCase(raw.trim())
         if (text.isEmpty()) return null
 
         // Excel serial day (numeric date cells from XLSX), 1900 system (with the classic
@@ -379,6 +471,17 @@ object StatementParser {
         }
         return null
     }
+
+    // DateTimeFormatter month parsing is case-sensitive ("DEC" fails, "Dec" works) and
+    // bank exports shout months in uppercase — fold any month token to Titlecase first.
+    private val monthTokenRegex = Regex(
+        """(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*""",
+    )
+
+    private fun normalizeMonthCase(text: String): String =
+        monthTokenRegex.replace(text) { match ->
+            match.value.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+        }
 
     private fun dateToDate(date: LocalDate): Date =
         Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
@@ -409,6 +512,8 @@ object StatementParser {
         "dd.MM.yyyy",
         "dd MMM yyyy",
         "dd MMMM yyyy",
+        "dd-MMM-yyyy",
+        "dd-MMM-yy",
         "MMM dd, yyyy",
         "MMMM dd, yyyy",
         "dd/MM/yy",

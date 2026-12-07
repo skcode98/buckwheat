@@ -5,11 +5,13 @@ import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-// Minimal XLSX reader for bank statements: first worksheet only, shared strings and
-// inline strings supported, numeric cells returned as their plain text (Excel date
-// serials are converted later by StatementParser). No Apache POI dependency — a
-// statement is a simple flat table, and this keeps the APK lean. DOM parsing is used
-// (available on Android and the JVM) with DOCTYPE/external entities disabled.
+// Minimal XLSX reader for bank statements: every worksheet is read and concatenated
+// (yearly exports often put one month per sheet), shared strings and inline strings
+// supported, numeric cells returned as their plain text (Excel date serials are
+// converted later by StatementParser). No Apache POI dependency — a statement is a
+// simple flat table, and this keeps the APK lean. DOM parsing is used (available on
+// Android and the JVM) with DOCTYPE/external entities disabled.
+// Repeated per-sheet header rows are tolerated downstream by StatementParser.
 object XlsxReader {
 
     fun read(bytes: ByteArray): List<List<String>> {
@@ -26,13 +28,20 @@ object XlsxReader {
 
         val sharedStrings = entries["xl/sharedStrings.xml"]?.let { parseSharedStrings(it) }
             ?: emptyList()
-        val sheetEntry = entries.keys
+        val sheetEntries = entries.keys
             .filter { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }
             .sorted()
-            .firstOrNull()
-            ?: return emptyList()
+        if (sheetEntries.isEmpty()) return emptyList()
 
-        val document = parseXml(entries.getValue(sheetEntry))
+        val rows = mutableListOf<List<String>>()
+        sheetEntries.forEach { sheetEntry ->
+            rows += readSheetRows(entries.getValue(sheetEntry), sharedStrings)
+        }
+        return rows
+    }
+
+    private fun readSheetRows(sheetXml: ByteArray, sharedStrings: List<String>): List<List<String>> {
+        val document = parseXml(sheetXml)
         val rows = mutableListOf<List<String>>()
         val rowNodes = document.getElementsByTagName("row")
         for (r in 0 until rowNodes.length) {

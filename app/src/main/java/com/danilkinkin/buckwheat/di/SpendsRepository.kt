@@ -24,6 +24,7 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.offlineCategoryOrNull
@@ -683,34 +684,61 @@ class SpendsRepository @Inject constructor(
         }
     }
 
-    suspend fun importTransactions(transactions: List<Transaction>) {
-        // Idempotency: skip rows that already exist (same type, value, date, comment) and
-        // dedupe repeated rows within the file itself, so re-importing the same CSV never
-        // creates duplicate transactions. Already-archived rows (from a previous import)
-        // are part of the existing set too.
+    suspend fun importTransactions(
+        transactions: List<Transaction>,
+        statementMode: Boolean = false,
+    ) {
         val existingTxs = transactionDao.getAll().first()
-        val existingKeys = buildSet {
-            existingTxs.forEach { tx ->
-                add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
-            }
-            budgetPeriodDao.getAllArchivedNow().forEach { tx ->
-                add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
-            }
-        }
-        // Day-level duplicates (screenshot imports): same type+amount+calendar day+merchant,
-        // even when the timestamps differ by minutes.
-        val existingDayKeys = existingTxs.map { MerchantCategoryMemory.dayKey(it) }.toSet()
 
-        val unique = LinkedHashMap<String, Transaction>()
-        transactions.forEach { tx ->
-            val key = "${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}"
-            if (key !in existingKeys && key !in unique &&
-                MerchantCategoryMemory.dayKey(tx) !in existingDayKeys
-            ) {
-                unique[key] = tx
+        val filtered: List<Transaction> = if (statementMode) {
+            // Statement imports: multiset dedupe on the day key. A row is skipped only
+            // when a previous import (or manual entry) already holds that many copies
+            // of the same day+amount+merchant — legitimate repeats inside one
+            // statement (two identical coffee spends) survive, and re-importing the
+            // same file adds nothing. Archived rows count too, so re-imports after a
+            // period rollover stay idempotent.
+            val existingCounts = mutableMapOf<String, Int>()
+            fun bump(key: String) {
+                existingCounts[key] = (existingCounts[key] ?: 0) + 1
             }
+            existingTxs.forEach { bump(MerchantCategoryMemory.dayKey(it)) }
+            budgetPeriodDao.getAllArchivedNow().forEach {
+                bump(MerchantCategoryMemory.dayKey(it.toTransaction()))
+            }
+            transactions.filter { tx ->
+                val key = MerchantCategoryMemory.dayKey(tx)
+                val count = existingCounts[key] ?: 0
+                if (count > 0) {
+                    existingCounts[key] = count - 1
+                    false
+                } else {
+                    true
+                }
+            }
+        } else {
+            // Screenshot/CSV-spend imports: skip rows that already exist (same type,
+            // value, date, comment), dedupe repeated rows within the file itself, and
+            // drop day-level duplicates even when timestamps differ by minutes.
+            val existingKeys = buildSet {
+                existingTxs.forEach { tx ->
+                    add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
+                }
+                budgetPeriodDao.getAllArchivedNow().forEach { tx ->
+                    add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
+                }
+            }
+            val existingDayKeys = existingTxs.map { MerchantCategoryMemory.dayKey(it) }.toSet()
+            val unique = LinkedHashMap<String, Transaction>()
+            transactions.forEach { tx ->
+                val key = "${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}"
+                if (key !in existingKeys && key !in unique &&
+                    MerchantCategoryMemory.dayKey(tx) !in existingDayKeys
+                ) {
+                    unique[key] = tx
+                }
+            }
+            unique.values.toList()
         }
-        val filtered = unique.values.toList()
         if (filtered.isEmpty()) return
 
         // Persist the offline keyword category on any imported row that has none, so the
