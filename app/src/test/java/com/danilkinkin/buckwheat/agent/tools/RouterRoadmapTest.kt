@@ -96,6 +96,19 @@ class RouterRoadmapTest {
     }
 
     @Test
+    fun greetingsAreConversationalNotFinanceQuestions() {
+        assertTrue(IntentRouter.isConversational("hi"))
+        assertTrue(IntentRouter.isConversational("hey"))
+        assertTrue(IntentRouter.isConversational("Hello!"))
+        assertTrue(IntentRouter.isConversational("are you sure"))
+        assertTrue(IntentRouter.isConversational("thanks"))
+        assertTrue(IntentRouter.isConversational("good morning"))
+        assertTrue(!IntentRouter.isConversational("where did my money go"))
+        assertTrue(!IntentRouter.isConversational("how much did i spend at coffee"))
+        assertTrue(!IntentRouter.isConversational("hey, what is my account balance"))
+    }
+
+    @Test
     fun routeDetectsYearReviewAndAccountBalance() {
         assertEquals(
             AgentIntent.YEAR_REVIEW,

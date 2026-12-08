@@ -295,6 +295,21 @@ object IntentRouter {
         return cleaned
     }
 
+    // Greetings / small talk short turns ("hi", "hey", "hello!", "thanks", "are you
+    // sure"). These must NOT route to finance tools or the intent classifier: the
+    // model answers conversationally with no facts (and therefore no numbers).
+    internal fun isConversational(lower: String): Boolean {
+        val text = lower.trim().lowercase().trimEnd('.', '!', '?')
+        if (text.length > 40) return false
+        val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size > 5) return false
+        return CONVERSATIONAL_REGEX.matches(text)
+    }
+
+    private val CONVERSATIONAL_REGEX = Regex(
+        """^(hi+|hii+|hello|helloo+|hey+|hola|namaste|yo|good (morning|afternoon|evening)|thanks|thank you|thankss*|ok|okay|okayy*|are you sure|sure|yes|no|great|nice|cool|bye|goodbye)[\s.!]*$""",
+    )
+
     private fun containsAny(text: String, vararg needles: String): Boolean =
         needles.any { text.contains(it) }
 

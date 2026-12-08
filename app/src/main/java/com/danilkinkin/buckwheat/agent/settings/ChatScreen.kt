@@ -698,7 +698,7 @@ private fun MessageBubble(
     }
     Column(Modifier.fillMaxWidth()) {
         Text(
-            text = message.content,
+            text = remember(message.content) { renderMarkdownLite(message.content) },
             style = MaterialTheme.typography.bodyLarge,
         )
         if (chartSpec != null) {

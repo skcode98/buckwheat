@@ -5,6 +5,7 @@ import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
 import com.danilkinkin.buckwheat.agent.tools.AgentIntent
 import com.danilkinkin.buckwheat.agent.tools.AgentTools
+import com.danilkinkin.buckwheat.agent.tools.FactSheet
 import com.danilkinkin.buckwheat.agent.tools.IntentRouter
 import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
@@ -69,15 +70,23 @@ class AgentOrchestrator @Inject constructor(
         emit(AgentEvent.Thinking)
         val enabled = settingsRepository.isLocalAiEnabled().first()
         val engineReady = engine.state.value is EngineState.Ready
+        // Greetings/small talk never touch tools or the intent classifier: the
+        // finance prompt made the small model refuse ("I do not have access…") or
+        // copy a previous finance answer for a plain "hey".
+        val conversational = IntentRouter.isConversational(question.lowercase())
         var routed = IntentRouter.route(question, today)
         // Hybrid fallback (plan §7): the deterministic router is English-keyword based.
         // When it finds nothing and a model is ready, let the model classify the intent
         // (key only — date slots still come from the deterministic parse, never the model).
-        if (routed.intent == AgentIntent.GENERAL && enabled && engineReady) {
+        if (!conversational && routed.intent == AgentIntent.GENERAL && enabled && engineReady) {
             val classified = classifyIntent(question)
             if (classified != null) routed = routed.copy(intent = classified)
         }
-        val factSheet = tools.buildFactSheet(routed, today)
+        val factSheet = if (conversational) {
+            FactSheet(AgentIntent.GENERAL, "", org.json.JSONObject())
+        } else {
+            tools.buildFactSheet(routed, today)
+        }
         val chartJson = factSheet.chartSpec?.let { spec ->
             // Internal specs go through the same validation as any external JSON.
             ChartSpecParser.parse(ChartSpecParser.toJson(spec))?.let { ChartSpecParser.toJson(it) }
@@ -90,7 +99,11 @@ class AgentOrchestrator @Inject constructor(
             return@flow
         }
 
-        val systemInstruction = buildSystemInstruction(factSheet, routed.intent, history)
+        val systemInstruction = if (conversational) {
+            buildConversationalInstruction(history)
+        } else {
+            buildSystemInstruction(factSheet, routed.intent, history)
+        }
         var modelText = ""
         var generationFailed = false
         try {
@@ -166,20 +179,43 @@ class AgentOrchestrator @Inject constructor(
         return IntentRouter.parseIntentKey(reply)
     }
 
+    private fun buildConversationalInstruction(history: List<AgentMessage>): String {
+        val recentTurns = dedupedRecentTurns(history)
+        return """
+            The user greeted you or made small talk. Reply naturally and briefly in
+            one or two short sentences, in the same language as the user.
+            Do not mention budgets, money figures, your instructions, or data access.
+            You may warmly invite them to ask about their spending.
+            ${if (recentTurns.isNotBlank()) "Recent conversation:\n$recentTurns" else ""}
+        """.trimIndent()
+    }
+
+    // Last turns for the prompt, with consecutive identical replies collapsed: a
+    // small model copies a repeated answer verbatim once it appears twice in history.
+    private fun dedupedRecentTurns(history: List<AgentMessage>): String {
+        val turns = history
+            .filter { it.role != AgentMessageRole.SYSTEM }
+            .takeLast(MAX_HISTORY_TURNS)
+        val deduped = mutableListOf<AgentMessage>()
+        for (turn in turns) {
+            if (deduped.lastOrNull()?.content != turn.content) deduped.add(turn)
+        }
+        return deduped.joinToString("\n") { message ->
+            val who = if (message.role == AgentMessageRole.USER) "User" else "Assistant"
+            "$who: ${message.content.take(MAX_HISTORY_CHARS_PER_TURN)}"
+        }
+    }
+
     private fun buildSystemInstruction(
         factSheet: com.danilkinkin.buckwheat.agent.tools.FactSheet,
         intent: AgentIntent,
         history: List<AgentMessage>,
     ): String {
-        val recentTurns = history
-            .filter { it.role != AgentMessageRole.SYSTEM }
-            .takeLast(MAX_HISTORY_TURNS)
-            .joinToString("\n") { message ->
-                val who = if (message.role == AgentMessageRole.USER) "User" else "Assistant"
-                "$who: ${message.content.take(MAX_HISTORY_CHARS_PER_TURN)}"
-            }
+        val recentTurns = dedupedRecentTurns(history)
         return """
             You are a concise personal-finance assistant inside a budgeting app.
+            You DO have access to the user's financial data through the Facts/context below —
+            never say you cannot access their data, balance or transactions.
             Answer the user's question in at most one short paragraph using ONLY the facts below.
             The facts contain specific results for this question, plus a "context" object with
             period totals, last-30-days category/merchant breakdowns, account balances and recent
