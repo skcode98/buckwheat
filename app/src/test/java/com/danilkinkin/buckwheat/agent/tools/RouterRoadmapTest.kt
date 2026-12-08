@@ -94,4 +94,37 @@ class RouterRoadmapTest {
         val routed = IntentRouter.route("how much did I spend on it")
         assertEquals(AgentIntent.SPEND_SUMMARY, routed.intent)
     }
+
+    @Test
+    fun routeDetectsYearReviewAndAccountBalance() {
+        assertEquals(
+            AgentIntent.YEAR_REVIEW,
+            IntentRouter.route("give me my year in review").intent,
+        )
+        assertEquals(
+            AgentIntent.ACCOUNT_BALANCE,
+            IntentRouter.route("what is my account balance").intent,
+        )
+        assertEquals(
+            AgentIntent.ACCOUNT_BALANCE,
+            IntentRouter.route("how much money do i have in my wallet balance").intent,
+        )
+    }
+
+    @Test
+    fun monthNameSlotResolvesMostRecentOccurrence() {
+        val today = java.time.LocalDate.of(2026, 12, 8)
+        val november = IntentRouter.dateSlots("how much did i spend in november", today)
+        assertEquals(java.time.LocalDate.of(2026, 11, 1), november.first)
+        assertEquals(java.time.LocalDate.of(2026, 11, 30), november.second)
+
+        val december = IntentRouter.dateSlots("spending in december", today)
+        assertEquals(java.time.LocalDate.of(2026, 12, 1), december.first)
+        assertEquals(today, december.second)
+
+        // January seen from December is this year's January (most recent occurrence).
+        val january = IntentRouter.dateSlots("in january please", today)
+        assertEquals(java.time.LocalDate.of(2026, 1, 1), january.first)
+        assertEquals(java.time.LocalDate.of(2026, 1, 31), january.second)
+    }
 }

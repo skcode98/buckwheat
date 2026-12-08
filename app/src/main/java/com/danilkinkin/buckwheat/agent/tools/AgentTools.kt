@@ -4,7 +4,9 @@ import com.danilkinkin.buckwheat.analytics.SpendForecastCalculator
 import com.danilkinkin.buckwheat.analytics.SpendTrendCalculator
 import com.danilkinkin.buckwheat.agent.chart.ChartSpec
 import com.danilkinkin.buckwheat.agent.chart.ChartSeries
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.data.categories.categoryKey
+import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
@@ -52,6 +54,7 @@ class AgentTools @Inject constructor(
     private val budgetPeriodDao: BudgetPeriodDao,
     private val savingsGoalDao: SavingsGoalDao,
     private val recurringDao: RecurringDao,
+    private val accountDao: AccountDao,
     private val spendsRepository: SpendsRepository,
 ) {
 
@@ -436,6 +439,66 @@ class AgentTools @Inject constructor(
                 }
                 FactSheet(routed.intent, currencyCode, facts)
             }
+
+            AgentIntent.YEAR_REVIEW -> {
+                val year = routed.from?.year ?: today.year
+                val all = allTransactions() +
+                    budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() }
+                val review = SpendAggregator.yearReview(all, year)
+                val facts = JSONObject()
+                    .put("year", review.year)
+                    .put("totalSpent", review.totalSpent.asMoneyString())
+                    .put("totalIncome", review.totalIncome.asMoneyString())
+                    .put("transactionCount", review.transactionCount)
+                    .put("topCategory", review.topCategoryLabel ?: "")
+                    .put("topCategoryTotal", review.topCategoryTotal.asMoneyString())
+                    .put("biggestDay", review.biggestDay?.toString() ?: "")
+                    .put("biggestDayTotal", review.biggestDayTotal.asMoneyString())
+                    .put("topMerchant", review.topMerchantName ?: "")
+                    .put("topMerchantTotal", review.topMerchantTotal.asMoneyString())
+                val chart = if (review.totalSpent > BigDecimal.ZERO) {
+                    ChartSpec(
+                        kind = "bar",
+                        title = "$year monthly spending",
+                        labels = listOf(
+                            "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+                        ),
+                        series = listOf(
+                            ChartSeries("Spending", review.monthlyTotals.map { it.toDouble() }),
+                        ),
+                    )
+                } else {
+                    null
+                }
+                FactSheet(routed.intent, currencyCode, facts, chart)
+            }
+
+            AgentIntent.ACCOUNT_BALANCE -> {
+                val accounts = accountDao.getAllNow()
+                val balances = AccountBalances.calculate(
+                    accounts,
+                    allTransactions(),
+                    budgetPeriodDao.getAllArchivedNow(),
+                )
+                val array = JSONArray()
+                var total = BigDecimal.ZERO
+                accounts.forEach { account ->
+                    val balance = balances[account.id] ?: account.initialBalance
+                    if (!account.archived) total += balance
+                    array.put(
+                        JSONObject()
+                            .put("name", account.name)
+                            .put("type", account.type.name)
+                            .put("balance", balance.asMoneyString())
+                            .put("archived", account.archived)
+                    )
+                }
+                val facts = JSONObject()
+                    .put("accounts", array)
+                    .put("totalBalance", total.asMoneyString())
+                FactSheet(routed.intent, currencyCode, facts)
+            }
         }
 
         // Every narration gets the same bounded DB context pack, so general questions
@@ -487,7 +550,8 @@ class AgentTools @Inject constructor(
             )
         }
         val recentArray = JSONArray()
-        allTransactions()
+        val allTxns = allTransactions()
+        allTxns
             .sortedByDescending { it.date }
             .take(10)
             .forEach { tx ->
@@ -499,6 +563,25 @@ class AgentTools @Inject constructor(
                         .put("type", tx.type.name)
                 )
             }
+
+        val accounts = accountDao.getAllNow()
+        val balances = AccountBalances.calculate(
+            accounts, allTxns, budgetPeriodDao.getAllArchivedNow(),
+        )
+        val accountArray = JSONArray()
+        accounts.filter { !it.archived }.take(8).forEach { account ->
+            accountArray.put(
+                JSONObject()
+                    .put("name", account.name)
+                    .put("balance", (balances[account.id] ?: account.initialBalance).asMoneyString())
+            )
+        }
+        val thisMonthStart = java.time.YearMonth.from(today).atDay(1)
+        val lastMonth = java.time.YearMonth.from(today).minusMonths(1)
+        val spentThisMonth = SpendAggregator.total(spendsIn(thisMonthStart, today))
+        val spentLastMonth = SpendAggregator.total(
+            spendsIn(lastMonth.atDay(1), lastMonth.atEndOfMonth()),
+        )
 
         val forecast = runCatching {
             SpendForecastCalculator.calculateForecast(
@@ -519,6 +602,9 @@ class AgentTools @Inject constructor(
             .put("topCategories", categoryArray)
             .put("topMerchants", merchantArray)
             .put("recentTransactions", recentArray)
+            .put("accounts", accountArray)
+            .put("spentThisMonth", spentThisMonth.asMoneyString())
+            .put("spentLastMonth", spentLastMonth.asMoneyString())
             .put(
                 "forecastProjectedTotal",
                 forecast?.projectedTotal?.asMoneyString() ?: JSONObject.NULL,

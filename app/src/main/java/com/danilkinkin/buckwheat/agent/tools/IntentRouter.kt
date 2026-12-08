@@ -29,6 +29,8 @@ enum class AgentIntent {
     CATEGORY_DELTA,
     WHAT_IF,
     BIGGEST_EXPENSE,
+    YEAR_REVIEW,
+    ACCOUNT_BALANCE,
     GENERAL,
 }
 
@@ -91,6 +93,9 @@ object IntentRouter {
             containsAny(lower, "trend", "increasing", "decreasing", "going up", "going down", "spending more", "spending less") ->
                 AgentIntent.TREND
 
+            containsAny(lower, "year in review", "year review", "review of my year", "spending year", "year summary") ->
+                AgentIntent.YEAR_REVIEW
+
             containsAny(lower, "recurring", "subscription", "every month", "regular payment") ->
                 AgentIntent.RECURRING
 
@@ -120,6 +125,12 @@ object IntentRouter {
 
             containsAny(lower, "search", "find", "show me", "list transactions", "transactions for", "transactions about") ->
                 AgentIntent.TRANSACTION_SEARCH
+
+            containsAny(
+                lower, "account balance", "my balance", "wallet balance", "total balance",
+                "balance in my", "how much money do i have",
+            ) ->
+                AgentIntent.ACCOUNT_BALANCE
 
             containsAny(lower, "budget", "left to spend", "how much left", "remaining") ->
                 AgentIntent.BUDGET_STATUS
@@ -201,6 +212,7 @@ object IntentRouter {
             val n = match.groupValues[1].toLongOrNull()?.coerceIn(1, 366) ?: 7
             return (today.minusDays(n - 1)) to today
         }
+        monthNameSlot(lower, today)?.let { return it }
         return when {
             lower.contains("last month") -> {
                 val last = YearMonth.from(today).minusMonths(1)
@@ -216,6 +228,31 @@ object IntentRouter {
                 today to today
             else -> null to null
         }
+    }
+
+    // "in november", "spending in march" -> that calendar month (most recent occurrence
+    // not after today). "may" only counts after "in" (it is also a modal verb).
+    private val MONTH_NAME_PATTERNS: List<Pair<Int, Regex>> = listOf(
+        1 to Regex("""(?i)\b(january|jan)\b"""),
+        2 to Regex("""(?i)\b(february|feb)\b"""),
+        3 to Regex("""(?i)\b(march|mar)\b"""),
+        4 to Regex("""(?i)\b(april|apr)\b"""),
+        5 to Regex("""(?i)\bin\s+may\b"""),
+        6 to Regex("""(?i)\b(june|jun)\b"""),
+        7 to Regex("""(?i)\b(july|jul)\b"""),
+        8 to Regex("""(?i)\b(august|aug)\b"""),
+        9 to Regex("""(?i)\b(september|sept|sep)\b"""),
+        10 to Regex("""(?i)\b(october|oct)\b"""),
+        11 to Regex("""(?i)\b(november|nov)\b"""),
+        12 to Regex("""(?i)\b(december|dec)\b"""),
+    )
+
+    private fun monthNameSlot(lower: String, today: LocalDate): Pair<LocalDate, LocalDate>? {
+        val month = MONTH_NAME_PATTERNS.firstOrNull { (_, regex) -> regex.containsMatchIn(lower) }
+            ?.first ?: return null
+        var candidate = YearMonth.of(today.year, month)
+        if (candidate.atDay(1).isAfter(today)) candidate = candidate.minusYears(1)
+        return candidate.atDay(1) to minOf(candidate.atEndOfMonth(), today)
     }
 
     private fun categorySlot(lower: String): SpendCategory? =

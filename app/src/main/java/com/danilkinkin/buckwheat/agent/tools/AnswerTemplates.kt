@@ -33,6 +33,8 @@ object AnswerTemplates {
             AgentIntent.DELETE_LAST -> budgetStatus(facts, currency)
             AgentIntent.CATEGORY_DELTA -> categoryDelta(facts, currency)
             AgentIntent.BIGGEST_EXPENSE -> biggestExpense(facts, currency)
+            AgentIntent.YEAR_REVIEW -> yearReview(facts, currency)
+            AgentIntent.ACCOUNT_BALANCE -> accountBalance(facts, currency)
             AgentIntent.GENERAL -> budgetStatus(facts, currency)
         }
     }
@@ -103,6 +105,42 @@ object AnswerTemplates {
             "${m.optString("name")} ${money(m, "total")} $currency (${count(m, "count")} times)"
         }
         return "Your biggest spending between ${facts.optString("from")} and ${facts.optString("to")}: " +
+            parts.joinToString(", ") + "."
+    }
+
+    private fun yearReview(facts: JSONObject, currency: String): String {
+        val year = facts.optInt("year")
+        val spent = money(facts, "totalSpent")
+        val income = money(facts, "totalIncome")
+        val count = count(facts, "transactionCount")
+        val topCategory = facts.optString("topCategory")
+        val topMerchant = facts.optString("topMerchant")
+        val biggestDay = facts.optString("biggestDay")
+        val base = "Your $year in review: you spent $spent $currency and received " +
+            "$income $currency across $count transactions."
+        val extras = buildList {
+            if (topCategory.isNotBlank()) {
+                add("Top category: $topCategory (${money(facts, "topCategoryTotal")} $currency)")
+            }
+            if (topMerchant.isNotBlank()) {
+                add("Top place: $topMerchant (${money(facts, "topMerchantTotal")} $currency)")
+            }
+            if (biggestDay.isNotBlank()) {
+                add("Biggest day: $biggestDay (${money(facts, "biggestDayTotal")} $currency)")
+            }
+        }
+        return if (extras.isEmpty()) base else base + " " + extras.joinToString(". ") + "."
+    }
+
+    private fun accountBalance(facts: JSONObject, currency: String): String {
+        val accounts = facts.optJSONArray("accounts") ?: JSONArray()
+        if (accounts.length() == 0) return "No accounts yet."
+        val parts = (0 until accounts.length()).map { i ->
+            val a = accounts.getJSONObject(i)
+            val archived = if (a.optBoolean("archived")) " (archived)" else ""
+            "${a.optString("name")}$archived: ${money(a, "balance")} $currency"
+        }
+        return "Account balances — total ${money(facts, "totalBalance")} $currency. " +
             parts.joinToString(", ") + "."
     }
 
