@@ -58,6 +58,9 @@ val goalMilestonesNotifiedStoreKey = stringPreferencesKey("goalMilestonesNotifie
 val categoryCapsStoreKey = stringPreferencesKey("categoryCaps")
 val categoryCapNotifiedStoreKey = stringPreferencesKey("categoryCapNotified")
 val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
+// Multi-account is opt-in (default off = single-account mode). Turning it off only
+// hides account UI — account rows and transaction account ids are preserved.
+val multiAccountEnabledStoreKey = booleanPreferencesKey("multiAccountEnabled")
 val autoExportEnabledStoreKey = booleanPreferencesKey("autoExportEnabled")
 val recurringAutoApplyModeStoreKey = stringPreferencesKey("recurringAutoApplyMode")
 // Notification auto-capture (Item 1). Off by default: the listener service ignores every
@@ -269,6 +272,10 @@ class SettingsRepository @Inject constructor(
         it[notificationAutoCaptureEnabledStoreKey] ?: false
     }
 
+    fun isMultiAccountEnabled() = context.settingsDataStore.data.map {
+        it[multiAccountEnabledStoreKey] ?: false
+    }
+
     // How due recurring payments are recorded. Defaults to SILENT to preserve the historical
     // auto-apply behavior until the user opts into Ask/Off from the Recurring Payments sheet.
     fun getRecurringAutoApplyMode() = context.settingsDataStore.data.map {
@@ -371,6 +378,12 @@ class SettingsRepository @Inject constructor(
     suspend fun switchNotificationAutoCaptureEnabled(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[notificationAutoCaptureEnabledStoreKey] = enabled
+        }
+    }
+
+    suspend fun switchMultiAccountEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[multiAccountEnabledStoreKey] = enabled
         }
     }
 

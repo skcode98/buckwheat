@@ -56,10 +56,15 @@ class MoneyNotificationListenerService : NotificationListenerService() {
                 detectedAtEpochMillis = detectedAt,
             ) ?: return@launch
 
-            val matchedAccountId = parsed.accountHintDigits?.let { hint ->
-                accountDao.getAllNow()
-                    .firstOrNull { !it.archived && it.last4Digits.isNotBlank() && it.last4Digits == hint }
-                    ?.id
+            // Single-account mode: no auto-matching (captures confirm to the default account).
+            val matchedAccountId = if (settingsRepository.isMultiAccountEnabled().first()) {
+                parsed.accountHintDigits?.let { hint ->
+                    accountDao.getAllNow()
+                        .firstOrNull { !it.archived && it.last4Digits.isNotBlank() && it.last4Digits == hint }
+                        ?.id
+                }
+            } else {
+                null
             }
 
             val inserted = pendingCaptureDao.insert(

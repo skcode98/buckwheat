@@ -57,6 +57,7 @@ private const val PREVIEW_ROW_LIMIT = 30
 fun StatementImportSheet(
     appViewModel: AppViewModel = hiltViewModel(),
     importViewModel: StatementImportViewModel = hiltViewModel(),
+    spendsViewModel: com.danilkinkin.buckwheat.data.SpendsViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val context = LocalContext.current
@@ -64,6 +65,7 @@ fun StatementImportSheet(
 
     val state by importViewModel.state.collectAsStateWithLifecycle()
     val accounts by importViewModel.accounts.collectAsStateWithLifecycle()
+    val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
     val selectedAccountId by importViewModel.selectedAccountId.collectAsStateWithLifecycle()
     val excludedIndexes by importViewModel.excludedIndexes.collectAsStateWithLifecycle()
     val spendsOnly by importViewModel.spendsOnly.collectAsStateWithLifecycle()
@@ -109,13 +111,15 @@ fun StatementImportSheet(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.statement_import_account_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    if (accounts.isNotEmpty()) {
+                    if (multiAccountEnabled) {
+                        Text(
+                            text = stringResource(R.string.statement_import_account_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    if (multiAccountEnabled && accounts.isNotEmpty()) {
                         val effectiveAccountId = selectedAccountId ?: accounts.first().id
                         Row(
                             modifier = Modifier

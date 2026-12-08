@@ -110,6 +110,15 @@ class SpendsViewModel @Inject constructor(
     val hideOverspendingWarn: StateFlow<Boolean> = spendsRepository.getHideOverspendingWarn()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    // Multi-account is opt-in: when off, account UI disappears everywhere and new
+    // transactions go to the default account (existing account data is preserved).
+    val multiAccountEnabled: StateFlow<Boolean> = settingsRepository.isMultiAccountEnabled()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setMultiAccountEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.switchMultiAccountEnabled(enabled) }
+    }
+
     val restBudget: StateFlow<BigDecimal> = combine(
         budget,
         spent,

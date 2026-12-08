@@ -461,6 +461,8 @@
   <string name="chat_suggestion_biggest">My biggest expense</string>
   <string name="chat_suggestion_year">My year in review</string>
   <string name="chat_suggestion_balance">My account balance</string>
+  <string name="multi_account_title">Multi-account</string>
+  <string name="multi_account_desc">Use separate cash, bank and card accounts. When off, everything goes to one account and account options are hidden.</string>
   <string name="period_report_title">Buckwheat period report</string>
   <string name="period_report_export_pdf">Export PDF</string>
   <string name="period_report_export_excel">Export Excel</string>

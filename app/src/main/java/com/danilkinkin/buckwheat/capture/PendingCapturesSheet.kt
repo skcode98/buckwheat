@@ -42,10 +42,12 @@ import java.text.DateFormat
 @Composable
 fun PendingCapturesSheet(
     viewModel: PendingCapturesViewModel = hiltViewModel(),
+    spendsViewModel: com.danilkinkin.buckwheat.data.SpendsViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val captures by viewModel.captures.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -81,7 +83,7 @@ fun PendingCapturesSheet(
                     captures.forEach { capture ->
                         PendingCaptureRow(
                             capture = capture,
-                            accounts = accounts,
+                            accounts = if (multiAccountEnabled) accounts else emptyList(),
                             onConfirm = { amount, merchant, accountId, category ->
                                 viewModel.confirm(capture, amount, merchant, accountId, category)
                             },

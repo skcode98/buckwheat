@@ -66,14 +66,20 @@ val DayCardContainerColor: Color
     )
 
 // History secondary-line label: plain account name, or "From → To" for transfers.
-private fun Transaction.accountLabel(accountNames: Map<Long, String>): String? =
-    if (type == TransactionType.TRANSFER) {
+// Hidden entirely in single-account mode (multi-account toggle off).
+private fun Transaction.accountLabel(
+    accountNames: Map<Long, String>,
+    showAccountNames: Boolean = true,
+): String? {
+    if (!showAccountNames) return null
+    return if (type == TransactionType.TRANSFER) {
         val from = accountId?.let { accountNames[it] } ?: "?"
         val to = toAccountId?.let { accountNames[it] } ?: "?"
         "$from → $to"
     } else {
         accountId?.let { accountNames[it] }
     }
+}
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -86,6 +92,7 @@ fun DayCard(
     currency: ExtendCurrency,
     categoryEmojis: Map<String, String> = emptyMap(),
     accountNames: Map<Long, String> = emptyMap(),
+    showAccountNames: Boolean = true,
     readOnly: Boolean = false,
     selectionMode: Boolean = false,
     selectedUids: Set<Int> = emptySet(),
@@ -120,14 +127,14 @@ fun DayCard(
                         transaction = transaction,
                         currency = currency,
                         category = category,
-                        accountName = transaction.accountLabel(accountNames),
+                        accountName = transaction.accountLabel(accountNames, showAccountNames),
                     )
                 } else if (selectionMode) {
                     SpentItemActions(
                         transaction = transaction,
                         currency = currency,
                         categoryEmojis = categoryEmojis,
-                        accountName = transaction.accountLabel(accountNames),
+                        accountName = transaction.accountLabel(accountNames, showAccountNames),
                         selectionMode = true,
                         isSelected = transaction.uid in selectedUids,
                         onToggleSelect = { onToggleSelect(transaction) },
@@ -164,7 +171,7 @@ fun DayCard(
                                 transaction = transaction,
                                 currency = currency,
                                 categoryEmojis = categoryEmojis,
-                                accountName = transaction.accountLabel(accountNames),
+                                accountName = transaction.accountLabel(accountNames, showAccountNames),
                                 onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +41,7 @@ import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -70,10 +73,12 @@ fun Settings(
     appViewModel: AppViewModel = hiltViewModel(),
     appLockViewModel: AppLockViewModel = hiltViewModel(),
     pendingCapturesViewModel: PendingCapturesViewModel = hiltViewModel(),
+    spendsViewModel: SpendsViewModel = hiltViewModel(),
     onTriedWidget: () -> Unit = {},
     activityResultRegistryOwner: androidx.activity.result.ActivityResultRegistryOwner? = null,
 ) {
     val pendingCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
+    val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     fun visible(vararg titles: String): Boolean =
         settingsQuery.isBlank() || titles.any { it.contains(settingsQuery, ignoreCase = true) }
@@ -250,7 +255,28 @@ fun Settings(
                         },
                     )
                 }
-                if (visible(stringResource(R.string.accounts_title))) {
+                if (visible(stringResource(R.string.multi_account_title))) {
+                    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.multi_account_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = multiAccountEnabled,
+                                onCheckedChange = { spendsViewModel.setMultiAccountEnabled(it) },
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.multi_account_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                if (multiAccountEnabled && visible(stringResource(R.string.accounts_title))) {
                     TextRow(
                         icon = painterResource(R.drawable.ic_currency),
                         text = stringResource(R.string.accounts_title),
