@@ -95,4 +95,9 @@ class FakeTransactionDao : TransactionDao {
 
     override suspend fun countByComment(query: String): Int =
         spends.count { it.comment.contains(query, ignoreCase = true) }
+
+    override suspend fun sumSpentByComment(query: String): java.math.BigDecimal =
+        spends.filter {
+            it.type == TransactionType.SPENT && it.comment.contains(query, ignoreCase = true)
+        }.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 }

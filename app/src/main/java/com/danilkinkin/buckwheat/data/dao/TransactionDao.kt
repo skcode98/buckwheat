@@ -9,6 +9,7 @@ import androidx.room.Transaction as RoomTransaction
 import androidx.room.Update
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import java.math.BigDecimal
 
 @Dao
 interface TransactionDao {
@@ -46,6 +47,11 @@ interface TransactionDao {
 
     @Query("SELECT COUNT(*) FROM transactions WHERE comment LIKE '%' || :query || '%' ESCAPE '\\'")
     suspend fun countByComment(query: String): Int
+
+    // Total spend across ALL matches (the search page itself is capped), so merchant
+    // questions ("how much at X?") report the true total, not the first page's sum.
+    @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = 'SPENT' AND comment LIKE '%' || :query || '%' ESCAPE '\\'")
+    suspend fun sumSpentByComment(query: String): BigDecimal
 
     @Insert
     suspend fun insert(vararg transaction: Transaction)

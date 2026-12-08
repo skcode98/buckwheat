@@ -142,13 +142,21 @@ class AgentTools @Inject constructor(
                 // Comment-only searches run in SQL (no full-table load). Category searches
                 // classify in code, so they stay in memory but use a single aggregator pass.
                 val query = routed.query?.trim().orEmpty()
-                val (found, foundCount) = if (routed.category == null && query.isNotEmpty()) {
+                val (found, foundCount, matchedSpendTotal) = if (routed.category == null && query.isNotEmpty()) {
                     val escaped = escapeLike(query)
-                    transactionDao.searchByComment(escaped, SpendAggregator.MAX_ROWS) to
-                        transactionDao.countByComment(escaped)
+                    Triple(
+                        transactionDao.searchByComment(escaped, SpendAggregator.MAX_ROWS),
+                        transactionDao.countByComment(escaped),
+                        transactionDao.sumSpentByComment(escaped),
+                    )
                 } else {
                     val matched = SpendAggregator.search(allTransactions(), routed.query, routed.category, Int.MAX_VALUE)
-                    matched.take(SpendAggregator.MAX_ROWS) to matched.size
+                    Triple(
+                        matched.take(SpendAggregator.MAX_ROWS),
+                        matched.size,
+                        matched.filter { it.type == TransactionType.SPENT }
+                            .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value },
+                    )
                 }
                 val array = JSONArray()
                 found.forEach { tx ->
@@ -160,9 +168,6 @@ class AgentTools @Inject constructor(
                             .put("type", tx.type.name)
                     )
                 }
-                val matchedSpendTotal = found
-                    .filter { it.type == TransactionType.SPENT }
-                    .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
                 val facts = JSONObject()
                     .put("query", routed.query ?: routed.category?.name ?: "")
                     .put("foundCount", foundCount)
