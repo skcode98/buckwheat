@@ -558,11 +558,14 @@ class ChatViewModel @Inject constructor(
         if (!settingsRepository.isLocalAiEnabled().first()) return
         val current = engine.state.value
         if (current is EngineState.Ready || current is EngineState.Loading) return
-        val model = ModelCatalog.byId(settingsRepository.getLocalAiModelId().first())
-        if (!modelStore.isInstalled(model)) {
-            // Sets EngineState.NotDownloaded so the chat banner can say so honestly
-            // instead of silently answering with templates.
-            engine.load(model)
+        val selected = ModelCatalog.byId(settingsRepository.getLocalAiModelId().first())
+        // Fall back to any installed model: a failed download of the selected model
+        // (e.g. gated Gemma) must not leave chat pointing at a missing file while a
+        // usable model (Qwen) is downloaded.
+        val model = modelStore.modelToLoad(selected)
+        if (model == null) {
+            // Sets EngineState.NotDownloaded so the unavailable path stays honest.
+            engine.load(selected)
             return
         }
         if (current is EngineState.Error &&

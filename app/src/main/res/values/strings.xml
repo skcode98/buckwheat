@@ -682,7 +682,7 @@
   <string name="local_ai_title">On-device AI assistant</string>
   <string name="local_ai_description">Answers questions about your spending entirely on this device. Off by default; nothing leaves the phone.</string>
   <string name="local_ai_enable_title">Enable on-device AI</string>
-  <string name="local_ai_enable_description">When off, no model is downloaded or loaded. Deterministic answers still work in chat.</string>
+  <string name="local_ai_enable_description">When off, no model is downloaded or loaded, and chat will not answer.</string>
   <string name="local_ai_device_unsupported">This device does not meet the minimum requirements for on-device AI (Android 11+, about 6 GB RAM and 2 GB free storage).</string>
   <string name="local_ai_model_section">Model</string>
   <string name="local_ai_model_ready">Ready</string>

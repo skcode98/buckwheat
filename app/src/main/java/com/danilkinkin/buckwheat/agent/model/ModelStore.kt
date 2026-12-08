@@ -38,6 +38,13 @@ class ModelStore @Inject constructor(
 
     fun installedModels(): List<LocalModel> = ModelCatalog.all.filter { isInstalled(it) }
 
+    // Which model the engine should load: the selected one when installed, otherwise
+    // any installed model. A failed download (e.g. gated Gemma 401) must not leave
+    // chat permanently pointing at a model that does not exist on disk while a usable
+    // one (Qwen) is sitting there downloaded.
+    fun modelToLoad(selected: LocalModel): LocalModel? =
+        resolveModelToLoad(selected, installedModels())
+
     fun delete(model: LocalModel): Boolean {
         pendingFileFor(model).delete()
         return fileFor(model).delete()
@@ -57,3 +64,7 @@ class ModelStore @Inject constructor(
         const val ENGINE_CACHE_DIR = "litertlm"
     }
 }
+
+// Pure selection logic (unit-tested): selected model when installed, else any installed.
+internal fun resolveModelToLoad(selected: LocalModel, installed: List<LocalModel>): LocalModel? =
+    installed.firstOrNull { it.id == selected.id } ?: installed.firstOrNull()

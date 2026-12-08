@@ -127,6 +127,9 @@ class LocalAiViewModel @Inject constructor(
     fun selectModel(modelId: String) {
         val model = ModelCatalog.byId(modelId)
         if (model.id != modelId) return
+        // Switching models dismisses any stale download error (e.g. the old Gemma 401
+        // text lingering after the user moved to the downloaded Qwen).
+        downloadState.value = DownloadUiState.Idle
         viewModelScope.launch {
             settingsRepository.setLocalAiModelId(model.id)
             withContext(Dispatchers.Default) { engine.unload() }
@@ -228,6 +231,18 @@ class LocalAiViewModel @Inject constructor(
         }
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
+            // Remember the previous selection: if this download fails (e.g. the
+            // gated Gemma 401) and the previous model is installed, restore it so
+            // chat keeps using the working downloaded model instead of pointing
+            // at a file that does not exist.
+            val previousModelId = settingsRepository.getLocalAiModelId().first()
+            suspend fun restorePreviousSelection() {
+                if (previousModelId != model.id &&
+                    modelStore.isInstalled(ModelCatalog.byId(previousModelId))
+                ) {
+                    settingsRepository.setLocalAiModelId(previousModelId)
+                }
+            }
             try {
                 settingsRepository.setLocalAiModelId(model.id)
                 if (acceptLicenseNow) {
@@ -241,6 +256,7 @@ class LocalAiViewModel @Inject constructor(
                     return@launch
                 }
                 if (!deviceSupported) {
+                    restorePreviousSelection()
                     downloadState.value = DownloadUiState.Failed(
                         "This device does not meet the minimum requirements for on-device AI (Android 11+, about 6 GB RAM and 2 GB free storage)."
                     )
@@ -249,6 +265,7 @@ class LocalAiViewModel @Inject constructor(
                 if (model.requiresLicenseAcceptance) {
                     val accepted = settingsRepository.getLocalAiLicenseAccepted().first()
                     if (model.id !in accepted) {
+                        restorePreviousSelection()
                         downloadState.value = DownloadUiState.Failed(
                             "Please accept the ${model.licenseName} before downloading."
                         )
@@ -271,6 +288,7 @@ class LocalAiViewModel @Inject constructor(
                         info.state.isFinished -> {
                             val message = info.outputData.getString(ModelDownloadWorker.KEY_ERROR)
                                 ?: "Download failed."
+                            restorePreviousSelection()
                             downloadState.value = DownloadUiState.Failed(message)
                             refreshInstalled()
                         }
@@ -289,11 +307,8 @@ class LocalAiViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 // Enqueue/observe must never crash the settings screen.
-                if (downloadState.value is DownloadUiState.Running) {
-                    downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed")
-                } else {
-                    downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed")
-                }
+                runCatching { restorePreviousSelection() }
+                downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed")
             }
         }
     }
