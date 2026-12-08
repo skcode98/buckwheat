@@ -119,6 +119,13 @@ class SpendsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.switchMultiAccountEnabled(enabled) }
     }
 
+    val lastUsedAccountId: StateFlow<Long?> = settingsRepository.getLastUsedAccountId()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun setLastUsedAccountId(accountId: Long) {
+        viewModelScope.launch { settingsRepository.setLastUsedAccountId(accountId) }
+    }
+
     val restBudget: StateFlow<BigDecimal> = combine(
         budget,
         spent,

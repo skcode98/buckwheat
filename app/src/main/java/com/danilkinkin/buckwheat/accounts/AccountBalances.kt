@@ -14,7 +14,8 @@ import java.math.BigDecimal
 object AccountBalances {
 
     fun defaultAccountId(accounts: List<Account>): Long? =
-        accounts.minByOrNull { it.id }?.id
+        accounts.firstOrNull { it.isDefault && !it.archived }?.id
+            ?: accounts.minByOrNull { it.id }?.id
 
     fun calculate(
         accounts: List<Account>,

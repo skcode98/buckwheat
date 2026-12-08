@@ -61,6 +61,7 @@ val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
 // Multi-account is opt-in (default off = single-account mode). Turning it off only
 // hides account UI — account rows and transaction account ids are preserved.
 val multiAccountEnabledStoreKey = booleanPreferencesKey("multiAccountEnabled")
+val lastUsedAccountIdStoreKey = longPreferencesKey("lastUsedAccountId")
 val autoExportEnabledStoreKey = booleanPreferencesKey("autoExportEnabled")
 val recurringAutoApplyModeStoreKey = stringPreferencesKey("recurringAutoApplyMode")
 // Notification auto-capture (Item 1). Off by default: the listener service ignores every
@@ -276,6 +277,10 @@ class SettingsRepository @Inject constructor(
         it[multiAccountEnabledStoreKey] ?: false
     }
 
+    fun getLastUsedAccountId() = context.settingsDataStore.data.map {
+        it[lastUsedAccountIdStoreKey]
+    }
+
     // How due recurring payments are recorded. Defaults to SILENT to preserve the historical
     // auto-apply behavior until the user opts into Ask/Off from the Recurring Payments sheet.
     fun getRecurringAutoApplyMode() = context.settingsDataStore.data.map {
@@ -384,6 +389,12 @@ class SettingsRepository @Inject constructor(
     suspend fun switchMultiAccountEnabled(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[multiAccountEnabledStoreKey] = enabled
+        }
+    }
+
+    suspend fun setLastUsedAccountId(accountId: Long) {
+        context.settingsDataStore.edit {
+            it[lastUsedAccountIdStoreKey] = accountId
         }
     }
 

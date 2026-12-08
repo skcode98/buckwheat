@@ -463,6 +463,9 @@
   <string name="chat_suggestion_balance">My account balance</string>
   <string name="multi_account_title">Multi-account</string>
   <string name="multi_account_desc">Use separate cash, bank and card accounts. When off, everything goes to one account and account options are hidden.</string>
+  <string name="account_set_default">Set as default</string>
+  <string name="account_default_badge">Default</string>
+  <string name="account_switch_title">Switch account</string>
   <string name="period_report_title">Buckwheat period report</string>
   <string name="period_report_export_pdf">Export PDF</string>
   <string name="period_report_export_excel">Export Excel</string>

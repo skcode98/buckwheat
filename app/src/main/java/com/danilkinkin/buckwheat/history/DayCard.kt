@@ -128,6 +128,13 @@ fun DayCard(
                         currency = currency,
                         category = category,
                         accountName = transaction.accountLabel(accountNames, showAccountNames),
+                        accountColor = if (showAccountNames) {
+                            com.danilkinkin.buckwheat.accounts.AccountColors.colorForId(
+                                transaction.accountId,
+                            )
+                        } else {
+                            null
+                        },
                     )
                 } else if (selectionMode) {
                     SpentItemActions(
@@ -135,6 +142,13 @@ fun DayCard(
                         currency = currency,
                         categoryEmojis = categoryEmojis,
                         accountName = transaction.accountLabel(accountNames, showAccountNames),
+                        accountColor = if (showAccountNames) {
+                            com.danilkinkin.buckwheat.accounts.AccountColors.colorForId(
+                                transaction.accountId,
+                            )
+                        } else {
+                            null
+                        },
                         selectionMode = true,
                         isSelected = transaction.uid in selectedUids,
                         onToggleSelect = { onToggleSelect(transaction) },
@@ -172,6 +186,13 @@ fun DayCard(
                                 currency = currency,
                                 categoryEmojis = categoryEmojis,
                                 accountName = transaction.accountLabel(accountNames, showAccountNames),
+                                accountColor = if (showAccountNames) {
+                                    com.danilkinkin.buckwheat.accounts.AccountColors.colorForId(
+                                        transaction.accountId,
+                                    )
+                                } else {
+                                    null
+                                },
                                 onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },

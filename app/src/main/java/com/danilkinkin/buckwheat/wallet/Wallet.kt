@@ -3,8 +3,11 @@ package com.danilkinkin.buckwheat.wallet
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -21,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountColors
+import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.Divider
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
@@ -45,9 +51,11 @@ fun Wallet(
     activityResultRegistryOwner: ActivityResultRegistryOwner? = null,
     appViewModel: AppViewModel = hiltViewModel(),
     spendsViewModel: SpendsViewModel = hiltViewModel(),
+    editorViewModel: EditorViewModel = hiltViewModel(),
     onClose: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
 
     var budgetCache by remember { mutableStateOf(spendsViewModel.budget.value ?: BigDecimal.ZERO) }
@@ -61,6 +69,14 @@ fun Wallet(
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val spends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
     val restedBudgetDistributionMethod by spendsViewModel.restedBudgetDistributionMethod.collectAsStateWithLifecycle()
+    val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    val accountBalances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
+    val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
+    val lastUsedAccountId by spendsViewModel.lastUsedAccountId.collectAsStateWithLifecycle()
+    var showAccountPicker by remember { mutableStateOf(false) }
+    val activeAccount = accounts.firstOrNull { it.id == lastUsedAccountId }
+        ?: accounts.firstOrNull { it.isDefault }
+        ?: accounts.firstOrNull()
 
     val restBudget =
         (budgetCache - spent - spentFromDailyBudget)
@@ -136,6 +152,113 @@ fun Wallet(
                 } else {
                     Spacer(Modifier.size(48.dp))
                 }
+            }
+            if (multiAccountEnabled && accounts.size > 1 && activeAccount != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showAccountPicker = true }
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .background(AccountColors.colorForId(activeAccount.id), CircleShape),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = activeAccount.name +
+                                if (activeAccount.isDefault) {
+                                    " ★"
+                                } else {
+                                    ""
+                                },
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            text = numberFormat(
+                                context,
+                                accountBalances[activeAccount.id] ?: activeAccount.initialBalance,
+                                currency,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_down),
+                        contentDescription = stringResource(R.string.account_switch_title),
+                    )
+                }
+            }
+            if (showAccountPicker) {
+                AlertDialog(
+                    onDismissRequest = { showAccountPicker = false },
+                    title = { Text(stringResource(R.string.account_switch_title)) },
+                    text = {
+                        Column {
+                            accounts.forEach { account ->
+                                val isActive = account.id == activeAccount?.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            spendsViewModel.setLastUsedAccountId(account.id)
+                                            editorViewModel.currentAccountId.value = account.id
+                                            showAccountPicker = false
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(10.dp)
+                                            .background(
+                                                AccountColors.colorForId(account.id),
+                                                CircleShape,
+                                            ),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = account.name +
+                                                if (account.isDefault) " ★" else "",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = if (isActive) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                        Text(
+                                            text = numberFormat(
+                                                context,
+                                                accountBalances[account.id] ?: account.initialBalance,
+                                                currency,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (isActive) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_apply),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showAccountPicker = false }) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    },
+                )
             }
             Column(
                 modifier = Modifier

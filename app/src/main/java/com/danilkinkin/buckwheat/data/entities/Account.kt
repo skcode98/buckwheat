@@ -36,6 +36,11 @@ data class Account(
     @ColumnInfo(name = "archived")
     val archived: Boolean = false,
 
+    // Pinned default account (user-chosen in Accounts). Null-account legacy rows and
+    // new spends resolve here first; falls back to the lowest-id account when unset.
+    @ColumnInfo(name = "is_default", defaultValue = "0")
+    val isDefault: Boolean = false,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Date = Date(),
 ) {

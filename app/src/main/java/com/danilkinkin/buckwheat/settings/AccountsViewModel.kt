@@ -48,4 +48,10 @@ class AccountsViewModel @Inject constructor(
             spendsRepository.archiveAccount(account.id)
         }
     }
+
+    fun setDefault(accountId: Long) {
+        viewModelScope.launch {
+            spendsRepository.setDefaultAccount(accountId)
+        }
+    }
 }

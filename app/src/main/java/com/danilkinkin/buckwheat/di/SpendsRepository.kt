@@ -106,8 +106,25 @@ class SpendsRepository @Inject constructor(
         AccountBalances.calculate(accounts, transactions, archived)
     }
 
-    suspend fun getDefaultAccountId(): Long? =
-        accountDao.getAllNow().minByOrNull { it.id }?.id
+    suspend fun getDefaultAccountId(): Long? {
+        val accounts = accountDao.getAllNow()
+        return accounts.firstOrNull { it.isDefault && !it.archived }?.id
+            ?: accounts.minByOrNull { it.id }?.id
+    }
+
+    // Pin one account as the default (new spends + null-account legacy rows resolve
+    // here). Exactly one account keeps the flag; archiving the pinned account clears
+    // it implicitly via the lowest-id fallback in getDefaultAccountId/balances.
+    suspend fun setDefaultAccount(id: Long) {
+        accountDao.getAllNow().forEach { account ->
+            val shouldBeDefault = account.id == id && !account.archived
+            if (account.isDefault != shouldBeDefault) {
+                accountDao.update(
+                    account.copy(isDefault = shouldBeDefault).also { it.id = account.id }
+                )
+            }
+        }
+    }
 
     suspend fun createAccount(
         name: String,

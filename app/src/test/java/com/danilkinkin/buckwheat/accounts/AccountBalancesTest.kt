@@ -13,12 +13,18 @@ import java.util.Date
 
 class AccountBalancesTest {
 
-    private fun account(id: Long, initial: String = "0", archived: Boolean = false): Account =
+    private fun account(
+        id: Long,
+        initial: String = "0",
+        archived: Boolean = false,
+        isDefault: Boolean = false,
+    ): Account =
         Account(
             name = "Acc$id",
             type = AccountType.CASH,
             initialBalance = BigDecimal(initial),
             archived = archived,
+            isDefault = isDefault,
         ).also { it.id = id }
 
     private fun tx(
@@ -82,6 +88,33 @@ class AccountBalancesTest {
         // Default = lowest id (5), regardless of list order.
         assertAmount("-42", balances[5])
         assertAmount("0", balances[9])
+    }
+
+    @Test
+    fun pinnedDefaultReceivesNullAccountRows() {
+        val cash = account(5, "0")
+        val bank = account(9, "0", isDefault = true)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(cash, bank),
+            transactions = listOf(
+                tx(TransactionType.SPENT, "42"),
+                tx(TransactionType.INCOME, "100"),
+            ),
+        )
+
+        // Pinned default (9), not the lowest id (5).
+        assertAmount("58", balances[9])
+        assertAmount("0", balances[5])
+        assertEquals(9L, AccountBalances.defaultAccountId(listOf(cash, bank)))
+    }
+
+    @Test
+    fun archivedPinnedDefaultFallsBackToLowestId() {
+        val cash = account(5, "0")
+        val bank = account(9, "0", archived = true, isDefault = true)
+
+        assertEquals(5L, AccountBalances.defaultAccountId(listOf(cash, bank)))
     }
 
     @Test

@@ -279,6 +279,7 @@ private fun Account.toJson(): JSONObject = JSONObject()
     .put("currencyCode", currencyCode)
     .put("last4Digits", last4Digits)
     .put("initialBalance", initialBalance.toPlainString())
+    .put("isDefault", isDefault)
     .put("archived", archived)
     .put("createdAt", createdAt.time)
 
@@ -290,6 +291,7 @@ private fun JSONObject.toAccount(): Account {
         currencyCode = optString("currencyCode"),
         last4Digits = optString("last4Digits"),
         initialBalance = BigDecimal(optString("initialBalance", "0")),
+        isDefault = optBoolean("isDefault"),
         archived = optBoolean("archived"),
         createdAt = Date(optLong("createdAt")),
     )

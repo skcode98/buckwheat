@@ -136,7 +136,12 @@ fun AccountsSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = stringResource(accountTypeLabel(account.type)),
+                                text = stringResource(accountTypeLabel(account.type)) +
+                                    if (account.isDefault) {
+                                        " · ★ " + stringResource(R.string.account_default_badge)
+                                    } else {
+                                        ""
+                                    },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -329,6 +334,13 @@ fun AccountsSheet(
                     if (editingId != null) {
                         TextButton(onClick = { resetForm() }) {
                             Text(stringResource(R.string.cancel))
+                        }
+                        val editingAccount = allAccounts.firstOrNull { it.id == editingId }
+                        if (editingAccount != null && !editingAccount.isDefault && !editingAccount.archived) {
+                            val defaultId = editingId
+                            TextButton(onClick = { if (defaultId != null) viewModel.setDefault(defaultId) }) {
+                                Text(stringResource(R.string.account_set_default))
+                            }
                         }
                         TextButton(
                             onClick = {

@@ -178,6 +178,7 @@ internal fun TimelineRowContent(
     modifier: Modifier = Modifier,
     category: Pair<String, String>? = null,
     accountName: String? = null,
+    accountColor: Color? = null,
 ) {
     val context = LocalContext.current
     val palette = timelinePaletteFor(transaction)
@@ -207,17 +208,41 @@ internal fun TimelineRowContent(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            Text(
-                text = buildList {
-                    if (comment.isNotBlank()) add(name)
-                    add(time)
-                    if (!accountName.isNullOrBlank()) add(accountName)
-                }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = buildList {
+                        if (comment.isNotBlank()) add(name)
+                        add(time)
+                    }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!accountName.isNullOrBlank()) {
+                    Text(
+                        text = " · ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .background(
+                                accountColor ?: MaterialTheme.colorScheme.primary,
+                                CircleShape,
+                            ),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = accountName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(12.dp))
         Text(
