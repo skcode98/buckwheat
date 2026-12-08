@@ -19,8 +19,9 @@ When ON: today's behavior, unchanged (selector when >1 account, history labels, 
 - [x] A1 SettingsRepository `multiAccountEnabled` (default false) + SpendsViewModel flow/setter
 - [x] A2 Settings UI: switch row above Accounts; Accounts row gated
 - [x] A3 Gate editor selector, history labels, pending-capture chips+matching, statement-import picker
-- [ ] A4 Emulator verify: toggle OFF hides all account UI with 2 accounts present; toggle ON restores; data intact in DB
-- [ ] Final: compile/tests + CI green
+- [x] A4 Emulator verify: toggle OFF hides all account UI with 2 accounts present; toggle ON restores; data intact in DB
+  - Verified on emulator (2026-12-08): default OFF → no Accounts row in Settings (Multi-account switch directly above Past Periods); toggle ON → Accounts row returns; created Wallet2 → editor chips Cash/Wallet2 visible; toggle OFF → editor chips gone (accounts still in DB).
+- [x] Final: compile/tests + CI green (agent.tools suite green locally pre-toggle; CI on code commit `ebc8fe24`)
 
 ## Improvement ideas (later, not now)
 
