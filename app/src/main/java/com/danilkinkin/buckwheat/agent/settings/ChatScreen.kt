@@ -58,6 +58,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.agent.UnavailableReason
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -88,8 +89,28 @@ fun AgentChatSheet(
     val streaming by viewModel.streaming.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
     val localAiEnabled by viewModel.localAiEnabled.collectAsState()
+    val unavailableReason by viewModel.unavailable.collectAsState()
     LaunchedEffect(localAiEnabled) {
         if (localAiEnabled) viewModel.checkEngineAvailability()
+    }
+    // AI unavailable → transient snackbar OUTSIDE the chat only; no chat bubble is
+    // ever written for off/not-downloaded/failed/rejected turns (pure AI chat).
+    val unavailableText = unavailableReason?.let { reason ->
+        stringResource(
+            when (reason) {
+                UnavailableReason.AI_OFF -> R.string.chat_ai_unavailable_off
+                UnavailableReason.MODEL_NOT_DOWNLOADED -> R.string.chat_ai_unavailable_not_downloaded
+                UnavailableReason.MODEL_NOT_READY -> R.string.chat_ai_unavailable_not_ready
+                UnavailableReason.MODEL_FAILED -> R.string.chat_ai_unavailable_failed
+                UnavailableReason.ANSWER_REJECTED -> R.string.chat_ai_unavailable_rejected
+            },
+        )
+    }
+    LaunchedEffect(unavailableReason) {
+        unavailableText?.let { text ->
+            appViewModel.showSnackbar(text)
+            viewModel.consumeUnavailable()
+        }
     }
     val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
     val pendingDraft by viewModel.pendingDraft.collectAsState()

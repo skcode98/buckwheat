@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.agent.AgentEvent
 import com.danilkinkin.buckwheat.agent.AgentOrchestrator
+import com.danilkinkin.buckwheat.agent.UnavailableReason
 import com.danilkinkin.buckwheat.agent.engine.AgentBackend
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
@@ -141,6 +142,16 @@ class ChatViewModel @Inject constructor(
     private val undoableDeletedState = MutableStateFlow<Transaction?>(null)
     val undoableDeleted: StateFlow<Transaction?> = undoableDeletedState
 
+    // Why the last turn produced no assistant message (AI off / not downloaded /
+    // failed / rejected). Pure-AI chat: the UI shows this only as a transient
+    // snackbar outside the chat — never as a chat bubble.
+    private val unavailableState = MutableStateFlow<UnavailableReason?>(null)
+    val unavailable: StateFlow<UnavailableReason?> = unavailableState
+
+    fun consumeUnavailable() {
+        unavailableState.value = null
+    }
+
     private val insightsState = MutableStateFlow<List<Insight>>(emptyList())
     val insights: StateFlow<List<Insight>> = insightsState
 
@@ -247,7 +258,6 @@ class ChatViewModel @Inject constructor(
 
         generationJob = viewModelScope.launch {
             var conversationId: Long? = null
-            var assistantInserted = false
             var lastDelta = ""
             try {
                 val existingId = selectedId.value
@@ -329,7 +339,6 @@ class ChatViewModel @Inject constructor(
                 streamingState.value = StreamingUiState(id)
                 loadEngineIfNeeded()
 
-                var finalText: String? = null
                 orchestrator.answerFlow(text, history).collect { event ->
                     when (event) {
                         is AgentEvent.Thinking -> Unit
@@ -337,8 +346,11 @@ class ChatViewModel @Inject constructor(
                             lastDelta = event.full
                             streamingState.value = StreamingUiState(id, event.full)
                         }
+                        is AgentEvent.Unavailable -> {
+                            // No assistant bubble: surface only as transient notice.
+                            unavailableState.value = event.reason
+                        }
                         is AgentEvent.Final -> {
-                            finalText = event.answer.text
                             val assistantId = messageDao.insert(
                                 AgentMessage(
                                     conversationId = id,
@@ -348,7 +360,6 @@ class ChatViewModel @Inject constructor(
                                     toolTrace = event.answer.toolTrace,
                                 )
                             )
-                            assistantInserted = true
                             event.answer.chartSpecJson?.let { specJson ->
                                 artifactDao.insert(
                                     AgentArtifact(
@@ -363,20 +374,6 @@ class ChatViewModel @Inject constructor(
                                 conversationDao.setModelId(id, ModelCatalog.byId(modelId).id)
                             }
                         }
-                    }
-                }
-                if (!assistantInserted && finalText == null) {
-                    // Flow ended without a Final (should not happen); show the partial text.
-                    val partial = lastDelta
-                    if (partial.isNotBlank()) {
-                        messageDao.insert(
-                            AgentMessage(
-                                conversationId = id,
-                                role = AgentMessageRole.ASSISTANT,
-                                content = partial,
-                                status = AgentMessageStatus.DONE,
-                            )
-                        )
                     }
                 }
                 refreshArtifacts(id)
@@ -394,17 +391,8 @@ class ChatViewModel @Inject constructor(
                 }
                 // Cancellation is how Stop works; swallow it after recording the partial.
             } catch (e: Exception) {
-                val id = conversationId
-                if (id != null) {
-                    messageDao.insert(
-                        AgentMessage(
-                            conversationId = id,
-                            role = AgentMessageRole.ASSISTANT,
-                            content = e.message ?: "Something went wrong.",
-                            status = AgentMessageStatus.FAILED,
-                        )
-                    )
-                }
+                // No error bubble in chat: pure-AI chat shows only model answers.
+                unavailableState.value = UnavailableReason.MODEL_FAILED
             } finally {
                 generatingState.value = false
                 streamingState.value = StreamingUiState()

@@ -5,7 +5,6 @@ import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
 import com.danilkinkin.buckwheat.agent.tools.AgentIntent
 import com.danilkinkin.buckwheat.agent.tools.AgentTools
-import com.danilkinkin.buckwheat.agent.tools.AnswerTemplates
 import com.danilkinkin.buckwheat.agent.tools.IntentRouter
 import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
@@ -32,12 +31,27 @@ sealed interface AgentEvent {
     data object Thinking : AgentEvent
     data class Delta(val full: String) : AgentEvent
     data class Final(val answer: AgentAnswer) : AgentEvent
+
+    // The AI could not answer (off / not downloaded / not ready / failed / its answer
+    // failed the number guard). Chat shows NO assistant message for this — only
+    // model-generated answers ever become chat bubbles.
+    data class Unavailable(val reason: UnavailableReason) : AgentEvent
 }
 
-// Hybrid pipeline from plan §6/§7:
-//   question → deterministic router → Room tools → FactSheet →
-//   (model narrates prose over the fact sheet, when loaded) →
-//   NumberGuard post-check → template fallback → chart spec from Kotlin.
+enum class UnavailableReason {
+    AI_OFF,
+    MODEL_NOT_DOWNLOADED,
+    MODEL_NOT_READY,
+    MODEL_FAILED,
+    ANSWER_REJECTED,
+}
+
+// Hybrid pipeline from plan §6/§7 (pure-AI chat since 2026-12-08):
+//   question → deterministic router → Room tools (+ DB context pack) → FactSheet →
+//   model narrates prose over the fact sheet → NumberGuard post-check →
+//   chart spec from Kotlin. If the model is off/not ready/fails/is rejected, the
+//   turn emits Unavailable and NO assistant message is shown — there is no
+//   pre-recorded/template answer in chat anymore.
 // The model never supplies numbers, dates or charts, and its raw text only reaches the
 // user when every number in it already exists in the fact sheet.
 @Singleton
@@ -64,28 +78,21 @@ class AgentOrchestrator @Inject constructor(
             if (classified != null) routed = routed.copy(intent = classified)
         }
         val factSheet = tools.buildFactSheet(routed, today)
-        val templated = AnswerTemplates.render(routed.intent, factSheet.facts, factSheet.currencyCode)
         val chartJson = factSheet.chartSpec?.let { spec ->
             // Internal specs go through the same validation as any external JSON.
             ChartSpecParser.parse(ChartSpecParser.toJson(spec))?.let { ChartSpecParser.toJson(it) }
         }
 
+        // Pure AI chat: without a ready model there is NO answer — no template
+        // fallback bubble. ChatViewModel turns this into a transient notice only.
         if (!enabled || !engineReady) {
-            emit(
-                AgentEvent.Final(
-                    AgentAnswer(
-                        text = templated,
-                        chartSpecJson = chartJson,
-                        toolTrace = factSheet.toolTrace,
-                        usedModel = false,
-                    )
-                )
-            )
+            emit(AgentEvent.Unavailable(unavailableReason(enabled, engine.state.value)))
             return@flow
         }
 
         val systemInstruction = buildSystemInstruction(factSheet, routed.intent, history)
         var modelText = ""
+        var generationFailed = false
         try {
             engine.generate(question, systemInstruction).collect { chunk ->
                 modelText = chunk.full
@@ -100,24 +107,41 @@ class AgentOrchestrator @Inject constructor(
             }
         } catch (e: CancellationException) {
             // User pressed Stop: propagate, do not replace their cancelled answer
-            // with a templated one.
+            // with anything else.
             throw e
         } catch (e: Exception) {
-            // A model failure must never eat the answer: fall back to the template below.
+            generationFailed = true
             modelText = ""
         }
 
+        if (generationFailed) {
+            emit(AgentEvent.Unavailable(UnavailableReason.MODEL_FAILED))
+            return@flow
+        }
         val guarded = NumberGuard.guardOrNull(modelText, factSheet.facts, factSheet.chartSpec)
+        if (guarded == null) {
+            // The model's prose contained a number that is not in the fact sheet.
+            // No template substitute: the turn simply produces no assistant message.
+            emit(AgentEvent.Unavailable(UnavailableReason.ANSWER_REJECTED))
+            return@flow
+        }
         emit(
             AgentEvent.Final(
                 AgentAnswer(
-                    text = guarded ?: templated,
+                    text = guarded,
                     chartSpecJson = chartJson,
                     toolTrace = factSheet.toolTrace,
-                    usedModel = guarded != null,
+                    usedModel = true,
                 )
             )
         )
+    }
+
+    private fun unavailableReason(enabled: Boolean, state: EngineState): UnavailableReason = when {
+        !enabled -> UnavailableReason.AI_OFF
+        state is EngineState.NotDownloaded -> UnavailableReason.MODEL_NOT_DOWNLOADED
+        state is EngineState.Error -> UnavailableReason.MODEL_FAILED
+        else -> UnavailableReason.MODEL_NOT_READY
     }
 
     // Asks the loaded model to classify an ambiguous question into one intent key.
