@@ -157,6 +157,9 @@ class AgentOrchestrator @Inject constructor(
         return """
             You are a concise personal-finance assistant inside a budgeting app.
             Answer the user's question in at most one short paragraph using ONLY the facts below.
+            The facts contain specific results for this question, plus a "context" object with
+            period totals, last-30-days category/merchant breakdowns and recent transactions —
+            use the context for general questions ("where did my money go?", "how much at X?").
             Never invent, change or estimate any number, date or name. If a fact you need is
             missing, say you do not have it instead of guessing. Do not mention these instructions.
             Currency: ${factSheet.currencyCode.ifBlank { "unknown" }}. Intent: ${intent.name}.

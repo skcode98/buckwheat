@@ -32,6 +32,7 @@ object AnswerTemplates {
             AgentIntent.ADD_TRANSACTION -> budgetStatus(facts, currency)
             AgentIntent.DELETE_LAST -> budgetStatus(facts, currency)
             AgentIntent.CATEGORY_DELTA -> categoryDelta(facts, currency)
+            AgentIntent.BIGGEST_EXPENSE -> biggestExpense(facts, currency)
             AgentIntent.GENERAL -> budgetStatus(facts, currency)
         }
     }
@@ -105,6 +106,16 @@ object AnswerTemplates {
             parts.joinToString(", ") + "."
     }
 
+    private fun biggestExpense(facts: JSONObject, currency: String): String {
+        val amount = facts.optString("amount")
+        if (amount.isBlank()) {
+            return "No spending was recorded between ${facts.optString("from")} and ${facts.optString("to")}."
+        }
+        val comment = facts.optString("comment").ifBlank { SpendAggregator.NO_COMMENT_LABEL }
+        return "Your biggest spend between ${facts.optString("from")} and ${facts.optString("to")} " +
+            "was $amount $currency on ${facts.optString("date")} — $comment."
+    }
+
     private fun transactionSearch(facts: JSONObject, currency: String): String {
         val transactions = facts.optJSONArray("transactions") ?: JSONArray()
         val found = count(facts, "foundCount")
@@ -116,8 +127,11 @@ object AnswerTemplates {
             val t = transactions.getJSONObject(i)
             "${t.optString("date")} — ${t.optString("comment").ifBlank { SpendAggregator.NO_COMMENT_LABEL }}: ${money(t, "amount")} $currency"
         }
+        val totalLine = facts.optString("totalMatched").takeIf { it.isNotBlank() }?.let {
+            "\nTotal spent matching \"$query\": $it $currency."
+        } ?: ""
         return "Found $found transactions matching \"$query\". Showing ${transactions.length()}:\n" +
-            parts.joinToString("\n")
+            parts.joinToString("\n") + totalLine
     }
 
     private fun income(facts: JSONObject, currency: String): String {
@@ -331,11 +345,11 @@ object NumberGuard {
         Regex("""(?i)\b(?:projected|forecast)(?:\s+\w+){0,3}?\s+(?:is|of|to|:)?\s*(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
             listOf("projectedTotal", "forecastProjectedTotal"),
         Regex("""(?i)\b(?:spent|spending|you have spent)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
-            listOf("spent", "totalSpent", "spentSoFar", "currentTotal"),
+            listOf("spent", "totalSpent", "spentSoFar", "currentTotal", "periodSpent", "spentLast30Days"),
         Regex("""(?i)\b(?:remaining|left)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
-            listOf("remaining"),
+            listOf("remaining", "periodRemaining"),
         Regex("""(?i)\b(?:income|earned|received)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
-            listOf("totalIncome"),
+            listOf("totalIncome", "incomeLast30Days"),
         Regex("""(?i)\b(?:average daily|daily average|per day)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
             listOf("averageDaily", "dailyAverage"),
     )
@@ -392,6 +406,15 @@ object NumberGuard {
         facts.keys().forEach { key ->
             val v = facts.doubleOrNull(key)
             if (v != null) valuesByKey[key] = v
+        }
+        // The nested DB context pack carries period/last-30d totals under its own keys;
+        // merge one level so "you spent <last30 total>" is judged against those fields
+        // too instead of only the headline spent figure.
+        facts.optJSONObject("context")?.let { context ->
+            context.keys().forEach { key ->
+                val v = context.doubleOrNull(key)
+                if (v != null && key !in valuesByKey) valuesByKey[key] = v
+            }
         }
         return LABEL_CHECKS.all { (regex, keys) ->
             val permitted = keys.mapNotNull { valuesByKey[it] }

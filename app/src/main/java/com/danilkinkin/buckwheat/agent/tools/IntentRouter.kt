@@ -28,6 +28,7 @@ enum class AgentIntent {
     DELETE_LAST,
     CATEGORY_DELTA,
     WHAT_IF,
+    BIGGEST_EXPENSE,
     GENERAL,
 }
 
@@ -65,6 +66,7 @@ object IntentRouter {
         val (from, to) = dateSlots(lower, today)
         val category = categorySlot(lower)
         val query = searchQuery(question)
+        val merchantQuery = merchantSpendQuery(question)
         val draft = parseAddTransaction(lower)
         val whatIfPercent = parseWhatIfPercent(lower)
 
@@ -107,8 +109,14 @@ object IntentRouter {
             containsAny(lower, "per day", "each day", "daily", "chart", "graph") ->
                 AgentIntent.DAILY_SERIES
 
-            lower.contains("categor") || lower.contains("breakdown") ->
+            lower.contains("categor") || lower.contains("breakdown") ||
+                containsAny(
+                    lower, "where did my money", "where is my money", "what did i spend on",
+                    "spending breakdown",
+                ) ->
                 AgentIntent.CATEGORY_BREAKDOWN
+
+            merchantQuery != null -> AgentIntent.TRANSACTION_SEARCH
 
             containsAny(lower, "search", "find", "show me", "list transactions", "transactions for", "transactions about") ->
                 AgentIntent.TRANSACTION_SEARCH
@@ -118,6 +126,12 @@ object IntentRouter {
 
             containsAny(lower, "periods", "past months", "history", "previous months") ->
                 AgentIntent.PERIOD_LIST
+
+            containsAny(
+                lower, "biggest", "largest purchase", "largest expense", "largest spend",
+                "most expensive", "highest expense", "highest spend",
+            ) ->
+                AgentIntent.BIGGEST_EXPENSE
 
             containsAny(lower, "summary", "total", "how much have i spent", "how much did i spend", "spent") ->
                 AgentIntent.SPEND_SUMMARY
@@ -129,7 +143,7 @@ object IntentRouter {
             intent = intent,
             from = from,
             to = to,
-            query = draft?.comment ?: query,
+            query = draft?.comment ?: merchantQuery ?: query,
             category = draft?.category ?: category,
             amount = draft?.amount,
             isIncome = draft?.isIncome ?: false,
@@ -217,6 +231,31 @@ object IntentRouter {
             RegexOption.IGNORE_CASE,
         ).find(question.trim()) ?: return null
         return match.groupValues[1].trim().trim('.', '?').takeIf { it.isNotEmpty() }
+    }
+
+    // "how much did I spend at Amazon?" / "spent on coffee shops this month" -> "Amazon".
+    // The captured tail is cleaned of trailing time phrases (dateSlots owns the range);
+    // generic objects ("it", "this") are rejected so ordinary total questions keep
+    // their SPEND_SUMMARY route.
+    private val MERCHANT_SPEND_REGEX = Regex(
+        """(?i)\b(?:spend|spent|paid|pay)\b[^?.]*?\b(?:at|on)\s+([A-Za-z0-9][A-Za-z0-9 .'_-]{0,40})""",
+    )
+    private val MERCHANT_STOPWORDS = setOf("it", "this", "that", "all", "everything", "them")
+
+    internal fun merchantSpendQuery(question: String): String? {
+        val captured = MERCHANT_SPEND_REGEX.find(question)?.groupValues?.get(1) ?: return null
+        val cleaned = captured
+            .substringBefore(" this ")
+            .substringBefore(" last ")
+            .substringBefore(" today")
+            .substringBefore(" yesterday")
+            .substringBefore(" in total")
+            .trim()
+            .trim('.', '?', '!', ',')
+            .replace(Regex("\\s+"), " ")
+        if (cleaned.length < 2) return null
+        if (cleaned.lowercase() in MERCHANT_STOPWORDS) return null
+        return cleaned
     }
 
     private fun containsAny(text: String, vararg needles: String): Boolean =

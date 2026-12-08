@@ -24,6 +24,28 @@ class NumberGuardTest {
     }
 
     @Test
+    fun acceptsNumbersFromContextPack() {
+        // The model gets a nested "context" object (period totals, recent txns):
+        // numbers inside it must be allowed, numbers outside it still rejected.
+        val withContext = JSONObject(facts().toString()).put(
+            "context",
+            JSONObject()
+                .put("spentLast30Days", "4599.00")
+                .put("windowDays", 30)
+                .put(
+                    "recentTransactions",
+                    org.json.JSONArray()
+                        .put(JSONObject().put("amount", "250.00").put("comment", "COFFEE SHOP UPI")),
+                ),
+        )
+        val text = "In the last 30 days you spent 4599.00, including 250.00 at COFFEE SHOP UPI."
+        assertEquals(text, NumberGuard.guardOrNull(text, withContext, null))
+
+        val invented = "In the last 30 days you spent 4599.00 and also 7777.00 elsewhere."
+        assertNull(NumberGuard.guardOrNull(invented, withContext, null))
+    }
+
+    @Test
     fun rejectsInventedNumber() {
         val text = "You spent 999 dollars this month."
         assertNull(NumberGuard.guardOrNull(text, facts(), null))

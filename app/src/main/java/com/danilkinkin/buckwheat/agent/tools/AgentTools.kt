@@ -62,7 +62,7 @@ class AgentTools @Inject constructor(
     private suspend fun buildFactSheetInternal(routed: RoutedIntent, today: LocalDate = LocalDate.now()): FactSheet {
         val currencyCode = currencyCode()
         val (from, to) = resolveRange(routed, today)
-        return when (routed.intent) {
+        val base = when (routed.intent) {
             AgentIntent.BUDGET_STATUS, AgentIntent.GENERAL ->
                 FactSheet(routed.intent, currencyCode, budgetStatusFacts(today))
 
@@ -160,9 +160,13 @@ class AgentTools @Inject constructor(
                             .put("type", tx.type.name)
                     )
                 }
+                val matchedSpendTotal = found
+                    .filter { it.type == TransactionType.SPENT }
+                    .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
                 val facts = JSONObject()
                     .put("query", routed.query ?: routed.category?.name ?: "")
                     .put("foundCount", foundCount)
+                    .put("totalMatched", matchedSpendTotal.asMoneyString())
                     .put("transactions", array)
                 FactSheet(routed.intent, currencyCode, facts)
             }
@@ -413,7 +417,107 @@ class AgentTools @Inject constructor(
                     .put("pointCount", trend.pointCount)
                 FactSheet(routed.intent, currencyCode, facts)
             }
+
+            AgentIntent.BIGGEST_EXPENSE -> {
+                val txs = spendsIn(from, to)
+                val biggest = txs.maxByOrNull { it.value }
+                val facts = baseRangeFacts(from, to)
+                    .put("totalSpent", SpendAggregator.total(txs).asMoneyString())
+                    .put("transactionCount", txs.size)
+                if (biggest != null) {
+                    facts.put("amount", biggest.value.asMoneyString())
+                        .put("comment", biggest.comment)
+                        .put("date", biggest.date.toLocalDate().toString())
+                }
+                FactSheet(routed.intent, currencyCode, facts)
+            }
         }
+
+        // Every narration gets the same bounded DB context pack, so general questions
+        // ("where did my money go?", "how much at Amazon?") can be answered from data
+        // instead of the single-intent facts alone. Write-action intents never reach
+        // the model, so they skip the pack.
+        if (routed.intent == AgentIntent.ADD_TRANSACTION ||
+            routed.intent == AgentIntent.DELETE_LAST
+        ) {
+            return base
+        }
+        val enrichedFacts = JSONObject(base.facts.toString())
+            .put("context", contextPack(today))
+        return base.copy(facts = enrichedFacts)
+    }
+
+    // Bounded snapshot of the user's own database for the model: current period,
+    // last-30-days spend/income with top categories and merchants, the 10 most recent
+    // transactions, and the period forecast. All numbers are computed here; the model
+    // may only reuse numbers that appear in this JSON (NumberGuard walks nested
+    // objects/arrays, so context values are allowed and invented ones are not).
+    private suspend fun contextPack(today: LocalDate): JSONObject {
+        val budget = spendsRepository.getBudget().first()
+        val spent = spendsRepository.getPeriodSpent().first()
+        val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
+        val periodFinish = spendsRepository.getFinishPeriodDate().first()?.toLocalDate() ?: today
+
+        val from30 = today.minusDays(29)
+        val spends30 = spendsIn(from30, today)
+        val income30 = transactionDao.getAllNow(
+            TransactionType.INCOME,
+            from30.startMillis(),
+            today.endMillis(),
+        )
+
+        val categoryArray = JSONArray()
+        SpendAggregator.categoryBreakdown(spends30).take(6).forEach { c ->
+            categoryArray.put(
+                JSONObject().put("name", c.label).put("total", c.total.asMoneyString())
+            )
+        }
+        val merchantArray = JSONArray()
+        SpendAggregator.topMerchants(spends30, 6).forEach { m ->
+            merchantArray.put(
+                JSONObject()
+                    .put("name", m.name)
+                    .put("total", m.total.asMoneyString())
+                    .put("count", m.count)
+            )
+        }
+        val recentArray = JSONArray()
+        allTransactions()
+            .sortedByDescending { it.date }
+            .take(10)
+            .forEach { tx ->
+                recentArray.put(
+                    JSONObject()
+                        .put("date", tx.date.toLocalDate().toString())
+                        .put("comment", tx.comment.trim().take(40))
+                        .put("amount", tx.value.asMoneyString())
+                        .put("type", tx.type.name)
+                )
+            }
+
+        val forecast = runCatching {
+            SpendForecastCalculator.calculateForecast(
+                spendsIn(periodStart, periodFinish), periodStart, periodFinish, today,
+            )
+        }.getOrNull()
+
+        return JSONObject()
+            .put("periodBudget", budget.asMoneyString())
+            .put("periodSpent", spent.asMoneyString())
+            .put("periodRemaining", (budget - spent).asMoneyString())
+            .put("periodStart", periodStart.toString())
+            .put("periodFinish", periodFinish.toString())
+            .put("daysRemaining", ChronoUnit.DAYS.between(today, periodFinish).coerceAtLeast(0))
+            .put("spentLast30Days", SpendAggregator.total(spends30).asMoneyString())
+            .put("incomeLast30Days", SpendAggregator.total(income30).asMoneyString())
+            .put("windowDays", 30)
+            .put("topCategories", categoryArray)
+            .put("topMerchants", merchantArray)
+            .put("recentTransactions", recentArray)
+            .put(
+                "forecastProjectedTotal",
+                forecast?.projectedTotal?.asMoneyString() ?: JSONObject.NULL,
+            )
     }
 
     // ── individual fact builders ─────────────────────────────────────────────────────

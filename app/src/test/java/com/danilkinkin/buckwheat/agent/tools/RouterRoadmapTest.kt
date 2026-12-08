@@ -64,4 +64,34 @@ class RouterRoadmapTest {
         assertEquals(AgentIntent.CATEGORY_DELTA, routed.intent)
         assertEquals(SpendCategory.FOOD, routed.category)
     }
+
+    @Test
+    fun routeDetectsBiggestExpense() {
+        val routed = IntentRouter.route("what was my biggest expense this month")
+        assertEquals(AgentIntent.BIGGEST_EXPENSE, routed.intent)
+    }
+
+    @Test
+    fun routeDetectsMerchantSpendQuery() {
+        val routed = IntentRouter.route("how much did I spend at Amazon?")
+        assertEquals(AgentIntent.TRANSACTION_SEARCH, routed.intent)
+        assertEquals("Amazon", routed.query)
+
+        val coffee = IntentRouter.route("how much have I spent on coffee shops this month")
+        assertEquals(AgentIntent.TRANSACTION_SEARCH, coffee.intent)
+        assertEquals("coffee shops", coffee.query)
+    }
+
+    @Test
+    fun routeDetectsWhereDidMyMoneyGo() {
+        val routed = IntentRouter.route("where did my money go this month")
+        assertEquals(AgentIntent.CATEGORY_BREAKDOWN, routed.intent)
+    }
+
+    @Test
+    fun plainTotalQuestionStaysSpendSummary() {
+        // Merchant extraction must not swallow ordinary totals ("spent on it" etc.).
+        val routed = IntentRouter.route("how much did I spend on it")
+        assertEquals(AgentIntent.SPEND_SUMMARY, routed.intent)
+    }
 }

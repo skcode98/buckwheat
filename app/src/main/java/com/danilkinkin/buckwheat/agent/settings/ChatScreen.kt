@@ -39,7 +39,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import com.danilkinkin.buckwheat.agent.engine.EngineState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,9 +70,9 @@ import kotlinx.coroutines.launch
 
 const val AGENT_CHAT_SHEET = "agent_chat"
 
-// Chat sheet for the on-device agent (plan §8/§13). Messages, streaming and role filtering
-// all come from ChatViewModel StateFlows; charts open in the chart sheet with the exact
-// spec JSON persisted on the assistant message.
+// Chat sheet for the on-device agent (plan §8/§13). Messages and streaming come from
+// ChatViewModel StateFlows; charts open in the chart sheet with the exact spec JSON
+// persisted on the assistant message.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentChatSheet(
@@ -83,22 +82,19 @@ fun AgentChatSheet(
     val conversations by viewModel.conversations.collectAsState()
     val archivedConversations by viewModel.archivedConversations.collectAsState()
     val selectedId by viewModel.selectedConversationId.collectAsState()
-    val messages by viewModel.filteredMessages.collectAsState()
+    val messages by viewModel.messages.collectAsState()
     val allMessages by viewModel.messages.collectAsState()
     val artifactsByMessage by viewModel.artifactsByMessage.collectAsState()
     val streaming by viewModel.streaming.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
     val localAiEnabled by viewModel.localAiEnabled.collectAsState()
-    val engineState by viewModel.engineState.collectAsState()
     LaunchedEffect(localAiEnabled) {
         if (localAiEnabled) viewModel.checkEngineAvailability()
     }
     val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
-    val roleFilter by viewModel.roleFilter.collectAsState()
     val pendingDraft by viewModel.pendingDraft.collectAsState()
     val undoableUid by viewModel.undoableUid.collectAsState()
     val undoableDeleted by viewModel.undoableDeleted.collectAsState()
-    val insights by viewModel.insights.collectAsState()
     val yearReviewChart by viewModel.yearReviewChart.collectAsState()
     val listState = rememberLazyListState()
 
@@ -206,62 +202,6 @@ fun AgentChatSheet(
                 }
                 OutlinedButton(onClick = viewModel::yearReview) {
                     Text(stringResource(R.string.local_ai_year_review))
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 10.dp),
-            ) {
-                ChatViewModel.ROLE_FILTERS.forEach { filter ->
-                    FilterChip(
-                        selected = roleFilter == filter,
-                        onClick = { viewModel.setRoleFilter(filter) },
-                        label = { Text(filter) },
-                    )
-                }
-            }
-
-            // Honest AI state: “off” alone hid the common cases (enabled but model not
-            // downloaded / still loading / failed to load), which made every answer
-            // look predefined with no explanation.
-            val aiBanner = when {
-                !localAiEnabled -> stringResource(R.string.local_ai_chat_model_off)
-                engineState is EngineState.NotDownloaded ->
-                    stringResource(R.string.local_ai_chat_model_not_downloaded)
-                engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
-                engineState is EngineState.Error ->
-                    stringResource(R.string.local_ai_chat_model_error, (engineState as EngineState.Error).message)
-                else -> null
-            }
-            if (aiBanner != null) {
-                Text(
-                    text = aiBanner,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-
-            if (insights.isNotEmpty()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(
-                            stringResource(R.string.local_ai_insights_title),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        insights.take(3).forEach { insight ->
-                            Text(
-                                text = "${insight.title}: ${insight.body}",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
                 }
             }
 
