@@ -457,6 +457,10 @@
   <string name="chat_ai_unavailable_not_ready">AI model is not ready yet — please try again.</string>
   <string name="chat_ai_unavailable_failed">AI could not answer right now. Please try again.</string>
   <string name="chat_ai_unavailable_rejected">AI could not verify that answer. Please try rephrasing your question.</string>
+  <string name="chat_suggestion_money">Where did my money go?</string>
+  <string name="chat_suggestion_biggest">My biggest expense</string>
+  <string name="chat_suggestion_year">My year in review</string>
+  <string name="chat_suggestion_balance">My account balance</string>
   <string name="period_report_title">Buckwheat period report</string>
   <string name="period_report_export_pdf">Export PDF</string>
   <string name="period_report_export_excel">Export Excel</string>

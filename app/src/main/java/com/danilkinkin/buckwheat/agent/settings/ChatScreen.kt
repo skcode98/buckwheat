@@ -13,9 +13,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -23,19 +27,32 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,13 +61,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,6 +79,8 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.UnavailableReason
+import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
+import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -120,10 +142,9 @@ fun AgentChatSheet(
     val listState = rememberLazyListState()
 
     var input by remember { mutableStateOf("") }
-    var showConversations by remember { mutableStateOf(false) }
-    var showArchived by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<AgentConversation?>(null) }
     var renameText by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -199,40 +220,92 @@ fun AgentChatSheet(
     }
 
     Surface(Modifier.padding(top = LocalBottomSheetScrollState.current.topPadding)) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ChatDrawerSheet(
+                    conversations = conversations,
+                    archivedConversations = archivedConversations,
+                    selectedId = selectedId,
+                    onNewChat = {
+                        viewModel.createConversation()
+                        scope.launch { drawerState.close() }
+                    },
+                    onSelect = { id ->
+                        viewModel.selectConversation(id)
+                        scope.launch { drawerState.close() }
+                    },
+                    onYearReview = {
+                        viewModel.yearReview()
+                        scope.launch { drawerState.close() }
+                    },
+                    onTogglePin = viewModel::togglePin,
+                    onToggleArchive = viewModel::toggleArchive,
+                    onRename = { conversation ->
+                        renameTarget = conversation
+                        renameText = conversation.title
+                        scope.launch { drawerState.close() }
+                    },
+                    onExport = ::shareExport,
+                    onDelete = viewModel::deleteConversation,
+                )
+            },
+        ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    Icon(
+                        Icons.Filled.Menu,
+                        contentDescription = stringResource(R.string.local_ai_chats),
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.local_ai_chat_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    text = conversations.firstOrNull { it.id == selectedId }?.title
+                        ?: archivedConversations.firstOrNull { it.id == selectedId }?.title
+                        ?: stringResource(R.string.local_ai_chat_title),
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = viewModel::createConversation) {
-                    Text(stringResource(R.string.local_ai_new_chat))
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 8.dp),
-            ) {
-                OutlinedButton(onClick = { showConversations = true }) {
-                    Text(stringResource(R.string.local_ai_chats))
-                }
-                OutlinedButton(onClick = viewModel::yearReview) {
-                    Text(stringResource(R.string.local_ai_year_review))
+                IconButton(onClick = viewModel::createConversation) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.local_ai_new_chat),
+                    )
                 }
             }
 
             if (allMessages.isEmpty() && !isGenerating) {
-                Text(
-                    text = stringResource(R.string.local_ai_chat_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(R.string.local_ai_chat_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        listOf(
+                            R.string.chat_suggestion_money,
+                            R.string.chat_suggestion_biggest,
+                            R.string.chat_suggestion_year,
+                            R.string.chat_suggestion_balance,
+                        ).forEach { suggestionRes ->
+                            SuggestionChip(
+                                onClick = { viewModel.send(context.getString(suggestionRes)) },
+                                label = { Text(stringResource(suggestionRes)) },
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -243,35 +316,28 @@ fun AgentChatSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(messages, key = { it.id }) { message ->
-                        Column {
-                            MessageBubble(
-                                message,
-                                onListen = if (message.role == AgentMessageRole.ASSISTANT && ttsReady) {
-                                    {
-                                        tts?.speak(message.content, TextToSpeech.QUEUE_FLUSH, null, "msg-${message.id}")
-                                    }
-                                } else {
-                                    null
-                                },
-                            )
-                            artifactsByMessage[message.id].orEmpty()
-                                .firstOrNull { it.kind == AgentArtifactKind.CHART }
-                                ?.let { artifact ->
-                                    OutlinedButton(
-                                        onClick = {
-                                            appViewModel.openSheet(
-                                                PathState(
-                                                    AGENT_CHART_SHEET,
-                                                    args = mapOf("specJson" to artifact.specJson),
-                                                )
-                                            )
-                                        },
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    ) {
-                                        Text(stringResource(R.string.local_ai_chart_title))
-                                    }
+                        val chartSpecJson = artifactsByMessage[message.id].orEmpty()
+                            .firstOrNull { it.kind == AgentArtifactKind.CHART }
+                            ?.specJson
+                        MessageBubble(
+                            message = message,
+                            chartSpecJson = chartSpecJson,
+                            onChartClick = {
+                                appViewModel.openSheet(
+                                    PathState(
+                                        AGENT_CHART_SHEET,
+                                        args = mapOf("specJson" to chartSpecJson.orEmpty()),
+                                    )
+                                )
+                            },
+                            onListen = if (message.role == AgentMessageRole.ASSISTANT && ttsReady) {
+                                {
+                                    tts?.speak(message.content, TextToSpeech.QUEUE_FLUSH, null, "msg-${message.id}")
                                 }
-                        }
+                            } else {
+                                null
+                            },
+                        )
                     }
                     if (showStreaming) {
                         item(key = "streaming") {
@@ -336,123 +402,69 @@ fun AgentChatSheet(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 12.dp),
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
             ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text(stringResource(R.string.local_ai_chat_hint)) },
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.RECORD_AUDIO
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (granted) {
-                            startListening()
-                        } else {
-                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_mic),
-                        contentDescription = stringResource(R.string.local_ai_voice_hint),
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = { Text(stringResource(R.string.local_ai_chat_hint)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            disabledBorderColor = Color.Transparent,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 4,
                     )
-                }
-                if (isGenerating) {
-                    Button(
-                        onClick = viewModel::stopGeneration,
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.local_ai_chat_stop))
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            viewModel.send(input)
-                            input = ""
-                        },
-                        enabled = input.isNotBlank(),
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.local_ai_chat_send))
+                    if (isGenerating) {
+                        TextButton(onClick = viewModel::stopGeneration) {
+                            Text(stringResource(R.string.local_ai_chat_stop))
+                        }
+                    } else if (input.isBlank()) {
+                        IconButton(
+                            onClick = {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context, Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    startListening()
+                                } else {
+                                    recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_mic),
+                                contentDescription = stringResource(R.string.local_ai_voice_hint),
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = {
+                                viewModel.send(input)
+                                input = ""
+                            },
+                        ) {
+                            Icon(
+                                Icons.Filled.Send,
+                                contentDescription = stringResource(R.string.local_ai_chat_send),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-
-    if (showConversations) {
-        AlertDialog(
-            onDismissRequest = { showConversations = false },
-            title = { Text(stringResource(R.string.local_ai_chats)) },
-            text = {
-                Column {
-                    val visible = if (showArchived) archivedConversations else conversations
-                    if (visible.isEmpty()) {
-                        Text(stringResource(R.string.local_ai_chat_empty))
-                    }
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(visible, key = { it.id }) { conversation ->
-                            Column(Modifier.padding(vertical = 4.dp)) {
-                                Text(
-                                    text = (if (conversation.pinned) "📌 " else "") + conversation.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            viewModel.selectConversation(conversation.id)
-                                            showConversations = false
-                                        }
-                                        .padding(vertical = 6.dp),
-                                )
-                                Row {
-                                    if (!conversation.archived) {
-                                        TextButton(onClick = { viewModel.togglePin(conversation.id) }) {
-                                            Text("Pin")
-                                        }
-                                    }
-                                    TextButton(onClick = { viewModel.toggleArchive(conversation.id) }) {
-                                        Text(if (conversation.archived) "Unarchive" else "Archive")
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            renameTarget = conversation
-                                            renameText = conversation.title
-                                        }
-                                    ) {
-                                        Text("Rename")
-                                    }
-                                    TextButton(onClick = { shareExport(conversation.id) }) {
-                                        Text("Export")
-                                    }
-                                    TextButton(onClick = { viewModel.deleteConversation(conversation.id) }) {
-                                        Text(
-                                            stringResource(R.string.screenshot_import_delete),
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (archivedConversations.isNotEmpty()) {
-                        TextButton(onClick = { showArchived = !showArchived }) {
-                            Text(if (showArchived) stringResource(R.string.local_ai_chats) else "Archived (${archivedConversations.size})")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showConversations = false }) {
-                    Text(stringResource(R.string.screenshot_import_skip))
-                }
-            },
-        )
+        }
     }
 
     renameTarget?.let { target ->
@@ -484,37 +496,228 @@ fun AgentChatSheet(
     }
 }
 
+// Previous chats live here now (hamburger drawer), ChatGPT-style: New chat on top,
+// the conversation list, archived threads behind a toggle, and Year in review as a
+// drawer destination. Selecting a row closes the drawer (handled by callers).
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MessageBubble(message: AgentMessage, onListen: (() -> Unit)? = null) {
-    val isUser = message.role == AgentMessageRole.USER
-    Row(
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Surface(
-            color = if (isUser) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-            contentColor = if (isUser) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.widthIn(max = 300.dp),
-        ) {
-            Column(Modifier.padding(12.dp)) {
+private fun ChatDrawerSheet(
+    conversations: List<AgentConversation>,
+    archivedConversations: List<AgentConversation>,
+    selectedId: Long?,
+    onNewChat: () -> Unit,
+    onSelect: (Long) -> Unit,
+    onYearReview: () -> Unit,
+    onTogglePin: (Long) -> Unit,
+    onToggleArchive: (Long) -> Unit,
+    onRename: (AgentConversation) -> Unit,
+    onExport: (Long) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    var showArchived by rememberSaveable { mutableStateOf(false) }
+    ModalDrawerSheet {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.local_ai_chats),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onNewChat,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.local_ai_new_chat))
+            }
+            Spacer(Modifier.height(8.dp))
+            NavigationDrawerItem(
+                label = { Text(stringResource(R.string.local_ai_year_review)) },
+                selected = false,
+                onClick = onYearReview,
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_analytics),
+                        contentDescription = null,
+                    )
+                },
+            )
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            if (conversations.isEmpty() && archivedConversations.isEmpty()) {
                 Text(
-                    text = message.content,
+                    text = stringResource(R.string.local_ai_chat_empty),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (onListen != null) {
-                    TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
-                        Text(stringResource(R.string.local_ai_listen))
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(conversations, key = { it.id }) { conversation ->
+                    ConversationDrawerRow(
+                        conversation = conversation,
+                        selected = conversation.id == selectedId,
+                        onSelect = onSelect,
+                        onTogglePin = onTogglePin,
+                        onToggleArchive = onToggleArchive,
+                        onRename = onRename,
+                        onExport = onExport,
+                        onDelete = onDelete,
+                    )
+                }
+                if (archivedConversations.isNotEmpty()) {
+                    item(key = "archived_toggle") {
+                        TextButton(onClick = { showArchived = !showArchived }) {
+                            Text(
+                                if (showArchived) {
+                                    stringResource(R.string.local_ai_chats)
+                                } else {
+                                    "Archived (${archivedConversations.size})"
+                                },
+                            )
+                        }
+                    }
+                    if (showArchived) {
+                        items(archivedConversations, key = { it.id }) { conversation ->
+                            ConversationDrawerRow(
+                                conversation = conversation,
+                                selected = conversation.id == selectedId,
+                                onSelect = onSelect,
+                                onTogglePin = onTogglePin,
+                                onToggleArchive = onToggleArchive,
+                                onRename = onRename,
+                                onExport = onExport,
+                                onDelete = onDelete,
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationDrawerRow(
+    conversation: AgentConversation,
+    selected: Boolean,
+    onSelect: (Long) -> Unit,
+    onTogglePin: (Long) -> Unit,
+    onToggleArchive: (Long) -> Unit,
+    onRename: (AgentConversation) -> Unit,
+    onExport: (Long) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    val dateText = remember(conversation.updatedAt) {
+        java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT)
+            .format(conversation.updatedAt)
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onSelect(conversation.id) }
+            .padding(vertical = 6.dp),
+    ) {
+        Text(
+            text = (if (conversation.pinned) "📌 " else "") + conversation.title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = dateText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row {
+            if (!conversation.archived) {
+                TextButton(onClick = { onTogglePin(conversation.id) }) {
+                    Text("Pin", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            TextButton(onClick = { onToggleArchive(conversation.id) }) {
+                Text(
+                    if (conversation.archived) "Unarchive" else "Archive",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            TextButton(onClick = { onRename(conversation) }) {
+                Text("Rename", style = MaterialTheme.typography.labelSmall)
+            }
+            TextButton(onClick = { onExport(conversation.id) }) {
+                Text("Export", style = MaterialTheme.typography.labelSmall)
+            }
+            TextButton(onClick = { onDelete(conversation.id) }) {
+                Text(
+                    stringResource(R.string.screenshot_import_delete),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+// ChatGPT/Gemini-style messages: user turns are right-aligned bubbles, assistant
+// turns are plain full-width text (no bubble) with the chart rendered inline in a
+// card under the text when the answer carries one.
+@Composable
+private fun MessageBubble(
+    message: AgentMessage,
+    chartSpecJson: String? = null,
+    onChartClick: (() -> Unit)? = null,
+    onListen: (() -> Unit)? = null,
+) {
+    val isUser = message.role == AgentMessageRole.USER
+    if (isUser) {
+        Row(
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(
+                    topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp,
+                ),
+                modifier = Modifier.widthIn(max = 320.dp),
+            ) {
+                Text(
+                    text = message.content,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        return
+    }
+
+    val chartSpec = remember(chartSpecJson) {
+        chartSpecJson?.let { ChartSpecParser.parse(it) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            text = message.content,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        if (chartSpec != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clickable(enabled = onChartClick != null) { onChartClick?.invoke() },
+            ) {
+                Box(Modifier.padding(12.dp)) {
+                    ChartSpecView(spec = chartSpec)
+                }
+            }
+        }
+        if (onListen != null) {
+            TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(R.string.local_ai_listen))
             }
         }
     }
