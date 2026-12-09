@@ -16,6 +16,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.history.History
+import com.danilkinkin.buckwheat.statementimport.StatementParser
 
 const val SEARCH_HISTORY_SHEET = "searchHistory"
 
@@ -27,8 +28,10 @@ fun SearchHistorySheet(
     var searchQuery by remember { mutableStateOf("") }
     var minAmountText by remember { mutableStateOf("") }
     var maxAmountText by remember { mutableStateOf("") }
-    val minAmount = minAmountText.replace(",", "").trim().toBigDecimalOrNull()
-    val maxAmount = maxAmountText.replace(",", "").trim().toBigDecimalOrNull()
+    // Locale-tolerant parse ("12,50" is 12.50, "1,500" is 1500) — stripping commas
+    // turned 12,5 into 125 and silently disabled the filter on invalid input.
+    val minAmount = StatementParser.parseStatementAmount(minAmountText)
+    val maxAmount = StatementParser.parseStatementAmount(maxAmountText)
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column(Modifier.fillMaxSize()) {

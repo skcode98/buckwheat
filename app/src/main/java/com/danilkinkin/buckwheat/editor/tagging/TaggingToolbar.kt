@@ -83,7 +83,9 @@ fun TaggingToolbar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(44.dp)
+                // Collapse entirely when tag chips are hidden (ADD mode): a fixed
+                // 44dp minimum left a blank row squeezing the amount editor.
+                .heightIn(if (showAddComment) 44.dp else 0.dp)
                 .horizontalScroll(
                     state = rememberScrollState(),
                     enabled = !isEdit,

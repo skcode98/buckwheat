@@ -36,6 +36,7 @@ import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.statementimport.StatementParser
 import java.math.BigDecimal
 import java.text.DateFormat
 
@@ -119,7 +120,7 @@ private fun PendingCaptureRow(
     val dateText = remember(capture.detectedAt) {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(capture.detectedAt)
     }
-    val parsedAmount = amountText.replace(",", "").trim().toBigDecimalOrNull()
+    val parsedAmount = StatementParser.parseStatementAmount(amountText)
     val canConfirm = parsedAmount != null && parsedAmount > BigDecimal.ZERO
 
     Surface(

@@ -67,6 +67,7 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.statementimport.StatementParser
 import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -106,7 +107,7 @@ fun RecurringPaymentsSheet(
     var editDayText by remember { mutableStateOf("") }
 
     fun submitTemplate() {
-        val amount = amountText.toBigDecimalOrNull()
+        val amount = StatementParser.parseStatementAmount(amountText)?.abs()
         val day = dayText.toIntOrNull()
         if (amount != null && day != null && commentText.isNotBlank()) {
             viewModel.addTemplate(amount, commentText, day)
@@ -432,7 +433,7 @@ fun RecurringPaymentsSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val amount = editAmountText.toBigDecimalOrNull()
+                        val amount = StatementParser.parseStatementAmount(editAmountText)?.abs()
                         val day = editDayText.toIntOrNull()
                         if (amount != null && amount > BigDecimal.ZERO &&
                             day != null && day in 1..31 &&

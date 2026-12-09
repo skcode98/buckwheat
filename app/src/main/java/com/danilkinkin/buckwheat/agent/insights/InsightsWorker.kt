@@ -20,16 +20,26 @@ import androidx.work.WorkerParameters
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import com.danilkinkin.buckwheat.budgetDataStore
-import com.danilkinkin.buckwheat.di.AppModule
+import com.danilkinkin.buckwheat.di.DatabaseModule
 import com.danilkinkin.buckwheat.di.budgetStoreKey
 import com.danilkinkin.buckwheat.di.finishPeriodDateStoreKey
 import com.danilkinkin.buckwheat.di.startPeriodDateStoreKey
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 // Weekly on-device digest (roadmap: proactive insights). Runs the same deterministic
 // InsightsEngine as the in-chat insights card; no model inference happens here.
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface InsightsDbEntryPoint {
+    fun database(): DatabaseModule
+}
+
 class InsightsWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -45,8 +55,13 @@ class InsightsWorker(
             return Result.success()
         }
         return try {
-            val db = AppModule.provideYourDatabase(appContext)
-            try {
+            // Hilt singleton DB via EntryPoint — calling AppModule.provideYourDatabase
+            // directly opened a SECOND Room instance on the same file (locking risk).
+            val db = EntryPointAccessors.fromApplication(
+                appContext,
+                InsightsDbEntryPoint::class.java,
+            ).database()
+            run {
                 val transactions = db.transactionDao().getAllNow()
                 val period = db.budgetPeriodDao().getAllNow().firstOrNull()
                 // Active period dates/budget live in DataStore prefs; the periods table
@@ -71,8 +86,6 @@ class InsightsWorker(
                     notifyInsight(appContext, first, insights.size)
                 }
                 Result.success()
-            } finally {
-                db.close()
             }
         } catch (e: Exception) {
             Result.retry()
