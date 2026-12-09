@@ -109,6 +109,37 @@ class RouterRoadmapTest {
     }
 
     @Test
+    fun categoryTrapsDoNotSubstringMatch() {
+        // "currently" contains "rent", "label" contains "lab", "team" contains "tea":
+        // word-boundary matching must not assign BILLS/HEALTH/FOOD to these.
+        val currently = IntentRouter.route("how much have i spent currently this month")
+        assertEquals(AgentIntent.SPEND_SUMMARY, currently.intent)
+        assertEquals(null, currently.category)
+
+        val label = IntentRouter.route("show label transactions")
+        assertEquals(null, label.category)
+    }
+
+    @Test
+    fun balanceAndBiggestWinOverShadowingPhrases() {
+        assertEquals(
+            AgentIntent.ACCOUNT_BALANCE,
+            IntentRouter.route("what is my savings account balance").intent,
+        )
+        assertEquals(
+            AgentIntent.ACCOUNT_BALANCE,
+            IntentRouter.route("show me my account balance").intent,
+        )
+        assertEquals(
+            AgentIntent.BIGGEST_EXPENSE,
+            IntentRouter.route("what was my biggest expense in my budget").intent,
+        )
+        val amazon = IntentRouter.route("how much do I spend on Amazon")
+        assertEquals(AgentIntent.TRANSACTION_SEARCH, amazon.intent)
+        assertEquals("Amazon", amazon.query)
+    }
+
+    @Test
     fun greetingsAreConversationalNotFinanceQuestions() {
         assertTrue(IntentRouter.isConversational("hi"))
         assertTrue(IntentRouter.isConversational("hey"))

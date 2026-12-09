@@ -104,6 +104,20 @@ object IntentRouter {
             containsAny(lower, "year in review", "year review", "review of my year", "spending year", "year summary") ->
                 AgentIntent.YEAR_REVIEW
 
+            // Balance asks win over savings/search phrasing ("savings account balance",
+            // "show me my balance"); superlatives win over the generic budget branch.
+            containsAny(
+                lower, "account balance", "my balance", "wallet balance", "total balance",
+                "balance in my", "how much money do i have",
+            ) ->
+                AgentIntent.ACCOUNT_BALANCE
+
+            containsAny(
+                lower, "biggest", "largest purchase", "largest expense", "largest spend",
+                "most expensive", "highest expense", "highest spend",
+            ) ->
+                AgentIntent.BIGGEST_EXPENSE
+
             containsAny(lower, "recurring", "subscription", "every month", "regular payment") ->
                 AgentIntent.RECURRING
 
@@ -115,6 +129,12 @@ object IntentRouter {
 
             containsAny(lower, "merchant", "which shop", "which store", "where do i spend", "top shop", "favorite shop") ->
                 AgentIntent.TOP_MERCHANTS
+
+            // "how much did I spend at/on Amazon?" is a merchant search, not a category
+            // breakdown — unless the words name the category itself ("spend on food").
+            merchantQuery != null &&
+                (category == null || merchantQuery.lowercase() != category.name.lowercase()) ->
+                AgentIntent.TRANSACTION_SEARCH
 
             category != null && containsAny(lower, "categor", "breakdown", "by category", "spend on") ->
                 AgentIntent.CATEGORY_BREAKDOWN
@@ -134,23 +154,11 @@ object IntentRouter {
             containsAny(lower, "search", "find", "show me", "list transactions", "transactions for", "transactions about") ->
                 AgentIntent.TRANSACTION_SEARCH
 
-            containsAny(
-                lower, "account balance", "my balance", "wallet balance", "total balance",
-                "balance in my", "how much money do i have",
-            ) ->
-                AgentIntent.ACCOUNT_BALANCE
-
             containsAny(lower, "budget", "left to spend", "how much left", "remaining") ->
                 AgentIntent.BUDGET_STATUS
 
             containsAny(lower, "periods", "past months", "history", "previous months") ->
                 AgentIntent.PERIOD_LIST
-
-            containsAny(
-                lower, "biggest", "largest purchase", "largest expense", "largest spend",
-                "most expensive", "highest expense", "highest spend",
-            ) ->
-                AgentIntent.BIGGEST_EXPENSE
 
             containsAny(lower, "summary", "total", "how much have i spent", "how much did i spend", "spent") ->
                 AgentIntent.SPEND_SUMMARY
@@ -284,10 +292,28 @@ object IntentRouter {
         return candidate.atDay(1) to minOf(candidate.atEndOfMonth(), today)
     }
 
-    private fun categorySlot(lower: String): SpendCategory? =
-        SpendCategory.entries.firstOrNull { category ->
-            category.keywords.any { keyword -> lower.contains(keyword.lowercase()) }
+    // Word-boundary keyword match: substring matching made "currently" hit BILLS
+    // ("rent"), "label" hit HEALTH ("lab") and "team" hit FOOD ("tea"). Earliest
+    // match in the text wins; ties go to the longest keyword ("phone bill" > "bill").
+    private fun categorySlot(lower: String): SpendCategory? {
+        var best: SpendCategory? = null
+        var bestIndex = Int.MAX_VALUE
+        var bestLength = -1
+        for (category in SpendCategory.entries) {
+            for (keyword in category.keywords) {
+                val kw = keyword.lowercase()
+                val match = Regex("""\b${Regex.escape(kw)}\b""").find(lower) ?: continue
+                if (match.range.first < bestIndex ||
+                    (match.range.first == bestIndex && kw.length > bestLength)
+                ) {
+                    best = category
+                    bestIndex = match.range.first
+                    bestLength = kw.length
+                }
+            }
         }
+        return best
+    }
 
     // Crude but deterministic search-phrase extraction: "search transactions for coffee"
     // -> "coffee". Returns null when there is no explicit for/about/matching phrase.
