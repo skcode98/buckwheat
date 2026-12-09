@@ -58,6 +58,11 @@ class AgentTools @Inject constructor(
     private val spendsRepository: SpendsRepository,
 ) {
 
+    private companion object {
+        // Search result page sent to the model (full count + SQL total still reported).
+        const val SEARCH_PAGE_ROWS = 15
+    }
+
     // Aggregation runs off the main thread: callers collect from viewModelScope (Main).
     suspend fun buildFactSheet(routed: RoutedIntent, today: LocalDate = LocalDate.now()): FactSheet =
         withContext(Dispatchers.Default) { buildFactSheetInternal(routed, today) }
@@ -148,14 +153,14 @@ class AgentTools @Inject constructor(
                 val (found, foundCount, matchedSpendTotal) = if (routed.category == null && query.isNotEmpty()) {
                     val escaped = escapeLike(query)
                     Triple(
-                        transactionDao.searchByComment(escaped, SpendAggregator.MAX_ROWS),
+                        transactionDao.searchByComment(escaped, SEARCH_PAGE_ROWS),
                         transactionDao.countByComment(escaped),
                         transactionDao.sumSpentByComment(escaped),
                     )
                 } else {
                     val matched = SpendAggregator.search(allTransactions(), routed.query, routed.category, Int.MAX_VALUE)
                     Triple(
-                        matched.take(SpendAggregator.MAX_ROWS),
+                        matched.take(SEARCH_PAGE_ROWS),
                         matched.size,
                         matched.filter { it.type == TransactionType.SPENT }
                             .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value },
@@ -364,7 +369,17 @@ class AgentTools @Inject constructor(
                 val previousTo = from.minusDays(1)
                 val previousFrom = previousTo.minusDays(lengthDays - 1)
                 val currentTotal = SpendAggregator.total(spendsIn(from, to))
-                val previousTotal = SpendAggregator.total(spendsIn(previousFrom, previousTo))
+                // Previous window may already be archived (periods rotate out of the
+                // active table) — include archived rows like CATEGORY_DELTA does.
+                val archivedPreviousTotal = budgetPeriodDao.getAllArchivedNow()
+                    .filter { tx ->
+                        val day = tx.date.toLocalDate()
+                        !day.isBefore(previousFrom) && !day.isAfter(previousTo) &&
+                            tx.type == TransactionType.SPENT && !tx.isBudgetMarker
+                    }
+                    .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                val previousTotal = SpendAggregator.total(spendsIn(previousFrom, previousTo)) +
+                    archivedPreviousTotal
                 val percentChange = if (previousTotal > BigDecimal.ZERO) {
                     currentTotal.subtract(previousTotal)
                         .multiply(BigDecimal(100))
@@ -501,12 +516,11 @@ class AgentTools @Inject constructor(
             }
         }
 
-        // Every narration gets the same bounded DB context pack, so general questions
-        // ("where did my money go?", "how much at Amazon?") can be answered from data
-        // instead of the single-intent facts alone. Write-action intents never reach
-        // the model, so they skip the pack.
-        if (routed.intent == AgentIntent.ADD_TRANSACTION ||
-            routed.intent == AgentIntent.DELETE_LAST
+        // The DB context pack is only needed where the intent facts alone cannot
+        // answer (open-ended GENERAL questions and merchant searches). Attaching it
+        // to every intent duplicated totals and blew the small model's context.
+        if (routed.intent != AgentIntent.GENERAL &&
+            routed.intent != AgentIntent.TRANSACTION_SEARCH
         ) {
             return base
         }

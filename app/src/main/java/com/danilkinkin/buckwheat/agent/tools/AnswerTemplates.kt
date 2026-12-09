@@ -361,11 +361,11 @@ object AnswerTemplates {
 // Post-check for model prose (plan §6): the model may only rephrase facts it was given. If
 // it emits any number that is not in the FactSheet (within rounding), or attaches a number
 // to the wrong labelled field (budget vs spent vs daily remaining, ...), the whole answer
-// is discarded and the chat shows the deterministic template instead.
+// is discarded and the turn ends Unavailable (pure-AI chat: no template substitute).
 //
-// This proves numbers exist AND that the headline money fields are not swapped. It cannot
-// prove prose claims without numbers (names, advice) — the prompt forbids inventing those,
-// and any failed check falls back to the fully deterministic template.
+// This proves numbers exist AND that headline money fields and named category/merchant/
+// account totals are not swapped. It cannot prove prose claims without numbers (names,
+// advice) — the prompt forbids inventing those, and any failed check drops the turn.
 object NumberGuard {
 
     // Optional leading minus only when not part of an ISO date: in "2026-08-01" the minus
@@ -379,7 +379,9 @@ object NumberGuard {
         Regex("""(?i)\b(?:daily budget|daily allowance)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
             listOf("dailyBudget"),
         Regex("""(?i)\bbudget\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
-            listOf("budget"),
+            listOf("budget", "periodBudget"),
+        Regex("""(?i)\btotal balance\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
+            listOf("totalBalance"),
         Regex("""(?i)\b(?:projected|forecast)(?:\s+\w+){0,3}?\s+(?:is|of|to|:)?\s*(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
             listOf("projectedTotal", "forecastProjectedTotal"),
         Regex("""(?i)\b(?:spent|spending|you have spent)\b[^.\d]{0,25}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""") to
@@ -454,12 +456,12 @@ object NumberGuard {
                 if (v != null && key !in valuesByKey) valuesByKey[key] = v
             }
         }
-        return LABEL_CHECKS.all { (regex, keys) ->
+        val headlineOk = LABEL_CHECKS.all { (regex, keys) ->
             val permitted = keys.mapNotNull { valuesByKey[it] }
             permitted.isEmpty() || regex.findAll(text).all { match ->
                 // "daily budget is 100" must not also be judged against the plain
                 // budget field; the daily-budget check above already covers it.
-                val skip = keys == listOf("budget") && DAILY_PREFIX.containsMatchIn(
+                val skip = keys == listOf("budget", "periodBudget") && DAILY_PREFIX.containsMatchIn(
                     text.substring(maxOf(0, match.range.first - 12), match.range.first)
                 )
                 if (skip) {
@@ -468,6 +470,40 @@ object NumberGuard {
                     val parsed = match.groupValues.getOrNull(1)?.let(::parseToken)
                     parsed != null && permitted.any { matches(parsed, it) }
                 }
+            }
+        }
+        return headlineOk && namedEntriesMatch(text, facts)
+    }
+
+    // A number right after a category/merchant/account name must be THAT entry's
+    // total/balance — not merely a number that exists somewhere else in the facts
+    // ("Food was 250" must not pass because an unrelated 250 exists in recent txns).
+    private fun namedEntriesMatch(text: String, facts: JSONObject): Boolean {
+        val entries = mutableListOf<Pair<String, Double>>()
+        fun collectFromArray(array: org.json.JSONArray?, valueKey: String) {
+            if (array == null) return
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val name = obj.optString("name").trim()
+                val value = obj.doubleOrNull(valueKey) ?: continue
+                if (name.length >= 3) entries.add(name to value)
+            }
+        }
+        collectFromArray(facts.optJSONArray("categories"), "total")
+        collectFromArray(facts.optJSONArray("merchants"), "total")
+        collectFromArray(facts.optJSONArray("accounts"), "balance")
+        facts.optJSONObject("context")?.let { context ->
+            collectFromArray(context.optJSONArray("topCategories"), "total")
+            collectFromArray(context.optJSONArray("topMerchants"), "total")
+            collectFromArray(context.optJSONArray("accounts"), "balance")
+        }
+        return entries.all { (name, expected) ->
+            val regex = Regex(
+                """(?i)\b${Regex.escape(name)}\b[^.\d]{0,20}?(-?\$?\s*\d[\d,]*(?:\.\d+)?)""",
+            )
+            regex.findAll(text).all { match ->
+                val parsed = match.groupValues.getOrNull(1)?.let(::parseToken)
+                parsed != null && matches(parsed, expected)
             }
         }
     }

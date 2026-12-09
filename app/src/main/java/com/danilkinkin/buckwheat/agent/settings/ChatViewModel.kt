@@ -22,14 +22,13 @@ import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
 import com.danilkinkin.buckwheat.agent.chart.ChartSeries
 import com.danilkinkin.buckwheat.agent.chart.ChartSpec
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
-import com.danilkinkin.buckwheat.agent.insights.Insight
-import com.danilkinkin.buckwheat.agent.insights.InsightsEngine
 import com.danilkinkin.buckwheat.agent.tools.IntentRouter
 import com.danilkinkin.buckwheat.agent.tools.SpendAggregator
 import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -169,8 +168,6 @@ class ChatViewModel @Inject constructor(
         unavailableState.value = null
     }
 
-    private val insightsState = MutableStateFlow<List<Insight>>(emptyList())
-    val insights: StateFlow<List<Insight>> = insightsState
 
     private val yearReviewChartState = MutableStateFlow<String?>(null)
     val yearReviewChart: StateFlow<String?> = yearReviewChartState
@@ -178,7 +175,6 @@ class ChatViewModel @Inject constructor(
     private var generationJob: Job? = null
 
     init {
-        refreshInsights()
         viewModelScope.launch {
             val recent = conversationDao.getMostRecentNow()
             if (recent != null && !recent.archived) {
@@ -354,7 +350,6 @@ class ChatViewModel @Inject constructor(
                         )
                     }
                     refreshArtifacts(id)
-                    refreshInsights()
                     return@launch
                 }
 
@@ -406,14 +401,18 @@ class ChatViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 val partial = lastDelta
                 if (partial.isNotBlank() && conversationId != null) {
-                    messageDao.insert(
-                        AgentMessage(
-                            conversationId = conversationId,
-                            role = AgentMessageRole.ASSISTANT,
-                            content = partial,
-                            status = AgentMessageStatus.CANCELLED,
+                    // Stop pressed: persist the partial even though this coroutine
+                    // is cancelled (a plain suspend insert could be cancelled away).
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        messageDao.insert(
+                            AgentMessage(
+                                conversationId = conversationId,
+                                role = AgentMessageRole.ASSISTANT,
+                                content = partial,
+                                status = AgentMessageStatus.CANCELLED,
+                            )
                         )
-                    )
+                    }
                 }
                 // Cancellation is how Stop works; swallow it after recording the partial.
             } catch (e: Exception) {
@@ -461,7 +460,6 @@ class ChatViewModel @Inject constructor(
                     status = AgentMessageStatus.DONE,
                 )
             )
-            refreshInsights()
         }
     }
 
@@ -476,7 +474,6 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             // copy() drops the old uid (body property), so the restore inserts a fresh row.
             spendsRepository.addSpent(deleted.copy())
-            refreshInsights()
         }
     }
 
@@ -526,7 +523,6 @@ class ChatViewModel @Inject constructor(
                     )
                 )
             }
-            refreshInsights()
         }
     }
 
@@ -535,19 +531,9 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             transactionDao.deleteById(uid)
             undoableUidState.value = null
-            refreshInsights()
         }
     }
 
-    fun refreshInsights() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val txs = transactionDao.getAllNow()
-            val budget = spendsRepository.getBudget().first()
-            val periodStart = spendsRepository.getStartPeriodDate().first().toLocalDate()
-            val periodFinish = spendsRepository.getFinishPeriodDate().first()?.toLocalDate()
-            insightsState.value = InsightsEngine.buildAll(txs, budget, periodStart, LocalDate.now(), periodFinish)
-        }
-    }
 
     fun yearReview() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -555,7 +541,29 @@ class ChatViewModel @Inject constructor(
                 AgentConversation(title = NEW_CHAT_TITLE)
             ).also { selectedId.value = it }
             val year = LocalDate.now().year
-            val review = SpendAggregator.yearReview(transactionDao.getAllNow(), year)
+
+            // Already reviewed this year in this chat? Reopen the existing chart
+            // instead of inserting a duplicate message+artifact on every tap.
+            val existing = messageDao.getForConversation(convId)
+                .lastOrNull {
+                    it.role == AgentMessageRole.ASSISTANT &&
+                        it.content.startsWith("Your $year in review")
+                }
+            if (existing != null) {
+                val specJson = artifactDao.getForConversation(convId)
+                    .firstOrNull { it.messageId == existing.id && it.kind == AgentArtifactKind.CHART }
+                    ?.specJson
+                if (specJson != null) {
+                    refreshArtifacts(convId)
+                    yearReviewChartState.value = specJson
+                    return@launch
+                }
+            }
+
+            // Archived periods count too (same numbers as the chat YEAR_REVIEW tool).
+            val archived = spendsRepository.getAllArchivedTransactions().first()
+                .map { it.toTransaction() }
+            val review = SpendAggregator.yearReview(transactionDao.getAllNow() + archived, year)
             val text = buildString {
                 append("Your $year in review: spent ${moneyStr(review.totalSpent)}, ")
                 append("income ${moneyStr(review.totalIncome)}, ")
@@ -671,7 +679,11 @@ class ChatViewModel @Inject constructor(
 
     private suspend fun refreshArtifacts(conversationId: Long) {
         val artifacts = artifactDao.getForConversation(conversationId)
-        artifactsState.value = artifacts.groupBy { it.messageId }
+        // A slower refresh for a previous chat must not overwrite the current
+        // chat's chart map when the user switches quickly.
+        if (selectedId.value == conversationId) {
+            artifactsState.value = artifacts.groupBy { it.messageId }
+        }
     }
 
     companion object {

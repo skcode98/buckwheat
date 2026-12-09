@@ -24,6 +24,20 @@ class NumberGuardTest {
     }
 
     @Test
+    fun rejectsNumberAttachedToWrongNamedEntry() {
+        // 250.00 exists in the facts (recent transaction) but is NOT Food's total:
+        // attaching it to Food must fail even though the number itself is allowed.
+        val withEntries = JSONObject(facts().toString()).put(
+            "categories",
+            org.json.JSONArray()
+                .put(JSONObject().put("name", "FOOD").put("total", "4606.00")),
+        )
+        assertNull(NumberGuard.guardOrNull("Food was 250.00 this month.", withEntries, null))
+        val ok = "Food was 4606.00 this month."
+        assertEquals(ok, NumberGuard.guardOrNull(ok, withEntries, null))
+    }
+
+    @Test
     fun acceptsNumbersFromContextPack() {
         // The model gets a nested "context" object (period totals, recent txns):
         // numbers inside it must be allowed, numbers outside it still rejected.
