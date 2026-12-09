@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -77,6 +78,22 @@ class LocalAiViewModel @Inject constructor(
     private val installedInfo = MutableStateFlow(InstalledInfo())
     private val downloadState = MutableStateFlow<DownloadUiState>(DownloadUiState.Idle)
     private var downloadJob: Job? = null
+
+    // Only ever exposed as saved/not-saved to the UI — the token itself stays in
+    // DataStore and is read by the download worker, never shown back in a field.
+    val hfTokenSaved: StateFlow<Boolean> = settingsRepository.getHfToken()
+        .map { it.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun saveHfToken(token: String) {
+        viewModelScope.launch {
+            settingsRepository.setHfToken(token)
+            // A fresh token may unblock a gated download: clear the stale 401 text.
+            if (downloadState.value is DownloadUiState.Failed) {
+                downloadState.value = DownloadUiState.Idle
+            }
+        }
+    }
 
     private val deviceSupported: Boolean = DeviceSupport.check(context).supported
 

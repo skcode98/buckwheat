@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +59,8 @@ fun LocalAiSettingsSheet(
     viewModel: LocalAiViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val hfTokenSaved by viewModel.hfTokenSaved.collectAsState()
+    var hfTokenText by remember { mutableStateOf("") }
     val context = LocalContext.current
     val notificationsPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -221,6 +225,45 @@ fun LocalAiSettingsSheet(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
+            }
+
+            // Gated models (Gemma) refuse anonymous downloads (HTTP 401). The user's own
+            // Hugging Face read token unlocks them; it never leaves this phone except
+            // as the Authorization header to huggingface.co itself.
+            SectionTitle(stringResource(R.string.hf_token_title))
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                OutlinedTextField(
+                    value = hfTokenText,
+                    onValueChange = { hfTokenText = it },
+                    label = { Text(stringResource(R.string.hf_token_hint)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (hfTokenSaved) {
+                    Text(
+                        text = stringResource(R.string.hf_token_saved),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.hf_token_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Button(
+                    onClick = {
+                        viewModel.saveHfToken(hfTokenText)
+                        hfTokenText = ""
+                    },
+                    enabled = hfTokenText.isNotBlank(),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(stringResource(R.string.hf_token_save))
+                }
             }
 
             SectionTitle(stringResource(R.string.local_ai_backend_section))

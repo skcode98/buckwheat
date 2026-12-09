@@ -17,10 +17,13 @@ import androidx.work.workDataOf
 import com.danilkinkin.buckwheat.agent.model.LocalModel
 import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.agent.model.ModelStore
+import com.danilkinkin.buckwheat.di.hfTokenStoreKey
+import com.danilkinkin.buckwheat.settingsDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -54,6 +57,7 @@ class ModelDownloader @Inject constructor(
     suspend fun download(
         model: LocalModel,
         wifiOnly: Boolean,
+        authToken: String? = null,
         onProgress: (Float) -> Unit = {},
     ): DownloadOutcome {
         if (modelStore.isInstalled(model)) return DownloadOutcome.AlreadyInstalled
@@ -92,6 +96,9 @@ class ModelDownloader @Inject constructor(
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
+            // Gated models (Gemma) need the user's Hugging Face token. It is sent only
+            // to the initial Hugging Face resolve URL; the CDN redirect is signed.
+            authorizationHeader(authToken)?.let { setRequestProperty("Authorization", it) }
             if (existingBytes > 0) {
                 setRequestProperty("Range", "bytes=$existingBytes-")
                 // If-Range: only append when the upstream file is unchanged since the
@@ -203,15 +210,20 @@ class ModelDownloader @Inject constructor(
             StatFs(dir.absolutePath).availableBytes
         }.getOrDefault(0L)
 
+        // Authorization header for gated Hugging Face models (Gemma). The token is the
+        // user's own HF access token from Settings; blank means anonymous (Qwen works).
+        fun authorizationHeader(token: String?): String? =
+            token?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+
         // Maps an HTTP status to a user-visible failure. 401/403 mean the weights are
         // gated on Hugging Face (Gemma): an anonymous download can never succeed there,
         // so fail fast with instructions instead of retrying silently. 5xx is transient
         // and worth the worker's bounded retries.
         fun httpFailure(code: Int): DownloadOutcome.Failed = when (code) {
             401, 403 -> DownloadOutcome.Failed(
-                "The model server refused the download (HTTP $code): this model is gated and " +
-                    "needs a Hugging Face account. Use the Qwen model instead, or download the " +
-                    ".litertlm file yourself in a browser and tap “Import model file”.",
+                "The model server refused the download (HTTP $code): this model is gated. " +
+                    "Accept its terms on huggingface.co, then paste a Hugging Face token " +
+                    "in Settings below and try again — or use the Qwen model.",
                 retryable = false,
             )
             404 -> DownloadOutcome.Failed(
@@ -280,8 +292,12 @@ class ModelDownloadWorker(
 
         val store = ModelStore(applicationContext)
         val downloader = ModelDownloader(store, applicationContext)
+        // Gated models (Gemma) need the user's Hugging Face token from Settings.
+        val authToken = runCatching {
+            applicationContext.settingsDataStore.data.first()[hfTokenStoreKey]
+        }.getOrNull()
         return try {
-            when (val outcome = downloader.download(model, wifiOnly) { progress ->
+            when (val outcome = downloader.download(model, wifiOnly, authToken) { progress ->
                 setProgressAsync(workDataOf(KEY_PROGRESS to progress))
             }) {
                 is ModelDownloader.DownloadOutcome.Failed ->

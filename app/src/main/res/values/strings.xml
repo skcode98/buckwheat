@@ -739,6 +739,11 @@
   <string name="local_ai_big_context">Larger context</string>
   <string name="local_ai_big_context_desc">4096 tokens instead of 2048. For devices with 8 GB+ RAM.</string>
   <string name="local_ai_pick_model">Choose model file (.litertlm)</string>
+  <string name="hf_token_title">Hugging Face token (for gated models like Gemma)</string>
+  <string name="hf_token_hint">hf_… token (optional, stored only on this phone)</string>
+  <string name="hf_token_save">Save token</string>
+  <string name="hf_token_saved">Token saved on this phone</string>
+  <string name="hf_token_help">Gemma is gated: first accept its terms on its huggingface.co page, create a read token at huggingface.co/settings/tokens, then paste it here and tap Download again. Qwen needs no token.</string>
   <string name="local_ai_year_review">Year in review</string>
   <string name="local_ai_listen">Listen</string>
   <string name="local_ai_voice_hint">Voice input</string>

@@ -62,6 +62,9 @@ val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
 // hides account UI — account rows and transaction account ids are preserved.
 val multiAccountEnabledStoreKey = booleanPreferencesKey("multiAccountEnabled")
 val lastUsedAccountIdStoreKey = longPreferencesKey("lastUsedAccountId")
+// Hugging Face access token for gated model downloads (e.g. Gemma). Stored only in
+// this app's private DataStore on-device; sent as Authorization: Bearer to HF only.
+val hfTokenStoreKey = stringPreferencesKey("hfToken")
 val autoExportEnabledStoreKey = booleanPreferencesKey("autoExportEnabled")
 val recurringAutoApplyModeStoreKey = stringPreferencesKey("recurringAutoApplyMode")
 // Notification auto-capture (Item 1). Off by default: the listener service ignores every
@@ -281,6 +284,10 @@ class SettingsRepository @Inject constructor(
         it[lastUsedAccountIdStoreKey]
     }
 
+    fun getHfToken() = context.settingsDataStore.data.map {
+        it[hfTokenStoreKey] ?: ""
+    }
+
     // How due recurring payments are recorded. Defaults to SILENT to preserve the historical
     // auto-apply behavior until the user opts into Ask/Off from the Recurring Payments sheet.
     fun getRecurringAutoApplyMode() = context.settingsDataStore.data.map {
@@ -395,6 +402,13 @@ class SettingsRepository @Inject constructor(
     suspend fun setLastUsedAccountId(accountId: Long) {
         context.settingsDataStore.edit {
             it[lastUsedAccountIdStoreKey] = accountId
+        }
+    }
+
+    suspend fun setHfToken(token: String) {
+        val trimmed = token.trim()
+        context.settingsDataStore.edit {
+            if (trimmed.isEmpty()) it.remove(hfTokenStoreKey) else it[hfTokenStoreKey] = trimmed
         }
     }
 
