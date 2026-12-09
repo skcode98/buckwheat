@@ -162,7 +162,9 @@ private fun PendingCaptureRow(
             singleLine = true,
         )
         if (accounts.isNotEmpty()) {
-            val effectiveAccountId = accountId ?: accounts.first().id
+            val effectiveAccountId = accountId
+                ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
+                ?: accounts.first().id
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -209,7 +211,7 @@ private fun PendingCaptureRow(
             Button(
                 onClick = {
                     parsedAmount?.let {
-                        onConfirm(it, merchantText, accountId ?: accounts.firstOrNull()?.id, category)
+                        onConfirm(it, merchantText, accountId ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts), category)
                     }
                 },
                 enabled = canConfirm,

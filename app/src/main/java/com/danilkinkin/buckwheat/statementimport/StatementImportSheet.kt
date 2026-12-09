@@ -120,7 +120,9 @@ fun StatementImportSheet(
                         Spacer(Modifier.height(4.dp))
                     }
                     if (multiAccountEnabled && accounts.isNotEmpty()) {
-                        val effectiveAccountId = selectedAccountId ?: accounts.first().id
+                        val effectiveAccountId = selectedAccountId
+                            ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
+                            ?: accounts.first().id
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

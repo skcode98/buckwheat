@@ -181,7 +181,8 @@ fun Wallet(
                             text = numberFormat(
                                 context,
                                 accountBalances[activeAccount.id] ?: activeAccount.initialBalance,
-                                currency,
+                                activeAccount.currencyCode.takeIf { it.isNotBlank() }
+                                    ?.let { ExtendCurrency.getInstance(it) } ?: currency,
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,7 +237,8 @@ fun Wallet(
                                             text = numberFormat(
                                                 context,
                                                 accountBalances[account.id] ?: account.initialBalance,
-                                                currency,
+                                                account.currencyCode.takeIf { it.isNotBlank() }
+                                                    ?.let { ExtendCurrency.getInstance(it) } ?: currency,
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,

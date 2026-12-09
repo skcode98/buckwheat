@@ -200,6 +200,11 @@ class ChatViewModel @Inject constructor(
 
     fun createConversation() {
         viewModelScope.launch {
+            // Reuse the currently open empty chat instead of stacking duplicates.
+            val currentId = selectedId.value
+            if (currentId != null && messageDao.getForConversation(currentId).isEmpty()) {
+                return@launch
+            }
             val id = conversationDao.insert(AgentConversation(title = NEW_CHAT_TITLE))
             selectedId.value = id
         }

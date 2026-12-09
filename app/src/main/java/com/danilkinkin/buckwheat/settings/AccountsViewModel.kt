@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -52,6 +54,28 @@ class AccountsViewModel @Inject constructor(
     fun setDefault(accountId: Long) {
         viewModelScope.launch {
             spendsRepository.setDefaultAccount(accountId)
+        }
+    }
+
+    fun unarchive(account: Account) {
+        viewModelScope.launch {
+            spendsRepository.unarchiveAccount(account.id)
+        }
+    }
+
+    // Recent transfers for audit/delete (transfers deliberately stay out of the
+    // main History totals, so the Accounts sheet is where they are managed).
+    val transfers = spendsRepository.getAllTransactions()
+        .map { txs ->
+            txs.filter { it.type == TransactionType.TRANSFER }
+                .sortedByDescending { it.date }
+                .take(10)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun deleteTransfer(uid: Int) {
+        viewModelScope.launch {
+            spendsRepository.deleteTransfer(uid)
         }
     }
 }

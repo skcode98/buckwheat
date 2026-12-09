@@ -106,24 +106,14 @@ class SpendsRepository @Inject constructor(
         AccountBalances.calculate(accounts, transactions, archived)
     }
 
-    suspend fun getDefaultAccountId(): Long? {
-        val accounts = accountDao.getAllNow()
-        return accounts.firstOrNull { it.isDefault && !it.archived }?.id
-            ?: accounts.minByOrNull { it.id }?.id
-    }
+    suspend fun getDefaultAccountId(): Long? =
+        com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accountDao.getAllNow())
 
     // Pin one account as the default (new spends + null-account legacy rows resolve
-    // here). Exactly one account keeps the flag; archiving the pinned account clears
-    // it implicitly via the lowest-id fallback in getDefaultAccountId/balances.
+    // here). Transactional in the DAO; archiving the pinned account clears the flag
+    // so the lowest-id fallback takes over cleanly.
     suspend fun setDefaultAccount(id: Long) {
-        accountDao.getAllNow().forEach { account ->
-            val shouldBeDefault = account.id == id && !account.archived
-            if (account.isDefault != shouldBeDefault) {
-                accountDao.update(
-                    account.copy(isDefault = shouldBeDefault).also { it.id = account.id }
-                )
-            }
-        }
+        accountDao.setDefaultAccountTx(id)
     }
 
     suspend fun createAccount(
@@ -152,8 +142,20 @@ class SpendsRepository @Inject constructor(
     suspend fun archiveAccount(id: Long): Boolean {
         val active = accountDao.getAllNow().filter { !it.archived }
         if (active.size <= 1) return false
+        val wasDefault = accountDao.getById(id)?.isDefault == true
         accountDao.archiveById(id)
+        if (wasDefault) accountDao.clearDefaults()
         return true
+    }
+
+    suspend fun unarchiveAccount(id: Long) {
+        accountDao.unarchiveById(id)
+    }
+
+    // A mistyped transfer must be removable: deleting the row restores both balances
+    // (balances are derived from rows, so no counter adjustments are needed).
+    suspend fun deleteTransfer(uid: Int) {
+        transactionDao.deleteById(uid)
     }
 
     // Move money between accounts as a single TRANSFER row (value is the amount leaving

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +39,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -621,58 +624,129 @@ private fun ConversationDrawerRow(
     onExport: (Long) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val dateText = remember(conversation.updatedAt) {
         java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT)
             .format(conversation.updatedAt)
     }
-    Column(
-        Modifier
+    Surface(
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
             .fillMaxWidth()
-            .clickable { onSelect(conversation.id) }
-            .padding(vertical = 6.dp),
+            .padding(vertical = 2.dp)
+            .clickable { onSelect(conversation.id) },
     ) {
-        Text(
-            text = (if (conversation.pinned) "📌 " else "") + conversation.title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = dateText,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row {
-            if (!conversation.archived) {
-                TextButton(onClick = { onTogglePin(conversation.id) }) {
-                    Text("Pin", style = MaterialTheme.typography.labelSmall)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = (if (conversation.pinned) "📌 " else "") + conversation.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = dateText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = conversation.title,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    if (!conversation.archived) {
+                        DropdownMenuItem(
+                            text = { Text(if (conversation.pinned) "Unpin" else "Pin") },
+                            onClick = {
+                                menuExpanded = false
+                                onTogglePin(conversation.id)
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (conversation.archived) "Unarchive" else "Archive")
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleArchive(conversation.id)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        onClick = {
+                            menuExpanded = false
+                            onRename(conversation)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Export") },
+                        onClick = {
+                            menuExpanded = false
+                            onExport(conversation.id)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(R.string.screenshot_import_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            confirmDelete = true
+                        },
+                    )
                 }
             }
-            TextButton(onClick = { onToggleArchive(conversation.id) }) {
-                Text(
-                    if (conversation.archived) "Unarchive" else "Archive",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            TextButton(onClick = { onRename(conversation) }) {
-                Text("Rename", style = MaterialTheme.typography.labelSmall)
-            }
-            TextButton(onClick = { onExport(conversation.id) }) {
-                Text("Export", style = MaterialTheme.typography.labelSmall)
-            }
-            TextButton(onClick = { onDelete(conversation.id) }) {
-                Text(
-                    stringResource(R.string.screenshot_import_delete),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
         }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.local_ai_delete_all_chats)) },
+            text = { Text(conversation.title) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(conversation.id)
+                        confirmDelete = false
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.screenshot_import_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.screenshot_import_skip))
+                }
+            },
+        )
     }
 }
 

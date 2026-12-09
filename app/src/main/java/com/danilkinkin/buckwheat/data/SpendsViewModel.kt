@@ -104,6 +104,10 @@ class SpendsViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val accountBalances: StateFlow<Map<Long, BigDecimal>> = spendsRepository.getAccountBalances()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    // Including archived, for name lookups in history (archived spends keep labels).
+    val allAccounts: StateFlow<List<com.danilkinkin.buckwheat.data.entities.Account>> =
+        spendsRepository.getAllAccounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val restedBudgetDistributionMethod: StateFlow<RestedBudgetDistributionMethod> =
         spendsRepository.getRestedBudgetDistributionMethod()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RestedBudgetDistributionMethod.REST)

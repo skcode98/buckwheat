@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.data.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction as RoomTransaction
 import androidx.room.Update
 import com.danilkinkin.buckwheat.data.entities.Account
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,23 @@ interface AccountDao {
 
     @Query("UPDATE accounts SET archived = 1 WHERE id = :id")
     suspend fun archiveById(id: Long)
+
+    @Query("UPDATE accounts SET archived = 0 WHERE id = :id")
+    suspend fun unarchiveById(id: Long)
+
+    @Query("UPDATE accounts SET is_default = 0 WHERE is_default = 1")
+    suspend fun clearDefaults()
+
+    @Query("UPDATE accounts SET is_default = 1 WHERE id = :id AND archived = 0")
+    suspend fun setDefaultById(id: Long)
+
+    // Pinning is atomic: clear-then-set in one Room transaction, so a process death
+    // mid-loop can never leave zero or two defaults.
+    @RoomTransaction
+    suspend fun setDefaultAccountTx(id: Long) {
+        clearDefaults()
+        setDefaultById(id)
+    }
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAll()

@@ -48,13 +48,21 @@ fun AccountSelector(
 
     if (accounts.isEmpty()) return
 
-    val defaultId = accounts.firstOrNull { it.isDefault && !it.archived }?.id
-        ?: accounts.firstOrNull()?.id
+    val defaultId = com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
 
-    LaunchedEffect(accounts, lastUsedId, defaultId) {
-        val target = listOfNotNull(lastUsedId, defaultId)
+    // Preselect only when nothing is chosen yet: overwriting on every accounts/
+    // lastUsed emission could clobber the account of a transaction being edited.
+    // In single-account mode the target is always the default (never last-used).
+    LaunchedEffect(accounts, lastUsedId, defaultId, multiAccountEnabled) {
+        if (editorViewModel.currentAccountId.value != null) return@LaunchedEffect
+        val candidates = if (multiAccountEnabled) {
+            listOfNotNull(lastUsedId, defaultId)
+        } else {
+            listOfNotNull(defaultId)
+        }
+        val target = candidates
             .firstOrNull { id -> accounts.any { it.id == id && !it.archived } }
-        if (target != null && editorViewModel.currentAccountId.value != target) {
+        if (target != null) {
             editorViewModel.currentAccountId.value = target
         }
     }

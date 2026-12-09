@@ -89,8 +89,10 @@ fun History(
     val periodSpends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
     val archivedTransactions by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    val allAccounts by spendsViewModel.allAccounts.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
-    val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
+    // Archived accounts keep their names too (their spends stay labelled in history).
+    val accountNames = remember(allAccounts) { allAccounts.associate { it.id to it.name } }
 
     val rawSourceSpends = if (onlyCategoryKey != null && showAllPeriods) allSpends else periodSpends
     val sourceSpends = remember(rawSourceSpends, amountMin, amountMax) {

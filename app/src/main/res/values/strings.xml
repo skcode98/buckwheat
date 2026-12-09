@@ -805,6 +805,12 @@
   <string name="account_archive_confirm_title">Archive this account?</string>
   <string name="account_archive_confirm_text">Its transactions and balance history stay intact, but it will not be offered for new spends.</string>
   <string name="account_archived_section">Archived</string>
+  <string name="account_unarchive">Unarchive</string>
+  <string name="account_recent_transfers">Recent transfers</string>
+  <string name="account_transfer_confirm_title">Confirm transfer</string>
+  <string name="account_transfer_confirm_text">Move %1$s?</string>
+  <string name="account_last4_invalid">Last 4 digits must be exactly 4 digits</string>
+  <string name="account_transfer_delete_title">Delete this transfer?</string>
   <string name="bulk_selected_count_total">%1$d selected · %2$s</string>
   <string name="bulk_select_all">Select all</string>
   <string name="bulk_set_category">Category</string>

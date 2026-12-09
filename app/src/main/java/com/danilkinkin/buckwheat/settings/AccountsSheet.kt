@@ -45,6 +45,8 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.statementimport.StatementParser
 import java.math.BigDecimal
 
 const val ACCOUNTS_SHEET = "accounts"
@@ -58,6 +60,7 @@ fun AccountsSheet(
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
+    val transfers by viewModel.transfers.collectAsStateWithLifecycle()
 
     var editingId by remember { mutableStateOf<Long?>(null) }
     var nameText by remember { mutableStateOf("") }
@@ -70,6 +73,8 @@ fun AccountsSheet(
     var transferToId by remember { mutableStateOf<Long?>(null) }
     var transferAmountText by remember { mutableStateOf("") }
     var archiveTarget by remember { mutableStateOf<Account?>(null) }
+    var transferDeleteTarget by remember { mutableStateOf<Transaction?>(null) }
+    var showTransferConfirm by remember { mutableStateOf(false) }
     var showForm by remember { mutableStateOf(false) }
 
     fun resetForm() {
@@ -92,8 +97,10 @@ fun AccountsSheet(
         balanceText = account.initialBalance.toPlainString()
     }
 
-    val parsedBalance = balanceText.replace(",", "").trim().toBigDecimalOrNull()
-    val canSave = nameText.isNotBlank() && (balanceText.isBlank() || parsedBalance != null)
+    val parsedBalance = StatementParser.parseStatementAmount(balanceText)
+    val last4Valid = last4Text.isBlank() || last4Text.trim().matches(Regex("""\d{4}"""))
+    val canSave = nameText.isNotBlank() &&
+        (balanceText.isBlank() || parsedBalance != null) && last4Valid
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -182,6 +189,51 @@ fun AccountsSheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            TextButton(onClick = { viewModel.unarchive(account) }) {
+                                Text(stringResource(R.string.account_unarchive))
+                            }
+                        }
+                    }
+                }
+
+                if (transfers.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.account_recent_transfers),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                    )
+                    val accountNamesById = allAccounts.associate { it.id to it.name }
+                    transfers.forEach { transfer ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "${accountNamesById[transfer.accountId] ?: "?"} → " +
+                                        "${accountNamesById[transfer.toAccountId] ?: "?"}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = java.text.DateFormat.getDateInstance(
+                                        java.text.DateFormat.SHORT,
+                                    ).format(transfer.date) +
+                                        " · " + transfer.value.setScale(2).toPlainString(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { transferDeleteTarget = transfer }) {
+                                Text(
+                                    stringResource(R.string.screenshot_import_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                 }
@@ -286,6 +338,10 @@ fun AccountsSheet(
                     value = last4Text,
                     onValueChange = { last4Text = it },
                     label = { Text(stringResource(R.string.account_last4_digits)) },
+                    isError = !last4Valid,
+                    supportingText = {
+                        if (!last4Valid) Text(stringResource(R.string.account_last4_invalid))
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
@@ -356,7 +412,7 @@ fun AccountsSheet(
                 }
                 if (showTransfer) {
                     val parsedTransferAmount =
-                        transferAmountText.replace(",", "").trim().toBigDecimalOrNull()
+                        StatementParser.parseStatementAmount(transferAmountText)
                     val canTransfer = parsedTransferAmount != null &&
                         parsedTransferAmount > BigDecimal.ZERO &&
                         transferFromId != null && transferToId != null &&
@@ -430,15 +486,7 @@ fun AccountsSheet(
                                     Text(stringResource(R.string.cancel))
                                 }
                                 Button(
-                                    onClick = {
-                                        val fromId = transferFromId
-                                        val toId = transferToId
-                                        if (fromId != null && toId != null && parsedTransferAmount != null) {
-                                            viewModel.transfer(fromId, toId, parsedTransferAmount)
-                                        }
-                                        showTransfer = false
-                                        transferAmountText = ""
-                                    },
+                                    onClick = { showTransferConfirm = true },
                                     enabled = canTransfer,
                                     modifier = Modifier.padding(start = 8.dp),
                                 ) {
@@ -471,6 +519,75 @@ fun AccountsSheet(
             },
             dismissButton = {
                 TextButton(onClick = { archiveTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showTransferConfirm) {
+        val fromName = allAccounts.firstOrNull { it.id == transferFromId }?.name ?: "?"
+        val toName = allAccounts.firstOrNull { it.id == transferToId }?.name ?: "?"
+        val amountText = StatementParser.parseStatementAmount(transferAmountText)
+            ?.abs()?.setScale(2)?.toPlainString() ?: transferAmountText
+        AlertDialog(
+            onDismissRequest = { showTransferConfirm = false },
+            title = { Text(stringResource(R.string.account_transfer_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.account_transfer_confirm_text,
+                        "$amountText: $fromName → $toName",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val fromId = transferFromId
+                        val toId = transferToId
+                        val amount = StatementParser.parseStatementAmount(transferAmountText)
+                        if (fromId != null && toId != null && amount != null) {
+                            viewModel.transfer(fromId, toId, amount.abs())
+                        }
+                        showTransferConfirm = false
+                        showTransfer = false
+                        transferAmountText = ""
+                    },
+                ) {
+                    Text(stringResource(R.string.account_transfer))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTransferConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    transferDeleteTarget?.let { transfer ->
+        AlertDialog(
+            onDismissRequest = { transferDeleteTarget = null },
+            title = { Text(stringResource(R.string.account_transfer_delete_title)) },
+            text = {
+                Text(transfer.value.setScale(2).toPlainString())
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteTransfer(transfer.uid)
+                        transferDeleteTarget = null
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.screenshot_import_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { transferDeleteTarget = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
