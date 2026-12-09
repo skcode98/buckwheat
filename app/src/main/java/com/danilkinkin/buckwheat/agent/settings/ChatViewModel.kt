@@ -69,6 +69,13 @@ data class PendingTransactionDraft(
     val isIncome: Boolean,
 )
 
+// Exact transaction targeted by a "delete last spend" request. Nothing is deleted
+// until the user confirms the card naming this row (date/amount/comment visible).
+data class PendingDeleteDraft(
+    val transaction: Transaction,
+    val conversationId: Long,
+)
+
 // Chat state for the on-device agent (plan §8/§13). Messages come from Room as Flows,
 // generation streams through AgentOrchestrator, and the final guarded answer (plus any
 // Kotlin-built chart spec) is persisted before it is shown as complete.
@@ -137,11 +144,20 @@ class ChatViewModel @Inject constructor(
     private val pendingDraftState = MutableStateFlow<PendingTransactionDraft?>(null)
     val pendingDraft: StateFlow<PendingTransactionDraft?> = pendingDraftState
 
+    // Shown inside the draft card when confirm is tapped with invalid fields.
+    private val draftErrorState = MutableStateFlow<String?>(null)
+    val draftError: StateFlow<String?> = draftErrorState
+
+    private val pendingDeleteState = MutableStateFlow<PendingDeleteDraft?>(null)
+    val pendingDelete: StateFlow<PendingDeleteDraft?> = pendingDeleteState
+
     private val undoableUidState = MutableStateFlow<Int?>(null)
     val undoableUid: StateFlow<Int?> = undoableUidState
 
-    private val undoableDeletedState = MutableStateFlow<Transaction?>(null)
-    val undoableDeleted: StateFlow<Transaction?> = undoableDeletedState
+    // Stack of chat-deleted transactions (newest last). A second delete must never
+    // destroy the first one's undo — each Undo tap restores one, newest first.
+    private val undoableDeletedStackState = MutableStateFlow<List<Transaction>>(emptyList())
+    val undoableDeletedStack: StateFlow<List<Transaction>> = undoableDeletedStackState
 
     // Why the last turn produced no assistant message (AI off / not downloaded /
     // failed / rejected). Pure-AI chat: the UI shows this only as a transient
@@ -285,6 +301,7 @@ class ChatViewModel @Inject constructor(
 
                 val draft = IntentRouter.parseAddTransaction(text.lowercase())
                 if (draft != null) {
+                    draftErrorState.value = null
                     pendingDraftState.value = PendingTransactionDraft(
                         amount = draft.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
                         comment = draft.comment,
@@ -318,8 +335,12 @@ class ChatViewModel @Inject constructor(
                             )
                         )
                     } else {
-                        spendsRepository.removeSpent(last)
-                        undoableDeletedState.value = last
+                        // Never delete implicitly: show the exact row in a confirm
+                        // card first (the words "that/last" are ambiguous targets).
+                        pendingDeleteState.value = PendingDeleteDraft(
+                            transaction = last,
+                            conversationId = id,
+                        )
                         val label = listOf(moneyStr(last.value), last.comment.trim())
                             .filter { it.isNotBlank() }
                             .joinToString(" ")
@@ -327,7 +348,7 @@ class ChatViewModel @Inject constructor(
                             AgentMessage(
                                 conversationId = id,
                                 role = AgentMessageRole.ASSISTANT,
-                                content = "Deleted $label.",
+                                content = "I can delete this spend — check it below and tap Delete to confirm. Nothing is deleted yet: $label.",
                                 status = AgentMessageStatus.DONE,
                             )
                         )
@@ -408,23 +429,53 @@ class ChatViewModel @Inject constructor(
 
     fun updateDraft(draft: PendingTransactionDraft?) {
         pendingDraftState.value = draft
+        draftErrorState.value = null
     }
 
     fun cancelDraft() {
         pendingDraftState.value = null
+        draftErrorState.value = null
     }
 
     fun clearUndo() {
         undoableUidState.value = null
-        undoableDeletedState.value = null
+        undoableDeletedStackState.value = emptyList()
+    }
+
+    fun confirmDelete() {
+        val pending = pendingDeleteState.value ?: return
+        val target = pending.transaction
+        viewModelScope.launch(Dispatchers.IO) {
+            spendsRepository.removeSpent(target)
+            undoableDeletedStackState.value =
+                undoableDeletedStackState.value + target
+            pendingDeleteState.value = null
+            val label = listOf(moneyStr(target.value), target.comment.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            messageDao.insert(
+                AgentMessage(
+                    conversationId = pending.conversationId,
+                    role = AgentMessageRole.ASSISTANT,
+                    content = "Deleted $label.",
+                    status = AgentMessageStatus.DONE,
+                )
+            )
+            refreshInsights()
+        }
+    }
+
+    fun cancelDelete() {
+        pendingDeleteState.value = null
     }
 
     fun undoDelete() {
-        val deleted = undoableDeletedState.value ?: return
+        val stack = undoableDeletedStackState.value
+        val deleted = stack.lastOrNull() ?: return
+        undoableDeletedStackState.value = stack.dropLast(1)
         viewModelScope.launch(Dispatchers.IO) {
             // copy() drops the old uid (body property), so the restore inserts a fresh row.
-            spendsRepository.addSpent(deleted.copy(category = deleted.category))
-            undoableDeletedState.value = null
+            spendsRepository.addSpent(deleted.copy())
             refreshInsights()
         }
     }
@@ -432,9 +483,17 @@ class ChatViewModel @Inject constructor(
     // Writes the confirmed draft. Only reachable from the explicit Add tap in the UI.
     fun confirmDraft() {
         val draft = pendingDraftState.value ?: return
-        val amount = draft.amount.replace(',', '.').trim().toBigDecimalOrNull() ?: return
-        if (amount <= BigDecimal.ZERO) return
-        val date = runCatching { LocalDate.parse(draft.date.trim()) }.getOrDefault(LocalDate.now())
+        val amount = IntentRouter.parseMoneyAmount(draft.amount)
+        if (amount == null || amount <= BigDecimal.ZERO) {
+            draftErrorState.value = "Enter a valid amount greater than zero."
+            return
+        }
+        val date = runCatching { LocalDate.parse(draft.date.trim()) }.getOrNull()
+        if (date == null) {
+            draftErrorState.value = "Invalid date — use yyyy-MM-dd."
+            return
+        }
+        draftErrorState.value = null
         viewModelScope.launch(Dispatchers.IO) {
             val scaled = amount.setScale(2, RoundingMode.HALF_UP)
             val txDate = Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
@@ -450,7 +509,8 @@ class ChatViewModel @Inject constructor(
             val insertedUid = transactionDao.getAllNow()
                 .filter {
                     it.type == tx.type && it.value.compareTo(scaled) == 0 &&
-                        it.date == txDate && it.comment == comment
+                        it.date == txDate && it.comment == comment &&
+                        it.category == tx.category && it.accountId == tx.accountId
                 }
                 .maxByOrNull { it.uid }?.uid
             undoableUidState.value = insertedUid

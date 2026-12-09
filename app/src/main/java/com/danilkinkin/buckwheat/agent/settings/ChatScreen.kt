@@ -136,8 +136,10 @@ fun AgentChatSheet(
     }
     val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
     val pendingDraft by viewModel.pendingDraft.collectAsState()
+    val draftError by viewModel.draftError.collectAsState()
+    val pendingDelete by viewModel.pendingDelete.collectAsState()
     val undoableUid by viewModel.undoableUid.collectAsState()
-    val undoableDeleted by viewModel.undoableDeleted.collectAsState()
+    val undoableDeletedStack by viewModel.undoableDeletedStack.collectAsState()
     val yearReviewChart by viewModel.yearReviewChart.collectAsState()
     val listState = rememberLazyListState()
 
@@ -353,10 +355,20 @@ fun AgentChatSheet(
                     }
                     // Inside the list (not pinned below it) so the card scrolls into
                     // view instead of pushing its buttons off the sheet.
+                    if (pendingDelete?.conversationId == selectedId) {
+                        item(key = "pending_delete") {
+                            PendingDeleteCard(
+                                draft = pendingDelete!!,
+                                onConfirm = viewModel::confirmDelete,
+                                onCancel = viewModel::cancelDelete,
+                            )
+                        }
+                    }
                     pendingDraft?.let { draft ->
                         item(key = "pending_draft") {
                             PendingDraftCard(
                                 draft = draft,
+                                error = draftError,
                                 onChange = viewModel::updateDraft,
                                 onConfirm = viewModel::confirmDraft,
                                 onCancel = viewModel::cancelDraft,
@@ -383,13 +395,18 @@ fun AgentChatSheet(
                     }
                 }
             }
-            undoableDeleted?.let {
+            if (undoableDeletedStack.isNotEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
                     Text(
-                        stringResource(R.string.local_ai_deleted),
+                        text = stringResource(R.string.local_ai_deleted) +
+                            if (undoableDeletedStack.size > 1) {
+                                " (${undoableDeletedStack.size})"
+                            } else {
+                                ""
+                            },
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
@@ -723,10 +740,63 @@ private fun MessageBubble(
     }
 }
 
+@Composable
+private fun PendingDeleteCard(
+    draft: PendingDeleteDraft,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val tx = draft.transaction
+    val details = remember(tx) {
+        buildString {
+            append(tx.value.setScale(2).toPlainString())
+            if (tx.comment.isNotBlank()) append(" — ").append(tx.comment)
+            append(" · ")
+            append(
+                java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.MEDIUM,
+                    java.text.DateFormat.SHORT,
+                ).format(tx.date),
+            )
+        }
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                stringResource(R.string.local_ai_delete_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = details,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.local_ai_draft_cancel))
+                }
+                Button(onClick = onConfirm, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(stringResource(R.string.local_ai_delete_confirm))
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PendingDraftCard(
     draft: PendingTransactionDraft,
+    error: String? = null,
     onChange: (PendingTransactionDraft) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
@@ -741,6 +811,21 @@ private fun PendingDraftCard(
                 stringResource(R.string.local_ai_draft_title),
                 style = MaterialTheme.typography.titleSmall,
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                FilterChip(
+                    selected = !draft.isIncome,
+                    onClick = { onChange(draft.copy(isIncome = false)) },
+                    label = { Text(stringResource(R.string.local_ai_draft_expense)) },
+                )
+                FilterChip(
+                    selected = draft.isIncome,
+                    onClick = { onChange(draft.copy(isIncome = true)) },
+                    label = { Text(stringResource(R.string.local_ai_draft_income)) },
+                )
+            }
             Row(Modifier.padding(top = 8.dp)) {
                 OutlinedTextField(
                     value = draft.amount,
@@ -776,6 +861,14 @@ private fun PendingDraftCard(
                         label = { Text(stringResource(category.labelRes)) },
                     )
                 }
+            }
+            if (error != null) {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

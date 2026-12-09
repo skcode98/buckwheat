@@ -178,22 +178,43 @@ object IntentRouter {
     )
 
     private val ADD_TRANSACTION_REGEX = Regex(
-        """^(?:please\s+)?add\s+(?:an?\s+)?(expense|spending|income)?\s*\$?\s*(\d+(?:[.,]\d+)?)\s*(.*)$"""
+        """^(?:please\s+)?add\s+(?:an?\s+)?(expense|spending|income)?\s*[\$₹]?\s*(\d[\d.,]*)\s*(.*)$"""
     )
+
+    // Locale-tolerant money parse shared by chat drafts and their confirm card:
+    // thousands groups ("1,500", "1,234.56") strip commas; a single decimal comma
+    // ("12,50") becomes a decimal point. The old replace(',', '.') turned 1,500
+    // into 1.5 — a 100x wrong draft.
+    internal fun parseMoneyAmount(raw: String): BigDecimal? {
+        var s = raw.trim().trimStart('₹', '$', '€', '£').trim().replace(" ", "")
+        if (s.isEmpty()) return null
+        val normalized = when {
+            Regex("""\d{1,3}(,\d{3})+(\.\d+)?""").matches(s) -> s.replace(",", "")
+            s.count { it == ',' } == 1 && !s.contains('.') -> {
+                val fraction = s.substringAfter(',')
+                if (fraction.length in 1..2) s.replace(',', '.') else s.replace(",", "")
+            }
+            else -> s.replace(",", "")
+        }
+        return normalized.toBigDecimalOrNull()
+    }
 
     // "add 250 groceries yesterday" / "add expense 500 taxi today" / "add income 1000 salary".
     // Amount must be explicit in the user's words; no amount -> no draft (falls through to Q&A).
     internal fun parseAddTransaction(lower: String): AddDraft? {
         val match = ADD_TRANSACTION_REGEX.find(lower.trim()) ?: return null
-        val amount = match.groupValues[2].replace(',', '.').toBigDecimalOrNull() ?: return null
+        val amount = parseMoneyAmount(match.groupValues[2]) ?: return null
         if (amount <= BigDecimal.ZERO) return null
         val comment = match.groupValues[3]
             .replace(Regex("""\b(yesterday|today|tonight|last night|this morning)\b"""), " ")
             .replace(Regex("""^\s*(for|on|at)\s+"""), "")
             .replace(Regex("""\s+"""), " ")
             .trim().trim('.', '?')
+        // Income only from the explicit group or the comment itself ("add 500 salary") —
+        // not from incidental words elsewhere in the sentence. The draft card also
+        // exposes an Expense/Income toggle so the user can always correct this.
         val isIncome = match.groupValues[1] == "income" ||
-            containsAny(lower, "salary", "received", "earned")
+            containsAny(comment, "salary", "received", "earned")
         return AddDraft(
             amount = amount,
             comment = comment.ifBlank { "transaction" },

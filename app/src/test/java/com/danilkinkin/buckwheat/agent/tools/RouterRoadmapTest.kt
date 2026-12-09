@@ -12,6 +12,19 @@ import java.math.BigDecimal
 class RouterRoadmapTest {
 
     @Test
+    fun addThousandsAmountIsNotDividedBy100() {
+        // "1,500" is fifteen hundred, not 1.5 — the old replace(',', '.') bug.
+        val draft = IntentRouter.parseAddTransaction("add 1,500 groceries")
+        assertNotNull(draft)
+        assertEquals(0, BigDecimal("1500").compareTo(draft!!.amount))
+        assertEquals(0, BigDecimal("12.50").compareTo(IntentRouter.parseMoneyAmount("12,50")!!))
+        assertEquals(
+            0,
+            BigDecimal("1234.56").compareTo(IntentRouter.parseMoneyAmount("1,234.56")!!),
+        )
+    }
+
+    @Test
     fun addExpenseParsesAmountCategoryAndIncomeFlag() {
         val draft = IntentRouter.parseAddTransaction("add 250 groceries yesterday")
         assertNotNull(draft)
