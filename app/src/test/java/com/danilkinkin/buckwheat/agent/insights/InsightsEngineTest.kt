@@ -117,11 +117,13 @@ class InsightsEngineTest {
         val finish = LocalDate.of(2026, 8, 30)
         val txs = (1..15).map { tx(LocalDate.of(2026, 8, it), "1000") }
 
-        val alert = InsightsEngine.forecastAlert(txs, BigDecimal("20000"), start, finish, today)
+        val alert = InsightsEngine.forecastAlert(
+            txs, BigDecimal("20000"), start, finish, LocalDate.of(2026, 8, 16),
+        )
 
         assertNotNull(alert)
         assertEquals("Budget forecast", alert!!.title)
-        assertTrue(alert.body.contains("30000.00"))
+        assertTrue(alert.body.contains("over your 20000.00 budget"))
     }
 
     @Test
