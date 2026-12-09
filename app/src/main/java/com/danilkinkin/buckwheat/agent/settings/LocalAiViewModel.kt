@@ -38,7 +38,13 @@ sealed interface DownloadUiState {
 
     // isWaiting=true while WorkManager holds the work ENQUEUED/BLOCKED (e.g. Wi-Fi-only
     // on mobile data): progress stays 0 and the UI must say WHY instead of “0%”.
-    data class Running(val progress: Float, val workId: String, val isWaiting: Boolean = false) : DownloadUiState
+    // modelId attributes progress to the right card (empty during early SAF import).
+    data class Running(
+        val progress: Float,
+        val workId: String,
+        val isWaiting: Boolean = false,
+        val modelId: String = "",
+    ) : DownloadUiState
     data class Failed(val message: String) : DownloadUiState
 }
 
@@ -181,7 +187,8 @@ class LocalAiViewModel @Inject constructor(
     // Install a user-picked .litertlm file (SAF, plan §4). The catalog model is matched
     // by exact byte size; when the catalog carries a sha256 the copy is verified first.
     fun importModelFromUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch(Dispatchers.IO) {
             downloadState.value = DownloadUiState.Running(0f, "saf-import")
             try {
                 val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
@@ -192,6 +199,7 @@ class LocalAiViewModel @Inject constructor(
                     )
                     return@launch
                 }
+                downloadState.value = DownloadUiState.Running(0f, "saf-import", modelId = model.id)
                 val partFile = modelStore.pendingFileFor(model)
                 val copied = context.contentResolver.openInputStream(uri)?.use { input ->
                     partFile.outputStream().use { output -> input.copyTo(output) }
@@ -217,6 +225,9 @@ class LocalAiViewModel @Inject constructor(
                 modelStore.deleteEngineCache()
                 downloadState.value = DownloadUiState.Idle
                 refreshInstalled()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                downloadState.value = DownloadUiState.Idle
+                throw e
             } catch (e: Exception) {
                 downloadState.value = DownloadUiState.Failed(e.message ?: "Import failed")
             }
@@ -294,7 +305,9 @@ class LocalAiViewModel @Inject constructor(
                 val workId = withContext(Dispatchers.IO) {
                     ModelDownloadWorker.enqueue(context, model, wifiOnly)
                 }
-                downloadState.value = DownloadUiState.Running(0f, workId.toString(), isWaiting = true)
+                downloadState.value = DownloadUiState.Running(
+                    0f, workId.toString(), isWaiting = true, modelId = model.id,
+                )
                 ModelDownloadWorker.observe(context, workId).collect { info ->
                     if (info == null) return@collect
                     when {
@@ -306,7 +319,13 @@ class LocalAiViewModel @Inject constructor(
                             val message = info.outputData.getString(ModelDownloadWorker.KEY_ERROR)
                                 ?: "Download failed."
                             restorePreviousSelection()
-                            downloadState.value = DownloadUiState.Failed(message)
+                            // A user-cancelled worker lands here too — that is Idle,
+                            // not an error.
+                            downloadState.value = if (message == "Download cancelled") {
+                                DownloadUiState.Idle
+                            } else {
+                                DownloadUiState.Failed(message)
+                            }
                             refreshInstalled()
                         }
                         info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED -> {
@@ -314,14 +333,20 @@ class LocalAiViewModel @Inject constructor(
                                 info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f),
                                 workId.toString(),
                                 isWaiting = true,
+                                modelId = model.id,
                             )
                         }
                         else -> {
                             val progress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f)
-                            downloadState.value = DownloadUiState.Running(progress, workId.toString())
+                            downloadState.value = DownloadUiState.Running(
+                                progress, workId.toString(), modelId = model.id,
+                            )
                         }
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                downloadState.value = DownloadUiState.Idle
+                throw e
             } catch (e: Exception) {
                 // Enqueue/observe must never crash the settings screen.
                 runCatching { restorePreviousSelection() }
@@ -331,6 +356,18 @@ class LocalAiViewModel @Inject constructor(
     }
 
     fun cancelDownload() {
+        cancelRunningWork()
+        downloadJob?.cancel()
+        downloadState.value = DownloadUiState.Idle
+        // Point selection back at an installed model so chat is not left aiming at
+        // the cancelled (missing) download.
+        viewModelScope.launch {
+            val selected = ModelCatalog.byId(settingsRepository.getLocalAiModelId().first())
+            modelStore.modelToLoad(selected)?.id?.let { settingsRepository.setLocalAiModelId(it) }
+        }
+    }
+
+    private fun cancelRunningWork() {
         val running = downloadState.value as? DownloadUiState.Running ?: return
         // workId is a UUID for WorkManager downloads but the literal "saf-import" during
         // a SAF file import: UUID.fromString("saf-import") throws, which used to crash
@@ -338,26 +375,40 @@ class LocalAiViewModel @Inject constructor(
         runCatching { UUID.fromString(running.workId) }
             .getOrNull()
             ?.let { workId -> runCatching { ModelDownloadWorker.cancel(context, workId) } }
-        downloadJob?.cancel()
-        downloadState.value = DownloadUiState.Idle
     }
 
     fun deleteModel(modelId: String) {
         val model = ModelCatalog.byId(modelId)
         viewModelScope.launch(Dispatchers.IO) {
-            if (uiState.value.selectedModelId == model.id) engine.unload()
+            val running = downloadState.value as? DownloadUiState.Running
+            if (running != null && (running.modelId == model.id || running.modelId.isEmpty())) {
+                cancelRunningWork()
+                downloadJob?.cancel()
+                downloadState.value = DownloadUiState.Idle
+            }
+            val wasSelected = uiState.value.selectedModelId == model.id
+            if (wasSelected) engine.unload()
             modelStore.delete(model)
             modelStore.deleteEngineCache()
+            if (wasSelected) {
+                // Never leave selection pointing at a deleted file: fall back to any
+                // installed model, else the catalog default.
+                val fallback = modelStore.modelToLoad(model)?.id ?: ModelCatalog.default.id
+                settingsRepository.setLocalAiModelId(fallback)
+                downloadState.value = DownloadUiState.Idle
+            }
             refreshInstalled()
         }
     }
 
     fun deleteAllData() {
         viewModelScope.launch(Dispatchers.IO) {
+            cancelRunningWork()
             downloadJob?.cancel()
             engine.unload()
             modelStore.deleteAll()
             conversationDao.deleteAll()
+            settingsRepository.setLocalAiModelId(ModelCatalog.default.id)
             downloadState.value = DownloadUiState.Idle
             refreshInstalled()
         }

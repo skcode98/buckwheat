@@ -69,6 +69,7 @@ fun LocalAiSettingsSheet(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.importModelFromUri(uri) }
     var licenseCandidate by remember { mutableStateOf<LocalModel?>(null) }
+    var deleteModelCandidate by remember { mutableStateOf<LocalModel?>(null) }
     var confirmDeleteChats by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
 
@@ -116,9 +117,11 @@ fun LocalAiSettingsSheet(
             ModelCatalog.all.forEach { model ->
                 val installed = model.id in state.installedModelIds
                 val downloading = (state.download as? DownloadUiState.Running)?.let { running ->
-                    // The running work was enqueued for the selected model; match by checking
-                    // the selected model as well as the progress ownership in the VM state.
-                    running.workId.isNotEmpty() && state.selectedModelId == model.id
+                    // Progress belongs to the model recorded at enqueue time; fall
+                    // back to selection only while a SAF import has no modelId yet.
+                    running.workId.isNotEmpty() &&
+                        (running.modelId == model.id ||
+                            (running.modelId.isEmpty() && state.selectedModelId == model.id))
                 } ?: false
                 val statusText = when {
                     state.engineState is EngineState.Ready &&
@@ -162,7 +165,7 @@ fun LocalAiSettingsSheet(
                             downloading -> TextButton(onClick = viewModel::cancelDownload) {
                                 Text(stringResource(R.string.local_ai_cancel_download))
                             }
-                            installed -> TextButton(onClick = { viewModel.deleteModel(model.id) }) {
+                            installed -> TextButton(onClick = { deleteModelCandidate = model }) {
                                 Text(stringResource(R.string.local_ai_delete_model))
                             }
                             else -> TextButton(onClick = {
@@ -263,6 +266,17 @@ fun LocalAiSettingsSheet(
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
                     Text(stringResource(R.string.hf_token_save))
+                }
+                if (hfTokenSaved) {
+                    TextButton(
+                        onClick = { viewModel.saveHfToken("") },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.hf_token_remove),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
 
@@ -414,6 +428,40 @@ fun LocalAiSettingsSheet(
             },
             dismissButton = {
                 TextButton(onClick = { licenseCandidate = null }) {
+                    Text(stringResource(R.string.screenshot_import_skip))
+                }
+            },
+        )
+    }
+
+    deleteModelCandidate?.let { model ->
+        AlertDialog(
+            onDismissRequest = { deleteModelCandidate = null },
+            title = { Text(stringResource(R.string.local_ai_delete_model_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.local_ai_delete_model_text,
+                        model.displayName,
+                        formatBytes(model.sizeBytes),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteModel(model.id)
+                        deleteModelCandidate = null
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.screenshot_import_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteModelCandidate = null }) {
                     Text(stringResource(R.string.screenshot_import_skip))
                 }
             },
