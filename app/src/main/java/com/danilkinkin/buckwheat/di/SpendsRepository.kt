@@ -349,17 +349,17 @@ class SpendsRepository @Inject constructor(
             )
         }
 
-        // Wipe only the old INCOME marker rows — out-of-period rows (recurring
-        // backfill, CSV imports for a later period) survive archiveCurrentPeriod
-        // and must not be deleted here or the data is lost.
+        // Wipe only the old budget-marker rows — real INCOME (imported salary etc.)
+        // must survive a budget change. Out-of-period rows survive archiveCurrentPeriod.
         transactionDao.getAllNow()
-            .filter { it.type == TransactionType.INCOME }
+            .filter { it.isBudgetMarker }
             .forEach { transactionDao.deleteById(it.uid) }
         transactionDao.insert(
             Transaction(
                 TransactionType.INCOME,
                 newBudget,
                 startDate,
+                isBudgetMarker = true,
             )
         )
 
@@ -429,6 +429,7 @@ class SpendsRepository @Inject constructor(
                     category = tx.category,
                     accountId = tx.accountId,
                     toAccountId = tx.toAccountId,
+                    isBudgetMarker = tx.isBudgetMarker,
                 )
             }
         )
@@ -468,10 +469,13 @@ class SpendsRepository @Inject constructor(
             )
         }
 
-        val incomeTransactions = transactionDao.getAll(TransactionType.INCOME).first()
-        incomeTransactions.forEach { incomeTransaction ->
-            transactionDao.update(incomeTransaction.copy(value = newBudget))
-        }
+        // Only the synthetic budget-marker rows carry the budget amount; real income
+        // (e.g. imported salary) must never be rewritten to the new budget.
+        transactionDao.getAllNow()
+            .filter { it.isBudgetMarker }
+            .forEach { marker ->
+                transactionDao.update(marker.copy(value = newBudget))
+            }
 
         updateDailyBudget(whatBudgetForDay())
     }
@@ -704,7 +708,7 @@ class SpendsRepository @Inject constructor(
     suspend fun importTransactions(
         transactions: List<Transaction>,
         statementMode: Boolean = false,
-    ) {
+    ): Int {
         val existingTxs = transactionDao.getAll().first()
 
         val filtered: List<Transaction> = if (statementMode) {
@@ -718,10 +722,15 @@ class SpendsRepository @Inject constructor(
             fun bump(key: String) {
                 existingCounts[key] = (existingCounts[key] ?: 0) + 1
             }
-            existingTxs.forEach { bump(MerchantCategoryMemory.dayKey(it)) }
-            budgetPeriodDao.getAllArchivedNow().forEach {
-                bump(MerchantCategoryMemory.dayKey(it.toTransaction()))
-            }
+            // Budget-marker rows are synthetic INCOME (not real money movement) and
+            // must never count as existing copies blocking a real import.
+            existingTxs.filter { !it.isBudgetMarker }
+                .forEach { bump(MerchantCategoryMemory.dayKey(it)) }
+            budgetPeriodDao.getAllArchivedNow()
+                .filter { !it.isBudgetMarker }
+                .forEach {
+                    bump(MerchantCategoryMemory.dayKey(it.toTransaction()))
+                }
             transactions.filter { tx ->
                 val key = MerchantCategoryMemory.dayKey(tx)
                 val count = existingCounts[key] ?: 0
@@ -737,14 +746,17 @@ class SpendsRepository @Inject constructor(
             // value, date, comment), dedupe repeated rows within the file itself, and
             // drop day-level duplicates even when timestamps differ by minutes.
             val existingKeys = buildSet {
-                existingTxs.forEach { tx ->
+                existingTxs.filter { !it.isBudgetMarker }.forEach { tx ->
                     add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
                 }
-                budgetPeriodDao.getAllArchivedNow().forEach { tx ->
-                    add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
-                }
+                budgetPeriodDao.getAllArchivedNow()
+                    .filter { !it.isBudgetMarker }
+                    .forEach { tx ->
+                        add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
+                    }
             }
-            val existingDayKeys = existingTxs.map { MerchantCategoryMemory.dayKey(it) }.toSet()
+            val existingDayKeys = existingTxs.filter { !it.isBudgetMarker }
+                .map { MerchantCategoryMemory.dayKey(it) }.toSet()
             val unique = LinkedHashMap<String, Transaction>()
             transactions.forEach { tx ->
                 val key = "${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}"
@@ -756,7 +768,7 @@ class SpendsRepository @Inject constructor(
             }
             unique.values.toList()
         }
-        if (filtered.isEmpty()) return
+        if (filtered.isEmpty()) return 0
 
         // Persist the offline keyword category on any imported row that has none, so the
         // assignment is saved with the data and never needs an AI reload later. Rows without
@@ -791,7 +803,7 @@ class SpendsRepository @Inject constructor(
             // period is set up.
             categorized.forEach { transactionDao.insert(it) }
             categoryAssignmentScheduler.schedule()
-            return
+            return categorized.size
         }
 
         val inPeriod = categorized.filter {
@@ -801,11 +813,17 @@ class SpendsRepository @Inject constructor(
             it.date.before(currentPeriodStart) || it.date.after(currentPeriodFinish)
         }
 
-        inPeriod.forEach { addSpent(it) }
+        // Only SPENT rows go through addSpent() (it adjusts period counters). INCOME
+        // and other rows insert directly — routing salary through addSpent inflated
+        // the spent counter and shrank the session daily budget.
+        inPeriod.filter { it.type == TransactionType.SPENT }.forEach { addSpent(it) }
+        inPeriod.filter { it.type != TransactionType.SPENT }
+            .forEach { transactionDao.insert(it) }
         archiveImported(outOfPeriod)
         // AI categories for the rows keywords couldn't place (both in-period and archived) are
         // assigned in the background — the import itself returns without waiting on the model.
         categoryAssignmentScheduler.schedule()
+        return categorized.size
     }
 
     // Rows that fall outside the active budget period are archived into month buckets
@@ -861,6 +879,7 @@ class SpendsRepository @Inject constructor(
                         category = tx.category,
                         accountId = tx.accountId,
                         toAccountId = tx.toAccountId,
+                        isBudgetMarker = tx.isBudgetMarker,
                     )
                 }
             )

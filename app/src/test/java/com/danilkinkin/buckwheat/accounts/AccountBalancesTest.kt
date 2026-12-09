@@ -32,12 +32,14 @@ class AccountBalancesTest {
         value: String,
         accountId: Long? = null,
         toAccountId: Long? = null,
+        isBudgetMarker: Boolean = false,
     ): Transaction = Transaction(
         type = type,
         value = BigDecimal(value),
         date = Date(1_700_000_000_000L),
         accountId = accountId,
         toAccountId = toAccountId,
+        isBudgetMarker = isBudgetMarker,
     )
 
     private fun archivedTx(
@@ -88,6 +90,20 @@ class AccountBalancesTest {
         // Default = lowest id (5), regardless of list order.
         assertAmount("-42", balances[5])
         assertAmount("0", balances[9])
+    }
+
+    @Test
+    fun budgetMarkerIncomeIsNotRealMoney() {
+        // The synthetic budget-marker INCOME row must never inflate a balance.
+        val balances = AccountBalances.calculate(
+            accounts = listOf(account(1, "100")),
+            transactions = listOf(
+                tx(TransactionType.INCOME, "50000", isBudgetMarker = true),
+                tx(TransactionType.INCOME, "1000", accountId = 1),
+            ),
+        )
+
+        assertAmount("1100", balances[1])
     }
 
     @Test

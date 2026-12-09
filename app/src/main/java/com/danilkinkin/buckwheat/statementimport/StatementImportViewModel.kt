@@ -122,10 +122,11 @@ class StatementImportViewModel @Inject constructor(
         return current.rows.filterIndexed { index, _ -> index !in excludedIndexes.value }
     }
 
-    // Effective account for the import: explicit selection, else the first (default)
-    // account. Null only when no account exists yet, matching legacy transaction rows.
+    // Effective account for the import: explicit selection, else the pinned default
+    // (single resolver shared with balances/editor). Null only when no account exists.
     fun effectiveAccountId(): Long? =
-        selectedAccountId.value ?: accounts.value.firstOrNull()?.id
+        selectedAccountId.value
+            ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts.value)
 
     suspend fun confirm(): Int {
         val rows = selectedRows()
@@ -140,8 +141,8 @@ class StatementImportViewModel @Inject constructor(
                 accountId = accountId,
             )
         }
-        spendsRepository.importTransactions(transactions, statementMode = true)
+        val inserted = spendsRepository.importTransactions(transactions, statementMode = true)
         clear()
-        return transactions.size
+        return inserted
     }
 }

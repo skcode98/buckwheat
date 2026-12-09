@@ -184,7 +184,7 @@ class AgentTools @Inject constructor(
                     TransactionType.INCOME,
                     from.startMillis(),
                     to.endMillis(),
-                )
+                ).filter { !it.isBudgetMarker }
                 val total = SpendAggregator.total(txs)
                 val facts = baseRangeFacts(from, to)
                     .put("totalIncome", total.asMoneyString())
@@ -338,7 +338,7 @@ class AgentTools @Inject constructor(
                     .put("budget", budget.asMoneyString())
                     .put("spentPercent", spent.percentOf(budget))
                 val lastIncomeDate = allTransactions()
-                    .filter { it.type == TransactionType.INCOME }
+                    .filter { it.type == TransactionType.INCOME && !it.isBudgetMarker }
                     .maxOfOrNull { it.date.toLocalDate() }
                 SpendAggregator.nextPayday(lastIncomeDate, today)?.let { payday ->
                     val daysToPayday = ChronoUnit.DAYS.between(today, payday)
@@ -532,7 +532,7 @@ class AgentTools @Inject constructor(
             TransactionType.INCOME,
             from30.startMillis(),
             today.endMillis(),
-        )
+        ).filter { !it.isBudgetMarker }
 
         val categoryArray = JSONArray()
         SpendAggregator.categoryBreakdown(spends30).take(6).forEach { c ->
@@ -676,7 +676,7 @@ class AgentTools @Inject constructor(
             TransactionType.INCOME,
             from.startMillis(),
             today.endMillis(),
-        )
+        ).filter { !it.isBudgetMarker }
         val spent = transactionDao.getAllNow(
             TransactionType.SPENT,
             from.startMillis(),

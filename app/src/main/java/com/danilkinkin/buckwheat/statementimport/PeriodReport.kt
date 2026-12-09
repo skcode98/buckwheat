@@ -46,7 +46,7 @@ fun buildPeriodReportData(
         .filter { it.type == TransactionType.SPENT }
         .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
     val totalIncome = spends
-        .filter { it.type == TransactionType.INCOME }
+        .filter { it.type == TransactionType.INCOME && !it.isBudgetMarker }
         .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 
     return PeriodReportData(
@@ -66,7 +66,10 @@ fun buildPeriodReportData(
         // Transfer and budget-marker rows are not spend/income lines; keep them out of
         // the report listing (totals above already exclude both types).
         transactions = spends
-            .filter { it.type == TransactionType.SPENT || it.type == TransactionType.INCOME }
+            .filter {
+                !it.isBudgetMarker &&
+                    (it.type == TransactionType.SPENT || it.type == TransactionType.INCOME)
+            }
             .map { tx ->
             ReportTransaction(
                 date = tx.date,

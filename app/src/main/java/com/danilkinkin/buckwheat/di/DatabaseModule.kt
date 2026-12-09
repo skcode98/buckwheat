@@ -288,9 +288,31 @@ val AutoMigration21to22: Migration = object : Migration(21, 22) {
     }
 }
 
+// Budget-marker flag (v22 → v23): synthetic budget INCOME rows become distinguishable
+// from real income. Existing markers are tagged by their signature (INCOME + blank
+// comment + null account) — imported salary rows carry a description and survive.
+val AutoMigration22to23: Migration = object : Migration(22, 23) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "ALTER TABLE `transactions` ADD COLUMN `budget_marker` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL(
+            "ALTER TABLE `archived_transactions` ADD COLUMN `budget_marker` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL(
+            "UPDATE `transactions` SET `budget_marker` = 1 " +
+                "WHERE `type` = 'INCOME' AND `comment` = '' AND `account_id` IS NULL"
+        )
+        database.execSQL(
+            "UPDATE `archived_transactions` SET `budget_marker` = 1 " +
+                "WHERE `type` = 'INCOME' AND `comment` = '' AND `account_id` IS NULL"
+        )
+    }
+}
+
 @Database(
     entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class],
-    version = 22,
+    version = 23,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -331,7 +353,7 @@ abstract class DatabaseModule : RoomDatabase() {
             AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9,
             AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13,
             AutoMigration13to14, AutoMigration14to15, AutoMigration15to16, AutoMigration18to19,
-            AutoMigration19to20, AutoMigration20to21, AutoMigration21to22
+            AutoMigration19to20, AutoMigration20to21, AutoMigration21to22, AutoMigration22to23
         )
     }
 }

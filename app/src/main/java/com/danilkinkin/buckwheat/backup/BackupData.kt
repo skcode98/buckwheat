@@ -152,6 +152,7 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
+    .put("isBudgetMarker", isBudgetMarker)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -162,6 +163,7 @@ private fun JSONObject.toTransaction(): Transaction {
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
+        isBudgetMarker = optBoolean("isBudgetMarker"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -201,6 +203,7 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
+    .put("isBudgetMarker", isBudgetMarker)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -212,6 +215,7 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
+        isBudgetMarker = optBoolean("isBudgetMarker"),
     )
     transaction.uid = optInt("uid")
     return transaction

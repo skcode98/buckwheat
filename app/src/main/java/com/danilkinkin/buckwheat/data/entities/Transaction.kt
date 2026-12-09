@@ -46,6 +46,15 @@ data class Transaction(
     // Null for every non-transfer row.
     @ColumnInfo(name = "to_account_id")
     val toAccountId: Long? = null,
+
+    // True only for the synthetic INCOME row setBudget() writes to mark the period
+    // budget. It is NOT real income: excluded from balances, reports and income
+    // totals, and the only rows setBudget/changeBudget may delete or rewrite.
+    // (Before DB v23 these rows were indistinguishable from imported salary —
+    // editing the budget deleted/overwrote real income. Migration tags rows by
+    // their signature: INCOME + blank comment + null account.)
+    @ColumnInfo(name = "budget_marker", defaultValue = "0")
+    val isBudgetMarker: Boolean = false,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }

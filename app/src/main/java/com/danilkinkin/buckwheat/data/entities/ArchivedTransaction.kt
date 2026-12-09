@@ -35,6 +35,8 @@ data class ArchivedTransaction(
     @ColumnInfo(name = "account_id") val accountId: Long? = null,
     // Destination account for TRANSFER rows, preserved on archive (null otherwise).
     @ColumnInfo(name = "to_account_id") val toAccountId: Long? = null,
+    // Budget-marker flag preserved from the original transaction (see Transaction).
+    @ColumnInfo(name = "budget_marker", defaultValue = "0") val isBudgetMarker: Boolean = false,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -48,4 +50,5 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         category = this.category,
         accountId = this.accountId,
         toAccountId = this.toAccountId,
+        isBudgetMarker = this.isBudgetMarker,
     ).also { it.uid = this.uid }
