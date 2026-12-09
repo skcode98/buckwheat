@@ -1,5 +1,11 @@
 # Deep Review — last 3-4 din ki development (7-9 Dec 2026)
 
+> **Status update (9 Dec, later):** User decisions mile aur neeche wale R1-R7 slices implement ho gaye hain:
+> R1 data safety (DB v23 marker flag, import INCOME routing) `00f015a2` · R2 engine mutex/load-await/stale-Ready/classifier allowlist/prefix salvage `4d2726c2` · R3 delete confirm card + undo stack + money parser `90c46a6e` · R4 router word-boundary/priority `73fbf681` · R5 context restriction/compare-archived/guard label maps/follow-up inheritance `a64e95ce` · download lifecycle + accounts recheck + drawer redesign `401ddbb5`, `b2421a0b` · core fixes (date pill, async history, snackbar queue, bulk tx, backup rollback, insights pace, day-31 clamp) `e26340dc`, `019234ee` · CI signed release job + secrets `9918311c`.
+> Decisions applied: template jawab NAHI (pure AI), Hinglish nahi, multi-account default OFF, Gemma card rahega (HF token flow), delete confirm YES, insights notification-only (chat dead compute removed), CI secrets safe tarike se set, editor chips rahenge.
+> Deferred (abhi baaki): Settings search section-gating pura, XLSX per-sheet parser v3 (delimiter sniff/header-row picker), prompt token hard-cap, Gemma SHA pin, compose UI tests, baseline profile generation.
+> Emulator par naya visual pass is session me environment (disk) issues ki wajah se adhoora raha — code compile + targeted tests + CI se verify hai; phone par visual confirm hoga.
+
 Review date: 2026-12-09. Scope: 57 commits (7 Dec ki sham se 9 Dec tak) — Items 1-4, emulator fixes, UI polish A-C, S1-S11, P1-P5 phone fixes, statement-import fixes B1-B8, chat declutter/context pack, pure-AI chat, ChatGPT-style chat, model-selection fallback, HF token, multi-account toggle + improvements.
 
 **Ye sirf review hai. Kuch fix nahi kiya gaya.** Baad me kaam karenge to is file se slices banenge.
