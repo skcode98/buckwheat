@@ -1062,4 +1062,68 @@ class SpendsRepository @Inject constructor(
 
         categoryCapTracker.resyncCategoryCapNotified(transactionForRemove)
     }
+
+    // Bulk removal with the same counter rules as removeSpent, applied ONCE for the
+    // whole batch (aggregated deltas) and one transactional delete — a process
+    // death mid-batch can no longer leave a half-deleted selection behind.
+    suspend fun removeSpendsBulk(transactions: List<Transaction>) {
+        if (transactions.isEmpty()) return
+        val prefs = context.budgetDataStore.data.first()
+        val startPeriodDate = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return
+        val finishPeriodDate = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return
+
+        val today = getCurrentDateUseCase()
+        val lastChangeDailyBudgetDate = prefs[lastChangeDailyBudgetDateStoreKey]
+            ?.let { Date(it) }
+        val foldRanToday = lastChangeDailyBudgetDate !== null &&
+            isSameDay(lastChangeDailyBudgetDate, today)
+
+        val inPeriod = transactions.filter {
+            !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate)
+        }
+        val todayGroup = inPeriod.filter { isSameDay(it.date, today) || !foldRanToday }
+        val previousGroup = inPeriod.filter { !(isSameDay(it.date, today) || !foldRanToday) }
+
+        try {
+            context.budgetDataStore.edit { store ->
+                if (todayGroup.isNotEmpty()) {
+                    val current = store[spentFromDailyBudgetStoreKey]?.toBigDecimal()
+                        ?: BigDecimal.ZERO
+                    val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
+                        ?: BigDecimal.ZERO
+                    val total = todayGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                    val updated = (current - total).coerceAtLeast(BigDecimal.ZERO)
+                    store[spentFromDailyBudgetStoreKey] = updated.toString()
+                    store[overspendNotifiedStoreKey] = updated > dailyBudget
+                }
+                if (previousGroup.isNotEmpty()) {
+                    val spent = store[spentStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+                    val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
+                        ?: BigDecimal.ZERO
+                    val total = previousGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                    val restDays = countDays(finishPeriodDate, today).coerceAtLeast(1)
+                    val spread = total.divide(restDays.toBigDecimal(), 2, RoundingMode.HALF_EVEN)
+                    store[dailyBudgetStoreKey] = (dailyBudget + spread).toString()
+                    store[spentStoreKey] =
+                        (spent - total).coerceAtLeast(BigDecimal.ZERO).toString()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("SpendsRepository", "removeSpendsBulk DataStore update failed", e)
+            context.errorForReport = e.stackTraceToString()
+            return
+        }
+
+        transactionDao.deleteByUids(transactions.map { it.uid })
+        transactions.forEach { categoryCapTracker.resyncCategoryCapNotified(it) }
+    }
+
+    suspend fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?) {
+        if (transactions.isEmpty()) return
+        transactionDao.updateCategoryForUids(transactions.map { it.uid }, category)
+        transactions.forEach { tx ->
+            categoryCapTracker.resyncCategoryCapNotified(tx)
+            categoryCapTracker.checkCategoryCapAlert(tx.copy(category = category))
+        }
+    }
 }

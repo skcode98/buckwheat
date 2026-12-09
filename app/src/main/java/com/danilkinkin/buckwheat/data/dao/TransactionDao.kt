@@ -76,4 +76,16 @@ interface TransactionDao {
         deleteAll()
         insert(*transaction)
     }
+
+    // Bulk delete in ONE Room transaction: a kill mid-loop can no longer leave a
+    // half-deleted selection.
+    @RoomTransaction
+    suspend fun deleteByUids(uids: List<Int>) {
+        uids.forEach { deleteById(it) }
+    }
+
+    @RoomTransaction
+    suspend fun updateCategoryForUids(uids: List<Int>, category: String?) {
+        uids.forEach { updateCategory(it, category) }
+    }
 }

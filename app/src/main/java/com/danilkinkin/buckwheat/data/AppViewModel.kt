@@ -20,6 +20,8 @@ import com.danilkinkin.buckwheat.di.TUTORIAL_STAGE
 import com.danilkinkin.buckwheat.effects.ConfettiController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 data class SystemBarState (
@@ -42,6 +44,11 @@ class AppViewModel @Inject constructor(
 ) : ViewModel() {
 
     val snackbarHostState = SnackbarHostState()
+
+    // Serializes snackbars: a new message waits instead of dismissing the current
+    // one, so an Undo action can never be silently destroyed by a later info toast.
+    private val snackbarMutex = Mutex()
+
     fun showSnackbar(
         message: String,
         actionLabel: String? = null,
@@ -50,15 +57,17 @@ class AppViewModel @Inject constructor(
         snackbarResult: (SnackbarResult) -> Unit = {},
     ) {
         viewModelScope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarMutex.withLock {
+                snackbarHostState.currentSnackbarData?.dismiss()
 
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-                duration = duration,
-            )
+                val result = snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                    duration = duration,
+                )
 
-            snackbarResult(result)
+                snackbarResult(result)
+            }
         }
     }
 

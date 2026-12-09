@@ -46,6 +46,28 @@ class FakeAccountDao : AccountDao {
         }
     }
 
+    override suspend fun unarchiveById(id: Long) {
+        accounts.value = accounts.value.map {
+            if (it.id == id) it.copy(archived = false).also { updated -> updated.id = it.id } else it
+        }
+    }
+
+    override suspend fun clearDefaults() {
+        accounts.value = accounts.value.map {
+            if (it.isDefault) it.copy(isDefault = false).also { updated -> updated.id = it.id } else it
+        }
+    }
+
+    override suspend fun setDefaultById(id: Long) {
+        accounts.value = accounts.value.map {
+            if (it.id == id && !it.archived) {
+                it.copy(isDefault = true).also { updated -> updated.id = it.id }
+            } else {
+                it
+            }
+        }
+    }
+
     override suspend fun deleteAll() {
         accounts.value = emptyList()
     }

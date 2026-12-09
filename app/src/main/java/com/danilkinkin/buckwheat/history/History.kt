@@ -123,23 +123,37 @@ fun History(
         selectedBulkTransactions.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
     }
 
-    val historyList = derivedStateOf {
-        loadHistoryRowsSync(
-            periodSpends = sourceSpends,
-            archivedTransactions = filteredArchivedTransactions,
-            searchQuery = searchQuery,
-            onlyDay = onlyDay,
-            onlyCategoryKey = onlyCategoryKey,
-        )
+    // Rows are grouped/sorted off the main thread (large histories janked in
+    // composition before); amount filters also search archived periods.
+    val historyRows by produceState(
+        initialValue = emptyList(),
+        sourceSpends,
+        filteredArchivedTransactions,
+        searchQuery,
+        onlyDay,
+        onlyCategoryKey,
+        amountMin,
+        amountMax,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            loadHistoryRowsSync(
+                periodSpends = sourceSpends,
+                archivedTransactions = filteredArchivedTransactions,
+                searchQuery = searchQuery,
+                onlyDay = onlyDay,
+                onlyCategoryKey = onlyCategoryKey,
+                includeArchived = amountMin != null || amountMax != null,
+            )
+        }
     }
 
-    LaunchedEffect(historyList.value) {
+    LaunchedEffect(historyRows) {
         val pruned = BulkSelection.prune(selectedUids, selectableUids)
         if (pruned != selectedUids) selectedUids = pruned
     }
 
-    val visibleSelectableUids = remember(historyList.value, selectableUids) {
-        historyList.value.flatMap { it.transactions }
+    val visibleSelectableUids = remember(historyRows, selectableUids) {
+        historyRows.flatMap { it.transactions }
             .filter { it.uid in selectableUids }
             .map { it.uid }
     }
@@ -156,7 +170,7 @@ fun History(
         onDispose {
             appViewModel.lockSwipeable.value = false
 
-            if (historyList.value.isNotEmpty() && isUserTrySwipe) {
+            if (historyRows.isNotEmpty() && isUserTrySwipe) {
                 appViewModel.passTutorial(TUTORS.SWIPE_EDIT_SPENT)
             }
 
@@ -168,7 +182,7 @@ fun History(
         animationSpec = TweenSpec(250),
     )
 
-    val animatedList = updateAnimatedItemsState(newList = historyList.value)
+    val animatedList = updateAnimatedItemsState(newList = historyRows)
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -350,7 +364,7 @@ fun History(
                 }
             }
 
-            if (historyList.value.isEmpty()) {
+            if (historyRows.isEmpty()) {
                 NoSpends(Modifier.weight(1f))
             }
         }
@@ -471,6 +485,7 @@ internal fun composeHistoryRows(
     searchQuery: String,
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
+    includeArchived: Boolean = false,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> {
     val searching = searchQuery.isNotBlank()
@@ -490,7 +505,7 @@ internal fun composeHistoryRows(
                 )
             }
         }
-        if (searching || onlyCategoryKey != null) {
+        if (searching || onlyCategoryKey != null || includeArchived) {
             archivedTransactions.forEach { tx ->
                 if (tx.type == TransactionType.SPENT) {
                     add(
@@ -536,6 +551,7 @@ internal fun loadHistoryRowsSync(
     searchQuery: String,
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
+    includeArchived: Boolean = false,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> {
     return composeHistoryRows(
@@ -544,6 +560,7 @@ internal fun loadHistoryRowsSync(
         searchQuery = searchQuery,
         onlyDay = onlyDay,
         onlyCategoryKey = onlyCategoryKey,
+        includeArchived = includeArchived,
         toDay = toDay,
     )
 }
@@ -555,6 +572,7 @@ internal suspend fun loadHistoryRows(
     searchQuery: String,
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
+    includeArchived: Boolean = false,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> = withContext(dispatcher) {
     loadHistoryRowsSync(
@@ -563,6 +581,7 @@ internal suspend fun loadHistoryRows(
         searchQuery = searchQuery,
         onlyDay = onlyDay,
         onlyCategoryKey = onlyCategoryKey,
+        includeArchived = includeArchived,
         toDay = toDay,
     )
 }

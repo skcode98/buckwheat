@@ -62,7 +62,11 @@ fun BackupRestoreSetting(
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            // SAF cancelled: never keep a typed password around for the next export.
+            pendingPassword = ""
+            return@rememberLauncherForActivityResult
+        }
 
         // Export + encryption (PBKDF2) can take seconds on slow devices; keep all of it
         // (and the write) off the main thread to avoid ANR.
@@ -90,6 +94,7 @@ fun BackupRestoreSetting(
                 context.errorForReport = e.stackTraceToString()
                 appViewModel.showSnackbar(snackBarBackupFailed)
             } finally {
+                pendingPassword = ""
                 isExporting = false
             }
         }

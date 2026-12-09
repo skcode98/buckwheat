@@ -28,7 +28,13 @@ fun DateTimeEditPill(
     editorViewModel: EditorViewModel = hiltViewModel(),
     spendsViewModel: SpendsViewModel = hiltViewModel(),
 ) {
-    var cachedDate by remember { mutableStateOf(editorViewModel.currentDate) }
+    // Resync when a transaction edit starts (stage flips to EDIT_SPENT) or a fresh
+    // spend begins — otherwise the pill keeps showing the previously cached date
+    // and picking a time would overwrite the edited row's date with today.
+    val stage by editorViewModel.stage.collectAsStateWithLifecycle()
+    var cachedDate by remember(stage, editorViewModel.editedTransaction?.uid) {
+        mutableStateOf(editorViewModel.currentDate)
+    }
     var isPickTime by remember { mutableStateOf(false) }
     var isPickDate by remember { mutableStateOf(false) }
 

@@ -239,6 +239,9 @@ fun RecurringPaymentsSheet(
                                         text = stringResource(
                                             R.string.recurring_suggestion_occurrences,
                                             suggestion.occurrences,
+                                        ) + " · " + stringResource(
+                                            R.string.recurring_suggestion_day,
+                                            suggestion.dayOfMonth,
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),

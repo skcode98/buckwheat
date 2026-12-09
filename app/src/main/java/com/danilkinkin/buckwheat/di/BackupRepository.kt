@@ -27,6 +27,8 @@ import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_HOUR
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_MINUTE
+import com.danilkinkin.buckwheat.agent.insights.InsightsWorker
+import com.danilkinkin.buckwheat.notifications.AutoExportScheduler
 import com.danilkinkin.buckwheat.notifications.DailyBudgetReminderScheduler
 import com.danilkinkin.buckwheat.notifications.OnTrackAlertScheduler
 import com.danilkinkin.buckwheat.notifications.PeriodFinishScheduler
@@ -85,6 +87,39 @@ class BackupRepository @Inject constructor(
     suspend fun restoreBackup(json: String): Boolean {
         val backup = parseBackupData(json) ?: return false
 
+        // Snapshot current prefs first: preferences are applied BEFORE the DB wipe,
+        // and rolled back from this snapshot if either step fails, so a failed
+        // restore never leaves new prefs over old data (or vice versa).
+        val oldBudgetPrefs = context.budgetDataStore.data.first()
+        val oldSettingsPrefs = context.settingsDataStore.data.first()
+
+        try {
+            context.budgetDataStore.edit { prefs ->
+                prefs.clear()
+                prefs.applyBackupMap(backup.budgetPreferences)
+            }
+            context.settingsDataStore.edit { prefs ->
+                prefs.clear()
+                prefs.applyBackupMap(backup.settingsPreferences)
+                // Never let a (possibly crafted) backup re-enable the app lock: the PIN hash is
+                // stripped on export, so restoring the flags could lock the user out.
+                prefs.remove(appLockEnabledStoreKey)
+                prefs.remove(appLockPinHashStoreKey)
+                prefs.remove(appLockBiometricEnabledStoreKey)
+                prefs.remove(appLockFailedAttemptsStoreKey)
+                prefs.remove(appLockLockoutUntilStoreKey)
+                prefs.remove(appLockBiometricIvStoreKey)
+                prefs.remove(appLockBiometricSecretStoreKey)
+                prefs.remove(appLockSmartTimeoutEnabledStoreKey)
+                prefs.remove(appLockSmartTimeoutSecondsStoreKey)
+                prefs.remove(appLockLastBackgroundTimeStoreKey)
+            }
+        } catch (e: Exception) {
+            Log.e("BackupRepository", "Preference restore failed, rolling back", e)
+            rollbackPrefs(oldBudgetPrefs, oldSettingsPrefs)
+            return false
+        }
+
         // Wipe current data first. Deleting budget_periods cascades to archived_transactions
         // via the FK, so no explicit archived delete is needed. The whole wipe + reinsert
         // runs in a single Room transaction so a mid-restore failure rolls back cleanly
@@ -122,28 +157,8 @@ class BackupRepository @Inject constructor(
             }
         } catch (e: Exception) {
             Log.e("BackupRepository", "Database restore failed, keeping previous data", e)
+            rollbackPrefs(oldBudgetPrefs, oldSettingsPrefs)
             return false
-        }
-
-        context.budgetDataStore.edit { prefs ->
-            prefs.clear()
-            prefs.applyBackupMap(backup.budgetPreferences)
-        }
-        context.settingsDataStore.edit { prefs ->
-            prefs.clear()
-            prefs.applyBackupMap(backup.settingsPreferences)
-            // Never let a (possibly crafted) backup re-enable the app lock: the PIN hash is
-            // stripped on export, so restoring the flags could lock the user out.
-            prefs.remove(appLockEnabledStoreKey)
-            prefs.remove(appLockPinHashStoreKey)
-            prefs.remove(appLockBiometricEnabledStoreKey)
-            prefs.remove(appLockFailedAttemptsStoreKey)
-            prefs.remove(appLockLockoutUntilStoreKey)
-            prefs.remove(appLockBiometricIvStoreKey)
-            prefs.remove(appLockBiometricSecretStoreKey)
-            prefs.remove(appLockSmartTimeoutEnabledStoreKey)
-            prefs.remove(appLockSmartTimeoutSecondsStoreKey)
-            prefs.remove(appLockLastBackgroundTimeStoreKey)
         }
 
         // The reminder alarm survives neither DataStore changes nor the DB wipe, so re-arm it
@@ -208,7 +223,42 @@ class BackupRepository @Inject constructor(
             SpendDigestScheduler.cancel(context)
         }
 
+        // Re-arm period-end auto-export (mirrors ReminderBootReceiver).
+        val autoExportEnabled = restoredSettings[autoExportEnabledStoreKey] ?: false
+        if (autoExportEnabled) {
+            val finishDateMillis = context.budgetDataStore.data.first()[finishPeriodDateStoreKey]
+            if (finishDateMillis != null && finishDateMillis > Date().time) {
+                AutoExportScheduler.schedule(context, Date(finishDateMillis))
+            }
+        }
+
+        // Re-arm the weekly insights worker from restored settings.
+        val insightsEnabled = restoredSettings[localAiInsightsEnabledStoreKey] ?: false
+        if (insightsEnabled) {
+            InsightsWorker.enqueue(context)
+        } else {
+            InsightsWorker.cancel(context)
+        }
+
         return true
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun rollbackPrefs(oldBudgetPrefs: Preferences, oldSettingsPrefs: Preferences) {
+        runCatching {
+            context.budgetDataStore.edit { prefs ->
+                prefs.clear()
+                oldBudgetPrefs.asMap().forEach { (key, value) ->
+                    prefs[key as Preferences.Key<Any?>] = value
+                }
+            }
+            context.settingsDataStore.edit { prefs ->
+                prefs.clear()
+                oldSettingsPrefs.asMap().forEach { (key, value) ->
+                    prefs[key as Preferences.Key<Any?>] = value
+                }
+            }
+        }
     }
 }
 

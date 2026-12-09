@@ -323,11 +323,11 @@ class SpendsViewModel @Inject constructor(
     }
 
     fun removeSpentBulk(transactionsForRemove: List<Transaction>) {
+        // Publish the undo batch BEFORE mutating, so even a failure mid-removal
+        // leaves a restorable record of what was selected.
+        lastRemovedBatch.value = transactionsForRemove
         viewModelScope.launch {
-            transactionsForRemove.forEach {
-                spendsRepository.removeSpent(it, silent = true)
-            }
-            lastRemovedBatch.value = transactionsForRemove
+            spendsRepository.removeSpendsBulk(transactionsForRemove)
         }
     }
 
@@ -341,9 +341,7 @@ class SpendsViewModel @Inject constructor(
 
     fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?) {
         viewModelScope.launch {
-            transactions.forEach {
-                spendsRepository.setSpentCategory(it, category)
-            }
+            spendsRepository.setSpentCategoryBulk(transactions, category)
         }
     }
 
@@ -494,27 +492,24 @@ class SpendsViewModel @Inject constructor(
         var guard = 0
         val maxBackfillDays = 366
         val dueTransactions: MutableList<Transaction> = mutableListOf()
+        // One shared clamp rule everywhere (UI text, SafeToSpend reserve, charging):
+        // a day-31 template is due on the last day of shorter months.
+        val enabledTemplates = recurringDao.getAllNow().filter { it.enabled }
         while (cursor.time < today.time && guard < maxBackfillDays) {
             val calendar = Calendar.getInstance().apply { time = cursor }
             val maxDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
             val currentDayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
 
-            // Get all templates due on the current day of month
-            val dueTemplates = recurringDao.getDueOnDay(currentDayOfMonth)
-            if (dueTemplates.isNotEmpty()) {
-                dueTemplates.forEach { template ->
-                    // Only charge if the template's dayOfMonth exists in this month
-                    // (e.g., don't charge day 31 in April which only has 30 days)
-                    if (template.dayOfMonth <= maxDay) {
-                        dueTransactions += Transaction(
-                            type = TransactionType.SPENT,
-                            value = template.amount,
-                            date = Date(cursor.time),
-                            comment = template.comment,
-                        )
-                    }
+            enabledTemplates
+                .filter { minOf(it.dayOfMonth, maxDay) == currentDayOfMonth }
+                .forEach { template ->
+                    dueTransactions += Transaction(
+                        type = TransactionType.SPENT,
+                        value = template.amount,
+                        date = Date(cursor.time),
+                        comment = template.comment,
+                    )
                 }
-            }
             calendar.add(Calendar.DAY_OF_YEAR, 1)
             cursor = calendar.time
             guard++

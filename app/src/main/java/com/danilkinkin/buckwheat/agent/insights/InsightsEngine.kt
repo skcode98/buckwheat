@@ -93,6 +93,7 @@ object InsightsEngine {
         budget: BigDecimal?,
         periodStart: LocalDate?,
         today: LocalDate,
+        periodFinish: LocalDate? = null,
     ): Insight? {
         val monday = today.minusDays(today.dayOfWeek.value - 1L)
         val weekSpends = SpendAggregator.spends(transactions).filter { tx ->
@@ -115,8 +116,12 @@ object InsightsEngine {
             1
         }
         val paceText = if (budget != null && periodStart != null && daysElapsed > 0) {
+            // Real period length when the finish is known; 30 is only a fallback.
+            val totalDays = periodFinish?.let {
+                (ChronoUnit.DAYS.between(periodStart, it) + 1).coerceAtLeast(daysElapsed)
+            } ?: 30L
             val expected = budget.multiply(BigDecimal(daysElapsed))
-                .divide(BigDecimal(30), 2, RoundingMode.HALF_UP)
+                .divide(BigDecimal(totalDays), 2, RoundingMode.HALF_UP)
             if (periodSpent > expected) {
                 " You are ahead of pace (${money(periodSpent)} spent vs about ${money(expected)} expected by now)."
             } else {
@@ -143,12 +148,15 @@ object InsightsEngine {
     ): Insight? {
         if (budget == null || periodStart == null || periodFinish == null) return null
         if (budget <= BigDecimal.ZERO || periodFinish.isBefore(periodStart)) return null
+        // A finished period must not keep warning "at the current pace".
+        if (today.isAfter(periodFinish)) return null
         val totalDays = ChronoUnit.DAYS.between(periodStart, periodFinish) + 1
         val elapsedDays = ChronoUnit.DAYS.between(periodStart, today) + 1
         if (elapsedDays < 3 || elapsedDays * 100 < totalDays * 30) return null
         val forecast = SpendForecastCalculator.calculateForecast(
             transactions, periodStart, periodFinish, today,
         )
+        if (forecast.confidence.equals("low", ignoreCase = true)) return null
         if (forecast.projectedTotal <= budget) return null
         val over = forecast.projectedTotal - budget
         return Insight(
@@ -169,7 +177,7 @@ object InsightsEngine {
         anomalies(transactions, today) + priceRises(transactions) +
             listOfNotNull(
                 forecastAlert(transactions, budget, periodStart, periodFinish, today),
-                weeklyDigest(transactions, budget, periodStart, today),
+                weeklyDigest(transactions, budget, periodStart, today, periodFinish),
             )
 
     private fun money(value: BigDecimal): String =
