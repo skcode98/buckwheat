@@ -2,6 +2,7 @@ import java.util.Properties
 
 // Release signing credentials. Kept out of the repo (see .gitignore): if keystore.properties
 // is missing, release builds fall back to the debug key so local/test builds still work.
+// A PARTIAL properties file fails fast with a clear error instead of an NPE cast crash.
 val keystoreProperties =
     Properties().apply {
         val file = rootProject.file("keystore.properties")
@@ -9,6 +10,15 @@ val keystoreProperties =
             load(file.inputStream())
         }
     }
+val requiredSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+if (keystoreProperties.isNotEmpty()) {
+    val missing = requiredSigningKeys.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    require(missing.isEmpty()) {
+        "keystore.properties is missing required keys: ${missing.joinToString(", ")}. " +
+            "Provide all of storeFile/storePassword/keyAlias/keyPassword, or delete the file " +
+            "to fall back to the debug key for local builds."
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
