@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,15 +65,32 @@ class LocalLlmEngine @Inject constructor(
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
     val state = _state.asStateFlow()
 
-    private var engine: Engine? = null
-    private var loadedModelId: String? = null
-    private var loadedContextCap: Int = 0
-    private var activeConversation: Conversation? = null
+    // Serializes load/unload lifecycle transitions. Generation itself does not hold
+    // this lock (it would deadlock with cancel), but engine/conversation references
+    // are only swapped under stateLock, and unload cancels any active conversation
+    // before closing the engine — no native engine is closed under a live section
+    // without first cancelling it, and two loads can never leak a second engine.
+    private val lifecycleLock = Mutex()
+    private val stateLock = Any()
+
+    @Volatile private var engine: Engine? = null
+    @Volatile private var loadedModelId: String? = null
+    @Volatile private var loadedContextCap: Int = 0
+    @Volatile private var loadedBackend: AgentBackend? = null
+    @Volatile private var activeConversation: Conversation? = null
 
     suspend fun load(
         model: LocalModel,
         backendPreference: AgentBackend = AgentBackend.AUTO,
         bigContext: Boolean = false,
+    ): EngineState = lifecycleLock.withLock {
+        loadLocked(model, backendPreference, bigContext)
+    }
+
+    private suspend fun loadLocked(
+        model: LocalModel,
+        backendPreference: AgentBackend,
+        bigContext: Boolean,
     ): EngineState {
         val contextCap = if (bigContext) {
             minOf(model.contextTokens, 4096)
@@ -79,13 +98,17 @@ class LocalLlmEngine @Inject constructor(
             minOf(model.contextTokens, 2048)
         }
         if (!modelStore.isInstalled(model)) {
-            unload()
+            unloadLocked()
             return EngineState.NotDownloaded.also { _state.value = it }
         }
 
-        if (engine != null && loadedModelId == model.id && loadedContextCap == contextCap) return _state.value
+        val alreadyLoaded = synchronized(stateLock) {
+            engine != null && loadedModelId == model.id &&
+                loadedContextCap == contextCap && loadedBackend == backendPreference
+        }
+        if (alreadyLoaded) return _state.value
 
-        unload()
+        unloadLocked()
         _state.value = EngineState.Loading(model.id)
 
         val started = System.currentTimeMillis()
@@ -114,9 +137,12 @@ class LocalLlmEngine @Inject constructor(
                 val newEngine = Engine(config)
                 newEngine.initialize()
 
-                engine = newEngine
-                loadedModelId = model.id
-                loadedContextCap = contextCap
+                synchronized(stateLock) {
+                    engine = newEngine
+                    loadedModelId = model.id
+                    loadedContextCap = contextCap
+                    loadedBackend = backendPreference
+                }
                 EngineState.Ready(
                     modelId = model.id,
                     loadMillis = System.currentTimeMillis() - started,
@@ -124,7 +150,7 @@ class LocalLlmEngine @Inject constructor(
                 ).also { _state.value = it }
             } catch (e: Throwable) {
                 Log.e(TAG, "Engine failed to load ${model.id}", e)
-                unload()
+                unloadLocked()
                 EngineState.Error(e.message ?: e::class.java.simpleName).also { _state.value = it }
             }
         }
@@ -140,12 +166,13 @@ class LocalLlmEngine @Inject constructor(
         // answers here are one short paragraph over an already-computed fact sheet, so
         // thinking is off unless a caller asks for it.
         enableThinking: Boolean = false,
+        temperature: Double = 0.3,
     ): Flow<GenerationChunk> = flow {
-        val eng = engine ?: error("Model is not loaded")
+        val eng = synchronized(stateLock) { engine } ?: error("Model is not loaded")
         val conversation = eng.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(systemInstruction),
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature),
                 maxOutputToken = maxOutputTokens,
                 thinkingConfig = ThinkingConfig(
                     enableThinking = enableThinking,
@@ -153,7 +180,7 @@ class LocalLlmEngine @Inject constructor(
                 ),
             ),
         )
-        activeConversation = conversation
+        synchronized(stateLock) { activeConversation = conversation }
         try {
             var accumulated = ""
             var seen = 0
@@ -180,22 +207,40 @@ class LocalLlmEngine @Inject constructor(
                 if (delta.isNotEmpty()) emit(GenerationChunk(delta = delta, full = accumulated))
             }
         } finally {
-            activeConversation = null
+            synchronized(stateLock) {
+                if (activeConversation === conversation) activeConversation = null
+            }
             runCatching { conversation.close() }
         }
     }.flowOn(Dispatchers.Default)
 
     fun cancel() {
-        runCatching { activeConversation?.cancelProcess() }
+        val conversation = synchronized(stateLock) { activeConversation }
+        runCatching { conversation?.cancelProcess() }
     }
 
-    fun unload() {
-        runCatching { activeConversation?.close() }
-        activeConversation = null
-        runCatching { engine?.close() }
-        engine = null
-        loadedModelId = null
-        loadedContextCap = 0
+    suspend fun unload() {
+        lifecycleLock.withLock { unloadLocked() }
+    }
+
+    // Caller must hold lifecycleLock (load path) or go through unload().
+    private fun unloadLocked() {
+        val conversationToCancel: Conversation?
+        val engineToClose: Engine?
+        synchronized(stateLock) {
+            conversationToCancel = activeConversation
+            engineToClose = engine
+            activeConversation = null
+            engine = null
+            loadedModelId = null
+            loadedContextCap = 0
+            loadedBackend = null
+        }
+        // Cancel first so an in-flight generation unwinds before the native engine
+        // closes under it.
+        runCatching { conversationToCancel?.cancelProcess() }
+        runCatching { conversationToCancel?.close() }
+        runCatching { engineToClose?.close() }
         if (_state.value !is EngineState.Error) _state.value = EngineState.Idle
     }
 

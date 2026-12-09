@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -370,7 +371,11 @@ class ChatViewModel @Inject constructor(
                                 )
                             }
                             if (event.answer.usedModel) {
-                                val modelId = settingsRepository.getLocalAiModelId().first()
+                                // Record the model that actually answered (fallback may
+                                // differ from the selected one, e.g. Qwen for Gemma).
+                                val readyModelId = (engine.state.value as? EngineState.Ready)?.modelId
+                                val modelId = readyModelId
+                                    ?: settingsRepository.getLocalAiModelId().first()
                                 conversationDao.setModelId(id, ModelCatalog.byId(modelId).id)
                             }
                         }
@@ -556,16 +561,27 @@ class ChatViewModel @Inject constructor(
 
     private suspend fun loadEngineIfNeeded() {
         if (!settingsRepository.isLocalAiEnabled().first()) return
-        val current = engine.state.value
-        if (current is EngineState.Ready || current is EngineState.Loading) return
         val selected = ModelCatalog.byId(settingsRepository.getLocalAiModelId().first())
         // Fall back to any installed model: a failed download of the selected model
         // (e.g. gated Gemma) must not leave chat pointing at a missing file while a
         // usable model (Qwen) is downloaded.
         val model = modelStore.modelToLoad(selected)
-        if (model == null) {
-            // Sets EngineState.NotDownloaded so the unavailable path stays honest.
-            engine.load(selected)
+            ?: run {
+                // Sets EngineState.NotDownloaded so the unavailable path stays honest.
+                engine.load(selected)
+                return
+            }
+
+        val current = engine.state.value
+        if (current is EngineState.Loading) {
+            // A prewarm load is already running (chat just opened): wait for it
+            // instead of failing this turn with MODEL_NOT_READY.
+            withTimeoutOrNull(LOAD_AWAIT_TIMEOUT_MS) {
+                engine.state.first {
+                    it is EngineState.Ready || it is EngineState.Error ||
+                        it is EngineState.NotDownloaded || it is EngineState.Idle
+                }
+            }
             return
         }
         if (current is EngineState.Error &&
@@ -607,5 +623,6 @@ class ChatViewModel @Inject constructor(
         private const val NEW_CHAT_TITLE = "New chat"
         private const val MAX_TITLE_CHARS = 40
         private const val LOAD_FAILURE_COOLDOWN_MS = 120_000L
+        private const val LOAD_AWAIT_TIMEOUT_MS = 120_000L
     }
 }

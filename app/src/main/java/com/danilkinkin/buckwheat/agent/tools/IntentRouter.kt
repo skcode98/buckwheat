@@ -54,14 +54,22 @@ object IntentRouter {
     private val LAST_N_DAYS = Regex("""last\s+(\d+)\s+days?""")
 
     // Parses a model classification reply into an intent (plan §7 hybrid fallback).
-    // Only the intent key is taken from the model; date slots are never trusted from it.
-    // Returns null when the reply contains no known non-GENERAL intent key.
+    // Strict: the whole reply (trimmed, punctuation-stripped) must be exactly one
+    // read-only intent key. Prose replies, negations ("not BUDGET_STATUS, it's X"),
+    // multi-key replies and write intents are all rejected — enum-order guessing
+    // previously turned "not BUDGET_STATUS" into BUDGET_STATUS.
     fun parseIntentKey(reply: String): AgentIntent? {
-        val upper = reply.uppercase()
-        return AgentIntent.entries.firstOrNull { intent ->
-            intent != AgentIntent.GENERAL && Regex("""\b${intent.name}\b""").containsMatchIn(upper)
-        }
+        val candidate = reply.trim().uppercase().trim('.', '!', '?', '"', '\'', '`')
+        if (candidate.isEmpty() || candidate.contains('\n') || candidate.contains(' ')) return null
+        return AgentIntent.entries.firstOrNull { it.name == candidate }
+            ?.takeIf { it !in NON_CLASSIFIABLE_INTENTS }
     }
+
+    private val NON_CLASSIFIABLE_INTENTS = setOf(
+        AgentIntent.GENERAL,
+        AgentIntent.ADD_TRANSACTION,
+        AgentIntent.DELETE_LAST,
+    )
 
     fun route(question: String, today: LocalDate = LocalDate.now()): RoutedIntent {
         val lower = question.lowercase()
@@ -300,11 +308,24 @@ object IntentRouter {
     // model answers conversationally with no facts (and therefore no numbers).
     internal fun isConversational(lower: String): Boolean {
         val text = lower.trim().lowercase().trimEnd('.', '!', '?')
-        if (text.length > 40) return false
+        if (text.length > 48) return false
         val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.size > 5) return false
-        return CONVERSATIONAL_REGEX.matches(text)
+        if (words.size > 6) return false
+        if (CONVERSATIONAL_REGEX.matches(text)) return true
+        // "hi there", "hello good morning", "hey bro": first token is a greeting and
+        // the turn carries no finance vocabulary.
+        val first = words.firstOrNull()?.trim(',', '.', '!', '?') ?: return false
+        if (first !in GREETING_FIRST_TOKENS) return false
+        return FINANCE_WORDS.none { word -> words.any { it.trim(',', '.', '!', '?') == word } }
     }
+
+    private val GREETING_FIRST_TOKENS = setOf(
+        "hi", "hii", "hiii", "hey", "heyy", "hello", "helloo", "hola", "namaste", "yo",
+    )
+    private val FINANCE_WORDS = setOf(
+        "spend", "spent", "spending", "money", "balance", "budget", "expense",
+        "income", "salary", "account", "price", "cost", "much", "kitna",
+    )
 
     private val CONVERSATIONAL_REGEX = Regex(
         """^(hi+|hii+|hello|helloo+|hey+|hola|namaste|yo|good (morning|afternoon|evening)|thanks|thank you|thankss*|ok|okay|okayy*|are you sure|sure|yes|no|great|nice|cool|bye|goodbye)[\s.!]*$""",

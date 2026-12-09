@@ -101,9 +101,9 @@ class IntentRouterTest {
     }
 
     @Test
-    fun parseIntentKeyReadsBareAndNoisyReplies() {
+    fun parseIntentKeyReadsOnlyExactKeys() {
         assertEquals(AgentIntent.FORECAST, IntentRouter.parseIntentKey("FORECAST"))
-        assertEquals(AgentIntent.INCOME, IntentRouter.parseIntentKey("The intent is INCOME."))
+        assertEquals(AgentIntent.FORECAST, IntentRouter.parseIntentKey(" forecast. "))
         assertEquals(AgentIntent.TOP_MERCHANTS, IntentRouter.parseIntentKey("top_merchants"))
     }
 
@@ -112,5 +112,10 @@ class IntentRouterTest {
         assertNull(IntentRouter.parseIntentKey("GENERAL"))
         assertNull(IntentRouter.parseIntentKey("Icannot tell"))
         assertNull(IntentRouter.parseIntentKey(""))
+        // Prose, negations and write-intents are never trusted from the classifier.
+        assertNull(IntentRouter.parseIntentKey("The intent is INCOME."))
+        assertNull(IntentRouter.parseIntentKey("not BUDGET_STATUS, it is SPEND_SUMMARY"))
+        assertNull(IntentRouter.parseIntentKey("ADD_TRANSACTION"))
+        assertNull(IntentRouter.parseIntentKey("DELETE_LAST"))
     }
 }

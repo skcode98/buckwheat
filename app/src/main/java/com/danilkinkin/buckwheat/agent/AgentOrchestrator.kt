@@ -10,6 +10,7 @@ import com.danilkinkin.buckwheat.agent.tools.IntentRouter
 import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
+import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -75,12 +76,20 @@ class AgentOrchestrator @Inject constructor(
         // copy a previous finance answer for a plain "hey".
         val conversational = IntentRouter.isConversational(question.lowercase())
         var routed = IntentRouter.route(question, today)
+        if (!conversational) {
+            routed = inheritFollowUp(routed, question, history, today)
+        }
         // Hybrid fallback (plan §7): the deterministic router is English-keyword based.
         // When it finds nothing and a model is ready, let the model classify the intent
         // (key only — date slots still come from the deterministic parse, never the model).
         if (!conversational && routed.intent == AgentIntent.GENERAL && enabled && engineReady) {
             val classified = classifyIntent(question)
             if (classified != null) routed = routed.copy(intent = classified)
+        }
+        // WHAT_IF without a percent slot must not silently assume 10%: fall back to
+        // GENERAL (context facts) instead of presenting an invented scenario.
+        if (routed.intent == AgentIntent.WHAT_IF && routed.percent == null) {
+            routed = routed.copy(intent = AgentIntent.GENERAL)
         }
         val factSheet = if (conversational) {
             FactSheet(AgentIntent.GENERAL, "", org.json.JSONObject())
@@ -118,6 +127,19 @@ class AgentOrchestrator @Inject constructor(
                 )
                 if (safePrefix.isNotEmpty()) emit(AgentEvent.Delta(safePrefix))
             }
+            if (conversational && modelText.any { it.isDigit() }) {
+                // Greetings carry no facts, so any digit would fail the guard and
+                // kill the turn. One retry explicitly forbidding digits.
+                var retryText = ""
+                engine.generate(
+                    question = question,
+                    systemInstruction = systemInstruction +
+                        "\nReply without any digits or numbers at all.",
+                    maxOutputTokens = 96,
+                    temperature = 0.1,
+                ).collect { chunk -> retryText = chunk.full }
+                if (retryText.isNotBlank()) modelText = retryText
+            }
         } catch (e: CancellationException) {
             // User pressed Stop: propagate, do not replace their cancelled answer
             // with anything else.
@@ -133,6 +155,24 @@ class AgentOrchestrator @Inject constructor(
         }
         val guarded = NumberGuard.guardOrNull(modelText, factSheet.facts, factSheet.chartSpec)
         if (guarded == null) {
+            // Salvage the already-streamed, guard-passing prefix instead of making
+            // the answer vanish after the user watched it type out.
+            val prefix = NumberGuard.validatedPrefix(
+                modelText, factSheet.facts, factSheet.chartSpec,
+            ).trim()
+            if (prefix.isNotBlank()) {
+                emit(
+                    AgentEvent.Final(
+                        AgentAnswer(
+                            text = prefix,
+                            chartSpecJson = chartJson,
+                            toolTrace = factSheet.toolTrace,
+                            usedModel = true,
+                        )
+                    )
+                )
+                return@flow
+            }
             // The model's prose contained a number that is not in the fact sheet.
             // No template substitute: the turn simply produces no assistant message.
             emit(AgentEvent.Unavailable(UnavailableReason.ANSWER_REJECTED))
@@ -157,10 +197,11 @@ class AgentOrchestrator @Inject constructor(
         else -> UnavailableReason.MODEL_NOT_READY
     }
 
-    // Asks the loaded model to classify an ambiguous question into one intent key.
+    // Asks the loaded model to classify an ambiguous question into one read intent key.
     // Any failure (or unparsable reply) keeps the deterministic GENERAL route.
     private suspend fun classifyIntent(question: String): AgentIntent? {
-        val keys = AgentIntent.entries.joinToString(", ") { it.name }
+        // Read-only allowlist: the classifier must never invent a write action.
+        val keys = READ_ONLY_INTENTS.joinToString(", ") { it.name }
         var reply = ""
         try {
             engine.generate(
@@ -170,6 +211,7 @@ class AgentOrchestrator @Inject constructor(
                     Reply with only the key, nothing else. Keys: $keys
                 """.trimIndent(),
                 maxOutputTokens = 16,
+                temperature = 0.0,
             ).collect { chunk -> reply = chunk.full }
         } catch (e: CancellationException) {
             throw e
@@ -177,6 +219,43 @@ class AgentOrchestrator @Inject constructor(
             return null
         }
         return IntentRouter.parseIntentKey(reply)
+    }
+
+    // Fragment follow-ups ("and last month?", "what about Amazon?") carry no intent
+    // of their own: inherit intent + any missing slots from the last user turn,
+    // deterministically re-routed. Slots present in the current text always win.
+    private fun inheritFollowUp(
+        routed: com.danilkinkin.buckwheat.agent.tools.RoutedIntent,
+        question: String,
+        history: List<AgentMessage>,
+        today: LocalDate,
+    ): com.danilkinkin.buckwheat.agent.tools.RoutedIntent {
+        if (routed.intent != AgentIntent.GENERAL) return routed
+        val lower = question.lowercase().trim()
+        val hasOwnSlots = routed.from != null || routed.to != null ||
+            routed.category != null || routed.query != null || routed.percent != null
+        val looksFragment = lower.startsWith("and ") ||
+            lower.startsWith("what about") ||
+            lower.startsWith("how about") ||
+            lower.split(Regex("\\s+")).size <= 6
+        if (!looksFragment && !hasOwnSlots) return routed
+        val previousUser = history.lastOrNull { it.role == AgentMessageRole.USER }
+            ?: return routed
+        val previous = IntentRouter.route(previousUser.content, today)
+        if (previous.intent == AgentIntent.GENERAL ||
+            previous.intent == AgentIntent.ADD_TRANSACTION ||
+            previous.intent == AgentIntent.DELETE_LAST
+        ) {
+            return routed
+        }
+        return routed.copy(
+            intent = previous.intent,
+            from = routed.from ?: previous.from,
+            to = routed.to ?: previous.to,
+            query = routed.query ?: previous.query,
+            category = routed.category ?: previous.category,
+            percent = routed.percent ?: previous.percent,
+        )
     }
 
     private fun buildConversationalInstruction(history: List<AgentMessage>): String {
@@ -190,17 +269,17 @@ class AgentOrchestrator @Inject constructor(
         """.trimIndent()
     }
 
-    // Last turns for the prompt, with consecutive identical replies collapsed: a
-    // small model copies a repeated answer verbatim once it appears twice in history.
+    // Last completed turns for the prompt, with consecutive identical replies
+    // collapsed BEFORE truncating: cancelled partials and repeated answers otherwise
+    // re-enter the prompt as prior truth and the small model copies them verbatim.
     private fun dedupedRecentTurns(history: List<AgentMessage>): String {
         val turns = history
-            .filter { it.role != AgentMessageRole.SYSTEM }
-            .takeLast(MAX_HISTORY_TURNS)
+            .filter { it.role != AgentMessageRole.SYSTEM && it.status == AgentMessageStatus.DONE }
         val deduped = mutableListOf<AgentMessage>()
         for (turn in turns) {
             if (deduped.lastOrNull()?.content != turn.content) deduped.add(turn)
         }
-        return deduped.joinToString("\n") { message ->
+        return deduped.takeLast(MAX_HISTORY_TURNS).joinToString("\n") { message ->
             val who = if (message.role == AgentMessageRole.USER) "User" else "Assistant"
             "$who: ${message.content.take(MAX_HISTORY_CHARS_PER_TURN)}"
         }
@@ -238,5 +317,28 @@ class AgentOrchestrator @Inject constructor(
     private companion object {
         const val MAX_HISTORY_TURNS = 6
         const val MAX_HISTORY_CHARS_PER_TURN = 500
+
+        // Intents the model classifier may return: read-only questions only. Write
+        // actions (ADD_TRANSACTION/DELETE_LAST) and GENERAL are excluded — writes
+        // must be parsed deterministically from the user's own words.
+        val READ_ONLY_INTENTS = listOf(
+            AgentIntent.BUDGET_STATUS,
+            AgentIntent.SPEND_SUMMARY,
+            AgentIntent.CATEGORY_BREAKDOWN,
+            AgentIntent.DAILY_SERIES,
+            AgentIntent.TOP_MERCHANTS,
+            AgentIntent.TRANSACTION_SEARCH,
+            AgentIntent.INCOME,
+            AgentIntent.GOALS,
+            AgentIntent.RECURRING,
+            AgentIntent.FORECAST,
+            AgentIntent.COMPARE_PERIODS,
+            AgentIntent.PERIOD_LIST,
+            AgentIntent.TREND,
+            AgentIntent.CATEGORY_DELTA,
+            AgentIntent.BIGGEST_EXPENSE,
+            AgentIntent.YEAR_REVIEW,
+            AgentIntent.ACCOUNT_BALANCE,
+        )
     }
 }
