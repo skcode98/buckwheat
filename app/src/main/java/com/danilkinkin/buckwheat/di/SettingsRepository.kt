@@ -58,6 +58,7 @@ val goalMilestonesNotifiedStoreKey = stringPreferencesKey("goalMilestonesNotifie
 val categoryCapsStoreKey = stringPreferencesKey("categoryCaps")
 val categoryCapNotifiedStoreKey = stringPreferencesKey("categoryCapNotified")
 val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
+val profileNameStoreKey = stringPreferencesKey("profileName")
 // Multi-account is opt-in (default off = single-account mode). Turning it off only
 // hides account UI — account rows and transaction account ids are preserved.
 val multiAccountEnabledStoreKey = booleanPreferencesKey("multiAccountEnabled")
@@ -282,6 +283,17 @@ class SettingsRepository @Inject constructor(
 
     fun getLastUsedAccountId() = context.settingsDataStore.data.map {
         it[lastUsedAccountIdStoreKey]
+    }
+
+    fun getProfileName() = context.settingsDataStore.data.map {
+        it[profileNameStoreKey].orEmpty()
+    }
+
+    suspend fun setProfileName(name: String) {
+        context.settingsDataStore.edit {
+            val trimmed = name.trim()
+            if (trimmed.isBlank()) it.remove(profileNameStoreKey) else it[profileNameStoreKey] = trimmed
+        }
     }
 
     fun getHfToken() = context.settingsDataStore.data.map {

@@ -70,6 +70,14 @@
   <string name="settings_section_appearance">Appearance</string>
   <string name="settings_section_features">Features</string>
   <string name="settings_section_data">Data &amp; About</string>
+  <string name="settings_section_budget">Budget &amp; cycle</string>
+  <string name="settings_section_tracking">Tracking &amp; tools</string>
+  <string name="settings_section_capture">Auto-capture</string>
+  <string name="settings_section_ai">AI</string>
+  <string name="settings_profile_title">Profile</string>
+  <string name="settings_profile_name">Name</string>
+  <string name="settings_profile_name_desc">Shown in your app only. Stored on device.</string>
+  <string name="settings_profile_name_hint">Your name (optional)</string>
   <string name="ai_intelligence_title">AI Intelligence</string>
   <string name="ai_intelligence_description">Master switch for all AI features. When off, offline parsing and keyword classification are used instead.</string>
   <string name="notifications_title">Notifications</string>
