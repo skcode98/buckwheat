@@ -84,6 +84,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.UnavailableReason
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
+import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -114,6 +115,7 @@ fun AgentChatSheet(
     val streaming by viewModel.streaming.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
     val localAiEnabled by viewModel.localAiEnabled.collectAsState()
+    val engineState by viewModel.engineState.collectAsState()
     val unavailableReason by viewModel.unavailable.collectAsState()
     LaunchedEffect(localAiEnabled) {
         if (localAiEnabled) viewModel.checkEngineAvailability()
@@ -278,6 +280,28 @@ fun AgentChatSheet(
                     Icon(
                         Icons.Filled.Add,
                         contentDescription = stringResource(R.string.local_ai_new_chat),
+                    )
+                }
+            }
+
+            val modelBanner = when {
+                !localAiEnabled -> stringResource(R.string.chat_ai_unavailable_off)
+                engineState is EngineState.NotDownloaded -> stringResource(R.string.chat_ai_unavailable_not_downloaded)
+                engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
+                engineState is EngineState.Error -> stringResource(R.string.local_ai_chat_model_error, (engineState as EngineState.Error).message)
+                else -> null
+            }
+            if (modelBanner != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                ) {
+                    Text(
+                        text = modelBanner,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
