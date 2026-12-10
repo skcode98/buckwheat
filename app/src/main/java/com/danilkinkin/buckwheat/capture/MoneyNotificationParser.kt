@@ -71,7 +71,11 @@ object MoneyNotificationParser {
     )
     private val incomeCues = listOf(
         "credited", "credited with", "received", "received from", "deposited",
-        "you received", "refund", "refund of", "salary", "neft", "imps",
+        "you received", "refund", "refund of", "salary",
+        // Bare "neft"/"imps" say nothing about direction ("IMPS transfer ... debited"
+        // is money OUT) — only the credit phrasing counts as income. Bare "credit"
+        // is excluded too (credit-card mentions ride along on debit alerts).
+        "neft credit", "imps credit",
         "reversed", "credited back",
     )
 
@@ -280,6 +284,10 @@ object MoneyNotificationParser {
                 .substringBefore(',')
                 .substringBefore(" via ")
                 .substringBefore(" using ")
+                // Direction verb / account phrase right after the merchant is not part
+                // of it ("to RAHUL SHARMA debited from a/c ..." -> "RAHUL SHARMA").
+                .replace(Regex("""\s+(debited|credited|spent|paid|sent)\b.*$""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s+from\s+(a/c|your|account|acct)\b.*$""", RegexOption.IGNORE_CASE), "")
                 .trim()
                 .trimEnd('-', ' ')
             // Reject masked-account junk captured as "merchant" ("a/c XX9999", "your account").

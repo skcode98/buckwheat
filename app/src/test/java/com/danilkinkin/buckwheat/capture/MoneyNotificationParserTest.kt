@@ -513,6 +513,43 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun impsDebitIsSpent() {
+        val result = parse(
+            title = "Bank",
+            text = "IMPS transfer of Rs.5,000.00 to RAHUL SHARMA debited from a/c xx1234",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("5000.00", result.amount)
+        assertEquals("RAHUL SHARMA", result.merchant)
+    }
+
+    @Test
+    fun neftDebitIsSpent() {
+        val result = parse(
+            title = "Bank",
+            text = "NEFT transfer of Rs.15,000.00 to ACME CORP has been debited from your account",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("15000.00", result.amount)
+    }
+
+    @Test
+    fun neftCreditWordIsIncome() {
+        val result = parse(
+            title = "Bank",
+            text = "NEFT credit of Rs.15,000.00 from ACME CORP",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.INCOME, result.type)
+        assertAmount("15000.00", result.amount)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
