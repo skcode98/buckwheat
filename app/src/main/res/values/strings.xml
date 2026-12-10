@@ -330,6 +330,9 @@
   <string name="onboarding_restore_title">Restore from backup</string>
   <string name="onboarding_restore_description">Already have a backup file? Restore it to skip setup and get started right away</string>
   <string name="onboarding_optional_title">Optional setup (later)</string>
+  <string name="onboarding_hello_name">Hello, %1$s!</string>
+  <string name="onboarding_name_title">What should we call you?</string>
+  <string name="onboarding_name_desc">Optional. Stored only on this device; editable later in Settings &gt; Profile.</string>
   <string name="onboarding_optional_capture">Auto-capture payments from finance notifications (off by default, Play-safe).</string>
   <string name="onboarding_optional_ai">On-device AI assistant for spending questions (off by default, downloads model only if you choose).</string>
   <string name="help_set_budget_title">Establish a budget</string>

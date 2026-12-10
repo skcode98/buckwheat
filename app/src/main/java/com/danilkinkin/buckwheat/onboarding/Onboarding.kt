@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -14,7 +15,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
+import com.danilkinkin.buckwheat.di.SettingsRepository
+import kotlinx.coroutines.launch
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.DescriptionButton
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
@@ -36,6 +40,18 @@ fun Onboarding(
         onRestoreSuccess = onClose,
     )
 
+    // Optional profile name (Pennywise PROFILE-step pattern): local-only, feeds the
+    // existing Settings > Profile field. Saved on exit actions, never required.
+    val context = LocalContext.current
+    val settingsRepo = remember { SettingsRepository(context) }
+    val scope = rememberCoroutineScope()
+    val savedName by settingsRepo.getProfileName().collectAsStateWithLifecycle(initialValue = "")
+    var nameDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val displayName = (nameDraft ?: savedName).trim()
+    fun saveName() {
+        scope.launch { settingsRepo.setProfileName(displayName) }
+    }
+
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column(
             modifier = Modifier
@@ -45,8 +61,13 @@ fun Onboarding(
         ) {
             Spacer(Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.hello),
+                text = if (displayName.isBlank()) {
+                    stringResource(R.string.hello)
+                } else {
+                    stringResource(R.string.onboarding_hello_name, displayName)
+                },
                 style = MaterialTheme.typography.displayMedium,
+                textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -54,7 +75,32 @@ fun Onboarding(
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(32.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_name_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.onboarding_name_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = nameDraft ?: savedName,
+                    onValueChange = { nameDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
+                    singleLine = true,
+                )
+            }
+            Spacer(Modifier.height(32.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start,
@@ -101,6 +147,7 @@ fun Onboarding(
                 title = { Text(stringResource(R.string.set_period_title)) },
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
                 onClick = {
+                    saveName()
                     onSetBudget()
                     onClose()
                 },
@@ -114,7 +161,10 @@ fun Onboarding(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 ),
-                onClick = { launchRestore() },
+                onClick = {
+                    saveName()
+                    launchRestore()
+                },
             )
         }
     }
