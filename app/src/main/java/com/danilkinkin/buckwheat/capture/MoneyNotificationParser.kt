@@ -265,6 +265,8 @@ object MoneyNotificationParser {
                 Regex("""\bto\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})@"""),
                 Regex("""\btowards\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),
                 Regex("""\bpaid to\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),
+                // "debited for AMAZON PRIME" — capitalized only, so "for 05 Jan"/"for your account" never match.
+                Regex("""\bfor\s+([A-Z][A-Za-z0-9 .&'\-]{1,39})"""),
                 Regex("""\bto\s+([A-Z][A-Za-z0-9 .&'\-]{1,39})"""),
             )
         } else {

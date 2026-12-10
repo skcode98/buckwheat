@@ -617,6 +617,31 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun debitedForMerchantIsSpent() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.300.00 debited for AMAZON PRIME on 05 Jan",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("300.00", result.amount)
+        assertEquals("AMAZON PRIME", result.merchant)
+    }
+
+    @Test
+    fun debitedForDateIsNotMerchant() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.300.00 debited from a/c XX1234 for 05 Jan",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("300.00", result.amount)
+        assertEquals("Bank", result.merchant)
+    }
+
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
