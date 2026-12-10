@@ -25,8 +25,10 @@ object ModelCatalog {
         id = "qwen3.5-0.8b",
         displayName = "Qwen3.5 0.8B",
         fileName = "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+        // Pinned to immutable HF commit (verified 2026-12-10) so URL+SHA stay paired.
         downloadUrl =
-            "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/" +
+            "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/" +
+                "3c9bcc8abb15bb26e89ed2b046b9cc800a606760/" +
                 "Qwen3.5-0.8B_mixed48_h1024.litertlm",
         sizeBytes = 486_539_264,
         sha256 = "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",

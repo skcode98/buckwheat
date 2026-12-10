@@ -3,8 +3,14 @@ package com.danilkinkin.buckwheat.screenshotimport
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.danilkinkin.buckwheat.agent.engine.AgentBackend
+import com.danilkinkin.buckwheat.agent.engine.EngineState
+import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
+import com.danilkinkin.buckwheat.agent.model.ModelCatalog
+import com.danilkinkin.buckwheat.agent.model.ModelStore
 import com.danilkinkin.buckwheat.ai.AiRouterResult
 import com.danilkinkin.buckwheat.ai.callAi
+import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.keyboard.VoiceInputResult
 import com.danilkinkin.buckwheat.keyboard.parseVoiceAiContents
 import com.danilkinkin.buckwheat.keyboard.parseVoiceInputs
@@ -12,9 +18,15 @@ import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -42,6 +54,7 @@ data class ScreenshotParseOutcome(
     val drafts: List<ScreenshotSpendDraft>,
     val aiError: String? = null,
     val usedAi: Boolean = false,
+    val usedLocalAi: Boolean = false,
 )
 
 suspend fun recognizeTextFromUri(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -139,9 +152,33 @@ private const val CURRENCY_TOKEN =
     "(?:₹|₨|₺|₽|₩|₪|₫|฿|₱|₦|₴|Rs\\.?|INR|USD|EUR|GBP|AED|SAR|QAR|KWD|BHD|OMR|PKR|BDT|NPR|LKR|MYR|SGD|AUD|CAD|PHP|THB|IDR|VND|NGN|KES|ZAR|[$]|€|£|¥)"
 
 private val MONEY_TOKEN_REGEX = Regex(
-    """(?<![\dA-Za-z])(?:($CURRENCY_TOKEN)\s*)?(\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*($CURRENCY_TOKEN))?(?![\dA-Za-z])""",
+    """(?<![\dA-Za-z])(?:($CURRENCY_TOKEN)\s*)?(\d{1,2}(?:,\d{2})*,\d{3}(?:\.\d{1,2})?|\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*($CURRENCY_TOKEN))?(?![\dA-Za-z])""",
     RegexOption.IGNORE_CASE,
 )
+
+// OCR confusables inside numeric tokens: O→0, I/l/|→1, S→5, B→8. A token is
+// only rewritten when it already contains a real digit, so plain words and
+// merchant names ("Bus", "Oil") are never touched.
+internal fun fixOcrDigitConfusables(text: String): String {
+    val tokenRegex = Regex("""[0-9OoIlSsBb|][0-9OoIlSsBb|.,]*""")
+    return tokenRegex.replace(text) { match ->
+        val token = match.value
+        val digitCount = token.count { it.isDigit() }
+        val letterCount = token.count { it.isLetter() }
+        if (digitCount == 0 || letterCount > 2) return@replace token
+        val hasSeparator = token.any { it == '.' || it == ',' }
+        if (!hasSeparator && token.length < 3) return@replace token
+        token.map { ch ->
+            when (ch) {
+                'O', 'o' -> '0'
+                'I', 'l', '|' -> '1'
+                'S', 's' -> '5'
+                'B' -> '8'
+                else -> ch
+            }
+        }.joinToString("")
+    }
+}
 
 private const val MONTH_TOKEN =
     "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
@@ -315,10 +352,12 @@ private fun isPlausibleAmount(
 ): Boolean {
     if (value <= BigDecimal.ZERO) return false
     val digits = numberRaw.count { it.isDigit() }
-    if (hasCurrency) return digits <= 12
-    if (digits > 8) return false
+    if (digits > 12) return false
 
     val hasSeparator = numberRaw.any { it == '.' || it == ',' }
+    // Long bare digit runs without grouping are ids/phones, not amounts. Grouped
+    // amounts (Indian 12,34,567.00 / intl 1,234,567.00) stay plausible up to 12 digits.
+    if (!hasCurrency && digits > 8 && !hasSeparator) return false
     // A bare 4-digit number in 1900..2100 is almost always a year, not a price.
     if (!hasSeparator && digits == 4 && value.toInt() in 1900..2100) return false
     if (isQuantityOrPercent(line, match)) return false
@@ -595,7 +634,9 @@ private fun chooseLocalRecords(records: List<ParsedLineRecord>): List<ParsedLine
     if (records.isEmpty()) return emptyList()
 
     val items = records.filter { it.kind == RecordKind.ITEM }
-    if (items.isNotEmpty()) return dedupe(items).take(MAX_SCREENSHOT_RECORDS)
+    // Identical item rows (2x Coffee 50) are usually two real purchases, not OCR
+    // duplicates, so item rows are kept as-is. Dedupe still guards TOTAL paths.
+    if (items.isNotEmpty()) return items.take(MAX_SCREENSHOT_RECORDS)
 
     val strongTotals = records.filter { it.totalPriority >= 50 }
     if (strongTotals.isNotEmpty()) {
@@ -622,7 +663,7 @@ private fun chooseLocalRecords(records: List<ParsedLineRecord>): List<ParsedLine
 
 // Pure, testable local extraction. AI is not involved here.
 internal fun parseScreenshotDraftsLocally(rawOcr: String, now: Date = Date()): List<ScreenshotSpendDraft> {
-    val cleaned = normalizeOcrText(rawOcr)
+    val cleaned = fixOcrDigitConfusables(normalizeOcrText(rawOcr))
     if (cleaned.isBlank()) return emptyList()
 
     val lines = cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -631,19 +672,26 @@ internal fun parseScreenshotDraftsLocally(rawOcr: String, now: Date = Date()): L
     val records = mutableListOf<ParsedLineRecord>()
     var pendingLabel: String? = null
     var pendingPriority = 0
+    var pendingAge = 0
 
     for (line in lines) {
+        // A label survives a few intervening meta/qty lines (tax, payment mode,
+        // balance) but expires if no amount shows up within 5 lines.
+        if (pendingLabel != null) {
+            pendingAge++
+            if (pendingAge > 5) {
+                pendingLabel = null
+                pendingPriority = 0
+                pendingAge = 0
+            }
+        }
         if (isCreditOnlyLine(line) || isTaxOrDiscountLine(line) ||
             isBalanceLine(line) || isCountOnlyLine(line)
         ) {
-            pendingLabel = null
-            pendingPriority = 0
             continue
         }
         // "Cash 200", "Card 200", "Payment mode: UPI" are tender/mode rows, not spends.
         if (PAYMENT_MODE_LINE_REGEX.containsMatchIn(line) && !SPEND_WORD_REGEX.containsMatchIn(line)) {
-            pendingLabel = null
-            pendingPriority = 0
             continue
         }
 
@@ -652,6 +700,7 @@ internal fun parseScreenshotDraftsLocally(rawOcr: String, now: Date = Date()): L
             if (looksLikeLabel(line)) {
                 pendingLabel = cleanComment(line, null).ifBlank { null }
                 pendingPriority = totalPriority(line)
+                pendingAge = 0
             }
             continue
         }
@@ -674,6 +723,7 @@ internal fun parseScreenshotDraftsLocally(rawOcr: String, now: Date = Date()): L
         )
         pendingLabel = null
         pendingPriority = 0
+        pendingAge = 0
     }
 
     return chooseLocalRecords(records).map { record ->
@@ -702,6 +752,75 @@ internal fun draftsFromVoiceResults(results: List<VoiceInputResult>): List<Scree
         )
     }
 
+// Local rules are trusted only when every record carries a comment. An empty
+// result or any blank-comment draft is weak evidence (e.g. an amount-only line
+// the rules could not label), so the on-device model gets a chance to do better.
+internal fun localDraftsNeedAi(drafts: List<ScreenshotSpendDraft>): Boolean =
+    drafts.isEmpty() || drafts.any { it.comment.isBlank() }
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface ScreenshotLocalAiEntryPoint {
+    fun engine(): LocalLlmEngine
+    fun modelStore(): ModelStore
+    fun settingsRepository(): SettingsRepository
+}
+
+// On-device LiteRT parse. Uses only an already-downloaded model and the same
+// settings the chat uses; returns empty when local AI is off, no model is
+// installed, the engine cannot load, or generation yields no valid records.
+// Runs on raw OCR text: nothing leaves the device, so no redaction is needed.
+internal suspend fun callLocalScreenshotAi(
+    context: Context,
+    ocrText: String,
+): List<ScreenshotSpendDraft> = withContext(Dispatchers.Default) {
+    val entryPoint = runCatching {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            ScreenshotLocalAiEntryPoint::class.java,
+        )
+    }.getOrNull() ?: return@withContext emptyList()
+
+    val settings = entryPoint.settingsRepository()
+    if (!settings.isLocalAiEnabled().first()) return@withContext emptyList()
+
+    val engine = entryPoint.engine()
+    val selected = ModelCatalog.byId(settings.getLocalAiModelId().first())
+    // Never trigger a download here: only parse with a model already on disk.
+    val model = entryPoint.modelStore().modelToLoad(selected) ?: return@withContext emptyList()
+
+    val ready = when (val current = engine.state.value) {
+        // Ready for a DIFFERENT model must not silently generate with it.
+        is EngineState.Ready -> current.modelId == model.id
+        is EngineState.Loading -> withTimeoutOrNull(90_000) {
+            engine.state.first {
+                it is EngineState.Ready || it is EngineState.Error ||
+                    it is EngineState.NotDownloaded || it is EngineState.Idle
+            }
+        }?.let { it is EngineState.Ready && it.modelId == model.id } ?: false
+        else -> {
+            val backend = runCatching {
+                AgentBackend.valueOf(settings.getLocalAiBackend().first())
+            }.getOrDefault(AgentBackend.AUTO)
+            val bigContext = settings.isLocalAiBigContext().first()
+            withTimeoutOrNull(90_000) { engine.load(model, backend, bigContext) } is EngineState.Ready
+        }
+    }
+    if (!ready) return@withContext emptyList()
+
+    var full = ""
+    withTimeoutOrNull(120_000) {
+        engine.generate(
+            question = buildScreenshotUserPrompt(ocrText.take(5000)),
+            systemInstruction = buildScreenshotSystemPrompt(),
+            maxOutputTokens = 512,
+            temperature = 0.1,
+        ).collect { chunk -> full = chunk.full }
+    }
+    if (full.isBlank()) return@withContext emptyList()
+    draftsFromVoiceResults(parseVoiceAiContents(full)).take(MAX_SCREENSHOT_RECORDS)
+}
+
 suspend fun parseScreenshotSpendRecords(
     context: Context,
     ocrText: String,
@@ -711,12 +830,29 @@ suspend fun parseScreenshotSpendRecords(
 
     // Privacy and speed first: try to understand the screenshot on-device.
     val localDrafts = parseScreenshotDraftsLocally(cleaned)
-    if (localDrafts.isNotEmpty()) {
+    if (!localDraftsNeedAi(localDrafts)) {
         return ScreenshotParseOutcome(drafts = localDrafts, usedAi = false)
     }
 
-    // Only if local parsing failed, send redacted text through the same AI router
-    // that voice uses (provider URL/key/model and AI master toggle).
+    // Weak local result: give the downloaded on-device model a chance before
+    // anything leaves the phone. The raw OCR text stays on-device here.
+    val localAiDrafts = try {
+        callLocalScreenshotAi(context, cleaned)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        emptyList()
+    }
+    if (localAiDrafts.isNotEmpty()) {
+        return ScreenshotParseOutcome(
+            drafts = localAiDrafts,
+            usedAi = true,
+            usedLocalAi = true,
+        )
+    }
+
+    // Only if on-device parsing failed, send redacted text through the same AI
+    // router that voice uses (provider URL/key/model and AI master toggle).
     val redacted = redactSensitiveText(cleaned)
     return when (val ai = callAi(
         context = context,
@@ -730,7 +866,7 @@ suspend fun parseScreenshotSpendRecords(
             } else {
                 val fallback = draftsFromVoiceResults(parseVoiceInputs(cleaned))
                 ScreenshotParseOutcome(
-                    drafts = fallback,
+                    drafts = fallback.ifEmpty { localDrafts },
                     aiError = "response contained no amount",
                     usedAi = false,
                 )
@@ -740,7 +876,7 @@ suspend fun parseScreenshotSpendRecords(
         is AiRouterResult.Failure -> {
             val fallback = draftsFromVoiceResults(parseVoiceInputs(cleaned))
             ScreenshotParseOutcome(
-                drafts = fallback,
+                drafts = fallback.ifEmpty { localDrafts },
                 aiError = ai.message,
                 usedAi = false,
             )
@@ -748,7 +884,7 @@ suspend fun parseScreenshotSpendRecords(
 
         AiRouterResult.NotConfigured -> {
             val fallback = draftsFromVoiceResults(parseVoiceInputs(cleaned))
-            ScreenshotParseOutcome(drafts = fallback, usedAi = false)
+            ScreenshotParseOutcome(drafts = fallback.ifEmpty { localDrafts }, usedAi = false)
         }
     }
 }

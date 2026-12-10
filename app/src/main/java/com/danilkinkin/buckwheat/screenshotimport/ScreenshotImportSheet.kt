@@ -1,7 +1,7 @@
 package com.danilkinkin.buckwheat.screenshotimport
 
-import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.FileProvider
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +55,7 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
 import kotlinx.coroutines.launch
+import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -81,6 +82,9 @@ fun ScreenshotImportSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var aiError by remember { mutableStateOf<String?>(null) }
     var usedAi by remember { mutableStateOf(false) }
+    var usedLocalAi by remember { mutableStateOf(false) }
+    var captureUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var captureFile by remember { mutableStateOf<File?>(null) }
     val drafts = remember { mutableStateListOf<ScreenshotSpendDraft>() }
     var currentIndex by remember { mutableIntStateOf(0) }
     var committedCount by remember { mutableIntStateOf(0) }
@@ -91,6 +95,7 @@ fun ScreenshotImportSheet(
         errorMessage = null
         aiError = null
         usedAi = false
+        usedLocalAi = false
         drafts.clear()
         currentIndex = 0
         committedCount = 0
@@ -99,6 +104,7 @@ fun ScreenshotImportSheet(
     suspend fun handleParsed(outcome: ScreenshotParseOutcome) {
         aiError = outcome.aiError
         usedAi = outcome.usedAi
+        usedLocalAi = outcome.usedLocalAi
         drafts.clear()
         drafts.addAll(outcome.drafts)
         currentIndex = 0
@@ -135,16 +141,25 @@ fun ScreenshotImportSheet(
         }
     }
 
+    // Full-res capture via TakePicture (was TakePicturePreview: low-res thumbnail
+    // bitmap made OCR blurry/unreadable on payment screenshots).
     val captureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview(),
-    ) { bitmap: Bitmap? ->
-        if (bitmap == null) return@rememberLauncherForActivityResult
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success: Boolean ->
+        val uri = captureUri
+        val file = captureFile
+        captureUri = null
+        captureFile = null
+        if (!success || uri == null) {
+            file?.delete()
+            return@rememberLauncherForActivityResult
+        }
         coroutineScope.launch {
             stage = ImportStage.PROCESSING
             statusMessage = context.getString(R.string.screenshot_import_extracting)
             errorMessage = null
             try {
-                val text = recognizeTextFromBitmap(bitmap)
+                val text = recognizeTextFromUri(context, uri)
                 if (normalizeOcrText(text).isBlank()) {
                     stage = ImportStage.ERROR
                     errorMessage = context.getString(R.string.screenshot_import_no_text)
@@ -156,6 +171,7 @@ fun ScreenshotImportSheet(
                 stage = ImportStage.ERROR
                 errorMessage = e.message ?: context.getString(R.string.screenshot_import_ocr_failed)
             } finally {
+                file?.delete()
                 statusMessage = null
             }
         }
@@ -196,7 +212,20 @@ fun ScreenshotImportSheet(
                             Text(stringResource(R.string.screenshot_import_pick))
                         }
                         OutlinedButton(
-                            onClick = { captureLauncher.launch(null) },
+                            onClick = {
+                                val file = File(
+                                    context.cacheDir,
+                                    "screenshot_capture_${System.currentTimeMillis()}.jpg",
+                                )
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    context.packageName + ".fileprovider",
+                                    file,
+                                )
+                                captureFile = file
+                                captureUri = uri
+                                captureLauncher.launch(uri)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(stringResource(R.string.screenshot_import_capture))
@@ -234,7 +263,9 @@ fun ScreenshotImportSheet(
 
                             Text(
                                 text = stringResource(
-                                    if (usedAi) {
+                                    if (usedLocalAi) {
+                                        R.string.screenshot_import_local_ai_note
+                                    } else if (usedAi) {
                                         R.string.screenshot_import_ai_used_note
                                     } else {
                                         R.string.screenshot_import_local_note
@@ -270,9 +301,10 @@ fun ScreenshotImportSheet(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        drafts.removeAt(safeIndex)
-                                        if (drafts.isEmpty()) stage = ImportStage.DONE
-                                        else if (currentIndex >= drafts.size) currentIndex = drafts.lastIndex
+                                        // Skip = keep draft, move to next. (Delete discards.)
+                                        if (drafts.isNotEmpty()) {
+                                            currentIndex = (safeIndex + 1) % drafts.size
+                                        }
                                     },
                                     modifier = Modifier.weight(1f),
                                 ) { Text(stringResource(R.string.screenshot_import_skip)) }

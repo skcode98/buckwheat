@@ -106,8 +106,12 @@ class FakeTransactionDao : TransactionDao {
             it.type == TransactionType.SPENT && it.comment.contains(query, ignoreCase = true)
         }.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 
-    override suspend fun countAllNow(): Int = spends.size
-
+    override suspend fun countAllNow(): Int = spends.size 
+ 
+    override suspend fun lastIncomeDateMillis(): Long? = 
+        spends.filter { it.type == TransactionType.INCOME && !it.isBudgetMarker } 
+            .maxOfOrNull { it.date.time } 
+ 
     override suspend fun sumByTypeNow(type: TransactionType): java.math.BigDecimal =
         spends.filter { it.type == type && !it.isBudgetMarker }
             .fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.value }

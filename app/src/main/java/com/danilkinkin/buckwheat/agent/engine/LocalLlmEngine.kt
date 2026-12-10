@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.agent.engine
 
 import android.content.Context
 import android.util.Log
+import com.danilkinkin.buckwheat.agent.model.DeviceSupport
 import com.danilkinkin.buckwheat.agent.model.LocalModel
 import com.danilkinkin.buckwheat.agent.model.ModelStore
 import com.google.ai.edge.litertlm.Backend
@@ -16,7 +17,9 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Dispatchers 
+import kotlinx.coroutines.currentCoroutineContext 
+import kotlinx.coroutines.ensureActive 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +74,10 @@ class LocalLlmEngine @Inject constructor(
     // before closing the engine — no native engine is closed under a live section
     // without first cancelling it, and two loads can never leak a second engine.
     private val lifecycleLock = Mutex()
+    // Serializes generations: one native conversation at a time on the engine.
+    // Overlapping sendMessageAsync calls (chat + screenshot, or a retry racing a
+    // timeout) can crash the LiteRT-LM native layer and take the process down.
+    private val generationMutex = Mutex()
     private val stateLock = Any()
 
     @Volatile private var engine: Engine? = null
@@ -92,6 +99,13 @@ class LocalLlmEngine @Inject constructor(
         backendPreference: AgentBackend,
         bigContext: Boolean,
     ): EngineState {
+        val support = DeviceSupport.check(context)
+        if (!support.supported) {
+            unloadLocked()
+            return EngineState.Error(
+                "This device does not meet the minimum requirements for on-device AI (Android 11+, enough RAM and free storage)."
+            ).also { _state.value = it }
+        }
         val contextCap = if (bigContext) {
             minOf(model.contextTokens, 4096)
         } else {
@@ -168,10 +182,13 @@ class LocalLlmEngine @Inject constructor(
         enableThinking: Boolean = false,
         temperature: Double = 0.3,
     ): Flow<GenerationChunk> = flow {
-        val eng = synchronized(stateLock) { engine } ?: error("Model is not loaded")
+        val safeQuestion = question.take(MAX_QUESTION_CHARS)
+        generationMutex.withLock {
+        val eng = synchronized(stateLock) { engine } ?: throw IllegalStateException("Model is not loaded")
+        val safeSystem = systemInstruction.take(MAX_SYSTEM_CHARS)
         val conversation = eng.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(systemInstruction),
+                systemInstruction = Contents.of(safeSystem),
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature),
                 maxOutputToken = maxOutputTokens,
                 thinkingConfig = ThinkingConfig(
@@ -181,16 +198,16 @@ class LocalLlmEngine @Inject constructor(
             ),
         )
         synchronized(stateLock) { activeConversation = conversation }
+        var completed = false
         try {
             var accumulated = ""
             var seen = 0
-            conversation.sendMessageAsync(question).collect { message ->
+            conversation.sendMessageAsync(safeQuestion).collect { message ->
+                currentCoroutineContext().ensureActive()
                 if (seen++ % 16 == 0) {
                     Log.d(
                         TAG,
-                        "msg role=${message.role} " +
-                            "contents=${message.contents.contents.map { it::class.java.simpleName }} " +
-                            "channels=${message.channels.mapValues { it.value.length }} " +
+                        "msg role=${message.role} parts=${message.contents.contents.size} " +
                             "tools=${message.toolCalls.size}",
                     )
                 }
@@ -206,11 +223,16 @@ class LocalLlmEngine @Inject constructor(
                 accumulated = if (text.startsWith(previous)) text else previous + text
                 if (delta.isNotEmpty()) emit(GenerationChunk(delta = delta, full = accumulated))
             }
+            completed = true
         } finally {
             synchronized(stateLock) {
                 if (activeConversation === conversation) activeConversation = null
             }
+            // Incomplete (cancel / timeout / Stop): cancel the native generation
+            // BEFORE closing, otherwise close races a live generation in JNI.
+            if (!completed) runCatching { conversation.cancelProcess() }
             runCatching { conversation.close() }
+        }
         }
     }.flowOn(Dispatchers.Default)
 
@@ -256,5 +278,7 @@ class LocalLlmEngine @Inject constructor(
     private companion object {
         const val TAG = "LocalLlmEngine"
         const val DEFAULT_MAX_OUTPUT_TOKENS = 512
+        const val MAX_QUESTION_CHARS = 2_000
+        const val MAX_SYSTEM_CHARS = 8_000
     }
 }

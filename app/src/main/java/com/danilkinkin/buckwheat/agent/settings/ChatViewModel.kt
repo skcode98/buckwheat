@@ -419,10 +419,25 @@ class ChatViewModel @Inject constructor(
                         )
                     }
                 }
-                // Cancellation is how Stop works; swallow it after recording the partial.
-            } catch (e: Exception) {
-                // No error bubble in chat: pure-AI chat shows only model answers.
-                unavailableState.value = UnavailableReason.MODEL_FAILED
+                // Cancellation is how Stop works; swallow it after recording the partial. 
+            } catch (e: Throwable) { 
+                // Error types (native link/OOM) must not crash chat either. 
+                val partial = lastDelta 
+                if (partial.isNotBlank() && conversationId != null) { 
+                    withContext(kotlinx.coroutines.NonCancellable) { 
+                        runCatching { 
+                            messageDao.insert( 
+                                AgentMessage( 
+                                    conversationId = conversationId, 
+                                    role = AgentMessageRole.ASSISTANT, 
+                                    content = partial, 
+                                    status = AgentMessageStatus.FAILED, 
+                                ) 
+                            ) 
+                        } 
+                    } 
+                } 
+                unavailableState.value = UnavailableReason.MODEL_FAILED 
             } finally {
                 generatingState.value = false
                 streamingState.value = StreamingUiState()

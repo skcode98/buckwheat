@@ -66,12 +66,15 @@ interface TransactionDao {
     @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = 'SPENT' AND comment LIKE '%' || :query || '%' ESCAPE '\\'")
     suspend fun sumSpentByComment(query: String): BigDecimal
 
-    // All-time aggregates for AI context/balances. Sums exclude budget markers
-    // (synthetic SET-budget rows); count includes every row, matching prior in-memory math.
-    @Query("SELECT COUNT(*) FROM transactions")
-    suspend fun countAllNow(): Int
-
-    @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = :type AND budget_marker = 0")
+    // All-time aggregates for AI context/balances. Sums exclude budget markers 
+    // (synthetic SET-budget rows); count includes every row, matching prior in-memory math. 
+    @Query("SELECT COUNT(*) FROM transactions") 
+    suspend fun countAllNow(): Int 
+ 
+    @Query("SELECT MAX(date) FROM transactions WHERE type = 'INCOME' AND budget_marker = 0") 
+    suspend fun lastIncomeDateMillis(): Long? 
+ 
+    @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = :type AND budget_marker = 0") 
     suspend fun sumByTypeNow(type: TransactionType): BigDecimal
 
     @Query(

@@ -365,4 +365,56 @@ class ScreenshotSpendImportTest {
         assertTrue(prompt.startsWith("OCR text (redacted):\n"))
         assertTrue(prompt.contains("Coffee 20\nLunch 150"))
     }
+
+    @Test
+    fun indianGroupedBareAmountParses() {
+        val drafts = parseScreenshotDraftsLocally("Paid 12,34,567.00", now)
+        assertEquals(1, drafts.size)
+        assertAmount("1234567.00", drafts[0].amount)
+    }
+
+    @Test
+    fun identicalStatementRowsKept() {
+        val drafts = parseScreenshotDraftsLocally("Coffee 50.00\nCoffee 50.00", now)
+        assertEquals(2, drafts.size)
+        assertTrue(drafts.all { it.comment == "Coffee" })
+        drafts.forEach { assertAmount("50.00", it.amount) }
+    }
+
+    @Test
+    fun ocrConfusablesFixed() {
+        val drafts = parseScreenshotDraftsLocally("Coffee 12O.5O", now)
+        assertEquals(1, drafts.size)
+        assertAmount("120.50", drafts[0].amount)
+        assertEquals("Coffee", drafts[0].comment)
+    }
+
+    @Test
+    fun localDraftsNeedAiWeakAndStrong() {
+        assertTrue(localDraftsNeedAi(emptyList()))
+        assertTrue(
+            localDraftsNeedAi(
+                listOf(
+                    ScreenshotSpendDraft(
+                        amount = BigDecimal.TEN,
+                        amountText = "10",
+                        comment = "",
+                        date = now,
+                    )
+                )
+            )
+        )
+        assertFalse(
+            localDraftsNeedAi(
+                listOf(
+                    ScreenshotSpendDraft(
+                        amount = BigDecimal.TEN,
+                        amountText = "10",
+                        comment = "Coffee",
+                        date = now,
+                    )
+                )
+            )
+        )
+    }
 }

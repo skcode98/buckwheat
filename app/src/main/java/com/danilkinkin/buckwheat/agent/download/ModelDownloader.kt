@@ -162,7 +162,8 @@ class ModelDownloader @Inject constructor(
         } catch (e: CancellationException) {
             // Leave the .part file in place so a later attempt resumes from here.
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             return DownloadOutcome.Failed(e.message ?: "Download failed")
         } finally {
             connection.disconnect()
@@ -305,13 +306,14 @@ class ModelDownloadWorker(
                     else Result.failure(workDataOf(KEY_ERROR to outcome.message))
                 else -> Result.success()
             }
-        } catch (e: CancellationException) {
-            Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
-        } catch (e: Exception) {
-            // Never let a worker exception surface as an app crash: bounded retry, then
-            // a plain failure the settings screen can show.
-            if (runAttemptCount < MAX_ATTEMPTS) Result.retry()
-            else Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Download failed")))
+        } catch (e: Throwable) {
+            if (e is CancellationException) {
+                Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
+            } else if (runAttemptCount < MAX_ATTEMPTS) {
+                Result.retry()
+            } else {
+                Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Download failed")))
+            }
         }
     }
 

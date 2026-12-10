@@ -18,8 +18,10 @@ import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers 
+import kotlinx.coroutines.Job 
+import kotlinx.coroutines.currentCoroutineContext 
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -190,6 +192,7 @@ class LocalAiViewModel @Inject constructor(
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch(Dispatchers.IO) {
             downloadState.value = DownloadUiState.Running(0f, "saf-import")
+            var partFile: java.io.File? = null
             try {
                 val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
                 val model = ModelCatalog.modelForSize(size)
@@ -199,36 +202,57 @@ class LocalAiViewModel @Inject constructor(
                     )
                     return@launch
                 }
+                val dest = modelStore.pendingFileFor(model)
+                partFile = dest
+                val available = runCatching { modelStore.modelsDir.usableSpace }.getOrDefault(0L)
+                if (available > 0 && available < model.sizeBytes + 100L * 1024L * 1024L) {
+                    dest.delete()
+                    downloadState.value = DownloadUiState.Failed("Not enough free space to import this model.")
+                    return@launch
+                }
                 downloadState.value = DownloadUiState.Running(0f, "saf-import", modelId = model.id)
-                val partFile = modelStore.pendingFileFor(model)
                 val copied = context.contentResolver.openInputStream(uri)?.use { input ->
-                    partFile.outputStream().use { output -> input.copyTo(output) }
+                    dest.outputStream().use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var total = 0L
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            total += read
+                        }
+                        output.flush()
+                        total
+                    }
                 } ?: 0L
                 if (copied != model.sizeBytes) {
-                    partFile.delete()
+                    dest.delete()
                     downloadState.value = DownloadUiState.Failed("Copied file size does not match the model.")
                     return@launch
                 }
                 if (model.sha256 != null) {
-                    val actual = ModelDownloader.sha256Hex(partFile)
+                    val actual = ModelDownloader.sha256Hex(dest)
                     if (!actual.equals(model.sha256, ignoreCase = true)) {
-                        partFile.delete()
+                        dest.delete()
                         downloadState.value = DownloadUiState.Failed("File checksum does not match the model.")
                         return@launch
                     }
                 }
                 val finalFile = modelStore.fileFor(model)
-                if (!partFile.renameTo(finalFile)) {
-                    partFile.copyTo(finalFile, overwrite = true)
-                    partFile.delete()
+                if (!dest.renameTo(finalFile)) {
+                    dest.copyTo(finalFile, overwrite = true)
+                    dest.delete()
                 }
                 modelStore.deleteEngineCache()
                 downloadState.value = DownloadUiState.Idle
                 refreshInstalled()
             } catch (e: kotlinx.coroutines.CancellationException) {
+                partFile?.delete()
                 downloadState.value = DownloadUiState.Idle
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                partFile?.delete()
                 downloadState.value = DownloadUiState.Failed(e.message ?: "Import failed")
             }
         }
@@ -344,13 +368,13 @@ class LocalAiViewModel @Inject constructor(
                         }
                     }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                downloadState.value = DownloadUiState.Idle
-                throw e
-            } catch (e: Exception) {
-                // Enqueue/observe must never crash the settings screen.
-                runCatching { restorePreviousSelection() }
-                downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed")
+            } catch (e: kotlinx.coroutines.CancellationException) { 
+                downloadState.value = DownloadUiState.Idle 
+                throw e 
+            } catch (e: Throwable) { 
+                // Enqueue/observe must never crash the settings screen. 
+                runCatching { restorePreviousSelection() } 
+                downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed") 
             }
         }
     }

@@ -24,6 +24,8 @@ pass (not yet green-verified, see Verification), **Deferred** = tracked, not fix
 | 14 | No parity proof for SQL-aggregate balances (#3) | `AccountBalancesTest.calculateFromTotalsMatchesCalculate`: grouped totals (incl. TRANSFER, null-account→default, archived, marker excluded) == `calculate()` | `accounts/AccountBalancesTest.kt` |
 | 15 | Bank/payment alerts missed; UPI phrasings ("Sent Rs.. to X", "Paid .. via UPI", salary credits, card spends) not parsed. First cut also added an SMS receiver — **removed**: Google Play treats `RECEIVE_SMS` as a restricted permission and blocks/rejects most apps declaring it without a core-functionality declaration, so Play-safe = notification-listener only (bank alerts arrive as notifications) | `CaptureIngestor` (toggle gate → parser → dedup/account-match → notify) behind notification listener only; manifest has **no SMS permission, no SMS receiver**. Parser: UPI/sent/paid/refund/salary cues, balance-amount filter (`Avl Bal` vs transaction), junk-merchant rejection (masked a/c), sender-id titles never merchants. **Sensitive-data rejection**: OTP + CVV/CVC/card-number/expiry/password/ATM-PIN cues and grouped 4×4 card numbers reject the whole text before any amount scan (cue-based, not bare digit-runs: IMPS refs are long numbers). **Central toggle**: Settings toggle checked by listener *before* extras extraction, re-checked in ingestor; money-cue prefilter drops unrelated notifications before ingest | `capture/CaptureIngestor.kt`, `capture/MoneyNotificationListenerService.kt`, `capture/MoneyNotificationParser.kt`, `AndroidManifest.xml`, `settings/NotificationAutoCaptureSetting.kt`, `strings.xml` |
 
+| 16 | Screenshot spend import unreliable: rule parser missed Indian-grouped bare amounts (`12,34,567.00`), collapsed identical rows (`Coffee 50` ×2 → 1), missed OCR digit confusables (`12O.5O`), lost labels split from amounts by tax/qty lines, any weak false-positive blocked AI, camera capture was low-res thumbnail preview (blurry OCR), Skip button identical to Delete, and on-device AI model not wired (cloud-only fallback) | ML Kit OCR unchanged (already on-device; full-res `TakePicture` via FileProvider replaces low-res preview). Parser: Indian-grouped money regex, OCR confusable fix (O→0, l/I→1, S→5, B→8), plausible-amount cap raised for grouped numbers, ITEM rows no dedupe, `pendingLabel` survives meta/payment lines (expires after 5 lines). Fallback chain: rules → on-device LiteRT model (`callLocalScreenshotAi`, only when already downloaded+enabled, never downloads, unredacted text stays on phone) → redacted cloud AI → voice local → rule drafts. Weak rule results (empty/blank-comment) now trigger AI instead of blocking it. Sheet: Skip keeps draft+advances, Delete discards; `usedLocalAi` note shown | `screenshotimport/ScreenshotSpendImport.kt`, `screenshotimport/ScreenshotImportSheet.kt`, `strings.xml`, `ScreenshotSpendImportTest.kt` |
+
 New/added coverage: `PromptFactCapTest` (valid-JSON within budget, flag fallback),
 `StatementParserTest` (TSV, quoted-commas-don't-hijack-`;`-sniff, earlier `;` + header-picker tests, `excel1904SerialUses1904Epoch`),
 `XlsxRoundTripTest` (workbook order, hidden-sheet skip),
@@ -46,6 +48,22 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
   `List<List<List<String>>>` (StatementImportViewModel/rememberImportStatement),
   `AccountBalancesTest.totalsOf` generics. Merchant extraction bug found+fixed:
   `lowered.none{}` iterated chars — must be `junkPrefixes.none{}`.
+- **2026-12-10 (row #16): screenshot import targeted suite GREEN** —
+  `:app:testDebugUnitTest --tests "*screenshotimport*"` BUILD SUCCESSFUL
+  (D: gradle home). One compile fix: smart-cast on delegated `captureUri`
+  (local val used). On-device model path compile-verified only; real-device
+  OCR+LiteRT screenshot flow not yet exercised.
+- **2026-12-10: local-AI "hi breaks app" crash hardening** — native LiteRT
+  `Error`s (link/OOM) escaped `catch(Exception)` in orchestrator/chat → crash.
+  Now: generations serialized (`generationMutex`, one native conversation at a
+  time), incomplete generation `cancelProcess()` before `close()` (no
+  close-under-live-generation race on Stop/timeout), `catch(Throwable)` in
+  orchestrator main+classify and `ChatViewModel.send`, generation timeouts
+  (main 180s / retry 90s / classify 60s, partial kept for guard). Screenshot
+  local-AI: `Ready` for a different model no longer silently used; cancellation
+  no longer swallowed. Targeted suite GREEN again. Real-device `hi` retest
+  still needed (no device in dev env) — if it persists, need crash type:
+  app closes / freezes / snackbar-only.
 - Still unverified on-device: Gemma HF-token download → load → chat latency/answers;
   notification-listener capture flow on real device (30-sec test: enable toggle +
   grant access, make a payment, confirm capture).

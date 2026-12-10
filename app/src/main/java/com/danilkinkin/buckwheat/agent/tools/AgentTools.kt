@@ -342,9 +342,7 @@ class AgentTools @Inject constructor(
                     .put("trend", forecast.trend)
                     .put("budget", budget.asMoneyString())
                     .put("spentPercent", spent.percentOf(budget))
-                val lastIncomeDate = allTransactions()
-                    .filter { it.type == TransactionType.INCOME && !it.isBudgetMarker }
-                    .maxOfOrNull { it.date.toLocalDate() }
+                val lastIncomeDate = transactionDao.lastIncomeDateMillis()?.let { java.util.Date(it).toLocalDate() }
                 SpendAggregator.nextPayday(lastIncomeDate, today)?.let { payday ->
                     val daysToPayday = ChronoUnit.DAYS.between(today, payday)
                     facts.put("nextPayday", payday.toString())
@@ -455,11 +453,21 @@ class AgentTools @Inject constructor(
                 FactSheet(routed.intent, currencyCode, facts)
             }
 
-            AgentIntent.YEAR_REVIEW -> {
-                val year = routed.from?.year ?: today.year
-                val all = allTransactions() +
-                    budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() }
-                val review = SpendAggregator.yearReview(all, year)
+            AgentIntent.YEAR_REVIEW -> { 
+                val year = routed.from?.year ?: today.year 
+                val spends = transactionDao.getAllNow( 
+                    TransactionType.SPENT, 
+                    LocalDate.of(year, 1, 1).startMillis(), 
+                    LocalDate.of(year, 12, 31).endMillis(), 
+                ).filter { !it.isBudgetMarker } 
+                val incomes = transactionDao.getAllNow( 
+                    TransactionType.INCOME, 
+                    LocalDate.of(year, 1, 1).startMillis(), 
+                    LocalDate.of(year, 12, 31).endMillis(), 
+                ).filter { !it.isBudgetMarker } 
+                val archived = budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() } 
+                    .filter { it.date.toLocalDate().year == year } 
+                val review = SpendAggregator.yearReview(spends + incomes + archived, year)
                 val facts = JSONObject()
                     .put("year", review.year)
                     .put("totalSpent", review.totalSpent.asMoneyString())
@@ -489,12 +497,11 @@ class AgentTools @Inject constructor(
                 FactSheet(routed.intent, currencyCode, facts, chart)
             }
 
-            AgentIntent.ACCOUNT_BALANCE -> {
-                val accounts = accountDao.getAllNow()
-                val balances = AccountBalances.calculate(
-                    accounts,
-                    allTransactions(),
-                    budgetPeriodDao.getAllArchivedNow(),
+            AgentIntent.ACCOUNT_BALANCE -> { 
+                val accounts = accountDao.getAllNow() 
+                val balances = AccountBalances.calculateFromTotals( 
+                    accounts, 
+                    transactionDao.accountMoneyTotalsNow() + budgetPeriodDao.archivedAccountMoneyTotalsNow(), 
                 )
                 val array = JSONArray()
                 var total = BigDecimal.ZERO
