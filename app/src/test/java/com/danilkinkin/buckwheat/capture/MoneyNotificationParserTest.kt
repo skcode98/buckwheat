@@ -438,6 +438,56 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun trailingBalanceIgnored() {
+        // Balance mentioned AFTER the debit must not win over the transaction amount.
+        val result = parse(
+            title = "Bank",
+            text = "Rs.500.00 debited at DMART on 05 Jan. Avl Bal Rs.9,500.00",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("500.00", result.amount)
+        assertEquals("DMART", result.merchant)
+    }
+
+    @Test
+    fun balanceAfterCreditIgnored() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.10,000.00 credited from EMPLOYER. Balance: Rs.60,000.00",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("10000.00", result.amount)
+        assertEquals("EMPLOYER", result.merchant)
+    }
+
+    @Test
+    fun balanceSandwichDebitWins() {
+        // Balances before AND after the debit: both are balances, the debit is the txn.
+        val result = parse(
+            title = "Bank",
+            text = "Avl Bal Rs.10,000.00. Rs.500.00 debited at DMART. New Bal Rs.9,500.00",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("500.00", result.amount)
+        assertEquals("DMART", result.merchant)
+    }
+
+    @Test
+    fun cashbackCreditedIsIncome() {
+        val result = parse(
+            title = "Bank",
+            text = "Cashback of Rs.25.00 credited to your wallet",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("25.00", result.amount)
+        assertEquals("INR", result.currencyCode)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
