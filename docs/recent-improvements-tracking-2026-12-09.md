@@ -91,3 +91,5 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
 - **2026-12-10: Settings AI slice (restore master toggle)** — re-added AiIntelligenceSetting() into Settings AI section (visible by ai_intelligence_title search + section header). compileDebugKotlin BUILD SUCCESSFUL. No behavior change beyond surfacing existing master AI switch in cleaned Settings.
 
 - **2026-12-10: Auto-capture single control slice** — removed duplicate NotificationAutoCaptureSetting() from NotificationsSheet; central toggle remains only in Settings > Auto-capture (same DataStore key, off by default, Play-safe). compileDebugKotlin passed.
+
+- **2026-12-10: Parser fixtures slice** - added IMPS/NEFT/UPI-received/UPI-handle fixtures + failed/declined-payment rejection pre-scan (reversal credits still allowed). Fixed merchant dot cleaning: internal dots kept for UPI handles (tea.stall), sentence dots cut, trailing known TLD stripped (NETFLIX.COM -> NETFLIX). MoneyNotificationParserTest 29/29 BUILD SUCCESSFUL (default Gradle home). Play-safe posture unchanged (notification-only, no raw text stored).

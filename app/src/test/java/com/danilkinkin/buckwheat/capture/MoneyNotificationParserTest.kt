@@ -291,4 +291,73 @@ class MoneyNotificationParserTest {
             ),
         )
     }
+
+    @Test
+    fun impsCreditIsIncome() {
+        val result = parse(
+            title = "HDFC Bank",
+            text = "Rs.2,000.00 credited via IMPS from JOHN DOE. Ref 123456789012",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("2000.00", result.amount)
+        assertEquals("INR", result.currencyCode)
+    }
+
+    @Test
+    fun neftCreditIsIncome() {
+        val result = parse(
+            title = "ICICI Bank",
+            text = "NEFT Rs.15,000.00 credited to a/c XX7890 from ACME CORP",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("15000.00", result.amount)
+        assertEquals("7890", result.accountHintDigits)
+    }
+
+    @Test
+    fun upiReceivedFromPersonIsIncome() {
+        val result = parse(
+            title = "UPI",
+            text = "You received Rs.300.00 from RAHUL SHARMA via UPI",
+            pkg = "com.google.android.apps.nbu.paisa.user",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("300.00", result.amount)
+        assertEquals("RAHUL SHARMA", result.merchant)
+    }
+
+    @Test
+    fun upiHandleMerchant() {
+        val result = parse(
+            title = "UPI",
+            text = "Paid Rs.450.00 to tea.stall@okhdfc via UPI",
+            pkg = "com.google.android.apps.nbu.paisa.user",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("450.00", result.amount)
+        assertEquals("tea.stall", result.merchant)
+    }
+
+    @Test
+    fun failedPaymentRejected() {
+        // Failed/declined alerts carry spend cues but no money moved — never capture.
+        assertNull(
+            parse(
+                title = "Bank",
+                text = "Payment of Rs.500.00 to SHOP FAILED. Transaction declined",
+                pkg = "com.axis.bank",
+            ),
+        )
+        assertNull(
+            parse(
+                title = "Bank",
+                text = "Rs.750.00 spent attempt at STORE was unsuccessful",
+                pkg = "com.axis.bank",
+            ),
+        )
+    }
 }

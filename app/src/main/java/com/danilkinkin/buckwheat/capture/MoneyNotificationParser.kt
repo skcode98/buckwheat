@@ -24,6 +24,7 @@ data class ParsedCapture(
  * - OTP/verification texts and any text mentioning CVV, a full card number, expiry,
  *   password or ATM PIN are rejected before any amount scan — sensitive values are
  *   never read into a capture, let alone stored.
+ * - Failed/declined attempts are rejected too — no money moved.
  * - The returned value contains only the parsed amount/merchant/currency (plus a masked
  *   account last-4) — callers must not persist or log the raw notification text.
  */
@@ -42,6 +43,12 @@ object MoneyNotificationParser {
         "valid thru", "password", "atm pin", "verification pin",
     )
     private val fullCardNumberRegex = Regex("""\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b""")
+
+    // Failed/declined attempts carry spend cues but no money moved — never capture them.
+    // ("reversed" deliberately excluded: reversal credits are legit income.)
+    private val failedCues = listOf(
+        "failed", "declined", "unsuccessful", "not processed", "failure",
+    )
 
     // Strong verbs decide the direction. Checked in order: debited/spent beats credited
     // only when both appear and the debited amount is closer (handled by distance below).
@@ -88,6 +95,7 @@ object MoneyNotificationParser {
         val lower = combined.lowercase(Locale.ROOT)
         if (otpCues.any { it in lower }) return null
         if (sensitiveCues.any { it in lower }) return null
+        if (failedCues.any { it in lower }) return null
         if (fullCardNumberRegex.containsMatchIn(combined)) return null
 
         val spentIdx = spentCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
@@ -225,7 +233,17 @@ object MoneyNotificationParser {
             val raw = pattern.find(source)?.groupValues?.get(1)?.trim() ?: continue
             val cleaned = raw
                 .substringBefore(" on ")
-                .substringBefore('.')
+                // Cut only a sentence-ending dot ("STORE. Ref…"), not dots inside a
+                // name/handle ("tea.stall@okhdfc" -> "tea.stall").
+                .let { s ->
+                    val cut = s.indices.firstOrNull { i ->
+                        s[i] == '.' && (i == s.lastIndex || !s[i + 1].isLetterOrDigit())
+                    }
+                    if (cut != null) s.substring(0, cut) else s
+                }
+                // Trailing domain suffix is not part of the merchant ("NETFLIX.COM" -> "NETFLIX"),
+                // unlike internal dots in UPI handles ("tea.stall").
+                .replace(Regex("""\.(?:com|in|co|org|net)$""", RegexOption.IGNORE_CASE), "")
                 .substringBefore(',')
                 .substringBefore(" via ")
                 .substringBefore(" using ")
