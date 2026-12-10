@@ -38,6 +38,9 @@ class MoneyNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val posted = sbn ?: return
         if (posted.packageName == packageName) return
+        if (!posted.isClearable) return
+        if ((posted.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if (!CaptureSourcePolicy.isKnownFinanceSource(posted.packageName)) return
 
         scope.launch {
             // Central master toggle first: with it off, no text is even extracted.
@@ -61,7 +64,7 @@ class MoneyNotificationListenerService : NotificationListenerService() {
                 packageName = posted.packageName,
                 title = title,
                 text = text,
-                detectedAtEpochMillis = System.currentTimeMillis(),
+                detectedAtEpochMillis = posted.postTime.takeIf { it > 0L } ?: System.currentTimeMillis(),
             )
         }
     }

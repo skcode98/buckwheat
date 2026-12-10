@@ -19,6 +19,22 @@ interface PendingCaptureDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(capture: PendingCapture): Long
 
+    @Query(
+        "SELECT COUNT(*) FROM pending_captures " +
+            "WHERE package_name = :packageName " +
+            "AND type = :type AND amount = :amount " +
+            "AND LOWER(merchant) = :merchantLower " +
+            "AND detected_at BETWEEN :fromEpochMillis AND :toEpochMillis"
+    )
+    suspend fun countRecentSameAmountMerchant(
+        packageName: String,
+        type: com.danilkinkin.buckwheat.data.entities.TransactionType,
+        amount: java.math.BigDecimal,
+        merchantLower: String,
+        fromEpochMillis: Long,
+        toEpochMillis: Long,
+    ): Int
+
     @Query("DELETE FROM pending_captures WHERE id = :id")
     suspend fun deleteById(id: Int)
 

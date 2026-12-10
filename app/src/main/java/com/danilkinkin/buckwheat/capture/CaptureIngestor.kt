@@ -7,6 +7,7 @@ import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import kotlinx.coroutines.flow.first
 import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,6 +40,19 @@ class CaptureIngestor @Inject constructor(
             detectedAtEpochMillis = detectedAtEpochMillis,
         ) ?: return false
 
+        // Semantic dedup: same amount+type+merchant in a tight window is the same bank alert reposted
+        // (listener reconnect / summary+text duplicate / minute-bucket edge). Raw text is not stored.
+        val normalizedMerchant = parsed.merchant.trim().lowercase(Locale.ROOT)
+        val recentSame = pendingCaptureDao.countRecentSameAmountMerchant(
+            packageName = packageName,
+            type = parsed.type,
+            amount = parsed.amount,
+            merchantLower = normalizedMerchant,
+            fromEpochMillis = detectedAtEpochMillis - SEMANTIC_DEDUP_WINDOW_MS,
+            toEpochMillis = detectedAtEpochMillis + SEMANTIC_DEDUP_WINDOW_MS,
+        )
+        if (recentSame > 0) return false
+
         // Single-account mode: no auto-matching (captures confirm to the default account).
         val matchedAccountId = if (settingsRepository.isMultiAccountEnabled().first()) {
             parsed.accountHintDigits?.let { hint ->
@@ -67,5 +81,9 @@ class CaptureIngestor @Inject constructor(
             PendingCaptureNotifier.notify(context, parsed.amount, parsed.merchant)
         }
         return stored
+    }
+
+    private companion object {
+        const val SEMANTIC_DEDUP_WINDOW_MS = 2L * 60L * 1000L
     }
 }

@@ -79,3 +79,5 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
   upload) + per-ABI signed APKs in `app/build/outputs/apk/release/`. Capture tests
   re-run GREEN after Play-safety changes.
 - Commit of this pass's changes pending user go-ahead.
+
+- **2026-12-10: capture semantic dedup (slice 2)** — added PendingCaptureDao.countRecentSameAmountMerchant and CaptureIngestor pre-insert guard: same type+amount+normalized-merchant within +/-2 minutes treated as duplicate repost and skipped (no notification). Exact dedup_key remains. Play-safe posture unchanged (notification-only, toggle-gated, no raw text stored). Targeted parser/capture tests pending in background.
