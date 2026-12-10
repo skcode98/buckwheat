@@ -26,6 +26,8 @@ data class ParsedCapture(
  *   never read into a capture, let alone stored.
  * - Failed/declined attempts are rejected too — no money moved.
  * - Pending collect/payment requests are rejected too — money moves only on approval.
+ * - Reversal credits ("...has been reversed", "reversed to your a/c") are INCOME even
+ *   when the alert also mentions the original debit — money came back, it did not move out.
  * - The returned value contains only the parsed amount/merchant/currency (plus a masked
  *   account last-4) — callers must not persist or log the raw notification text.
  */
@@ -70,6 +72,7 @@ object MoneyNotificationParser {
     private val incomeCues = listOf(
         "credited", "credited with", "received", "received from", "deposited",
         "you received", "refund", "refund of", "salary", "neft", "imps",
+        "reversed", "credited back",
     )
 
     // Amounts right after a balance cue ("Avl Bal Rs.9,000") are balances, not transactions.
@@ -122,10 +125,12 @@ object MoneyNotificationParser {
         if (hit.value <= BigDecimal.ZERO) return null
         if (hit.value > MAX_AMOUNT) return null
 
-        // Direction: explicit sign wins; otherwise the cue nearest the chosen amount decides.
+        // Direction: explicit sign wins; a reversal is income even when the alert
+        // mentions the original debit; otherwise the cue nearest the amount decides.
         val type = when {
             hit.sign == "-" || hit.sign == "−" -> TransactionType.SPENT
             hit.sign == "+" -> TransactionType.INCOME
+            "revers" in lower -> TransactionType.INCOME
             spentIdx.isEmpty() -> TransactionType.INCOME
             incomeIdx.isEmpty() -> TransactionType.SPENT
             else -> {

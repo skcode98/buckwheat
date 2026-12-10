@@ -488,6 +488,31 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun refundReversedCreditIsIncome() {
+        val result = parse(
+            title = "Axis Bank",
+            text = "Rs.250.00 reversed to your a/c xx1234 from AMAZON",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.INCOME, result.type)
+        assertAmount("250.00", result.amount)
+        assertEquals("AMAZON", result.merchant)
+    }
+
+    @Test
+    fun debitReversalAlertIsIncomeNotSpent() {
+        val result = parse(
+            title = "Axis Bank",
+            text = "Rs.1,000.00 debited at DMART has been reversed and credited back to a/c xx1234",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.INCOME, result.type)
+        assertAmount("1000.00", result.amount)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
