@@ -54,7 +54,8 @@ fun NotificationsSheet() {
                 OnTrackAlertSetting()
                 PeriodFinishSetting()
                 AutoExportSetting()
-                NotificationAutoCaptureSetting()
+                // Notification auto-capture lives only in Settings > Auto-capture
+                // (single central Play-safe toggle, off by default).
             }
         }
     }

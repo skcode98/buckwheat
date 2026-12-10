@@ -89,3 +89,5 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
 - **2026-12-10: AI chat UI slice 4** — added model-state banner in chat (AI off/not downloaded/loading/error) so users understand why answers unavailable; no generation/guard logic changed. CompileDebugKotlin passed.
 
 - **2026-12-10: Settings AI slice (restore master toggle)** — re-added AiIntelligenceSetting() into Settings AI section (visible by ai_intelligence_title search + section header). compileDebugKotlin BUILD SUCCESSFUL. No behavior change beyond surfacing existing master AI switch in cleaned Settings.
+
+- **2026-12-10: Auto-capture single control slice** — removed duplicate NotificationAutoCaptureSetting() from NotificationsSheet; central toggle remains only in Settings > Auto-capture (same DataStore key, off by default, Play-safe). compileDebugKotlin passed.
