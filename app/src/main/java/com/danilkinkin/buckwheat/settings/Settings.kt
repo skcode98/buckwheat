@@ -50,26 +50,23 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.wallet.rememberImportCSV
 import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
 import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.base.ProfileAvatar
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.launch
 
 const val SETTINGS_SHEET = "settings"
 
 @Composable
 private fun SettingsSection(title: String) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp),
-        )
-    }
+    // Pennywise SettingsGroupHeader pattern: onSurface title (accent color is reserved
+    // for actions), semibold earns the prominence — no divider line above.
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp),
+    )
 }
 
 @Composable
@@ -86,8 +83,12 @@ fun Settings(
     val scope = rememberCoroutineScope()
     val pendingCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
-    val profileName by settingsRepo.getProfileName().collectAsStateWithLifecycle(initialValue = "")
-    var profileDraft by rememberSaveable(profileName) { mutableStateOf(profileName) }
+    // Stable Flow instance: recreating it per recomposition restarts collection at ""
+    // and resets the draft mid-typing. Draft is null until the user edits, so saving a
+    // keystroke (which updates profileName) never resets the field under the cursor.
+    val profileNameFlow = remember { settingsRepo.getProfileName() }
+    val profileName by profileNameFlow.collectAsStateWithLifecycle(initialValue = "")
+    var profileDraft by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     fun visible(vararg titles: String): Boolean =
         settingsQuery.isBlank() || titles.any { it.contains(settingsQuery, ignoreCase = true) }
@@ -132,9 +133,42 @@ fun Settings(
                     singleLine = true,
                 )
 
-                // Profile (local-only)
+                // Profile (local-only) — Pennywise profile-header pattern: centered avatar + name + privacy pill.
                 if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
                     SettingsSection(stringResource(R.string.settings_profile_title))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) {
+                        ProfileAvatar(
+                            name = profileDraft ?: profileName,
+                            size = 88.dp,
+                            showEditBadge = true,
+                        )
+                        val headerName = (profileDraft ?: profileName).trim()
+                        if (headerName.isNotBlank()) {
+                            Text(
+                                text = headerName,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_on_device),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                         Text(text = stringResource(R.string.settings_profile_name), style = MaterialTheme.typography.bodyLarge)
                         Text(
@@ -144,7 +178,7 @@ fun Settings(
                             modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
                         )
                         OutlinedTextField(
-                            value = profileDraft,
+                            value = profileDraft ?: profileName,
                             onValueChange = {
                                 profileDraft = it
                                 scope.launch { settingsRepo.setProfileName(it) }
@@ -201,7 +235,9 @@ fun Settings(
                 if (visible(stringResource(R.string.voice_widget_design_title))) VoiceWidgetDesignSetting(appViewModel = appViewModel)
                 if (visible(stringResource(R.string.bubble_setting_title))) BubbleOverlaySetting()
                 if (visible(stringResource(R.string.category_widget_design_title))) CategoryWidgetDesignSetting(appViewModel = appViewModel)
-                TryWidget(onTried = { onTriedWidget() })
+                if (visible(stringResource(R.string.home_widgets_label))) {
+                    TryWidget(onTried = { onTriedWidget() })
+                }
                 if (visible(stringResource(R.string.tags_management_title))) {
                     TextRow(icon = painterResource(R.drawable.ic_label), text = stringResource(R.string.tags_management_title), endIcon = painterResource(R.drawable.ic_arrow_right), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(TAGS_MANAGEMENT_SHEET)) })
                 }
@@ -267,7 +303,9 @@ fun Settings(
                 if (visible(stringResource(R.string.version))) {
                     TextRow(text = stringResource(R.string.version, BuildConfig.VERSION_NAME))
                 }
-                About(Modifier.padding(start = 16.dp, end = 16.dp))
+                if (visible(stringResource(R.string.about), stringResource(R.string.description))) {
+                    About(Modifier.padding(start = 16.dp, end = 16.dp))
+                }
             }
         }
     }
