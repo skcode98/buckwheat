@@ -25,6 +25,7 @@ data class ParsedCapture(
  *   password or ATM PIN are rejected before any amount scan — sensitive values are
  *   never read into a capture, let alone stored.
  * - Failed/declined attempts are rejected too — no money moved.
+ * - Pending collect/payment requests are rejected too — money moves only on approval.
  * - The returned value contains only the parsed amount/merchant/currency (plus a masked
  *   account last-4) — callers must not persist or log the raw notification text.
  */
@@ -48,6 +49,14 @@ object MoneyNotificationParser {
     // ("reversed" deliberately excluded: reversal credits are legit income.)
     private val failedCues = listOf(
         "failed", "declined", "unsuccessful", "not processed", "failure",
+    )
+
+    // UPI collect / payment requests ask for money but move none until approved.
+    // Narrow phrases only: bare "requested" must not reject completed debits
+    // ("credited as requested"), so it is deliberately excluded.
+    private val requestCues = listOf(
+        "collect request", "payment request", "request received",
+        "request to pay", "request to collect",
     )
 
     // Strong verbs decide the direction. Checked in order: debited/spent beats credited
@@ -98,6 +107,7 @@ object MoneyNotificationParser {
         if (otpCues.any { it in lower }) return null
         if (sensitiveCues.any { it in lower }) return null
         if (failedCues.any { it in lower }) return null
+        if (requestCues.any { it in lower }) return null
         if (fullCardNumberRegex.containsMatchIn(combined)) return null
 
         val spentIdx = spentCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }

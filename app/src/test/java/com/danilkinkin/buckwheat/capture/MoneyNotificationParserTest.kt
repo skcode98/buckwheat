@@ -389,6 +389,55 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun collectRequestRejected() {
+        // A UPI collect request is pending approval, not money received — even though
+        // "received" is an income cue.
+        assertNull(
+            parse(
+                title = "UPI",
+                text = "Collect request received for Rs.800.00 from RAHUL SHARMA. Approve in UPI app",
+                pkg = "com.google.android.apps.nbu.paisa.user",
+            ),
+        )
+    }
+
+    @Test
+    fun paymentRequestReceivedRejected() {
+        assertNull(
+            parse(
+                title = "UPI",
+                text = "A payment request of Rs.1,200.00 has been received from ACME CORP",
+                pkg = "com.google.android.apps.nbu.paisa.user",
+            ),
+        )
+    }
+
+    @Test
+    fun requestToCollectRejected() {
+        // "sent" is a spend cue, but a request to collect moves no money yet.
+        assertNull(
+            parse(
+                title = "UPI",
+                text = "SHOP sent a request to collect Rs.650.00",
+                pkg = "com.google.android.apps.nbu.paisa.user",
+            ),
+        )
+    }
+
+    @Test
+    fun completedDebitWithRequestedWordingStillCaptures() {
+        // Positive control: narrow request phrases must not block real transactions
+        // that merely mention "requested".
+        val result = parse(
+            title = "Bank",
+            text = "Rs.500.00 debited at DMART as requested by you",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("500.00", result.amount)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
