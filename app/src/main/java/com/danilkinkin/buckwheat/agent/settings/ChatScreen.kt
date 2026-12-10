@@ -345,7 +345,16 @@ fun AgentChatSheet(
                             R.string.chat_suggestion_balance,
                         ).forEach { suggestionRes ->
                             SuggestionChip(
-                                onClick = { viewModel.send(context.getString(suggestionRes)) },
+                                onClick = {
+                                    val blocked = !localAiEnabled ||
+                                        engineState is EngineState.NotDownloaded ||
+                                        engineState is EngineState.Error
+                                    if (blocked) {
+                                        appViewModel.openSheet(PathState(LOCAL_AI_SETTINGS_SHEET))
+                                    } else {
+                                        viewModel.send(context.getString(suggestionRes))
+                                    }
+                                },
                                 label = { Text(stringResource(suggestionRes)) },
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
