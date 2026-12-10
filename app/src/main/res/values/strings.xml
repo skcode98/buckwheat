@@ -762,6 +762,8 @@
   <string name="local_ai_delete_model_title">Delete downloaded model?</string>
   <string name="local_ai_delete_model_text">This deletes %1$s (%2$s) from this phone. You can download it again later.</string>
   <string name="local_ai_year_review">Year in review</string>
+  <string name="local_ai_archived_count">Archived (%1$d)</string>
+  <string name="local_ai_hide_archived">Hide archived</string>
   <string name="local_ai_listen">Listen</string>
   <string name="local_ai_voice_hint">Voice input</string>
   <string name="pending_capture_channel_name">Payment detection</string>

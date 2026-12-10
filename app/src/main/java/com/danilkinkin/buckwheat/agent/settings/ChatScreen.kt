@@ -614,9 +614,9 @@ private fun ChatDrawerSheet(
                         TextButton(onClick = { showArchived = !showArchived }) {
                             Text(
                                 if (showArchived) {
-                                    stringResource(R.string.local_ai_chats)
+                                    stringResource(R.string.local_ai_hide_archived)
                                 } else {
-                                    "Archived (${archivedConversations.size})"
+                                    stringResource(R.string.local_ai_archived_count, archivedConversations.size)
                                 },
                             )
                         }
