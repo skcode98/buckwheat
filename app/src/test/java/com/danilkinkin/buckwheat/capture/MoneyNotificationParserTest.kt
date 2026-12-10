@@ -343,6 +343,52 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun balanceOnlyWithCreditCueRejected() {
+        // Balance amount must never become a transaction just because a cue word ("credited")
+        // appears elsewhere in the same alert.
+        assertNull(
+            parse(
+                title = "Bank",
+                text = "Avl Bal Rs.10,000.00. Interest credited tomorrow at noon",
+                pkg = "com.axis.bank",
+            ),
+        )
+    }
+
+    @Test
+    fun balanceOnlyWithDebitCueRejected() {
+        assertNull(
+            parse(
+                title = "Bank",
+                text = "Available balance Rs.10,000.00. Last amount debited yesterday",
+                pkg = "com.axis.bank",
+            ),
+        )
+    }
+
+    @Test
+    fun longBalancePhraseBeforeDebitStillPicksDebit() {
+        val result = parse(
+            title = "Bank",
+            text = "Your available balance is Rs.10,000.00. Rs.500.00 debited at DMART",
+        )
+        assertNotNull(result)
+        assertAmount("500.00", result!!.amount)
+        assertEquals(TransactionType.SPENT, result.type)
+    }
+
+    @Test
+    fun avlBalDotBalanceIgnored() {
+        val result = parse(
+            title = "Bank",
+            text = "Avl.Bal. Rs.60,000.00. Salary credited Rs.10,000.00 from EMPLOYER",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("10000.00", result.amount)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(

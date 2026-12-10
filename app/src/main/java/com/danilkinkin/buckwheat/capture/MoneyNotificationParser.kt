@@ -64,7 +64,9 @@ object MoneyNotificationParser {
     )
 
     // Amounts right after a balance cue ("Avl Bal Rs.9,000") are balances, not transactions.
-    private val balanceCues = listOf("avl bal", "available balance", "balance", "bal:", "bal ")
+    private val balanceCues = listOf(
+        "avl bal", "avl.bal", "avl. bal", "available balance", "balance", "bal:", "bal ",
+    )
 
     private val currencyPrefix = """(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)"""
     private val amountBody = """[0-9][0-9,]*(?:\.[0-9]{1,2})?"""
@@ -151,14 +153,30 @@ object MoneyNotificationParser {
             )
         }.toList()
         if (marked.isNotEmpty()) {
-            // Drop amounts immediately following a balance cue ("Avl Bal Rs.."); they are
-            // balances, not the transaction, even when physically near a direction cue.
-            val nonBalance = marked.filterNot { hit ->
-                val window = text.substring((hit.start - 24).coerceAtLeast(0), hit.start)
-                    .lowercase(Locale.ROOT)
-                balanceCues.any { it in window }
+            // Drop amounts that are the first marked amount after a balance cue
+            // ("Avl Bal Rs.."): they are balances, not transactions. A balance cue binds
+            // only to the next amount — later amounts after an intervening amount are
+            // transactions again ("Balance Rs.10,000. Rs.500 debited…"). If every marked
+            // amount is a balance, the alert carries no transaction: reject it instead of
+            // falling back to the balance (a cue word elsewhere must not rescue it).
+            val lowerText = text.lowercase(Locale.ROOT)
+            val isBalance = { hit: AmountHit ->
+                balanceCues.any { cue ->
+                    var idx = lowerText.indexOf(cue)
+                    var found = false
+                    while (idx >= 0 && idx < hit.start) {
+                        val intervening = marked.any { other ->
+                            other.start > idx && other.start < hit.start
+                        }
+                        if (!intervening) found = true
+                        idx = lowerText.indexOf(cue, idx + cue.length)
+                    }
+                    found
+                }
             }
-            val candidates = nonBalance.ifEmpty { marked }
+            val nonBalance = marked.filterNot(isBalance)
+            if (nonBalance.isEmpty()) return null
+            val candidates = nonBalance
             // The amount closest to a direction cue is the transaction amount; balances
             // mentioned elsewhere in the same alert lose.
             return candidates.minByOrNull { hit ->
