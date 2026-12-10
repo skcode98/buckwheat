@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ErrorState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -391,11 +392,11 @@ fun ScreenshotImportSheet(
 
                     ImportStage.ERROR -> {
                         errorMessage?.let {
-                            Text(
-                                text = it,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
+                            ErrorState(
+                                message = it,
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                            Spacer(Modifier.height(16.dp))
                         }
                         aiError?.let { err ->
                             Text(
