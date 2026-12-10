@@ -21,9 +21,11 @@ data class ParsedCapture(
  *
  * Security posture:
  * - Only amounts next to a spend/income cue are accepted; balance-only alerts are rejected.
- * - OTP/verification texts are rejected before any amount scan.
- * - The returned value contains only the parsed amount/merchant/currency — callers must not
- *   persist or log the raw notification text.
+ * - OTP/verification texts and any text mentioning CVV, a full card number, expiry,
+ *   password or ATM PIN are rejected before any amount scan — sensitive values are
+ *   never read into a capture, let alone stored.
+ * - The returned value contains only the parsed amount/merchant/currency (plus a masked
+ *   account last-4) — callers must not persist or log the raw notification text.
  */
 object MoneyNotificationParser {
 
@@ -32,14 +34,30 @@ object MoneyNotificationParser {
         "code is", "pin is", "do not share", "never share",
     )
 
+    // Card/PIN secrets: any mention rejects the whole text. Deliberately cue-based
+    // (not a bare 16-digit-run rule) because IMPS/UPI reference numbers can be long
+    // digit runs in legitimate debit alerts; the grouped 4x4 form below is unambiguous.
+    private val sensitiveCues = listOf(
+        "cvv", "cvc", "card number", "card no", "credit card number", "expiry",
+        "valid thru", "password", "atm pin", "verification pin",
+    )
+    private val fullCardNumberRegex = Regex("""\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b""")
+
     // Strong verbs decide the direction. Checked in order: debited/spent beats credited
     // only when both appear and the debited amount is closer (handled by distance below).
+    // SMS/UPI phrasings included: "Sent Rs.. to X", "Paid Rs.. to X", "spent at/on".
     private val spentCues = listOf(
-        "debited", "spent", "paid to", "payment of", "withdrawn", "you paid", "purchase of",
+        "debited", "spent", "paid to", "paid", "sent", "payment of", "payment to",
+        "withdrawn", "withdrawal of", "you paid", "purchase of", "purchase at",
+        "transferred to", "debited towards", "spent at", "spent on",
     )
     private val incomeCues = listOf(
-        "credited", "received", "deposited", "you received", "refund",
+        "credited", "credited with", "received", "received from", "deposited",
+        "you received", "refund", "refund of", "salary", "neft", "imps",
     )
+
+    // Amounts right after a balance cue ("Avl Bal Rs.9,000") are balances, not transactions.
+    private val balanceCues = listOf("avl bal", "available balance", "balance", "bal:", "bal ")
 
     private val currencyPrefix = """(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)"""
     private val amountBody = """[0-9][0-9,]*(?:\.[0-9]{1,2})?"""
@@ -69,6 +87,8 @@ object MoneyNotificationParser {
         val combined = "$title $text"
         val lower = combined.lowercase(Locale.ROOT)
         if (otpCues.any { it in lower }) return null
+        if (sensitiveCues.any { it in lower }) return null
+        if (fullCardNumberRegex.containsMatchIn(combined)) return null
 
         val spentIdx = spentCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
         val incomeIdx = incomeCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
@@ -123,11 +143,19 @@ object MoneyNotificationParser {
             )
         }.toList()
         if (marked.isNotEmpty()) {
+            // Drop amounts immediately following a balance cue ("Avl Bal Rs.."); they are
+            // balances, not the transaction, even when physically near a direction cue.
+            val nonBalance = marked.filterNot { hit ->
+                val window = text.substring((hit.start - 24).coerceAtLeast(0), hit.start)
+                    .lowercase(Locale.ROOT)
+                balanceCues.any { it in window }
+            }
+            val candidates = nonBalance.ifEmpty { marked }
             // The amount closest to a direction cue is the transaction amount; balances
             // mentioned elsewhere in the same alert lose.
-            return marked.minByOrNull { hit ->
+            return candidates.minByOrNull { hit ->
                 cuePositions.minOfOrNull { kotlin.math.abs(it - hit.start) } ?: Int.MAX_VALUE
-            } ?: marked.first()
+            } ?: candidates.first()
         }
 
         val codeAfter = codeAfterRegex.find(text)
@@ -180,6 +208,9 @@ object MoneyNotificationParser {
         val patterns = if (type == TransactionType.SPENT) {
             listOf(
                 Regex("""\bat\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})"""),
+                // UPI handle: "to swiggy@okaxis" — the part before @ is the merchant.
+                Regex("""\bto\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})@"""),
+                Regex("""\btowards\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),
                 Regex("""\bpaid to\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),
                 Regex("""\bto\s+([A-Z][A-Za-z0-9 .&'\-]{1,39})"""),
             )
@@ -200,15 +231,28 @@ object MoneyNotificationParser {
                 .substringBefore(" using ")
                 .trim()
                 .trimEnd('-', ' ')
-            if (cleaned.length >= 2) return cleaned.take(40)
+            // Reject masked-account junk captured as "merchant" ("a/c XX9999", "your account").
+            val lowered = cleaned.lowercase(Locale.ROOT)
+            val junkPrefixes = listOf("a/c", "account", "acct", "card", "your ", "the ", "xx", "**")
+            if (cleaned.length >= 2 && junkPrefixes.none { p -> lowered.startsWith(p) } &&
+                cleaned.any { it.isLetter() }
+            ) {
+                return cleaned.take(40)
+            }
         }
         val fallback = title.trim().substringBefore('.').trim()
-        val genericTitles = setOf("bank alert", "payment alert", "notification", "alert", "upi")
+        val genericTitles = setOf("bank alert", "payment alert", "notification", "alert", "upi", "sms", "message")
+        // SMS sender ids ("VM-HDFCBK", "AXISBK") are routing headers, not merchants.
+        val senderId = Regex("""^[A-Z]{2}[- ]?[A-Z0-9]{4,}$""").matches(fallback)
         return when {
-            fallback.length >= 2 && fallback.lowercase(Locale.ROOT) !in genericTitles -> fallback.take(40)
-            else -> packageName.substringAfterLast('.').replace('_', ' ').trim()
+            // Letter required: numeric sender ids/titles (phone numbers) are not merchants.
+            fallback.length >= 2 && fallback.any { it.isLetter() } && !senderId &&
+                fallback.lowercase(Locale.ROOT) !in genericTitles -> fallback.take(40)
+            // SMS provenance ("sms:VM-HDFCBK") has no dot; only real packages yield a name.
+            '.' in packageName -> packageName.substringAfterLast('.').replace('_', ' ').trim()
                 .ifBlank { "Payment" }
                 .take(40)
+            else -> "Payment"
         }
     }
 }

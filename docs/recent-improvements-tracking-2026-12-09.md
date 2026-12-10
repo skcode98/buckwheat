@@ -22,6 +22,7 @@ pass (not yet green-verified, see Verification), **Deferred** = tracked, not fix
 | 12 | **Multi-sheet mapping dead-end**: mixed-sheet imports set `table/mapping=null`, bad sheet unfixable in UI | Per-sheet tables retained (`sheetTables`/`sheetDate1904` in state); Advanced mapping applies chosen mapping/header-row per sheet with `detectColumns` fallback where unusable; first-sheet mapping = current | `StatementImportViewModel.kt`, `StatementImportSheet.kt`, `rememberImportStatement.kt` |
 | 13 | Settings search showed sections/rows even when filtered out (incomplete section-gating) | Appearance/Features/Data headers + theme/locale/round-values/app-lock, voice/bubble/category widget settings, backup row each `visible()`-gated on search text | `settings/Settings.kt` |
 | 14 | No parity proof for SQL-aggregate balances (#3) | `AccountBalancesTest.calculateFromTotalsMatchesCalculate`: grouped totals (incl. TRANSFER, null-account→default, archived, marker excluded) == `calculate()` | `accounts/AccountBalancesTest.kt` |
+| 15 | Bank/payment alerts missed; UPI phrasings ("Sent Rs.. to X", "Paid .. via UPI", salary credits, card spends) not parsed. First cut also added an SMS receiver — **removed**: Google Play treats `RECEIVE_SMS` as a restricted permission and blocks/rejects most apps declaring it without a core-functionality declaration, so Play-safe = notification-listener only (bank alerts arrive as notifications) | `CaptureIngestor` (toggle gate → parser → dedup/account-match → notify) behind notification listener only; manifest has **no SMS permission, no SMS receiver**. Parser: UPI/sent/paid/refund/salary cues, balance-amount filter (`Avl Bal` vs transaction), junk-merchant rejection (masked a/c), sender-id titles never merchants. **Sensitive-data rejection**: OTP + CVV/CVC/card-number/expiry/password/ATM-PIN cues and grouped 4×4 card numbers reject the whole text before any amount scan (cue-based, not bare digit-runs: IMPS refs are long numbers). **Central toggle**: Settings toggle checked by listener *before* extras extraction, re-checked in ingestor; money-cue prefilter drops unrelated notifications before ingest | `capture/CaptureIngestor.kt`, `capture/MoneyNotificationListenerService.kt`, `capture/MoneyNotificationParser.kt`, `AndroidManifest.xml`, `settings/NotificationAutoCaptureSetting.kt`, `strings.xml` |
 
 New/added coverage: `PromptFactCapTest` (valid-JSON within budget, flag fallback),
 `StatementParserTest` (TSV, quoted-commas-don't-hijack-`;`-sniff, earlier `;` + header-picker tests, `excel1904SerialUses1904Epoch`),
@@ -34,15 +35,29 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
 - **Compose UI tests** + **baseline profile generation** (from `docs/deep-review-2026-12-09.md` deferred list; baseline profile needs macrobenchmark module + device).
 - On-device Gemma download/chat + latency tuning of prompt caps (needs device + HF token; numbers 4×220 / 4200 chars / 256 tokens are estimates until measured).
 - `docs/local-ai-agent-plan.md` / `docs/local-ai-agent-summary.md` still untracked — decide commit or ignore.
-- Commit of this pass's changes pending green tests.
+- Commit of this pass's changes pending user go-ahead (tests now green).
 
 ## Verification
 
-- Gradle in this environment previously failed for **environmental** reasons only
-  (corrupt `~/.gradle/caches/8.14.3/transforms/*/metadata.bin`; fresh-home wrapper
-  download timeout) — no Kotlin compile result yet. Latest attempt (2026-12-10,
-  fresh `GRADLE_USER_HOME` in TEMP): **disk full** — wrapper unzip failed
-  "There is not enough space on the disk". Free TEMP/system disk space and clear
-  the corrupt transforms cache before retrying. Re-run:
-  `./gradlew :app:testDebugUnitTest --tests "com.danilkinkin.buckwheat.statementimport.*" --tests "com.danilkinkin.buckwheat.agent.*"`
-- Still unverified on-device: Gemma HF-token download → load → chat latency/answers.
+- **2026-12-10: BUILD + FULL UNIT SUITE GREEN.** `:app:testDebugUnitTest` passed
+  (all tests) using `GRADLE_USER_HOME=D:\buckwheat-gradle-home` (C: ~3GB free +
+  corrupt `~/.gradle` transforms cache `metadata.bin`; wrapper dist copied from
+  C: home to D: home). Compile fixes found by real build: `sheetTables` type
+  `List<List<List<String>>>` (StatementImportViewModel/rememberImportStatement),
+  `AccountBalancesTest.totalsOf` generics. Merchant extraction bug found+fixed:
+  `lowered.none{}` iterated chars — must be `junkPrefixes.none{}`.
+- Still unverified on-device: Gemma HF-token download → load → chat latency/answers;
+  notification-listener capture flow on real device (30-sec test: enable toggle +
+  grant access, make a payment, confirm capture).
+- Capture privacy hardening (2026-12-10): no `Log.*` in capture package; raw
+  notification text in-memory only; no SMS permission/receiver at all (Play policy);
+  OTP/CVV/card/PIN texts rejected pre-scan; capture notification `VISIBILITY_SECRET`
+  (hidden on lockscreen); numeric sender titles never become merchant; toggle-off =
+  text never extracted. Residual: captures live in main DB, so they ride the existing
+  DB cloud-backup like transactions do (only amount/merchant/type — no raw text).
+- **Signed release build created (2026-12-10)**: `:app:bundleRelease` +
+  `:app:assembleRelease` SUCCESS with release keystore (`keystore.properties`,
+  gitignored) — `app/build/outputs/bundle/release/app-release.aab` (49.8MB, Play
+  upload) + per-ABI signed APKs in `app/build/outputs/apk/release/`. Capture tests
+  re-run GREEN after Play-safety changes.
+- Commit of this pass's changes pending user go-ahead.

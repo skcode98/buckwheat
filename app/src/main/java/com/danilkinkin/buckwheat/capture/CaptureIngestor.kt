@@ -1,0 +1,71 @@
+package com.danilkinkin.buckwheat.capture
+
+import android.content.Context
+import com.danilkinkin.buckwheat.data.dao.AccountDao
+import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
+import com.danilkinkin.buckwheat.data.entities.PendingCapture
+import com.danilkinkin.buckwheat.di.SettingsRepository
+import kotlinx.coroutines.flow.first
+import java.util.Date
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Ingest path for notification auto-capture. Gates in order: central user toggle
+ * (re-checked here even though the listener checks it first) then the parser, which
+ * rejects OTP/CVV/card/PIN texts. Raw text is used in memory only and never stored —
+ * only parsed amount/merchant/type land in `pending_captures`.
+ */
+@Singleton
+class CaptureIngestor @Inject constructor(
+    private val pendingCaptureDao: PendingCaptureDao,
+    private val accountDao: AccountDao,
+    private val settingsRepository: SettingsRepository,
+) {
+
+    /** @return true when a new pending capture was stored (duplicate alerts return false). */
+    suspend fun ingest(
+        context: Context,
+        packageName: String,
+        title: String,
+        text: String,
+        detectedAtEpochMillis: Long,
+    ): Boolean {
+        if (!settingsRepository.isNotificationAutoCaptureEnabled().first()) return false
+        val parsed = MoneyNotificationParser.parse(
+            packageName = packageName,
+            title = title,
+            text = text,
+            detectedAtEpochMillis = detectedAtEpochMillis,
+        ) ?: return false
+
+        // Single-account mode: no auto-matching (captures confirm to the default account).
+        val matchedAccountId = if (settingsRepository.isMultiAccountEnabled().first()) {
+            parsed.accountHintDigits?.let { hint ->
+                accountDao.getAllNow()
+                    .firstOrNull { !it.archived && it.last4Digits.isNotBlank() && it.last4Digits == hint }
+                    ?.id
+            }
+        } else {
+            null
+        }
+
+        val inserted = pendingCaptureDao.insert(
+            PendingCapture(
+                packageName = packageName,
+                amount = parsed.amount,
+                type = parsed.type,
+                merchant = parsed.merchant,
+                currencyCode = parsed.currencyCode,
+                detectedAt = Date(detectedAtEpochMillis),
+                dedupKey = parsed.dedupKey,
+                accountId = matchedAccountId,
+            ),
+        )
+        val stored = inserted != -1L
+        if (stored) {
+            PendingCaptureNotifier.notify(context, parsed.amount, parsed.merchant)
+        }
+        return stored
+    }
+}

@@ -760,7 +760,7 @@
   <string name="notification_auto_capture_title">Auto-capture payments</string>
   <string name="notification_auto_capture_listener_on">Notification access granted</string>
   <string name="notification_auto_capture_listener_off">Notification access not granted yet</string>
-  <string name="notification_auto_capture_disclaimer">Bank and payment notifications are read on this device only. The raw text is discarded after parsing, and nothing is added to your history until you confirm it.</string>
+  <string name="notification_auto_capture_disclaimer">Only bank/payment notifications are read, on this device only, and only while this is on. The raw text is discarded after parsing, and nothing is added to your history until you confirm it.</string>
   <string name="notification_auto_capture_open_system">Open notification access settings</string>
   <string name="pending_captures_title">Pending captures</string>
   <string name="pending_captures_empty">No pending captures. Detected payments will appear here for your review.</string>

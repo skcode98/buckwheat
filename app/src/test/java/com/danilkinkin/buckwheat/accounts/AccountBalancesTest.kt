@@ -223,13 +223,13 @@ class AccountBalancesTest {
         val expected = AccountBalances.calculate(accounts, txns, archived)
 
         // SQL GROUP BY totals mirror (budget-marker rows excluded by WHERE budget_marker=0).
-        fun totalsOf(list: List<*>, get: (Any) -> Triple<Long?, Long?, TransactionType>?, value: (Any) -> BigDecimal): List<AccountMoneyTotal> =
-            list.filter { get(it) != null }.groupBy { get(it)!! }
-                .map { (key, group) ->
+        fun <T> totalsOf(list: List<T>, key: (T) -> Triple<Long?, Long?, TransactionType>, value: (T) -> BigDecimal): List<AccountMoneyTotal> =
+            list.groupBy { key(it) }
+                .map { (k, group) ->
                     AccountMoneyTotal(
-                        accountId = key.first,
-                        toAccountId = key.second,
-                        type = key.third.name,
+                        accountId = k.first,
+                        toAccountId = k.second,
+                        type = k.third.name,
                         total = group.fold(BigDecimal.ZERO) { acc, it -> acc + value(it) },
                     )
                 }

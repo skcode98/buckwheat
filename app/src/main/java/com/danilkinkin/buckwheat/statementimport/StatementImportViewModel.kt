@@ -23,7 +23,7 @@ data class StatementImportState(
     val isPdf: Boolean = false,
     // Multi-sheet XLSX: per-sheet tables (+1904 flags) so Advanced re-parse loops sheets
     // instead of one concatenated table. Null for CSV/PDF/single-sheet imports.
-    val sheetTables: List<List<String>>? = null,
+    val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
 )
 
@@ -56,7 +56,7 @@ class StatementImportViewModel @Inject constructor(
         sourceTable: List<List<String>>? = null,
         detectedMapping: ColumnMapping? = null,
         isPdf: Boolean = false,
-        sheetTables: List<List<String>>? = null,
+        sheetTables: List<List<List<String>>>? = null,
         sheetDate1904: List<Boolean>? = null,
     ) {
         state.value = StatementImportState(
@@ -171,7 +171,7 @@ class StatementImportViewModel @Inject constructor(
 
     private fun parseSheets(
         current: StatementImportState,
-        sheets: List<List<String>>,
+        sheets: List<List<List<String>>>,
         mappingFor: (List<List<String>>) -> ColumnMapping,
     ): Pair<StatementParseResult, ColumnMapping?> {
         val rows = mutableListOf<ParsedStatementRow>()

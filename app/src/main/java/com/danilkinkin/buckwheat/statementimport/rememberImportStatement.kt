@@ -23,7 +23,7 @@ private data class LoadedStatement(
     val table: List<List<String>>?,
     val mapping: ColumnMapping?,
     val isPdf: Boolean,
-    val sheetTables: List<List<String>>? = null,
+    val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
 )
 

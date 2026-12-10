@@ -34,6 +34,13 @@ private fun isNotificationListenerEnabled(context: android.content.Context): Boo
     }
 }
 
+/**
+ * Central control for notification auto-capture. One toggle (written by
+ * [NotificationToggleSetting]) gates everything: the listener checks it before
+ * extracting any notification text, and the ingestor re-checks it before parsing.
+ * No SMS permission is requested — Google Play restricts RECEIVE_SMS, so bank
+ * alerts are captured from notifications only (no Play declaration risk).
+ */
 @Composable
 fun NotificationAutoCaptureSetting() {
     val context = LocalContext.current

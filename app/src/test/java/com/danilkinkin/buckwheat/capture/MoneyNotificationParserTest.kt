@@ -161,6 +161,77 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun upiSentToMerchant() {
+        val result = parse(
+            title = "Bank SMS",
+            text = "Sent Rs.500.00 to SWIGGY via UPI Ref 123456789012",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("500.00", result.amount)
+        assertEquals("SWIGGY", result.merchant)
+    }
+
+    @Test
+    fun paidToMerchantViaUpi() {
+        val result = parse(
+            title = "UPI",
+            text = "Paid Rs.1,250.00 to Zomato via UPI",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("1250.00", result.amount)
+        assertEquals("Zomato", result.merchant)
+    }
+
+    @Test
+    fun salaryCreditBalanceIgnored() {
+        val result = parse(
+            title = "VM-HDFCBK",
+            text = "Avl Bal Rs.60,000.00. Salary credited Rs.10,000.00 to a/c XX4321 from EMPLOYER",
+            pkg = "sms:VM-HDFCBK",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.INCOME, result!!.type)
+        assertAmount("10000.00", result.amount)
+        assertEquals("4321", result.accountHintDigits)
+        assertEquals("EMPLOYER", result.merchant)
+    }
+
+    @Test
+    fun cardSpendAtMerchant() {
+        val result = parse(
+            title = "Bank SMS",
+            text = "Rs.750.00 spent on card ending 4312 at NETFLIX.COM on 03-Dec",
+        )
+        assertNotNull(result)
+        assertEquals(TransactionType.SPENT, result!!.type)
+        assertAmount("750.00", result.amount)
+        assertEquals("NETFLIX", result.merchant)
+    }
+
+    @Test
+    fun senderIdTitleNotMerchant() {
+        val result = parse(
+            title = "VM-HDFCBK",
+            text = "Rs.500.00 debited from your account",
+            pkg = "sms:VM-HDFCBK",
+        )
+        assertNotNull(result)
+        assertEquals("Payment", result!!.merchant)
+    }
+
+    @Test
+    fun paidToMaskedAccountNotMerchant() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.300.00 paid to a/c XX9999",
+        )
+        assertNotNull(result)
+        assertEquals("Bank", result!!.merchant)
+    }
+
+    @Test
     fun fullAccountNumberIsNotAHint() {
         val result = parse(
             title = "Bank",
@@ -168,5 +239,56 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         assertNull(result!!.accountHintDigits)
+    }
+
+    @Test
+    fun numericSenderTitleIsNotMerchant() {
+        // Phone-number style SMS sender must never land as the stored merchant.
+        val result = parse(
+            title = "9876543210",
+            text = "Rs.500.00 debited from a/c XX1234",
+            pkg = "sms:9f2c41ab77d03e51",
+        )
+        assertNotNull(result)
+        assertEquals("Payment", result!!.merchant)
+    }
+
+    @Test
+    fun cvvTextRejectedEvenWithDebitCue() {
+        // Sensitive card secrets reject the whole text before any amount scan.
+        val result = parse(
+            title = "Card alert",
+            text = "Rs.500.00 debited. CVV 123 for card ending 4312",
+            pkg = "com.axis.bank",
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun fullCardNumberRejected() {
+        val result = parse(
+            title = "Card alert",
+            text = "Rs.500.00 spent on card 4111 1111 1111 1111 at STORE",
+            pkg = "com.axis.bank",
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun passwordAndAtmPinTextsRejected() {
+        assertNull(
+            parse(
+                title = "Bank",
+                text = "Rs.500.00 debited. Your password was changed",
+                pkg = "com.axis.bank",
+            ),
+        )
+        assertNull(
+            parse(
+                title = "Bank",
+                text = "Rs.500.00 withdrawn. ATM PIN attempts exceeded",
+                pkg = "com.axis.bank",
+            ),
+        )
     }
 }

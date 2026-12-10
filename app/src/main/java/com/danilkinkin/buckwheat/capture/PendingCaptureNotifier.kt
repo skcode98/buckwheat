@@ -42,6 +42,8 @@ object PendingCaptureNotifier {
             )
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            // Amount/merchant must never show on the lock screen.
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
 

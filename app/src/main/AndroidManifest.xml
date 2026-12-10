@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- No RECEIVE_SMS / READ_SMS: Google Play treats SMS permissions as restricted and
+         rejects/blocks most apps declaring them without a core-functionality declaration.
+         Bank alerts arrive as notifications, captured via the notification listener only. -->
 
     <queries>
         <intent>
