@@ -324,6 +324,19 @@ fun AgentChatSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
+                        if (modelBanner != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = modelBanner,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            TextButton(onClick = { appViewModel.openSheet(PathState(LOCAL_AI_SETTINGS_SHEET)) }) {
+                                Text(stringResource(R.string.local_ai_title))
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
                         listOf(
                             R.string.chat_suggestion_money,
