@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.accounts
 
+import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -51,6 +52,33 @@ object AccountBalances {
         archivedTransactions.filter { !it.isBudgetMarker }
             .forEach { apply(it.type, it.value, it.accountId, it.toAccountId) }
 
+        return balances
+    }
+
+    // Same math as calculate(), but over SQL GROUP BY totals (already budget-marker
+    // free) so callers never load full history just to get balances.
+    fun calculateFromTotals(
+        accounts: List<Account>,
+        totals: List<AccountMoneyTotal>,
+    ): Map<Long, BigDecimal> {
+        if (accounts.isEmpty()) return emptyMap()
+        val defaultId = defaultAccountId(accounts) ?: return emptyMap()
+        val balances = accounts.associate { it.id to it.initialBalance }.toMutableMap()
+        fun add(key: Long, delta: BigDecimal) {
+            balances[key] = (balances[key] ?: BigDecimal.ZERO) + delta
+        }
+        totals.forEach { total ->
+            val type = runCatching { TransactionType.valueOf(total.type) }.getOrNull() ?: return@forEach
+            when (type) {
+                TransactionType.INCOME -> add(total.accountId ?: defaultId, total.total)
+                TransactionType.SPENT -> add(total.accountId ?: defaultId, -total.total)
+                TransactionType.SET_DAILY_BUDGET -> return@forEach
+                TransactionType.TRANSFER -> {
+                    add(total.accountId ?: defaultId, -total.total)
+                    add(total.toAccountId ?: defaultId, total.total)
+                }
+            }
+        }
         return balances
     }
 }

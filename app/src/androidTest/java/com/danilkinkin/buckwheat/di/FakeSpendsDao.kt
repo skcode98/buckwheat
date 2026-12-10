@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.di
 
+import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -31,6 +32,10 @@ class FakeTransactionDao : TransactionDao {
 
     override suspend fun getAllNow(): List<Transaction> {
         return spends.toList()
+    }
+
+    override suspend fun getRecentNow(limit: Int): List<Transaction> {
+        return spends.sortedByDescending { it.date.time }.take(limit.coerceAtLeast(0))
     }
 
     override suspend fun getAllNow(type: TransactionType, startDate: Long, endDate: Long): List<Transaction> {
@@ -100,4 +105,22 @@ class FakeTransactionDao : TransactionDao {
         spends.filter {
             it.type == TransactionType.SPENT && it.comment.contains(query, ignoreCase = true)
         }.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+
+    override suspend fun countAllNow(): Int = spends.size
+
+    override suspend fun sumByTypeNow(type: TransactionType): java.math.BigDecimal =
+        spends.filter { it.type == type && !it.isBudgetMarker }
+            .fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+
+    override suspend fun accountMoneyTotalsNow(): List<AccountMoneyTotal> =
+        spends.filter { !it.isBudgetMarker }
+            .groupBy { Triple(it.accountId, it.toAccountId, it.type.name) }
+            .map { (key, rows) ->
+                AccountMoneyTotal(
+                    accountId = key.first,
+                    toAccountId = key.second,
+                    type = key.third,
+                    total = rows.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.value },
+                )
+            }
 }

@@ -195,10 +195,11 @@ fun StatementImportSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         )
-                    } else if (current.sourceTable != null && current.currentMapping != null) {
+                    } else if ((current.sourceTable != null || current.sheetTables != null) && current.currentMapping != null) {
                         ColumnMappingSection(
                             state = current,
                             onApply = { mapping -> importViewModel.applyMapping(mapping) },
+                            onSetHeaderRow = { rowIndex -> importViewModel.setHeaderRow(rowIndex) },
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -300,8 +301,9 @@ fun StatementImportSheet(
 private fun ColumnMappingSection(
     state: StatementImportState,
     onApply: (ColumnMapping) -> Unit,
+    onSetHeaderRow: (Int) -> Unit,
 ) {
-    val table = state.sourceTable ?: return
+    val table = state.sourceTable ?: state.sheetTables?.firstOrNull() ?: return
     val detected = state.currentMapping ?: return
     var expanded by rememberSaveable { mutableStateOf(false) }
     var draft by remember(detected) { mutableStateOf(detected) }
@@ -311,6 +313,20 @@ private fun ColumnMappingSection(
             Text(stringResource(R.string.statement_import_advanced_title))
         }
         if (expanded) {
+            val candidates = remember(table) { StatementParser.headerRowCandidates(table).ifEmpty { listOf(detected.headerRowIndex).filter { it >= 0 } } }
+            if (candidates.isNotEmpty()) {
+                val headerLabels = candidates.map { idx ->
+                    val preview = table.getOrNull(idx).orEmpty().take(3).joinToString(" | ") { it.trim().take(18) }
+                    "Row ${idx + 1}: $preview"
+                }
+                val selectedCandidate = candidates.indexOf(detected.headerRowIndex).coerceAtLeast(0)
+                MappingDropdown(
+                    label = stringResource(R.string.statement_import_mapping_header_row),
+                    selectedIndex = selectedCandidate,
+                    options = headerLabels,
+                    onSelect = { pos -> candidates.getOrNull(pos)?.let(onSetHeaderRow) },
+                )
+            }
             val headerRow = table.getOrNull(detected.headerRowIndex).orEmpty()
             val columnLabels: List<String> = headerRow.indices.map { index ->
                 headerRow[index].trim().ifBlank { "Column ${index + 1}" }

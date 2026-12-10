@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.accounts
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import org.junit.Assert.assertEquals
@@ -204,5 +205,47 @@ class AccountBalancesTest {
 
         assertAmount("0", balances[1])
         assertAmount("0", balances[2])
+    }
+
+    @Test
+    fun calculateFromTotalsMatchesCalculate() {
+        val accounts = listOf(account(1, "100"), account(2, "1000", isDefault = true))
+        val txns = listOf(
+            tx(TransactionType.INCOME, "50", accountId = 1),
+            tx(TransactionType.SPENT, "30", accountId = 1),
+            tx(TransactionType.SPENT, "20"), // null account -> default (2)
+            tx(TransactionType.TRANSFER, "200", accountId = 2, toAccountId = 1),
+            tx(TransactionType.INCOME, "999", isBudgetMarker = true), // excluded in real SQL totals
+        )
+        val archived = listOf(
+            archivedTx(TransactionType.SPENT, "10", accountId = 2),
+        )
+        val expected = AccountBalances.calculate(accounts, txns, archived)
+
+        // SQL GROUP BY totals mirror (budget-marker rows excluded by WHERE budget_marker=0).
+        fun totalsOf(list: List<*>, get: (Any) -> Triple<Long?, Long?, TransactionType>?, value: (Any) -> BigDecimal): List<AccountMoneyTotal> =
+            list.filter { get(it) != null }.groupBy { get(it)!! }
+                .map { (key, group) ->
+                    AccountMoneyTotal(
+                        accountId = key.first,
+                        toAccountId = key.second,
+                        type = key.third.name,
+                        total = group.fold(BigDecimal.ZERO) { acc, it -> acc + value(it) },
+                    )
+                }
+
+        val totals = totalsOf(
+            txns.filter { !it.isBudgetMarker },
+            { (it as Transaction).let { t -> Triple(t.accountId, t.toAccountId, t.type) } },
+            { (it as Transaction).value },
+        ) + totalsOf(
+            archived,
+            { (it as ArchivedTransaction).let { t -> Triple(t.accountId, t.toAccountId, t.type) } },
+            { (it as ArchivedTransaction).value },
+        )
+        val actual = AccountBalances.calculateFromTotals(accounts, totals)
+
+        assertEquals(expected.keys, actual.keys)
+        expected.forEach { (id, amount) -> assertAmount(amount.toPlainString(), actual[id]) }
     }
 }

@@ -529,11 +529,9 @@ class AgentTools @Inject constructor(
         return base.copy(facts = enrichedFacts)
     }
 
-    // Bounded snapshot of the user's own database for the model: current period,
-    // last-30-days spend/income with top categories and merchants, the 10 most recent
-    // transactions, and the period forecast. All numbers are computed here; the model
-    // may only reuse numbers that appear in this JSON (NumberGuard walks nested
-    // objects/arrays, so context values are allowed and invented ones are not).
+    // Snapshot of user's real DB for model context. Uses full DB for totals/balances
+    // (read-only DAOs) but keeps prompt payload bounded (counts/top-N/recent-N) so
+    // small on-device models (Gemma 1280 ctx) stay fast and within context.
     private suspend fun contextPack(today: LocalDate): JSONObject {
         val budget = spendsRepository.getBudget().first()
         val spent = spendsRepository.getPeriodSpent().first()
@@ -549,13 +547,13 @@ class AgentTools @Inject constructor(
         ).filter { !it.isBudgetMarker }
 
         val categoryArray = JSONArray()
-        SpendAggregator.categoryBreakdown(spends30).take(6).forEach { c ->
+        SpendAggregator.categoryBreakdown(spends30).take(5).forEach { c ->
             categoryArray.put(
                 JSONObject().put("name", c.label).put("total", c.total.asMoneyString())
             )
         }
         val merchantArray = JSONArray()
-        SpendAggregator.topMerchants(spends30, 6).forEach { m ->
+        SpendAggregator.topMerchants(spends30, 5).forEach { m ->
             merchantArray.put(
                 JSONObject()
                     .put("name", m.name)
@@ -563,24 +561,22 @@ class AgentTools @Inject constructor(
                     .put("count", m.count)
             )
         }
+        // SQL aggregates for balances/all-time stats (no full-history load); prompt bounded slice.
         val recentArray = JSONArray()
-        val allTxns = allTransactions()
-        allTxns
-            .sortedByDescending { it.date }
-            .take(10)
-            .forEach { tx ->
-                recentArray.put(
-                    JSONObject()
-                        .put("date", tx.date.toLocalDate().toString())
-                        .put("comment", tx.comment.trim().take(40))
-                        .put("amount", tx.value.asMoneyString())
-                        .put("type", tx.type.name)
-                )
-            }
+        transactionDao.getRecentNow(10).forEach { tx ->
+            recentArray.put(
+                JSONObject()
+                    .put("date", tx.date.toLocalDate().toString())
+                    .put("comment", tx.comment.trim().take(32))
+                    .put("amount", tx.value.asMoneyString())
+                    .put("type", tx.type.name)
+            )
+        }
 
         val accounts = accountDao.getAllNow()
-        val balances = AccountBalances.calculate(
-            accounts, allTxns, budgetPeriodDao.getAllArchivedNow(),
+        val balances = AccountBalances.calculateFromTotals(
+            accounts,
+            transactionDao.accountMoneyTotalsNow() + budgetPeriodDao.archivedAccountMoneyTotalsNow(),
         )
         val accountArray = JSONArray()
         accounts.filter { !it.archived }.take(8).forEach { account ->
@@ -603,6 +599,22 @@ class AgentTools @Inject constructor(
             )
         }.getOrNull()
 
+        val allTimeSpent = transactionDao.sumByTypeNow(TransactionType.SPENT)
+        val allTimeIncome = transactionDao.sumByTypeNow(TransactionType.INCOME)
+
+        val goals = savingsGoalDao.getAllNow()
+        val goalsArray = JSONArray()
+        goals.filter { !it.completed }.take(3).forEach { g ->
+            goalsArray.put(
+                JSONObject()
+                    .put("name", g.name)
+                    .put("target", g.targetAmount.asMoneyString())
+                    .put("current", g.currentAmount.asMoneyString())
+            )
+        }
+        val recurringCount = recurringDao.getAllNow().size
+        val periodCount = budgetPeriodDao.getAllNow().size
+
         return JSONObject()
             .put("periodBudget", budget.asMoneyString())
             .put("periodSpent", spent.asMoneyString())
@@ -617,8 +629,16 @@ class AgentTools @Inject constructor(
             .put("topMerchants", merchantArray)
             .put("recentTransactions", recentArray)
             .put("accounts", accountArray)
+            .put("accountCount", accounts.count { !it.archived })
+            .put("activeGoals", goalsArray)
+            .put("goalCount", goals.size)
+            .put("recurringTemplateCount", recurringCount)
+            .put("budgetPeriodCount", periodCount)
             .put("spentThisMonth", spentThisMonth.asMoneyString())
             .put("spentLastMonth", spentLastMonth.asMoneyString())
+            .put("transactionCountAllTime", transactionDao.countAllNow())
+            .put("allTimeSpent", allTimeSpent.asMoneyString())
+            .put("allTimeIncome", allTimeIncome.asMoneyString())
             .put(
                 "forecastProjectedTotal",
                 forecast?.projectedTotal?.asMoneyString() ?: JSONObject.NULL,

@@ -36,6 +36,15 @@ interface BudgetPeriodDao {
     @Query("SELECT * FROM archived_transactions")
     suspend fun getAllArchivedNow(): List<ArchivedTransaction>
 
+    // GROUP BY totals for lifetime balances over archived rows (budget-marker free),
+    // so callers avoid loading all archived history into memory.
+    @Query(
+        "SELECT account_id AS accountId, to_account_id AS toAccountId, type AS type, " +
+            "COALESCE(SUM(value), 0) AS total FROM archived_transactions WHERE budget_marker = 0 " +
+            "GROUP BY account_id, to_account_id, type",
+    )
+    suspend fun archivedAccountMoneyTotalsNow(): List<AccountMoneyTotal>
+
     @Query("SELECT COUNT(*) FROM archived_transactions WHERE type = 'SPENT' AND (category IS NULL OR category = '')")
     fun getArchivedUncategorizedCount(): Flow<Int>
 

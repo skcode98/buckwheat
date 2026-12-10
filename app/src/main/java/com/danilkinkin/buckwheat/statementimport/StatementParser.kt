@@ -56,6 +56,58 @@ object StatementParser {
 
     fun parseCsv(text: String): StatementParseResult = parseTable(splitCsv(text))
 
+    // Sniff delimiter (comma/semicolon/tab/pipe) from first non-empty lines; falls back to comma.
+    internal fun sniffDelimiter(text: String): Char {
+        val candidates = charArrayOf(',', ';', '\t', '|')
+        val lines = text.removePrefix("\uFEFF").lineSequence()
+            .filter { it.isNotBlank() }
+            .take(12)
+            .toList()
+        if (lines.isEmpty()) return ','
+        var best = ','
+        var bestScore = Int.MIN_VALUE
+        // Count only delimiters outside quoted cells: a `;` file whose descriptions
+        // quote commas (and decimal commas) must not be sniffed as comma-delimited.
+        fun countOutsideQuotes(line: String, d: Char): Int {
+            var inQuotes = false
+            var count = 0
+            var i = 0
+            while (i < line.length) {
+                val ch = line[i]
+                if (ch == '"') {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                } else if (!inQuotes && ch == d) {
+                    count++
+                }
+                i++
+            }
+            return count
+        }
+
+        for (d in candidates) {
+            var score = 0
+            var rowsWith = 0
+            for (line in lines) {
+                val c = countOutsideQuotes(line, d)
+                if (c > 0) {
+                    rowsWith++
+                    score += c
+                }
+            }
+            // prefer delimiter present on most lines, then higher total count; prefer comma on tie
+            val adjusted = rowsWith * 100 + score
+            if (adjusted > bestScore) {
+                bestScore = adjusted
+                best = d
+            }
+        }
+        return best
+    }
+
     // Best-effort statement extraction from OCR lines (PDF imports): one transaction per
     // line carrying a date and at least one amount. The first amount is the transaction
     // amount (later amounts are treated as the running balance typical of bank PDFs);
@@ -126,7 +178,11 @@ object StatementParser {
     fun parseTable(table: List<List<String>>): StatementParseResult =
         parseTable(table, detectColumns(table))
 
-    fun parseTable(table: List<List<String>>, mapping: ColumnMapping): StatementParseResult {
+    fun parseTable(
+        table: List<List<String>>,
+        mapping: ColumnMapping,
+        excel1904: Boolean = false,
+    ): StatementParseResult {
         if (!mapping.isUsable || mapping.headerRowIndex !in table.indices) {
             return StatementParseResult(emptyList(), table.size)
         }
@@ -146,7 +202,7 @@ object StatementParser {
                 continue
             }
 
-            val date = parseStatementDate(cell(row, mapping.dateIndex)) ?: run {
+            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904) ?: run {
                 skipped++
                 return@run null
             } ?: continue
@@ -195,6 +251,20 @@ object StatementParser {
             }
         }
         return best ?: ColumnMapping()
+    }
+
+    // Candidate header rows for manual picker (includes rows with any header signal).
+    fun headerRowCandidates(table: List<List<String>>): List<Int> {
+        val scanLimit = minOf(table.size, MAX_HEADER_SCAN_ROWS)
+        return (0 until scanLimit).filter { rowIndex ->
+            val row = table[rowIndex]
+            row.any { it.isNotBlank() } && headerScore(mapHeaderRow(row, rowIndex)) > 0
+        }
+    }
+
+    fun mappingForHeaderRow(table: List<List<String>>, headerRowIndex: Int): ColumnMapping {
+        if (headerRowIndex !in table.indices) return ColumnMapping()
+        return mapHeaderRow(table[headerRowIndex], headerRowIndex)
     }
 
     private fun headerScore(mapping: ColumnMapping): Int {
@@ -337,7 +407,10 @@ object StatementParser {
         raw.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 
     // Minimal RFC-4180-ish splitter: quoted cells, doubled quotes, CRLF, embedded newlines.
-    internal fun splitCsv(text: String): List<List<String>> {
+    internal fun splitCsv(text: String): List<List<String>> =
+        splitDelimited(text.removePrefix("\uFEFF"), sniffDelimiter(text))
+
+    internal fun splitDelimited(text: String, delimiter: Char): List<List<String>> {
         val body = text.removePrefix("\uFEFF")
         val rows = mutableListOf<List<String>>()
         var row = mutableListOf<String>()
@@ -360,7 +433,7 @@ object StatementParser {
             } else {
                 when (c) {
                     '"' -> if (cell.isEmpty()) inQuotes = true else cell.append(c)
-                    ',' -> {
+                    delimiter -> {
                         row += cell.toString()
                         cell.clear()
                     }
@@ -441,17 +514,18 @@ object StatementParser {
         return if (negative) -value else value
     }
 
-    internal fun parseStatementDate(raw: String): Date? {
+    internal fun parseStatementDate(raw: String, excel1904: Boolean = false): Date? {
         val text = normalizeMonthCase(raw.trim())
         if (text.isEmpty()) return null
 
-        // Excel serial day (numeric date cells from XLSX), 1900 system (with the classic
-        // leap-year bug compensated by the 1899-12-30 epoch).
+        // Excel serial day (numeric date cells from XLSX). 1900 system uses the
+        // 1899-12-30 epoch (compensates the classic leap-year bug); the 1904
+        // system (workbookPr date1904) counts plain days from 1904-01-01.
         if (text.matches(Regex("\\d+(\\.\\d+)?"))) {
             val serial = text.toDoubleOrNull()
             if (serial != null && serial in 20000.0..90000.0) {
-                val date = LocalDate.of(1899, 12, 30).plusDays(serial.toLong())
-                return dateToDate(date)
+                val epoch = if (excel1904) LocalDate.of(1904, 1, 1) else LocalDate.of(1899, 12, 30)
+                return dateToDate(epoch.plusDays(serial.toLong()))
             }
         }
 

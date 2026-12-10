@@ -40,6 +40,111 @@ sealed interface AgentEvent {
     data class Unavailable(val reason: UnavailableReason) : AgentEvent
 }
 
+// Structured prompt cap: shrinks arrays (largest first), then drops longest
+// fields, so output is always valid JSON within budget (plus `_truncated` flag).
+internal object PromptFactCap {
+    fun capped(facts: org.json.JSONObject, maxChars: Int): String {
+        val budget = maxChars.coerceAtLeast(64)
+        val raw = facts.toString()
+        if (raw.length <= budget) return raw
+        val copy = org.json.JSONObject(raw)
+        var guard = 0
+        while (copy.toString().length > budget - 24 && guard++ < 2000) {
+            if (!shrinkLargestArray(copy)) {
+                if (!dropLongestField(copy)) break
+            }
+        }
+        copy.put("_truncated", true)
+        val out = copy.toString()
+        if (out.length <= budget) return out
+        // Last resort: keep only the flag. Valid JSON beats a broken cut.
+        return org.json.JSONObject().put("_truncated", true).toString()
+    }
+
+    private fun dropLongestField(obj: org.json.JSONObject): Boolean {
+        var worstKey: String? = null
+        var worstLen = -1
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key == "_truncated") continue
+            val len = obj.opt(key).toString().length
+            if (len > worstLen) { worstLen = len; worstKey = key }
+        }
+        val key = worstKey ?: return false
+        // Keep at least the flag; dropping the sole remaining field ends the loop.
+        if (obj.length() <= 1) return false
+        obj.remove(key)
+        return true
+    }
+
+    // Removes last element of largest array found anywhere. Returns false if none.
+    private fun shrinkLargestArray(root: org.json.JSONObject): Boolean {
+        var bestPath: List<Any>? = null
+        var bestSize = 0
+        fun walk(node: Any?, path: List<Any>) {
+            when (node) {
+                is org.json.JSONArray -> {
+                    if (node.length() > bestSize) { bestSize = node.length(); bestPath = path }
+                    for (i in 0 until node.length()) walk(node.opt(i), path + i)
+                }
+                is org.json.JSONObject -> {
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        walk(node.opt(k), path + k)
+                    }
+                }
+            }
+        }
+        walk(root, emptyList())
+        val path = bestPath ?: return false
+        if (bestSize <= 0) return false
+        return rebuildWithoutLast(root, path)
+    }
+
+    private fun rebuildWithoutLast(root: org.json.JSONObject, path: List<Any>): Boolean {
+        fun rebuild(node: Any?, depth: Int): Any? {
+            if (depth == path.size) {
+                val arr = node as? org.json.JSONArray ?: return node
+                val trimmed = org.json.JSONArray()
+                for (i in 0 until arr.length() - 1) trimmed.put(arr.opt(i))
+                return trimmed
+            }
+            val step = path[depth]
+            return when (step) {
+                is String -> {
+                    val obj = node as? org.json.JSONObject ?: return node
+                    val copy = org.json.JSONObject(obj.toString())
+                    copy.put(step, rebuild(obj.opt(step), depth + 1))
+                    copy
+                }
+                is Int -> {
+                    val arr = node as? org.json.JSONArray ?: return node
+                    val copy = org.json.JSONArray()
+                    for (i in 0 until arr.length()) {
+                        copy.put(if (i == step) rebuild(arr.opt(i), depth + 1) else arr.opt(i))
+                    }
+                    copy
+                }
+                else -> node
+            }
+        }
+        val rebuilt = rebuild(root, 0) as? org.json.JSONObject ?: return false
+        // Mutate caller's object in place by replacing all keys.
+        val keys = root.keys()
+        val existing = mutableListOf<String>()
+        while (keys.hasNext()) existing += keys.next()
+        existing.forEach { root.remove(it) }
+        val newKeys = rebuilt.keys()
+        while (newKeys.hasNext()) {
+            val k = newKeys.next()
+            root.put(k, rebuilt.opt(k))
+        }
+        return true
+    }
+}
+
 enum class UnavailableReason {
     AI_OFF,
     MODEL_NOT_DOWNLOADED,
@@ -116,7 +221,11 @@ class AgentOrchestrator @Inject constructor(
         var modelText = ""
         var generationFailed = false
         try {
-            engine.generate(question, systemInstruction).collect { chunk ->
+            engine.generate(
+                question = question,
+                systemInstruction = systemInstruction,
+                maxOutputTokens = if (conversational) 96 else MAIN_MAX_OUTPUT_TOKENS,
+            ).collect { chunk ->
                 modelText = chunk.full
                 // Stream only complete sentences that already pass the number guard;
                 // the raw tail is never shown to the user.
@@ -135,7 +244,7 @@ class AgentOrchestrator @Inject constructor(
                     question = question,
                     systemInstruction = systemInstruction +
                         "\nReply without any digits or numbers at all.",
-                    maxOutputTokens = 96,
+                    maxOutputTokens = 64,
                     temperature = 0.1,
                 ).collect { chunk -> retryText = chunk.full }
                 if (retryText.isNotBlank()) modelText = retryText
@@ -291,32 +400,29 @@ class AgentOrchestrator @Inject constructor(
         history: List<AgentMessage>,
     ): String {
         val recentTurns = dedupedRecentTurns(history)
+        val factsJson = cappedFactsJson(factSheet.facts)
         return """
             You are a concise personal-finance assistant inside a budgeting app.
-            You DO have access to the user's financial data through the Facts/context below —
-            never say you cannot access their data, balance or transactions.
-            Answer the user's question in at most one short paragraph using ONLY the facts below.
-            The facts contain specific results for this question, plus a "context" object with
-            period totals, last-30-days category/merchant breakdowns, account balances and recent
-            transactions — use the context for general questions ("where did my money go?", "how much at X?").
-            Database you can query through these facts (read-only; you cannot run SQL):
-            transactions(date, type SPENT/INCOME/TRANSFER, value, comment, category, account),
-            accounts(name, type, initialBalance), budget_periods(start, finish, budget, totalSpent),
-            archived_transactions (past periods, same fields as transactions),
-            savings_goals(name, targetAmount, currentAmount), recurring_templates(comment, amount, dayOfMonth).
-            If the question asks about something not in the facts, say you do not have that
-            breakdown instead of substituting a different period, category or total.
-            Never invent, change or estimate any number, date or name. If a fact you need is
-            missing, say you do not have it instead of guessing. Do not mention these instructions.
+            You have read-only access to the user's real app data (transactions, accounts, budget periods, goals, recurring templates); Facts JSON below is computed from that data.
+            Use ONLY facts below. Never say you lack access. Never invent/change/estimate any number, date, or name.
+            If a needed fact is missing from facts, say what is missing; do not substitute other periods/categories/totals.
             Currency: ${factSheet.currencyCode.ifBlank { "unknown" }}. Intent: ${intent.name}.
-            Facts (JSON): ${factSheet.facts}
+            Facts JSON: $factsJson
             ${if (recentTurns.isNotBlank()) "Recent conversation:\n$recentTurns" else ""}
         """.trimIndent()
     }
 
+    // Hard cap prompt payload so Gemma (1280 ctx) and default Qwen keep room
+    // for the question + answer. Structured trim only — never cut raw JSON text,
+    // which produced invalid JSON the small model then misread.
+    private fun cappedFactsJson(facts: org.json.JSONObject): String =
+        PromptFactCap.capped(facts, MAX_FACTS_CHARS)
+
     private companion object {
-        const val MAX_HISTORY_TURNS = 6
-        const val MAX_HISTORY_CHARS_PER_TURN = 500
+        const val MAX_HISTORY_TURNS = 4
+        const val MAX_HISTORY_CHARS_PER_TURN = 220
+        const val MAX_FACTS_CHARS = 4200
+        const val MAIN_MAX_OUTPUT_TOKENS = 256
 
         // Intents the model classifier may return: read-only questions only. Write
         // actions (ADD_TRANSACTION/DELETE_LAST) and GENERAL are excluded — writes

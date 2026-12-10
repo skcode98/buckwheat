@@ -21,6 +21,10 @@ data class StatementImportState(
     val sourceTable: List<List<String>>? = null,
     val currentMapping: ColumnMapping? = null,
     val isPdf: Boolean = false,
+    // Multi-sheet XLSX: per-sheet tables (+1904 flags) so Advanced re-parse loops sheets
+    // instead of one concatenated table. Null for CSV/PDF/single-sheet imports.
+    val sheetTables: List<List<String>>? = null,
+    val sheetDate1904: List<Boolean>? = null,
 )
 
 // Holds the parsed statement between the file picker (Settings) and the preview sheet,
@@ -52,6 +56,8 @@ class StatementImportViewModel @Inject constructor(
         sourceTable: List<List<String>>? = null,
         detectedMapping: ColumnMapping? = null,
         isPdf: Boolean = false,
+        sheetTables: List<List<String>>? = null,
+        sheetDate1904: List<Boolean>? = null,
     ) {
         state.value = StatementImportState(
             rows = result.rows,
@@ -59,6 +65,8 @@ class StatementImportViewModel @Inject constructor(
             sourceTable = sourceTable,
             currentMapping = detectedMapping,
             isPdf = isPdf,
+            sheetTables = sheetTables,
+            sheetDate1904 = sheetDate1904,
         )
         selectedAccountId.value = null
         excludedIndexes.value = emptySet()
@@ -102,19 +110,85 @@ class StatementImportViewModel @Inject constructor(
         }
     }
 
-    // Re-parse the retained source table with a user-chosen mapping (Advanced UI).
+    // Re-parse with a user-chosen mapping (Advanced UI). Multi-sheet XLSX loops
+    // per-sheet tables: the chosen mapping applies where it fits that sheet,
+    // other sheets keep their auto-detected mapping.
     fun applyMapping(mapping: ColumnMapping) {
         val current = state.value ?: return
-        val table = current.sourceTable ?: return
-        val result = StatementParser.parseTable(table, mapping)
-        state.value = current.copy(
-            rows = result.rows,
-            skipped = result.skipped,
-            currentMapping = mapping,
-        )
+        val sheets = current.sheetTables
+        if (sheets != null) {
+            val (result, firstMapping) = parseSheets(current, sheets) { sheet ->
+                if (mapping.isUsable && mapping.headerRowIndex in sheet.indices) mapping
+                else StatementParser.detectColumns(sheet)
+            }
+            state.value = current.copy(
+                rows = result.rows,
+                skipped = result.skipped,
+                currentMapping = firstMapping ?: mapping,
+            )
+        } else {
+            val table = current.sourceTable ?: return
+            val result = StatementParser.parseTable(table, mapping, current.sheetDate1904?.firstOrNull() ?: false)
+            state.value = current.copy(
+                rows = result.rows,
+                skipped = result.skipped,
+                currentMapping = mapping,
+            )
+        }
         excludedIndexes.value = emptySet()
         spendsOnly.value = false
         autoExcludedIncomeIndexes = emptySet()
+    }
+
+    // Pick a different header row, then auto-map columns from it (per sheet for XLSX).
+    fun setHeaderRow(headerRowIndex: Int) {
+        val current = state.value ?: return
+        val sheets = current.sheetTables
+        if (sheets != null) {
+            val (result, firstMapping) = parseSheets(current, sheets) { sheet ->
+                val mapped = StatementParser.mappingForHeaderRow(sheet, headerRowIndex)
+                if (mapped.isUsable) mapped else StatementParser.detectColumns(sheet)
+            }
+            state.value = current.copy(
+                rows = result.rows,
+                skipped = result.skipped,
+                currentMapping = firstMapping,
+            )
+        } else {
+            val table = current.sourceTable ?: return
+            val mapping = StatementParser.mappingForHeaderRow(table, headerRowIndex)
+            val result = StatementParser.parseTable(table, mapping, current.sheetDate1904?.firstOrNull() ?: false)
+            state.value = current.copy(
+                rows = result.rows,
+                skipped = result.skipped,
+                currentMapping = mapping,
+            )
+        }
+        excludedIndexes.value = emptySet()
+        spendsOnly.value = false
+        autoExcludedIncomeIndexes = emptySet()
+    }
+
+    private fun parseSheets(
+        current: StatementImportState,
+        sheets: List<List<String>>,
+        mappingFor: (List<List<String>>) -> ColumnMapping,
+    ): Pair<StatementParseResult, ColumnMapping?> {
+        val rows = mutableListOf<ParsedStatementRow>()
+        var skipped = 0
+        var firstMapping: ColumnMapping? = null
+        sheets.forEachIndexed { index, sheet ->
+            val mapping = mappingFor(sheet)
+            if (index == 0) firstMapping = mapping
+            val parsed = StatementParser.parseTable(
+                sheet,
+                mapping,
+                current.sheetDate1904?.getOrNull(index) ?: false,
+            )
+            rows += parsed.rows
+            skipped += parsed.skipped
+        }
+        return StatementParseResult(rows, skipped) to firstMapping
     }
 
     fun selectedRows(): List<ParsedStatementRow> {

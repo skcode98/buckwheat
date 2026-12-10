@@ -23,6 +23,8 @@ private data class LoadedStatement(
     val table: List<List<String>>?,
     val mapping: ColumnMapping?,
     val isPdf: Boolean,
+    val sheetTables: List<List<String>>? = null,
+    val sheetDate1904: List<Boolean>? = null,
 )
 
 // File-picker entry point for bank statement import (CSV/XLSX). Parses off the main
@@ -59,18 +61,51 @@ fun rememberImportStatement(
                     val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
                         mime.contains("spreadsheet", ignoreCase = true) ||
                         uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true
-                    val table = if (isXlsx) {
-                        XlsxReader.read(bytes)
+                    if (isXlsx) {
+                        val sheets = XlsxReader.readSheets(bytes)
+                        if (sheets.size <= 1) {
+                            val sheet = sheets.firstOrNull()
+                            val table = sheet?.rows.orEmpty()
+                            val mapping = StatementParser.detectColumns(table)
+                            LoadedStatement(
+                                StatementParser.parseTable(table, mapping, sheet?.date1904 ?: false),
+                                table,
+                                mapping,
+                                isPdf = false,
+                                sheetDate1904 = sheet?.let { listOf(it.date1904) },
+                            )
+                        } else {
+                            // Per-sheet parse (v3): each sheet can have its own header/layout.
+                            // Tables retained per sheet so Advanced mapping re-parses per sheet.
+                            val rows = mutableListOf<ParsedStatementRow>()
+                            var skipped = 0
+                            var firstMapping: ColumnMapping? = null
+                            sheets.forEachIndexed { index, sheet ->
+                                val mapping = StatementParser.detectColumns(sheet.rows)
+                                if (index == 0) firstMapping = mapping
+                                val parsed = StatementParser.parseTable(sheet.rows, mapping, sheet.date1904)
+                                rows += parsed.rows
+                                skipped += parsed.skipped
+                            }
+                            LoadedStatement(
+                                StatementParseResult(rows, skipped),
+                                table = null,
+                                mapping = firstMapping,
+                                isPdf = false,
+                                sheetTables = sheets.map { it.rows },
+                                sheetDate1904 = sheets.map { it.date1904 },
+                            )
+                        }
                     } else {
-                        StatementParser.splitCsv(bytes.toString(Charsets.UTF_8))
+                        val table = StatementParser.splitCsv(bytes.toString(Charsets.UTF_8))
+                        val mapping = StatementParser.detectColumns(table)
+                        LoadedStatement(
+                            StatementParser.parseTable(table, mapping),
+                            table,
+                            mapping,
+                            isPdf = false,
+                        )
                     }
-                    val mapping = StatementParser.detectColumns(table)
-                    LoadedStatement(
-                        StatementParser.parseTable(table, mapping),
-                        table,
-                        mapping,
-                        isPdf = false,
-                    )
                 }
 
                 withContext(Dispatchers.Main) {
@@ -86,6 +121,8 @@ fun rememberImportStatement(
                             sourceTable = result.table,
                             detectedMapping = result.mapping,
                             isPdf = result.isPdf,
+                            sheetTables = result.sheetTables,
+                            sheetDate1904 = result.sheetDate1904,
                         )
                         appViewModel.openSheet(PathState(STATEMENT_IMPORT_SHEET))
                     }

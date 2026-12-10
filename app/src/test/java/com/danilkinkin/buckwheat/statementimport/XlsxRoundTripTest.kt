@@ -55,6 +55,58 @@ class XlsxRoundTripTest {
         assertEquals("SALARY", result.rows[1].comment)
     }
 
+    private fun inlineSheet(values: List<String>): String =
+        "<worksheet><sheetData><row r=\"1\">" +
+            values.mapIndexed { i, v ->
+                val col = ('A' + i).toString()
+                "<c r=\"$col$1\" t=\"inlineStr\"><is><t>$v</t></is></c>"
+            }.joinToString("") +
+            "</row></sheetData></worksheet>"
+
+    @Test
+    fun workbookOrderWinsAndHiddenSheetsAreSkipped() {
+        val workbook = """
+            <?xml version="1.0"?>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+            <sheets>
+            <sheet name="Dec" sheetId="2" r:id="rId2"/>
+            <sheet name="Nov" sheetId="1" r:id="rId1"/>
+            <sheet name="Secret" sheetId="3" state="hidden" r:id="rId3"/>
+            </sheets></workbook>
+        """.trimIndent()
+        val rels = """
+            <?xml version="1.0"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Target="worksheets/sheet1.xml"/>
+            <Relationship Id="rId2" Target="worksheets/sheet2.xml"/>
+            <Relationship Id="rId3" Target="worksheets/sheet3.xml"/>
+            </Relationships>
+        """.trimIndent()
+
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            fun entry(name: String, body: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(body.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            entry("xl/workbook.xml", workbook)
+            entry("xl/_rels/workbook.xml.rels", rels)
+            entry("xl/worksheets/sheet1.xml", inlineSheet(listOf("NOV-ROW")))
+            entry("xl/worksheets/sheet2.xml", inlineSheet(listOf("DEC-ROW")))
+            entry("xl/worksheets/sheet3.xml", inlineSheet(listOf("SECRET-ROW")))
+        }
+
+        val sheets = XlsxReader.readSheets(out.toByteArray())
+
+        // Workbook order (Dec before Nov), real names, hidden sheet excluded: the old
+        // lexical file sort put sheet1/sheet10/sheet2 first and leaked hidden data.
+        assertEquals(listOf("Dec", "Nov"), sheets.map { it.name })
+        assertEquals(listOf("DEC-ROW"), sheets[0].rows.flatten())
+        assertEquals(listOf("NOV-ROW"), sheets[1].rows.flatten())
+    }
+
     @Test
     fun writerOutputReadsBackThroughReader() {
         val bytes = XlsxWriter.buildXlsx(

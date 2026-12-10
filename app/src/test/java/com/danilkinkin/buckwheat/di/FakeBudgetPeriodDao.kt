@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.di
 
+import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
@@ -57,6 +58,18 @@ class FakeBudgetPeriodDao : BudgetPeriodDao {
     override suspend fun getAllArchivedNow(): List<ArchivedTransaction> {
         return archivedTransactions.toList()
     }
+
+    override suspend fun archivedAccountMoneyTotalsNow(): List<AccountMoneyTotal> =
+        archivedTransactions.filter { !it.isBudgetMarker }
+            .groupBy { Triple(it.accountId, it.toAccountId, it.type.name) }
+            .map { (key, rows) ->
+                AccountMoneyTotal(
+                    accountId = key.first,
+                    toAccountId = key.second,
+                    type = key.third,
+                    total = rows.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value },
+                )
+            }
 
     override fun getArchivedUncategorizedCount(): Flow<Int> {
         return flow {

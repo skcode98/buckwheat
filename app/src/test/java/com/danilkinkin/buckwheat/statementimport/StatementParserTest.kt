@@ -252,4 +252,89 @@ class StatementParserTest {
         // signed convention; direction comes from the mapping/signs in real files.
         assertEquals(TransactionType.INCOME, result.rows[0].type)
     }
+
+    @Test
+    fun semicolonDelimitedEuropeanCsvIsParsed() {
+        val csv = """
+            Date;Description;Amount
+            01/12/2026;COFFEE;-250,00
+            02/12/2026;SALARY;50000,00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(2, result.rows.size)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertAmount("250.00", result.rows[0].amount)
+        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertAmount("50000.00", result.rows[1].amount)
+    }
+
+    @Test
+    fun tabDelimitedCsvIsParsed() {
+        val csv = "Date\tDescription\tAmount\n" +
+            "01/12/2026\tCOFFEE\t-250.00\n" +
+            "02/12/2026\tSALARY\t50000.00"
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(2, result.rows.size)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertAmount("250.00", result.rows[0].amount)
+        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertAmount("50000.00", result.rows[1].amount)
+    }
+
+    @Test
+    fun quotedCommasDoNotHijackSemicolonSniff() {
+        // Quoted descriptions carry more commas than the file carries semicolons;
+        // quote-blind counting used to sniff this as comma-delimited and lose rows.
+        val csv = """
+            Date;Description;Amount
+            01/12/2026;"SHOP, MAIN, STREET, CITY";-250,00
+            02/12/2026;"CAFE, CENTRAL, ROAD, TOWN";-100,00
+            03/12/2026;SALARY;50000,00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(3, result.rows.size)
+        assertEquals("SHOP, MAIN, STREET, CITY", result.rows[0].comment)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertAmount("250.00", result.rows[0].amount)
+        assertEquals(TransactionType.INCOME, result.rows[2].type)
+        assertAmount("50000.00", result.rows[2].amount)
+    }
+
+    @Test
+    fun headerRowPickerCanMapWhenHeaderNotFirst() {
+        val table = StatementParser.splitCsv(
+            """
+            Bank export nonsense
+            garbage,row,here
+            Date,Description,Amount
+            2026-12-01,COFFEE,-250.00
+            """.trimIndent(),
+        )
+
+        val candidates = StatementParser.headerRowCandidates(table)
+        assertTrue(candidates.contains(2))
+        val mapping = StatementParser.mappingForHeaderRow(table, 2)
+        val result = StatementParser.parseTable(table, mapping)
+
+        assertEquals(1, result.rows.size)
+        assertEquals("COFFEE", result.rows[0].comment)
+        assertEquals(TransactionType.SPENT, result.rows[0].type)
+    }
+
+    @Test
+    fun excel1904SerialUses1904Epoch() {
+        val parsed = StatementParser.parseStatementDate("45000", excel1904 = true)!!
+        val local = parsed.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        assertEquals(java.time.LocalDate.of(1904, 1, 1).plusDays(45000), local)
+
+        val parsed1900 = StatementParser.parseStatementDate("45000", excel1904 = false)!!
+        val local1900 = parsed1900.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        assertEquals(java.time.LocalDate.of(1899, 12, 30).plusDays(45000), local1900)
+    }
 }

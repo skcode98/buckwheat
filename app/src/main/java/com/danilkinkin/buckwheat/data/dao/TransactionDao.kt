@@ -11,6 +11,14 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
 
+// One GROUP BY row for lifetime account balances over SQL totals (no full-history load).
+data class AccountMoneyTotal(
+    val accountId: Long?,
+    val toAccountId: Long?,
+    val type: String,
+    val total: BigDecimal,
+)
+
 @Dao
 interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY date ASC")
@@ -30,6 +38,11 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions")
     suspend fun getAllNow(): List<Transaction>
+
+    // Bounded recent rows for AI context. Avoids loading the full transaction
+    // history into memory on every GENERAL chat question.
+    @Query("SELECT * FROM transactions ORDER BY date DESC LIMIT :limit")
+    suspend fun getRecentNow(limit: Int): List<Transaction>
 
     @Query("SELECT * FROM transactions WHERE type = :type AND date >= :startDate AND date <= :endDate ORDER BY date ASC")
     suspend fun getAllNow(type: TransactionType, startDate: Long, endDate: Long): List<Transaction>
@@ -52,6 +65,21 @@ interface TransactionDao {
     // questions ("how much at X?") report the true total, not the first page's sum.
     @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = 'SPENT' AND comment LIKE '%' || :query || '%' ESCAPE '\\'")
     suspend fun sumSpentByComment(query: String): BigDecimal
+
+    // All-time aggregates for AI context/balances. Sums exclude budget markers
+    // (synthetic SET-budget rows); count includes every row, matching prior in-memory math.
+    @Query("SELECT COUNT(*) FROM transactions")
+    suspend fun countAllNow(): Int
+
+    @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = :type AND budget_marker = 0")
+    suspend fun sumByTypeNow(type: TransactionType): BigDecimal
+
+    @Query(
+        "SELECT account_id AS accountId, to_account_id AS toAccountId, type AS type, " +
+            "COALESCE(SUM(value), 0) AS total FROM transactions WHERE budget_marker = 0 " +
+            "GROUP BY account_id, to_account_id, type",
+    )
+    suspend fun accountMoneyTotalsNow(): List<AccountMoneyTotal>
 
     @Insert
     suspend fun insert(vararg transaction: Transaction)

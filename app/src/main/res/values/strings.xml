@@ -443,6 +443,7 @@
   <string name="statement_import_spends_only_desc">Skip all income/credit rows — only debits are imported.</string>
   <string name="statement_import_summary">%1$d spends (%2$s) · %3$d income (%4$s)</string>
   <string name="statement_import_advanced_title">Advanced: column mapping</string>
+  <string name="statement_import_mapping_header_row">Header row</string>
   <string name="statement_import_mapping_none">— None —</string>
   <string name="statement_import_mapping_field_date">Date</string>
   <string name="statement_import_mapping_field_description">Description</string>

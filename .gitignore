@@ -28,3 +28,13 @@ keystore.properties
 .superpowers/
 compile_output.txt
 .kotlin/
+
+# Local scratch/diagnostic junk (never commit)
+*.sqlite
+*-backup.json
+hs_err_pid*.log
+replay_pid*.log
+tmp_xlsx_head.txt
+.agent-untracked-backup/
+CustomTag-old.kt
+orig-restore.kt

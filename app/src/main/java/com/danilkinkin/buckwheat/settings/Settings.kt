@@ -122,13 +122,45 @@ fun Settings(
                     },
                     singleLine = true,
                 )
-                SettingsSection(stringResource(R.string.settings_section_appearance))
-                ThemeSwitcher()
-                LangSwitcher()
-                RoundValuesSetting()
-                AppLockSetting(viewModel = appLockViewModel)
+                if (visible(
+                        stringResource(R.string.settings_section_appearance),
+                        stringResource(R.string.theme_label),
+                        stringResource(R.string.locale_label),
+                        stringResource(R.string.round_values_title),
+                        stringResource(R.string.app_lock_title),
+                    )
+                ) {
+                    SettingsSection(stringResource(R.string.settings_section_appearance))
+                }
+                if (visible(stringResource(R.string.theme_label))) ThemeSwitcher()
+                if (visible(stringResource(R.string.locale_label))) LangSwitcher()
+                if (visible(stringResource(R.string.round_values_title))) RoundValuesSetting()
+                if (visible(stringResource(R.string.app_lock_title))) {
+                    AppLockSetting(viewModel = appLockViewModel)
+                }
 
-                SettingsSection(stringResource(R.string.settings_section_features))
+                if (visible(
+                        stringResource(R.string.settings_section_features),
+                        stringResource(R.string.notifications_title),
+                        stringResource(R.string.voice_ai_title),
+                        stringResource(R.string.ai_insight_title),
+                        stringResource(R.string.local_ai_title),
+                        stringResource(R.string.patterns_title),
+                        stringResource(R.string.voice_widget_design_title),
+                        stringResource(R.string.bubble_setting_title),
+                        stringResource(R.string.category_widget_design_title),
+                        stringResource(R.string.tags_management_title),
+                        stringResource(R.string.categories_management_title),
+                        stringResource(R.string.category_caps_title),
+                        stringResource(R.string.recurring_payments_title),
+                        stringResource(R.string.goals_title),
+                        stringResource(R.string.multi_account_title),
+                        stringResource(R.string.accounts_title),
+                        stringResource(R.string.past_periods_title),
+                    )
+                ) {
+                    SettingsSection(stringResource(R.string.settings_section_features))
+                }
                 if (visible(stringResource(R.string.notifications_title))) {
                     TextRow(
                         icon = painterResource(R.drawable.ic_notifications),
@@ -189,9 +221,13 @@ fun Settings(
                         },
                     )
                 }
-                VoiceWidgetDesignSetting(appViewModel = appViewModel)
-                BubbleOverlaySetting()
-                CategoryWidgetDesignSetting(appViewModel = appViewModel)
+                if (visible(stringResource(R.string.voice_widget_design_title))) {
+                    VoiceWidgetDesignSetting(appViewModel = appViewModel)
+                }
+                if (visible(stringResource(R.string.bubble_setting_title))) BubbleOverlaySetting()
+                if (visible(stringResource(R.string.category_widget_design_title))) {
+                    CategoryWidgetDesignSetting(appViewModel = appViewModel)
+                }
                 TryWidget(onTried = {
                     onTriedWidget()
                 })
@@ -301,7 +337,19 @@ fun Settings(
                     )
                 }
 
-                SettingsSection(stringResource(R.string.settings_section_data))
+                if (visible(
+                        stringResource(R.string.settings_section_data),
+                        stringResource(R.string.search_history_title),
+                        stringResource(R.string.import_csv),
+                        stringResource(R.string.screenshot_import_title),
+                        stringResource(R.string.statement_import_title),
+                        stringResource(R.string.pending_captures_title),
+                        stringResource(R.string.backup_data),
+                        stringResource(R.string.restore_backup),
+                    )
+                ) {
+                    SettingsSection(stringResource(R.string.settings_section_data))
+                }
                 if (visible(stringResource(R.string.search_history_title))) {
                     TextRow(
                         icon = painterResource(R.drawable.ic_search),
@@ -357,9 +405,15 @@ fun Settings(
                         endIcon = painterResource(R.drawable.ic_arrow_right),
                     )
                 }
-                BackupRestoreSetting(
-                    activityResultRegistryOwner = activityResultRegistryOwner,
-                )
+                if (visible(
+                        stringResource(R.string.backup_data),
+                        stringResource(R.string.restore_backup),
+                    )
+                ) {
+                    BackupRestoreSetting(
+                        activityResultRegistryOwner = activityResultRegistryOwner,
+                    )
+                }
                 if (visible(stringResource(R.string.version))) {
                     TextRow(
                         text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
