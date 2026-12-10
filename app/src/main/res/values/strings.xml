@@ -733,6 +733,16 @@
   <string name="local_ai_chat_stop">Stop</string>
   <string name="local_ai_new_chat">New chat</string>
   <string name="local_ai_chats">Chats</string>
+  <string name="local_ai_pinned">Pinned</string>
+  <string name="local_ai_recent_chats">Recent chats</string>
+  <string name="local_ai_menu_pin">Pin</string>
+  <string name="local_ai_menu_unpin">Unpin</string>
+  <string name="local_ai_menu_archive">Archive</string>
+  <string name="local_ai_menu_unarchive">Unarchive</string>
+  <string name="local_ai_menu_rename">Rename</string>
+  <string name="local_ai_menu_export">Export</string>
+  <string name="local_ai_conversation_options">Options for %1$s</string>
+  <string name="local_ai_save">Save</string>
   <string name="local_ai_chart_title">Chart</string>
   <string name="local_ai_chart_export_png">Export PNG</string>
   <string name="local_ai_chart_invalid">This chart spec could not be read.</string>

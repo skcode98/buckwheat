@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -540,7 +542,7 @@ fun AgentChatSheet(
     renameTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Rename") },
+            title = { Text(stringResource(R.string.local_ai_menu_rename)) },
             text = {
                 OutlinedTextField(
                     value = renameText,
@@ -554,7 +556,7 @@ fun AgentChatSheet(
                         renameTarget = null
                     }
                 ) {
-                    Text(stringResource(R.string.local_ai_chat_send))
+                    Text(stringResource(R.string.local_ai_save))
                 }
             },
             dismissButton = {
@@ -567,8 +569,19 @@ fun AgentChatSheet(
 }
 
 // Previous chats live here now (hamburger drawer), ChatGPT-style: New chat on top,
-// the conversation list, archived threads behind a toggle, and Year in review as a
-// drawer destination. Selecting a row closes the drawer (handled by callers).
+// the conversation list (grouped Pinned / Recent — the DAO already sorts pinned
+// first), archived threads behind a toggle, and Year in review as a drawer
+// destination. Selecting a row closes the drawer (handled by callers).
+
+@Composable
+private fun DrawerSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -616,10 +629,18 @@ private fun ChatDrawerSheet(
                 Text(
                     text = stringResource(R.string.local_ai_chat_empty),
                     style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
+            val pinnedConversations = conversations.filter { it.pinned }
+            val recentConversations = conversations.filterNot { it.pinned }
             LazyColumn(Modifier.weight(1f)) {
-                items(conversations, key = { it.id }) { conversation ->
+                if (pinnedConversations.isNotEmpty()) {
+                    item(key = "pinned_header") {
+                        DrawerSectionHeader(stringResource(R.string.local_ai_pinned))
+                    }
+                }
+                items(pinnedConversations, key = { it.id }) { conversation ->
                     ConversationDrawerRow(
                         conversation = conversation,
                         selected = conversation.id == selectedId,
@@ -631,6 +652,25 @@ private fun ChatDrawerSheet(
                         onDelete = onDelete,
                     )
                 }
+                if (recentConversations.isNotEmpty()) {
+                    if (pinnedConversations.isNotEmpty()) {
+                        item(key = "recent_header") {
+                            DrawerSectionHeader(stringResource(R.string.local_ai_recent_chats))
+                        }
+                    }
+                    items(recentConversations, key = { it.id }) { conversation ->
+                        ConversationDrawerRow(
+                            conversation = conversation,
+                            selected = conversation.id == selectedId,
+                            onSelect = onSelect,
+                            onTogglePin = onTogglePin,
+                            onToggleArchive = onToggleArchive,
+                            onRename = onRename,
+                            onExport = onExport,
+                            onDelete = onDelete,
+                        )
+                    }
+                }
                 if (archivedConversations.isNotEmpty()) {
                     item(key = "archived_toggle") {
                         TextButton(onClick = { showArchived = !showArchived }) {
@@ -640,6 +680,14 @@ private fun ChatDrawerSheet(
                                 } else {
                                     stringResource(R.string.local_ai_archived_count, archivedConversations.size)
                                 },
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_right),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(18.dp)
+                                    .graphicsLayer(rotationZ = if (showArchived) 90f else 0f),
                             )
                         }
                     }
@@ -697,17 +745,27 @@ private fun ConversationDrawerRow(
             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = (if (conversation.pinned) "📌 " else "") + conversation.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (conversation.pinned) {
+                        Text(
+                            text = "📌",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                    Text(
+                        text = conversation.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Text(
                     text = dateText,
                     style = MaterialTheme.typography.labelSmall,
@@ -718,7 +776,10 @@ private fun ConversationDrawerRow(
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
                         Icons.Filled.MoreVert,
-                        contentDescription = conversation.title,
+                        contentDescription = stringResource(
+                            R.string.local_ai_conversation_options,
+                            conversation.title,
+                        ),
                     )
                 }
                 DropdownMenu(
@@ -727,7 +788,17 @@ private fun ConversationDrawerRow(
                 ) {
                     if (!conversation.archived) {
                         DropdownMenuItem(
-                            text = { Text(if (conversation.pinned) "Unpin" else "Pin") },
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (conversation.pinned) {
+                                            R.string.local_ai_menu_unpin
+                                        } else {
+                                            R.string.local_ai_menu_pin
+                                        },
+                                    ),
+                                )
+                            },
                             onClick = {
                                 menuExpanded = false
                                 onTogglePin(conversation.id)
@@ -736,7 +807,15 @@ private fun ConversationDrawerRow(
                     }
                     DropdownMenuItem(
                         text = {
-                            Text(if (conversation.archived) "Unarchive" else "Archive")
+                            Text(
+                                stringResource(
+                                    if (conversation.archived) {
+                                        R.string.local_ai_menu_unarchive
+                                    } else {
+                                        R.string.local_ai_menu_archive
+                                    },
+                                ),
+                            )
                         },
                         onClick = {
                             menuExpanded = false
@@ -744,14 +823,26 @@ private fun ConversationDrawerRow(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Rename") },
+                        text = { Text(stringResource(R.string.local_ai_menu_rename)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = null,
+                            )
+                        },
                         onClick = {
                             menuExpanded = false
                             onRename(conversation)
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Export") },
+                        text = { Text(stringResource(R.string.local_ai_menu_export)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = null,
+                            )
+                        },
                         onClick = {
                             menuExpanded = false
                             onExport(conversation.id)
@@ -762,6 +853,13 @@ private fun ConversationDrawerRow(
                             Text(
                                 stringResource(R.string.screenshot_import_delete),
                                 color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete_forever),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
                             )
                         },
                         onClick = {
