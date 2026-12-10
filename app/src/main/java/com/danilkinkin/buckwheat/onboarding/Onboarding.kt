@@ -21,6 +21,7 @@ import com.danilkinkin.buckwheat.di.SettingsRepository
 import kotlinx.coroutines.launch
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.DescriptionButton
+import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -60,6 +61,13 @@ fun Onboarding(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(24.dp))
+            // Pennywise profile-header pattern: avatar first, updates live with the name field.
+            ProfileAvatar(
+                name = displayName,
+                size = 88.dp,
+                initialsStyle = MaterialTheme.typography.headlineLarge,
+            )
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = if (displayName.isBlank()) {
                     stringResource(R.string.hello)

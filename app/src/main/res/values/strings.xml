@@ -704,6 +704,9 @@
   <string name="local_ai_device_unsupported">This device does not meet the minimum requirements for on-device AI (Android 11+, about 6 GB RAM and 2 GB free storage).</string>
   <string name="local_ai_model_section">Model</string>
   <string name="local_ai_model_ready">Ready</string>
+  <string name="local_ai_model_off">AI off</string>
+  <string name="chat_model_unavailable">Unavailable</string>
+  <string name="profile_on_device">On this device only</string>
   <string name="local_ai_model_not_downloaded">Not downloaded</string>
   <string name="local_ai_model_downloaded">Downloaded</string>
   <string name="local_ai_model_downloading">Downloading… %1$s%%</string>

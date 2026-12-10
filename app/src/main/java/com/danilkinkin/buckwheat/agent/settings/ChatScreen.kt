@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -88,6 +89,9 @@ import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.base.EmptyState
+import com.danilkinkin.buckwheat.base.ProfileAvatar
+import com.danilkinkin.buckwheat.di.SettingsRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -119,6 +123,9 @@ fun AgentChatSheet(
     val isGenerating by viewModel.isGenerating.collectAsState()
     val localAiEnabled by viewModel.localAiEnabled.collectAsState()
     val engineState by viewModel.engineState.collectAsState()
+    val chatContext = LocalContext.current
+    val profileName by remember { SettingsRepository(chatContext) }.getProfileName()
+        .collectAsStateWithLifecycle(initialValue = "")
     val unavailableReason by viewModel.unavailable.collectAsState()
     LaunchedEffect(localAiEnabled) {
         if (localAiEnabled) viewModel.checkEngineAvailability()
@@ -269,16 +276,41 @@ fun AgentChatSheet(
                         contentDescription = stringResource(R.string.local_ai_chats),
                     )
                 }
-                Text(
-                    text = conversations.firstOrNull { it.id == selectedId }?.title
-                        ?: archivedConversations.firstOrNull { it.id == selectedId }?.title
-                        ?: stringResource(R.string.local_ai_chat_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.weight(1f),
-                )
+                ) {
+                    Text(
+                        text = conversations.firstOrNull { it.id == selectedId }?.title
+                            ?: archivedConversations.firstOrNull { it.id == selectedId }?.title
+                            ?: stringResource(R.string.local_ai_chat_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    // Pennywise model-state pill pattern: state at a glance under the title.
+                    val pillText = when {
+                        !localAiEnabled -> stringResource(R.string.local_ai_model_off)
+                        engineState is EngineState.Ready -> stringResource(R.string.local_ai_model_ready)
+                        engineState is EngineState.NotDownloaded -> stringResource(R.string.local_ai_model_not_downloaded)
+                        engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
+                        engineState is EngineState.Error -> stringResource(R.string.chat_model_unavailable)
+                        else -> stringResource(R.string.local_ai_model_ready)
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        Text(
+                            text = pillText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 IconButton(onClick = viewModel::createConversation) {
                     Icon(
                         Icons.Filled.Add,
@@ -379,6 +411,7 @@ fun AgentChatSheet(
                             ?.specJson
                         MessageBubble(
                             message = message,
+                            userName = profileName,
                             chartSpecJson = chartSpecJson,
                             onChartClick = {
                                 appViewModel.openSheet(
@@ -908,6 +941,7 @@ private fun ConversationDrawerRow(
 @Composable
 private fun MessageBubble(
     message: AgentMessage,
+    userName: String = "",
     chartSpecJson: String? = null,
     onChartClick: (() -> Unit)? = null,
     onListen: (() -> Unit)? = null,
@@ -916,6 +950,7 @@ private fun MessageBubble(
     if (isUser) {
         Row(
             horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.Bottom,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Surface(
@@ -932,6 +967,12 @@ private fun MessageBubble(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            ProfileAvatar(
+                name = userName,
+                size = 28.dp,
+                initialsStyle = MaterialTheme.typography.labelLarge,
+            )
         }
         return
     }
@@ -940,10 +981,28 @@ private fun MessageBubble(
         chartSpecJson?.let { ChartSpecParser.parse(it) }
     }
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = remember(message.content) { renderMarkdownLite(message.content) },
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Row(verticalAlignment = Alignment.Top) {
+            // Assistant identity tile (Pennywise chat pattern): tonal circle left of text.
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = androidx.compose.foundation.shape.CircleShape,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_comment),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = remember(message.content) { renderMarkdownLite(message.content) },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
         if (chartSpec != null) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -961,6 +1020,8 @@ private fun MessageBubble(
         if (onListen != null) {
             TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
                 Text(stringResource(R.string.local_ai_listen))
+            }
+        }
             }
         }
     }
