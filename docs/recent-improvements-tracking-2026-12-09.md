@@ -81,3 +81,5 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
 - Commit of this pass's changes pending user go-ahead.
 
 - **2026-12-10: capture semantic dedup (slice 2)** — added PendingCaptureDao.countRecentSameAmountMerchant and CaptureIngestor pre-insert guard: same type+amount+normalized-merchant within +/-2 minutes treated as duplicate repost and skipped (no notification). Exact dedup_key remains. Play-safe posture unchanged (notification-only, toggle-gated, no raw text stored). Targeted parser/capture tests pending in background.
+
+- **2026-12-10: Settings UI slice 1 (clarity)** — grouped Settings into Profile/Budget & cycle/Tracking & tools/Auto-capture/AI/Data & About. Added local-only Profile name field (DataStore). Moved notification auto-capture control into Auto-capture section (Play-safe toggle remains central/off-default). Kept core flows (keyboard/bottom+top cards/analytics) unchanged. CompileDebugKotlin passed.

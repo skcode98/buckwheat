@@ -329,6 +329,9 @@
   <string name="set_period_title">Set up a budget</string>
   <string name="onboarding_restore_title">Restore from backup</string>
   <string name="onboarding_restore_description">Already have a backup file? Restore it to skip setup and get started right away</string>
+  <string name="onboarding_optional_title">Optional setup (later)</string>
+  <string name="onboarding_optional_capture">Auto-capture payments from finance notifications (off by default, Play-safe).</string>
+  <string name="onboarding_optional_ai">On-device AI assistant for spending questions (off by default, downloads model only if you choose).</string>
   <string name="help_set_budget_title">Establish a budget</string>
   <string name="help_set_budget_description">Calculate approximately how much money you need for a certain period, such as a month, and enter it in the application. If you can’t calculate, indicate it very approximately, for example, half of the salary, over time you will indicate it more and more accurately</string>
   <string name="help_record_spends_title">Record every expense</string>

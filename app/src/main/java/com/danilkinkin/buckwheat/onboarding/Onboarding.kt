@@ -75,7 +75,28 @@ fun Onboarding(
                     subtitle = stringResource(R.string.help_good_luck_description),
                 )
             }
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(32.dp))
+            Text(
+                text = stringResource(R.string.onboarding_optional_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "• " + stringResource(R.string.onboarding_optional_capture),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "• " + stringResource(R.string.onboarding_optional_ai),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(24.dp))
             DescriptionButton(
                 title = { Text(stringResource(R.string.set_period_title)) },
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
