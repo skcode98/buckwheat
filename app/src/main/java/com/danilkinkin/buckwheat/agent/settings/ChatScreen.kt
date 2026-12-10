@@ -627,10 +627,13 @@ private fun ChatDrawerSheet(
             )
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             if (conversations.isEmpty() && archivedConversations.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.local_ai_chat_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
+                EmptyState(
+                    icon = painterResource(R.drawable.ic_comment),
+                    headline = stringResource(R.string.local_ai_chat_empty_headline),
+                    description = stringResource(R.string.local_ai_chat_empty),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 24.dp, bottom = 8.dp),
                 )
             }
             val pinnedConversations = conversations.filter { it.pinned }

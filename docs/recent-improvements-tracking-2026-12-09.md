@@ -117,3 +117,5 @@ Still missing: true `AgentTools`/`ChatViewModel` integration test (needs fakes w
 - **2026-12-10: Pennywise UI slice 2 (empty state)** — added reusable base/EmptyState.kt adapted from PennyWiseEmptyState (tonal icon circle, headline, width-capped description, optional action/content slot, fade-in). Applied to AI chat empty state (ic_comment icon, local_ai_chat_empty_headline) keeping model banner + suggestion-chip routing unchanged. Behavior unchanged. compileDebugKotlin passed (D gradle home).
 
 - **2026-12-10: Pennywise UI slice (error state)** — added base/ErrorState.kt (Pennywise ErrorState pattern: error-tinted icon, readable-width message, optional retry) and applied it to screenshot import ERROR stage; existing retry/manual-entry buttons kept. compileDebugKotlin GREEN (D: gradle home).
+
+- **2026-12-10: Pennywise UI slice (drawer empty state)** — chat drawer empty list now uses shared base EmptyState (icon circle + headline) instead of plain text. compileDebugKotlin GREEN.
