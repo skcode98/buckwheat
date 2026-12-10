@@ -87,6 +87,7 @@ import com.danilkinkin.buckwheat.agent.UnavailableReason
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
 import com.danilkinkin.buckwheat.agent.engine.EngineState
+import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -319,49 +320,49 @@ fun AgentChatSheet(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.local_ai_chat_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        if (modelBanner != null) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = modelBanner,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            TextButton(onClick = { appViewModel.openSheet(PathState(LOCAL_AI_SETTINGS_SHEET)) }) {
-                                Text(stringResource(R.string.local_ai_title))
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        listOf(
-                            R.string.chat_suggestion_money,
-                            R.string.chat_suggestion_biggest,
-                            R.string.chat_suggestion_year,
-                            R.string.chat_suggestion_balance,
-                        ).forEach { suggestionRes ->
-                            SuggestionChip(
-                                onClick = {
-                                    val blocked = !localAiEnabled ||
-                                        engineState is EngineState.NotDownloaded ||
-                                        engineState is EngineState.Error
-                                    if (blocked) {
-                                        appViewModel.openSheet(PathState(LOCAL_AI_SETTINGS_SHEET))
-                                    } else {
-                                        viewModel.send(context.getString(suggestionRes))
+                    EmptyState(
+                        icon = painterResource(R.drawable.ic_comment),
+                        headline = stringResource(R.string.local_ai_chat_empty_headline),
+                        description = stringResource(R.string.local_ai_chat_empty),
+                        content = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (modelBanner != null) {
+                                    Text(
+                                        text = modelBanner,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                    TextButton(onClick = { appViewModel.openSheet(PathState(LOCAL_AI_SETTINGS_SHEET)) }) {
+                                        Text(stringResource(R.string.local_ai_title))
                                     }
-                                },
-                                label = { Text(stringResource(suggestionRes)) },
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
-                        }
-                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                listOf(
+                                    R.string.chat_suggestion_money,
+                                    R.string.chat_suggestion_biggest,
+                                    R.string.chat_suggestion_year,
+                                    R.string.chat_suggestion_balance,
+                                ).forEach { suggestionRes ->
+                                    SuggestionChip(
+                                        onClick = {
+                                            val blocked = !localAiEnabled ||
+                                                engineState is EngineState.NotDownloaded ||
+                                                engineState is EngineState.Error
+                                            if (blocked) {
+                                                appViewModel.openSheet(PathState(LOCAL_AI_SETTINGS_SHEET))
+                                            } else {
+                                                viewModel.send(context.getString(suggestionRes))
+                                            }
+                                        },
+                                        label = { Text(stringResource(suggestionRes)) },
+                                        modifier = Modifier.padding(vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        },
+                    )
                 }
             } else {
                 LazyColumn(

@@ -731,6 +731,7 @@
   <string name="local_ai_disclaimer">Answers are computed on-device from your own records. Numbers in model answers are checked against your data before they are shown; if a check fails, a plain computed answer is shown instead. The model can still misunderstand wording.</string>
   <string name="local_ai_chat_title">AI assistant</string>
   <string name="local_ai_chat_empty">Ask about your budget, spending by category, income, goals or forecasts. Answers are computed from your records on this device.</string>
+  <string name="local_ai_chat_empty_headline">Ask about your spending</string>
   <string name="local_ai_chat_hint">Ask about your spending…</string>
   <string name="local_ai_chat_send">Send</string>
   <string name="local_ai_chat_stop">Stop</string>
