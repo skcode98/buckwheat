@@ -224,8 +224,11 @@ fun Settings(
                 }
 
                 // AI (optional)
-                if (visible(stringResource(R.string.settings_section_ai), stringResource(R.string.voice_ai_title), stringResource(R.string.ai_insight_title), stringResource(R.string.local_ai_title), stringResource(R.string.patterns_title))) {
+                if (visible(stringResource(R.string.settings_section_ai), stringResource(R.string.ai_intelligence_title), stringResource(R.string.voice_ai_title), stringResource(R.string.ai_insight_title), stringResource(R.string.local_ai_title), stringResource(R.string.patterns_title))) {
                     SettingsSection(stringResource(R.string.settings_section_ai))
+                }
+                if (visible(stringResource(R.string.ai_intelligence_title))) {
+                    AiIntelligenceSetting()
                 }
                 if (visible(stringResource(R.string.voice_ai_title))) {
                     TextRow(icon = painterResource(R.drawable.ic_mic), text = stringResource(R.string.voice_ai_title), endIcon = painterResource(R.drawable.ic_arrow_right), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(VOICE_AI_SETTINGS_SHEET)) })
