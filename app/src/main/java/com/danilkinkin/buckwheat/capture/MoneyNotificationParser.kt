@@ -259,6 +259,8 @@ object MoneyNotificationParser {
         val patterns = if (type == TransactionType.SPENT) {
             listOf(
                 Regex("""\bat\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})"""),
+                // "spent on AMAZON" — capitalized only, so "on 05 Jan"/"on card" never match.
+                Regex("""\bon\s+([A-Z][A-Za-z0-9 .&'\-]{1,39})"""),
                 // UPI handle: "to swiggy@okaxis" — the part before @ is the merchant.
                 Regex("""\bto\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})@"""),
                 Regex("""\btowards\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})""", RegexOption.IGNORE_CASE),

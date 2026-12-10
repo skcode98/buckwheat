@@ -591,6 +591,32 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun spentOnMerchant() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.1,200.00 spent on AMAZON on 05 Jan",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("1200.00", result.amount)
+        assertEquals("AMAZON", result.merchant)
+    }
+
+    @Test
+    fun paidViaUpiToMerchant() {
+        val result = parse(
+            title = "Bank",
+            text = "Paid Rs.500.00 via UPI to DMART on 05 Jan",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("500.00", result.amount)
+        assertEquals("DMART", result.merchant)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
