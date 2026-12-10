@@ -550,6 +550,47 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun autoDebitTowardsIsSpent() {
+        val result = parse(
+            title = "Bank",
+            text = "Auto-debit of Rs.999.00 towards NETFLIX. A/c xx1234.",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("999.00", result.amount)
+        assertEquals("NETFLIX", result.merchant)
+        assertEquals("1234", result.accountHintDigits)
+    }
+
+    @Test
+    fun cardChargedIsSpent() {
+        val result = parse(
+            title = "Bank",
+            text = "Rs.750.00 charged to your card ending 4312 at DMART",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("750.00", result.amount)
+        assertEquals("DMART", result.merchant)
+        assertEquals("4312", result.accountHintDigits)
+    }
+
+    @Test
+    fun neftInwardIsIncome() {
+        val result = parse(
+            title = "Bank",
+            text = "Inward NEFT of Rs.15,000.00 from ACME CORP to a/c XX7890",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.INCOME, result.type)
+        assertAmount("15000.00", result.amount)
+        assertEquals("7890", result.accountHintDigits)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(

@@ -28,6 +28,7 @@ data class ParsedCapture(
  * - Pending collect/payment requests are rejected too — money moves only on approval.
  * - Reversal credits ("...has been reversed", "reversed to your a/c") are INCOME even
  *   when the alert also mentions the original debit — money came back, it did not move out.
+ * - Auto-debit and card-charged alerts are SPENT; inward NEFT/IMPS transfers are INCOME.
  * - The returned value contains only the parsed amount/merchant/currency (plus a masked
  *   account last-4) — callers must not persist or log the raw notification text.
  */
@@ -68,6 +69,9 @@ object MoneyNotificationParser {
         "debited", "spent", "paid to", "paid", "sent", "payment of", "payment to",
         "withdrawn", "withdrawal of", "you paid", "purchase of", "purchase at",
         "transferred to", "debited towards", "spent at", "spent on",
+        // "Auto-debit of Rs.. towards X" has no "debited" substring; card alerts say
+        // "Rs.. charged to your card". ("service charge" does not contain "charged".)
+        "auto-debit", "auto debit", "charged",
     )
     private val incomeCues = listOf(
         "credited", "credited with", "received", "received from", "deposited",
@@ -76,6 +80,8 @@ object MoneyNotificationParser {
         // is money OUT) — only the credit phrasing counts as income. Bare "credit"
         // is excluded too (credit-card mentions ride along on debit alerts).
         "neft credit", "imps credit",
+        // "Inward NEFT of Rs.." is an incoming transfer even without "credited".
+        "inward",
         "reversed", "credited back",
     )
 
