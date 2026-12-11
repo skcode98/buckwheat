@@ -22,8 +22,8 @@ plugins {
     id("com.android.library") version "8.11.1" apply false
     id("org.jetbrains.kotlin.android") version "2.2.0" apply false
     id("com.google.dagger.hilt.android") version "2.57" apply false
-    id("com.diffplug.spotless") version "7.1.0"
+    id("com.diffplug.spotless") version "8.9.0"
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin") version "2.0.1" apply false
-    id("com.github.ben-manes.versions") version "0.52.0"
+    id("com.github.ben-manes.versions") version "0.67.0"
     id("com.google.devtools.ksp") version "2.2.0-2.0.2" apply false
 }
