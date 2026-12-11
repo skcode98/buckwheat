@@ -19,15 +19,38 @@ object XlsxReader {
     // Back-compat: concatenates all sheets.
     fun read(bytes: ByteArray): List<List<String>> = readSheets(bytes).flatMap { it.rows }
 
+    private const val MAX_ENTRY_BYTES = 20 * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 50 * 1024 * 1024
+
+    private fun ZipInputStream.readEntryCapped(limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > limit) throw IllegalArgumentException("XLSX entry too large")
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
     // Per-sheet tables (yearly exports often put one month per sheet). Each sheet is
     // parsed independently so headers/mappings don't bleed across differently shaped sheets.
     fun readSheets(bytes: ByteArray): List<SheetTable> {
         val entries = mutableMapOf<String, ByteArray>()
+        var totalBytes = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
-                    entries[entry.name] = zip.readBytes()
+                    val data = zip.readEntryCapped(MAX_ENTRY_BYTES)
+                    totalBytes += data.size
+                    if (totalBytes > MAX_TOTAL_BYTES) {
+                        throw IllegalArgumentException("XLSX archive too large")
+                    }
+                    entries[entry.name] = data
                 }
                 entry = zip.nextEntry
             }

@@ -210,10 +210,8 @@ fun Keyboard(
                         when (val ai = parseVoiceInputWithAi(context, text)) {
                             is VoiceAiResult.Success -> parsed = ai.results
                             is VoiceAiResult.Failure -> {
-                                Log.w(
-                                    "VoiceAI",
-                                    "In-app AI parse failed for \"$text\": ${ai.message}",
-                                )
+                                // Never log the transcript: it is user speech content.
+                                Log.w("VoiceAI", "In-app AI parse failed: ${ai.message}")
                                 aiError = context.getString(R.string.voice_ai_error_prefix) +
                                     ai.message
                                 parsed = parseVoiceInputs(text)
@@ -333,8 +331,6 @@ fun Keyboard(
 
             KeyboardAction.REMOVE_LAST -> {
                 newValue = newValue.dropLast(1)
-                Log.d("mode", mode.toString())
-                Log.d("newValue", "'${newValue}'")
 
                 if (newValue == "") {
                     if (mode === EditMode.ADD) {

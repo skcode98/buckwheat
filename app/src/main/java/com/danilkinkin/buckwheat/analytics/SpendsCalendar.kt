@@ -295,11 +295,16 @@ internal fun Day(
                         colorNotGood,
                         colorGood,
                     ),
-                    (spendingDay.budget - spendingDay.spending).divide(
-                        spendingDay.budget,
-                        2,
-                        RoundingMode.HALF_EVEN
-                    ).coerceIn(BigDecimal.ZERO, BigDecimal.ONE).toFloat(),
+                    // budget can be 0 here (negative spending satisfies <=); guard the divide.
+                    if (spendingDay.budget.signum() == 0) {
+                        1f
+                    } else {
+                        (spendingDay.budget - spendingDay.spending).divide(
+                            spendingDay.budget,
+                            2,
+                            RoundingMode.HALF_EVEN
+                        ).coerceIn(BigDecimal.ZERO, BigDecimal.ONE).toFloat()
+                    },
                 )
             } else {
                 colorBad

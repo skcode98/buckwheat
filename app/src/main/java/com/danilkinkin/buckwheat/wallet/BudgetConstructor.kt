@@ -139,11 +139,15 @@ fun BudgetConstructor(
 
                 budgetCache = budget
 
-                val length = countDays(
-                    finishPeriodDate!!,
-                    startPeriodDate,
-                )
-                val finishDate = LocalDate.now().plusDays(length.toLong() - 1).toDate()
+                // finishPeriodDate can be null while the chip shows via useBudget alone
+                // (budget set, no finish date yet): keep the current date then.
+                val finish = finishPeriodDate
+                val finishDate = if (finish !== null) {
+                    val length = countDays(finish, startPeriodDate)
+                    LocalDate.now().plusDays(length.toLong() - 1).toDate()
+                } else {
+                    dateToValue.value
+                }
 
                 dateToValue.value = finishDate
 

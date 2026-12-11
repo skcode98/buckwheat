@@ -85,7 +85,14 @@ fun drawText(context: Context, text: String, style: TextStyle): Bitmap {
 
     val bitmap: Bitmap = createBitmap(size.width, size.height)
 
-    Canvas(bitmap).drawText(text, 0F, -paint.ascent(), paint)
+    // Paint.Align.RIGHT/CENTER anchor at (x, baseline): drawing at x=0 pushed
+    // right-aligned glyphs entirely off the left edge of the bitmap.
+    val x = when (paint.textAlign) {
+        Paint.Align.RIGHT -> size.width.toFloat()
+        Paint.Align.CENTER -> size.width / 2F
+        else -> 0F
+    }
+    Canvas(bitmap).drawText(text, x, -paint.ascent(), paint)
 
     return bitmap
 }

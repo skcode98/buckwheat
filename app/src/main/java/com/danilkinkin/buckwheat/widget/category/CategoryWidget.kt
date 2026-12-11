@@ -407,7 +407,7 @@ private fun drawCategoryPillBitmap(
             val amountRight = width - padX - percentWidth
             canvas.drawText(amount, amountRight - amountWidth, baseline, paint)
             if (percent.isNotBlank()) {
-                canvas.drawText(percent, width - padX, baseline, paint)
+                canvas.drawText(percent, width - padX - paint.measureText(percent), baseline, paint)
             }
         }
     }

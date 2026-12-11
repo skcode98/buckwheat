@@ -181,6 +181,9 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(Unit) {
                 syncTheme(localContext)
                 syncOverrideLocale(localContext)
+                // Hold the splash until the persisted lock state is loaded, otherwise
+                // MainScreen renders (isLocked defaults false) before the lock applies.
+                appLockViewModel.awaitInitialized()
 
                 // App ready for work
                 isReady.value = true
@@ -196,7 +199,7 @@ class MainActivity : FragmentActivity() {
                 .systemBars
                 .asPaddingValues()
 
-            if (isReady.value) {
+            if (isReady.value && appLockViewModel.isInitialized) {
                 BuckwheatTheme(dynamicColor = true) {
                     OverrideLocalize {
                         BalloonProvider {

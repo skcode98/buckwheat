@@ -43,6 +43,10 @@ class PendingCapturesViewModel @Inject constructor(
         }
     }
 
+    // Guards double-tap confirm: add-then-delete spans two suspend points, so a second
+    // tap would insert a duplicate transaction before the first deletes the capture.
+    private val confirmingIds = mutableSetOf<Int>()
+
     fun confirm(
         capture: PendingCapture,
         amount: BigDecimal,
@@ -51,7 +55,9 @@ class PendingCapturesViewModel @Inject constructor(
         category: String? = null,
     ) {
         if (amount <= BigDecimal.ZERO) return
+        if (!confirmingIds.add(capture.id)) return
         viewModelScope.launch {
+          try {
             val transaction = Transaction(
                 type = capture.type,
                 value = amount,
@@ -65,6 +71,9 @@ class PendingCapturesViewModel @Inject constructor(
                 else -> transactionDao.insert(transaction)
             }
             pendingCaptureDao.deleteById(capture.id)
+          } finally {
+            confirmingIds.remove(capture.id)
+          }
         }
     }
 

@@ -1,9 +1,7 @@
 package com.danilkinkin.buckwheat.base
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -20,22 +18,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 
-/**
- * Initial-letter avatar (Pennywise ProfileAvatar pattern, simplified: no image,
- * no expressive shapes). Color is deterministic from the name so the same user
- * always gets the same tile. Blank name falls back to a person-neutral "?".
- */
 @Composable
 fun ProfileAvatar(
     name: String,
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
-    showEditBadge: Boolean = false,
     initialsStyle: TextStyle = MaterialTheme.typography.headlineSmall,
 ) {
     val trimmed = name.trim()
     val initials = remember(trimmed) {
-        if (trimmed.isBlank()) "?" else {
+        if (trimmed.isBlank()) "" else {
             trimmed.split(Regex("\\s+"))
                 .filter { it.isNotEmpty() }
                 .take(2)
@@ -57,24 +49,15 @@ fun ProfileAvatar(
                 .background(bg),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = initials, style = initialsStyle, color = fg)
-        }
-        if (showEditBadge) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (trimmed.isBlank()) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_edit),
+                    painter = painterResource(R.drawable.ic_person),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(4.dp).size(12.dp),
+                    tint = fg,
+                    modifier = Modifier.size(size * 0.48f),
                 )
+            } else {
+                Text(text = initials, style = initialsStyle, color = fg)
             }
         }
     }

@@ -38,3 +38,10 @@ tmp_xlsx_head.txt
 .agent-untracked-backup/
 CustomTag-old.kt
 orig-restore.kt
+
+# Build outputs and logs from any subproject (server/build/** and JVM crash
+# logs were accidentally committed on master: 464 files, no server source)
+**/build/
+server/.kotlin/
+*.log
+$log

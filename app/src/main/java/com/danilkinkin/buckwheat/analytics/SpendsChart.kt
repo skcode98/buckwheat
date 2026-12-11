@@ -54,9 +54,13 @@ fun SpendsChart(
         harmonize(combineColors(harmonizeColorMax, harmonizeColorMin, 0.5f)),
         harmonizeColorMin,
     )
-    val minSpentValue = spends.minBy { spent -> spent.value }.value
-    val maxSpentValue = spends.maxBy { spent -> spent.value }.value
-    val range = maxSpentValue - minSpentValue
+    val minSpentValueOrNull = spends.minByOrNull { spent -> spent.value }?.value
+    val maxSpentValueOrNull = spends.maxByOrNull { spent -> spent.value }?.value
+    val range = if (minSpentValueOrNull != null && maxSpentValueOrNull != null) {
+        maxSpentValueOrNull - minSpentValueOrNull
+    } else {
+        BigDecimal.ZERO
+    }
     val localDensity = LocalDensity.current
 
     val layoutDirection = when (LocalConfiguration.current.layoutDirection) {
@@ -70,15 +74,31 @@ fun SpendsChart(
         with(localDensity) { chartPadding.calculateStartPadding(layoutDirection).toPx() }
     val endOffset = with(localDensity) { chartPadding.calculateEndPadding(layoutDirection).toPx() }
 
+    val minSpentValue = minSpentValueOrNull ?: return
+    val maxSpentValue = maxSpentValueOrNull ?: return
 
     val (indexMarked, firstShowIndex, lastShowIndex) = if (markedTransaction != null) {
-        val index = spends.indexOfFirst { it.date === markedTransaction.date }
+        // Match by Room uid when saved (uid != 0); unsaved/preview transactions have uid 0
+        // and fall back to full data-class equality. Never use === on Date: a refreshed
+        // list holds equal-but-distinct Date instances and would miss the marker.
+        val index = spends.indexOfFirst { spent ->
+            if (markedTransaction.uid != 0) {
+                spent.uid == markedTransaction.uid
+            } else {
+                spent == markedTransaction
+            }
+        }
 
-        Triple(
-            index,
-            (index - showBeforeMarked).coerceAtLeast(0),
-            (index + showAfterMarked + 1).coerceAtMost(spends.size),
-        )
+        if (index >= 0) {
+            Triple(
+                index,
+                (index - showBeforeMarked).coerceAtLeast(0),
+                (index + showAfterMarked + 1).coerceAtMost(spends.size),
+            )
+        } else {
+            // Stale marker (e.g. deleted/edited since the card was composed): show all, no marker.
+            Triple(null, 0, spends.size)
+        }
     } else {
         Triple(null, 0, spends.size)
     }
@@ -144,11 +164,11 @@ fun SpendsChart(
             }
 
             colors.mapIndexed { index, color ->
-                color.copy(alpha = 0.3f - abs(scale - (index / (colors.size - 1))) * 0.25f)
+                color.copy(alpha = 0.3f - abs(scale - (index.toFloat() / (colors.size - 1))) * 0.25f)
             }
         } else {
             colors.mapIndexed { index, color ->
-                color.copy(alpha = 0.3f - (index / (colors.size - 1)) * 0.25f)
+                color.copy(alpha = 0.3f - (index.toFloat() / (colors.size - 1)) * 0.25f)
             }
         }
 
@@ -158,7 +178,8 @@ fun SpendsChart(
             style = Fill
         )
 
-        if (markedTransaction != null) {
+        val markedIndex = indexMarked
+        if (markedTransaction != null && markedIndex != null && markedIndex in spends.indices) {
             val scale = if (range.isZero()) {
                 0.5f
             } else {
@@ -174,7 +195,7 @@ fun SpendsChart(
                 scale,
             )
 
-            val x = startOffset + widthWithPaddings * ((indexMarked!! - firstShowIndex) / size)
+            val x = startOffset + widthWithPaddings * ((markedIndex - firstShowIndex) / size)
             val y = topOffset + heightWithPaddings * (1 - scale)
 
             drawCircle(

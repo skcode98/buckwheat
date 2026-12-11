@@ -218,19 +218,19 @@ class SpendsRepository @Inject constructor(
             .toList()
 
     fun getBudget() = context.budgetDataStore.data.map {
-        (it[budgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[budgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     fun getSpent() = context.budgetDataStore.data.map {
-        (it[spentStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     fun getDailyBudget() = context.budgetDataStore.data.map {
-        (it[dailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[dailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     fun getSpentFromDailyBudget() = context.budgetDataStore.data.map {
-        (it[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     // True period spend total: the rolled-over counter plus today's spends (which live in
@@ -504,7 +504,7 @@ class SpendsRepository @Inject constructor(
             it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
             // Sync the overspend flag with the new budget: raising it clears a stale
             // notification, and after a day-change fold the fresh crossing can notify again.
-            val spentFromDailyBudget = it[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+            val spentFromDailyBudget = it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             it[overspendNotifiedStoreKey] = spentFromDailyBudget > newDailyBudget
 
             Log.d(
@@ -525,9 +525,9 @@ class SpendsRepository @Inject constructor(
 
     suspend fun setDailyBudget(newDailyBudget: BigDecimal) {
         context.budgetDataStore.edit {
-            val spent: BigDecimal = it[spentStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+            val spent: BigDecimal = it[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             val spentFromDailyBudget: BigDecimal =
-                it[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+                it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
 
             it[dailyBudgetStoreKey] = newDailyBudget.toString()
             it[spentStoreKey] = (spent + spentFromDailyBudget).toString()
@@ -689,9 +689,9 @@ class SpendsRepository @Inject constructor(
 
         if (notifyOverspend && (context.settingsDataStore.data.first()[overspendNotifyEnabledStoreKey] ?: false)) {
             val freshPrefs = context.budgetDataStore.data.first()
-            val freshDailyBudget = freshPrefs[dailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+            val freshDailyBudget = freshPrefs[dailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             val freshSpentFromDailyBudget =
-                freshPrefs[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+                freshPrefs[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             val currency = freshPrefs[currencyStoreKey]?.let { ExtendCurrency.getInstance(it) }
                 ?: ExtendCurrency.none()
             OverspendingNotifier.notify(context, freshDailyBudget, freshSpentFromDailyBudget, currency)
@@ -1097,7 +1097,7 @@ class SpendsRepository @Inject constructor(
                     store[overspendNotifiedStoreKey] = updated > dailyBudget
                 }
                 if (previousGroup.isNotEmpty()) {
-                    val spent = store[spentStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO
+                    val spent = store[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
                     val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
                         ?: BigDecimal.ZERO
                     val total = previousGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }

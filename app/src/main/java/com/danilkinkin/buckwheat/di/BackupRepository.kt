@@ -262,25 +262,40 @@ class BackupRepository @Inject constructor(
     }
 }
 
+// Keys that must never be written to a backup file NOR accepted from one: AI/provider
+// secrets and the endpoint they talk to (a crafted backup could otherwise point the AI
+// at an attacker server), the HF token, and every app-lock key (PIN hash secret; lock
+// flags without a hash would lock the user out).
+private fun String.isSensitiveBackupKey(): Boolean =
+    this == voiceAiApiKeyStoreKey.name ||
+        endsWith(".apiKey") ||
+        this == voiceAiProviderUrlStoreKey.name ||
+        this == hfTokenStoreKey.name ||
+        this == appLockPinHashStoreKey.name ||
+        this == appLockEnabledStoreKey.name ||
+        this == appLockBiometricEnabledStoreKey.name ||
+        this == appLockFailedAttemptsStoreKey.name ||
+        this == appLockLockoutUntilStoreKey.name ||
+        this == appLockBiometricIvStoreKey.name ||
+        this == appLockBiometricSecretStoreKey.name ||
+        this == appLockSmartTimeoutEnabledStoreKey.name ||
+        this == appLockSmartTimeoutSecondsStoreKey.name ||
+        this == appLockLastBackgroundTimeStoreKey.name
+
+// Budget counters are stored as strings and parsed with toBigDecimal() in flows
+// collected at startup: a crafted backup with a non-numeric or wrongly-typed value
+// would crash-loop the app. Restore accepts them only as parseable decimal strings.
+private val moneyStringBackupKeys = setOf(
+    budgetStoreKey.name,
+    spentStoreKey.name,
+    dailyBudgetStoreKey.name,
+    spentFromDailyBudgetStoreKey.name,
+)
+
 private fun Preferences.asBackupMap(): Map<String, BackupValue> {
     val result = LinkedHashMap<String, BackupValue>()
     asMap().forEach { (key, value) ->
-        // Never persist AI API keys into a backup file (plaintext secrets). Covers both the
-        // legacy voiceAiApiKey key and every per-provider "ai.<provider>.apiKey" key.
-        if (key.name == voiceAiApiKeyStoreKey.name || key.name.endsWith(".apiKey")) return@forEach
-        // App lock is a local-only concern: never persist the PIN hash (secret) nor the lock
-        // flags (a restored flag without a hash would lock the user out).
-        if (key.name == appLockPinHashStoreKey.name ||
-            key.name == appLockEnabledStoreKey.name ||
-            key.name == appLockBiometricEnabledStoreKey.name ||
-            key.name == appLockFailedAttemptsStoreKey.name ||
-            key.name == appLockLockoutUntilStoreKey.name ||
-            key.name == appLockBiometricIvStoreKey.name ||
-            key.name == appLockBiometricSecretStoreKey.name ||
-            key.name == appLockSmartTimeoutEnabledStoreKey.name ||
-            key.name == appLockSmartTimeoutSecondsStoreKey.name ||
-            key.name == appLockLastBackgroundTimeStoreKey.name
-        ) return@forEach
+        if (key.name.isSensitiveBackupKey()) return@forEach
         when (value) {
             is Boolean -> result[key.name] = BackupValue.Bool(value)
             is Int -> result[key.name] = BackupValue.IntValue(value)
@@ -296,6 +311,10 @@ private fun Preferences.asBackupMap(): Map<String, BackupValue> {
 
 private fun MutablePreferences.applyBackupMap(map: Map<String, BackupValue>) {
     map.forEach { (name, value) ->
+        if (name.isSensitiveBackupKey()) return@forEach
+        if (name in moneyStringBackupKeys &&
+            (value !is BackupValue.Str || value.value.toBigDecimalOrNull() == null)
+        ) return@forEach
         when (value) {
             is BackupValue.Bool -> this[booleanPreferencesKey(name)] = value.value
             is BackupValue.IntValue -> this[intPreferencesKey(name)] = value.value

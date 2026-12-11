@@ -72,7 +72,8 @@ fun buildPatternAiSummary(
         enhancedForecast = metrics.enhancedForecast,
         recurringCount = metrics.recurring.size,
         noSpendDays = metrics.noSpendDays,
-        commentPatterns = metrics.commentPatterns,
+        // Comment/tag pattern names derive from raw user comments - never sent to the model.
+        commentPatterns = emptyList(),
         recurringForecasts = metrics.recurringForecasts,
         suggestions = metrics.suggestions.filterNot { suggestion ->
             suggestion.title.contains("recurring", ignoreCase = true)

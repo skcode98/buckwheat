@@ -56,8 +56,20 @@ fun rememberImportStatement(
                     val lines = extractPdfTextLines(context, uri)
                     LoadedStatement(StatementParser.parseTextLines(lines), null, null, isPdf = true)
                 } else {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("Could not open statement stream")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        val limit = 25 * 1024 * 1024
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > limit) throw IllegalStateException("Statement file too large")
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    } ?: throw IllegalStateException("Could not open statement stream")
                     val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
                         mime.contains("spreadsheet", ignoreCase = true) ||
                         uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true

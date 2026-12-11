@@ -82,6 +82,7 @@ class VoiceWidgetCommitService : Service() {
         )
 
         scope.launch {
+          try {
             val finishDate = runCatching { databaseRepository.getFinishPeriodDate().first() }.getOrNull()
             if (finishDate == null) {
                 setVoiceFeedbackState(context, VoiceFeedbackState.IDLE)
@@ -112,6 +113,12 @@ class VoiceWidgetCommitService : Service() {
                 )
             }
             stopSelfAndExit()
+          } catch (e: Exception) {
+            // Recognizer/commit failures must not crash the service uncaught.
+            Log.w("VoiceAI", "Widget voice session failed: ${e.javaClass.simpleName}")
+            runCatching { setVoiceFeedbackState(context, VoiceFeedbackState.IDLE) }
+            stopSelfAndExit()
+          }
         }
 
         return START_NOT_STICKY
@@ -160,16 +167,26 @@ class VoiceWidgetCommitService : Service() {
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
-            recognizer.startListening(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(
-                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            try {
+                recognizer.startListening(
+                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(
+                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                        )
+                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                    }
+                )
+            } catch (e: Exception) {
+                // e.g. recognizer busy: resume with an error instead of hanging forever.
+                recognizer.destroy()
+                if (continuation.isActive) {
+                    continuation.resume(
+                        RecognitionOutcome(null, SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
                     )
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                    putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 }
-            )
+            }
             continuation.invokeOnCancellation { recognizer.destroy() }
         }
 
@@ -201,10 +218,8 @@ class VoiceWidgetCommitService : Service() {
         return when (aiResult) {
             is VoiceAiResult.Success -> ParsedTranscript(aiResult.results, null)
             is VoiceAiResult.Failure -> {
-                Log.w(
-                    "VoiceAI",
-                    "Widget AI parse failed for \"$transcript\": ${aiResult.message}",
-                )
+                // Never log the transcript: it is user speech content.
+                Log.w("VoiceAI", "Widget AI parse failed: ${aiResult.message}")
                 ParsedTranscript(parseVoiceInputs(transcript), aiResult.message)
             }
             VoiceAiResult.NotConfigured -> ParsedTranscript(parseVoiceInputs(transcript), null)

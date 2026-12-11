@@ -24,6 +24,11 @@ class AppLockViewModel @Inject constructor(
 ) : ViewModel() {
     var isLocked by mutableStateOf(false)
         private set
+    // False until the first refresh() has read the persisted lock state. The UI must
+    // not render MainScreen before this flips, or locked content flashes on cold start
+    // (isLocked defaults to false while DataStore is still loading).
+    var isInitialized by mutableStateOf(false)
+        private set
     var hasPin by mutableStateOf(false)
         private set
     var biometricEnabled by mutableStateOf(false)
@@ -46,7 +51,11 @@ class AppLockViewModel @Inject constructor(
     private var lockoutTickerJob: Job? = null
 
     private val initialRefresh = viewModelScope.launch {
-        refresh()
+        try {
+            refresh()
+        } finally {
+            isInitialized = true
+        }
     }
 
     /**
@@ -128,8 +137,12 @@ class AppLockViewModel @Inject constructor(
         unlockError = null
     }
 
+    private var verifyJob: Job? = null
+
     fun verifyPin() {
-        viewModelScope.launch {
+        // Rapid Done taps must not race the failed-attempt read-modify-write below.
+        if (verifyJob?.isActive == true) return
+        verifyJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
             if (lockoutUntilMillis > now) {
                 lockoutSecondsLeft = ((lockoutUntilMillis - now) / 1000L).toInt()

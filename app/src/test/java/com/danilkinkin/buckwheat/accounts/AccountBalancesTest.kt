@@ -208,6 +208,22 @@ class AccountBalancesTest {
     }
 
     @Test
+    fun archivedCopyOfActiveRowIsNotDoubleCounted() {
+        // archiveCurrentPeriod() copies active rows into the archived table without
+        // deleting the active originals, so the same movement appears in both lists.
+        val balances = AccountBalances.calculate(
+            accounts = listOf(account(1, "100")),
+            transactions = listOf(tx(TransactionType.SPENT, "30", accountId = 1)),
+            archivedTransactions = listOf(
+                archivedTx(TransactionType.SPENT, "30", accountId = 1), // archived copy of active row
+                archivedTx(TransactionType.SPENT, "10", accountId = 1), // genuinely archived-only row
+            ),
+        )
+
+        assertAmount("60", balances[1])
+    }
+
+    @Test
     fun calculateFromTotalsMatchesCalculate() {
         val accounts = listOf(account(1, "100"), account(2, "1000", isDefault = true))
         val txns = listOf(

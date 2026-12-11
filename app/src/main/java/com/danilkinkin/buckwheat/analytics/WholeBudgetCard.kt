@@ -98,14 +98,17 @@ fun WholeBudgetCard(
                                 fromDate = startDate,
                                 toDate = actualFinishDate
                             )
-                            Cross(
-                                modifier = Modifier.align(Alignment.Center)
-                            ) {
-                                CountDaysChip(
-                                    Modifier,
-                                    fromDate = startDate,
-                                    toDate = finishDate!!
-                                )
+                            val finish = finishDate
+                            if (finish !== null) {
+                                Cross(
+                                    modifier = Modifier.align(Alignment.Center)
+                                ) {
+                                    CountDaysChip(
+                                        Modifier,
+                                        fromDate = startDate,
+                                        toDate = finish
+                                    )
+                                }
                             }
                         } else if (finishDate !== null && bigVariant) {
                             CountDaysChip(

@@ -1061,10 +1061,14 @@ private fun CommentPatternsCard(
                                 maxLines = 1,
                             )
                             // Progress bar
-                            val fraction = pattern.total
-                                .divide(maxTotal, 4, RoundingMode.HALF_EVEN)
-                                .toFloat()
-                                .coerceIn(0f, 1f)
+                            val fraction = if (maxTotal.signum() == 0) {
+                                0f
+                            } else {
+                                pattern.total
+                                    .divide(maxTotal, 4, RoundingMode.HALF_EVEN)
+                                    .toFloat()
+                                    .coerceIn(0f, 1f)
+                            }
                             Spacer(Modifier.height(4.dp))
                             LinearProgressIndicator(
                                 progress = { fraction },

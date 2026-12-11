@@ -83,9 +83,22 @@ fun restoreBackupFlow(
                 // Reading a possibly large backup file must never run on the main thread,
                 // otherwise the UI blocks and the system reports an ANR.
                 val bytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)
-                        ?.use { it.readBytes() }
+                    val input = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Unable to open selected backup file")
+                    input.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        val limit = 50 * 1024 * 1024
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > limit) throw IllegalStateException("Backup file too large")
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    }
                 }
 
                 if (BackupCrypto.isEncrypted(bytes)) {

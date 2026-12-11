@@ -71,7 +71,9 @@ suspend fun switchOverrideLocale(context: Context, localeCode: String?) {
         }
     }
 
-    context.appLocale = if (localeCode != null) Locale(localeCode) else null
+    // forLanguageTag preserves region (pt-BR, zh-CN/TW); Locale(code) mangles it into
+    // a language-only tag and loses the regional resources.
+    context.appLocale = if (localeCode != null) Locale.forLanguageTag(localeCode) else null
 }
 
 suspend fun syncOverrideLocale(context: Context) {
@@ -82,7 +84,7 @@ suspend fun syncOverrideLocale(context: Context) {
     val localeCode = currentValue[stringPreferencesKey("locale")]
 
     val locale = if (localeCode !== null) {
-        Locale(localeCode)
+        Locale.forLanguageTag(localeCode)
     } else {
         null
     }

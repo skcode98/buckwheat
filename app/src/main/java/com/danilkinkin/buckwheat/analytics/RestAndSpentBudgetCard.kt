@@ -143,7 +143,9 @@ fun RestAndSpentBudgetCard(
                                 ),
                             )
                             .fillMaxHeight()
-                            .fillMaxWidth(percent.toFloat()),
+                            // percent goes negative when overspent (and >1 when spent is
+                            // negative); fillMaxWidth requires 0f..1f or it throws.
+                            .fillMaxWidth(percent.toFloat().coerceIn(0f, 1f)),
                     )
                 }
 

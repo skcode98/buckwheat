@@ -96,8 +96,13 @@ class AppViewModel @Inject constructor(
     val showSpentCardByDefault: StateFlow<Boolean> = settingsRepository.isShowSpentCardByDefault()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    fun getTutorialStage(name: TUTORS): StateFlow<TUTORIAL_STAGE> = settingsRepository.getTutorialStage(name)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TUTORIAL_STAGE.NONE)
+    private val tutorialStages = mutableMapOf<TUTORS, StateFlow<TUTORIAL_STAGE>>()
+
+    fun getTutorialStage(name: TUTORS): StateFlow<TUTORIAL_STAGE> =
+        tutorialStages.getOrPut(name) {
+            settingsRepository.getTutorialStage(name)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TUTORIAL_STAGE.NONE)
+        }
 
     fun setShowSpentCardByDefault(showByDefault: Boolean) {
         viewModelScope.launch {

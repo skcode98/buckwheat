@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -82,14 +83,18 @@ fun PendingCapturesSheet(
                     )
                 } else {
                     captures.forEach { capture ->
-                        PendingCaptureRow(
-                            capture = capture,
-                            accounts = if (multiAccountEnabled) accounts else emptyList(),
-                            onConfirm = { amount, merchant, accountId, category ->
-                                viewModel.confirm(capture, amount, merchant, accountId, category)
-                            },
-                            onDiscard = { viewModel.discard(capture) },
-                        )
+                        // Key by id so removing a row above does not shift per-row
+                        // remember(capture.id) state onto the wrong capture.
+                        key(capture.id) {
+                            PendingCaptureRow(
+                                capture = capture,
+                                accounts = if (multiAccountEnabled) accounts else emptyList(),
+                                onConfirm = { amount, merchant, accountId, category ->
+                                    viewModel.confirm(capture, amount, merchant, accountId, category)
+                                },
+                                onDiscard = { viewModel.discard(capture) },
+                            )
+                        }
                     }
                 }
             }

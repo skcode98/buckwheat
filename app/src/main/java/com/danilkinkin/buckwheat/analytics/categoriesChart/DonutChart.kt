@@ -47,8 +47,9 @@ internal fun donutItemAngles(items: List<TagUsage>): List<Float> {
     return itemAngles.map { angle ->
         when {
             angle < minSweepAngle -> minSweepAngle
-            angle > minSweepAngle -> angle - shareAngle / splitItems.size
-            else -> angle
+            angle > minSweepAngle && splitItems.isNotEmpty() ->
+                (angle - shareAngle / splitItems.size).coerceAtLeast(0f)
+            else -> angle.coerceAtLeast(0f)
         }
     }
 }

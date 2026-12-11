@@ -88,6 +88,7 @@ suspend fun callAi(
 
     val config = resolveAiBackendConfig(prefs)
     if (config == null) return@withContext AiRouterResult.NotConfigured
+    if (!isValidAiProviderUrl(config.url)) return@withContext AiRouterResult.NotConfigured
 
     val attempt = attemptBackend(config, systemPrompt, userPrompt)
     val text = attempt.text?.trim()
@@ -155,7 +156,8 @@ private fun postBackend(
     val url = chatCompletionsUrl(config.url)
     var connection: HttpURLConnection? = null
     try {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = URL(url).openConnection() as? HttpURLConnection
+            ?: return BackendAttempt(null, "unsupported protocol")
         connection = conn
         conn.requestMethod = "POST"
         conn.connectTimeout = AI_CONNECT_TIMEOUT_MS
@@ -177,10 +179,8 @@ private fun postBackend(
             val responseText = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
             val text = extractProviderText(responseText)
             if (text.isBlank()) {
-                Log.d(
-                    "AiBackend",
-                    "empty reply (HTTP $code): ${responseText.take(200)}",
-                )
+                // Never log response bodies: they can carry spend/comment aggregates.
+                Log.d("AiBackend", "empty reply (HTTP $code, ${responseText.length} chars)")
                 return BackendAttempt(null, "empty reply")
             }
             return BackendAttempt(text, null)
@@ -199,7 +199,7 @@ private fun postBackend(
         } else {
             null
         }
-        Log.d("AiBackend", "backend HTTP $code$suffix")
+        Log.d("AiBackend", "backend HTTP $code")
         return BackendAttempt(
             text = null,
             error = "HTTP $code$suffix",
@@ -253,7 +253,7 @@ internal fun buildRequestBody(
 internal fun extractProviderText(responseText: String): String {
     val json = runCatching { JSONObject(responseText) }.getOrNull()
     if (json == null) {
-        Log.d("AiBackend", "unexpected envelope: ${responseText.take(200)}")
+        Log.d("AiBackend", "unexpected envelope (${responseText.length} chars)")
         return ""
     }
     val direct = readContentField(json.opt("content")).trim()
@@ -264,7 +264,7 @@ internal fun extractProviderText(responseText: String): String {
         ?.let { message -> readContentField(message.opt("content")) }
         .orEmpty()
     if (choicesContent.isNotEmpty()) return choicesContent.trim()
-    Log.d("AiBackend", "unexpected envelope: ${responseText.take(200)}")
+    Log.d("AiBackend", "unexpected envelope (${responseText.length} chars)")
     return ""
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,6 +51,8 @@ fun RecalcBudget(
 
     val howMuchNotSpent by recalcBudgetViewModel.howMuchNotSpent.collectAsState()
     val isLastDay by recalcBudgetViewModel.isLastDay.collectAsState()
+    // NONE currency has value == null by design; observe so the sheet recomposes on change.
+    val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
 
     var rememberChoice by remember { mutableStateOf(false) }
     var contentHeight by remember { mutableFloatStateOf(0f) }
@@ -123,7 +126,7 @@ fun RecalcBudget(
                         text = numberFormat(
                             context,
                             howMuchNotSpent,
-                            currency = spendsViewModel.currency.value!!,
+                            currency = currency,
                         ),
                         style = MaterialTheme.typography.displayLarge,
                         textAlign = TextAlign.Center,

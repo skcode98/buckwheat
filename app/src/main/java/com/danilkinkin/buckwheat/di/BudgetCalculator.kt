@@ -19,19 +19,19 @@ class BudgetCalculator @Inject constructor(
     private val getCurrentDateUseCase: GetCurrentDateUseCase,
 ) {
     private fun getBudget() = context.budgetDataStore.data.map {
-        (it[budgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[budgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     private fun getSpent() = context.budgetDataStore.data.map {
-        (it[spentStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     private fun getDailyBudget() = context.budgetDataStore.data.map {
-        (it[dailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[dailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     private fun getSpentFromDailyBudget() = context.budgetDataStore.data.map {
-        (it[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        (it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
     }
 
     private fun getFinishPeriodDate() = context.budgetDataStore.data.map {

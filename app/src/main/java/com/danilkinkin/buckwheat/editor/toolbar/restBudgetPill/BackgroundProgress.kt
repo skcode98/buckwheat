@@ -42,14 +42,16 @@ fun BackgroundProgress(
     val percentWithNewSpent by restBudgetPillViewModel.percentWithNewSpent.collectAsStateWithLifecycle()
     val percentWithoutNewSpent by restBudgetPillViewModel.percentWithoutNewSpent.collectAsStateWithLifecycle()
 
+    // fillMaxWidth fractions must stay in 0f..1f; overspend makes the raw percent
+    // negative (and a negative spend total can push it above 1).
     val percentWithoutNewSpentAnimated by animateFloatAsState(
         label = "percentRealAnim",
-        targetValue = percentWithoutNewSpent,
+        targetValue = percentWithoutNewSpent.coerceIn(0f, 1f),
         animationSpec = TweenSpec(250),
     )
     val percentWithNewSpentAnimated = animateFloatAsState(
         label = "percentWithNewSpentAnimated",
-        targetValue = percentWithNewSpent,
+        targetValue = percentWithNewSpent.coerceIn(0f, 1f),
         animationSpec = TweenSpec(300),
     ).value
 

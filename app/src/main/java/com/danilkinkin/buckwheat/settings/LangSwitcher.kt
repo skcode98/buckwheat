@@ -57,7 +57,7 @@ fun LangSwitcher(appViewModel: AppViewModel = hiltViewModel()) {
                     val uri: Uri = Uri.fromParts("package", context.packageName, null)
                     intent.data = uri
                     startActivity(context, intent, null)
-                } catch (error: Error) {
+                } catch (error: Exception) {
                     appViewModel.openSheet(PathState(SETTINGS_CHANGE_LOCALE_SHEET))
                 }
             } else {
@@ -146,8 +146,13 @@ fun LangSwitcherDialog(onClose: () -> Unit) {
                     .forEach { locale ->
                         CheckedRow(
                             text = locale.getDisplayName(locale).titleCase(),
-                            checked = overrideLocale != null && locale.language == currentLocale.language,
-                            onValueChange = { handleSwitchLang(locale.language) },
+                            checked = overrideLocale != null && (
+                                overrideLocale.toLanguageTag() == locale.toLanguageTag() ||
+                                    // Legacy stored language-only codes ("pt", "zh").
+                                    (overrideLocale.country.isEmpty() &&
+                                        locale.language == overrideLocale.language)
+                                ),
+                            onValueChange = { handleSwitchLang(locale.toLanguageTag()) },
                         )
                     }
             }

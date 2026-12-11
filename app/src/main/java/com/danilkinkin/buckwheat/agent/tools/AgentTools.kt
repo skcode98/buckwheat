@@ -499,9 +499,13 @@ class AgentTools @Inject constructor(
 
             AgentIntent.ACCOUNT_BALANCE -> { 
                 val accounts = accountDao.getAllNow() 
-                val balances = AccountBalances.calculateFromTotals( 
-                    accounts, 
-                    transactionDao.accountMoneyTotalsNow() + budgetPeriodDao.archivedAccountMoneyTotalsNow(), 
+                // List-based calculate(), not calculateFromTotals(): aggregated SQL totals
+                // cannot dedupe archived copies that still exist as active rows (see
+                // AccountBalances.calculate), which would double-count archived money.
+                val balances = AccountBalances.calculate(
+                    accounts,
+                    transactionDao.getAllNow(),
+                    budgetPeriodDao.getAllArchivedNow(),
                 )
                 val array = JSONArray()
                 var total = BigDecimal.ZERO
@@ -581,9 +585,10 @@ class AgentTools @Inject constructor(
         }
 
         val accounts = accountDao.getAllNow()
-        val balances = AccountBalances.calculateFromTotals(
+        val balances = AccountBalances.calculate(
             accounts,
-            transactionDao.accountMoneyTotalsNow() + budgetPeriodDao.archivedAccountMoneyTotalsNow(),
+            transactionDao.getAllNow(),
+            budgetPeriodDao.getAllArchivedNow(),
         )
         val accountArray = JSONArray()
         accounts.filter { !it.archived }.take(8).forEach { account ->

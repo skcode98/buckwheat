@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -49,8 +51,11 @@ fun Onboarding(
     val savedName by settingsRepo.getProfileName().collectAsStateWithLifecycle(initialValue = "")
     var nameDraft by rememberSaveable { mutableStateOf<String?>(null) }
     val displayName = (nameDraft ?: savedName).trim()
-    fun saveName() {
-        scope.launch { settingsRepo.setProfileName(displayName) }
+    fun saveNameThen(onSaved: () -> Unit) {
+        scope.launch {
+            settingsRepo.setProfileName(displayName)
+            onSaved()
+        }
     }
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
@@ -60,30 +65,41 @@ fun Onboarding(
                 .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Spacer(Modifier.height(16.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ProfileAvatar(
+                        name = displayName,
+                        size = 76.dp,
+                        initialsStyle = MaterialTheme.typography.headlineLarge,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = if (displayName.isBlank()) {
+                            stringResource(R.string.hello)
+                        } else {
+                            stringResource(R.string.onboarding_hello_name, displayName)
+                        },
+                        style = MaterialTheme.typography.headlineMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
-            // Pennywise profile-header pattern: avatar first, updates live with the name field.
-            ProfileAvatar(
-                name = displayName,
-                size = 88.dp,
-                initialsStyle = MaterialTheme.typography.headlineLarge,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = if (displayName.isBlank()) {
-                    stringResource(R.string.hello)
-                } else {
-                    stringResource(R.string.onboarding_hello_name, displayName)
-                },
-                style = MaterialTheme.typography.displayMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.onboarding_title),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(32.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start,
@@ -108,7 +124,7 @@ fun Onboarding(
                     singleLine = true,
                 )
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start,
@@ -129,35 +145,74 @@ fun Onboarding(
                     subtitle = stringResource(R.string.help_good_luck_description),
                 )
             }
-            Spacer(Modifier.height(32.dp))
-            Text(
-                text = stringResource(R.string.onboarding_optional_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+            Spacer(Modifier.height(20.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "• " + stringResource(R.string.onboarding_optional_capture),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "• " + stringResource(R.string.onboarding_optional_ai),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(24.dp))
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.onboarding_optional_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_notifications),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_optional_capture),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_comment),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_optional_ai),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
             DescriptionButton(
                 title = { Text(stringResource(R.string.set_period_title)) },
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
                 onClick = {
-                    saveName()
-                    onSetBudget()
-                    onClose()
+                    saveNameThen {
+                        onSetBudget()
+                        onClose()
+                    }
                 },
             )
             Spacer(Modifier.height(12.dp))
@@ -170,8 +225,7 @@ fun Onboarding(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 ),
                 onClick = {
-                    saveName()
-                    launchRestore()
+                    saveNameThen(launchRestore)
                 },
             )
         }

@@ -49,8 +49,39 @@ object AccountBalances {
 
         transactions.filter { !it.isBudgetMarker }
             .forEach { apply(it.type, it.value, it.accountId, it.toAccountId) }
-        archivedTransactions.filter { !it.isBudgetMarker }
-            .forEach { apply(it.type, it.value, it.accountId, it.toAccountId) }
+
+        // archiveCurrentPeriod() copies in-period rows into the archived table but
+        // leaves the active rows in place (they are period-scope-guarded elsewhere),
+        // so an archived row that still has an exact active counterpart is the SAME
+        // money movement, not a second one. Skip those copies (multiset match: each
+        // active row can absorb one archived copy) or every archived spend/income
+        // would be counted twice in lifetime balances.
+        fun txKey(
+            type: TransactionType,
+            value: BigDecimal,
+            dateTime: Long,
+            comment: String,
+            accountId: Long?,
+            toAccountId: Long?,
+        ) = listOf(type.name, value.stripTrailingZeros().toPlainString(), dateTime, comment, accountId, toAccountId)
+
+        val activeCounts = transactions
+            .filter { !it.isBudgetMarker }
+            .groupingBy { txKey(it.type, it.value, it.date.time, it.comment, it.accountId, it.toAccountId) }
+            .eachCount()
+            .toMutableMap()
+        archivedTransactions.filter { !it.isBudgetMarker }.forEach { archived ->
+            val key = txKey(
+                archived.type, archived.value, archived.date.time,
+                archived.comment, archived.accountId, archived.toAccountId,
+            )
+            val remaining = activeCounts[key] ?: 0
+            if (remaining > 0) {
+                activeCounts[key] = remaining - 1
+            } else {
+                apply(archived.type, archived.value, archived.accountId, archived.toAccountId)
+            }
+        }
 
         return balances
     }

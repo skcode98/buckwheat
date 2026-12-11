@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,15 +60,36 @@ import kotlinx.coroutines.launch
 const val SETTINGS_SHEET = "settings"
 
 @Composable
-private fun SettingsSection(title: String) {
-    // Pennywise SettingsGroupHeader pattern: onSurface title (accent color is reserved
-    // for actions), semibold earns the prominence — no divider line above.
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp),
-    )
+private fun SettingsSection(title: String, icon: Painter? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(11.dp),
+                modifier = Modifier.size(34.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = if (icon == null) 0.dp else 12.dp),
+        )
+    }
 }
 
 @Composable
@@ -136,63 +159,69 @@ fun Settings(
                 // Profile (local-only) — Pennywise profile-header pattern: centered avatar + name + privacy pill.
                 if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
                     SettingsSection(stringResource(R.string.settings_profile_title))
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    val headerName = (profileDraft ?: profileName).trim()
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 4.dp),
                     ) {
-                        ProfileAvatar(
-                            name = profileDraft ?: profileName,
-                            size = 88.dp,
-                            showEditBadge = true,
-                        )
-                        val headerName = (profileDraft ?: profileName).trim()
-                        if (headerName.isNotBlank()) {
-                            Text(
-                                text = headerName,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                maxLines = 2,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.padding(top = 8.dp),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.profile_on_device),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            ProfileAvatar(
+                                name = headerName,
+                                size = 72.dp,
+                            )
+                            if (headerName.isNotBlank()) {
+                                Text(
+                                    text = headerName,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
+                                    modifier = Modifier.padding(top = 10.dp),
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.padding(top = 10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.profile_on_device),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
+                            OutlinedTextField(
+                                value = profileDraft ?: profileName,
+                                onValueChange = {
+                                    profileDraft = it
+                                    scope.launch { settingsRepo.setProfileName(it) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 16.dp),
+                                label = { Text(stringResource(R.string.settings_profile_name)) },
+                                supportingText = {
+                                    Text(stringResource(R.string.settings_profile_name_desc))
+                                },
+                                placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
+                                singleLine = true,
                             )
                         }
-                    }
-                    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        Text(text = stringResource(R.string.settings_profile_name), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = stringResource(R.string.settings_profile_name_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                        )
-                        OutlinedTextField(
-                            value = profileDraft ?: profileName,
-                            onValueChange = {
-                                profileDraft = it
-                                scope.launch { settingsRepo.setProfileName(it) }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
-                            singleLine = true,
-                        )
                     }
                 }
 
                 // Appearance
                 if (visible(stringResource(R.string.settings_section_appearance), stringResource(R.string.theme_label), stringResource(R.string.locale_label), stringResource(R.string.round_values_title), stringResource(R.string.app_lock_title))) {
-                    SettingsSection(stringResource(R.string.settings_section_appearance))
+                    SettingsSection(stringResource(R.string.settings_section_appearance), painterResource(R.drawable.ic_settings))
                 }
                 if (visible(stringResource(R.string.theme_label))) ThemeSwitcher()
                 if (visible(stringResource(R.string.locale_label))) LangSwitcher()
@@ -201,7 +230,7 @@ fun Settings(
 
                 // Budget & cycle (core)
                 if (visible(stringResource(R.string.settings_section_budget), stringResource(R.string.past_periods_title), stringResource(R.string.multi_account_title), stringResource(R.string.accounts_title), stringResource(R.string.category_caps_title), stringResource(R.string.goals_title))) {
-                    SettingsSection(stringResource(R.string.settings_section_budget))
+                    SettingsSection(stringResource(R.string.settings_section_budget), painterResource(R.drawable.ic_balance_wallet))
                 }
                 if (visible(stringResource(R.string.past_periods_title))) {
                     TextRow(icon = painterResource(R.drawable.ic_analytics), text = stringResource(R.string.past_periods_title), endIcon = painterResource(R.drawable.ic_arrow_right), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(PAST_PERIODS_SHEET)) })
@@ -227,7 +256,7 @@ fun Settings(
 
                 // Tracking & tools
                 if (visible(stringResource(R.string.settings_section_tracking), stringResource(R.string.notifications_title), stringResource(R.string.voice_widget_design_title), stringResource(R.string.bubble_setting_title), stringResource(R.string.category_widget_design_title), stringResource(R.string.tags_management_title), stringResource(R.string.categories_management_title), stringResource(R.string.recurring_payments_title))) {
-                    SettingsSection(stringResource(R.string.settings_section_tracking))
+                    SettingsSection(stringResource(R.string.settings_section_tracking), painterResource(R.drawable.ic_widgets))
                 }
                 if (visible(stringResource(R.string.notifications_title))) {
                     TextRow(icon = painterResource(R.drawable.ic_notifications), text = stringResource(R.string.notifications_title), endIcon = painterResource(R.drawable.ic_arrow_right), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(NOTIFICATIONS_SHEET)) })
@@ -250,7 +279,7 @@ fun Settings(
 
                 // Auto-capture (Play-safe, notification-only)
                 if (visible(stringResource(R.string.settings_section_capture), stringResource(R.string.notification_auto_capture_title), stringResource(R.string.pending_captures_title))) {
-                    SettingsSection(stringResource(R.string.settings_section_capture))
+                    SettingsSection(stringResource(R.string.settings_section_capture), painterResource(R.drawable.ic_notifications))
                 }
                 if (visible(stringResource(R.string.notification_auto_capture_title))) {
                     NotificationAutoCaptureSetting()
@@ -261,7 +290,7 @@ fun Settings(
 
                 // AI (optional)
                 if (visible(stringResource(R.string.settings_section_ai), stringResource(R.string.ai_intelligence_title), stringResource(R.string.voice_ai_title), stringResource(R.string.ai_insight_title), stringResource(R.string.local_ai_title), stringResource(R.string.patterns_title))) {
-                    SettingsSection(stringResource(R.string.settings_section_ai))
+                    SettingsSection(stringResource(R.string.settings_section_ai), painterResource(R.drawable.ic_comment))
                 }
                 if (visible(stringResource(R.string.ai_intelligence_title))) {
                     AiIntelligenceSetting()
@@ -281,7 +310,7 @@ fun Settings(
 
                 // Data & About
                 if (visible(stringResource(R.string.settings_section_data), stringResource(R.string.search_history_title), stringResource(R.string.import_csv), stringResource(R.string.screenshot_import_title), stringResource(R.string.statement_import_title), stringResource(R.string.backup_data), stringResource(R.string.restore_backup))) {
-                    SettingsSection(stringResource(R.string.settings_section_data))
+                    SettingsSection(stringResource(R.string.settings_section_data), painterResource(R.drawable.ic_file_download))
                 }
                 if (visible(stringResource(R.string.search_history_title))) {
                     TextRow(icon = painterResource(R.drawable.ic_search), text = stringResource(R.string.search_history_title), endIcon = painterResource(R.drawable.ic_arrow_right), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(SEARCH_HISTORY_SHEET)) })

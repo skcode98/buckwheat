@@ -483,6 +483,8 @@
   <string name="multi_account_desc">Use separate cash, bank and card accounts. When off, everything goes to one account and account options are hidden.</string>
   <string name="account_set_default">Set as default</string>
   <string name="account_default_badge">Default</string>
+  <string name="accounts_empty_title">Add your first account</string>
+  <string name="accounts_empty_description">Keep cash, bank and card balances together. Your accounts stay on this device.</string>
   <string name="account_switch_title">Switch account</string>
   <string name="period_report_title">Buckwheat period report</string>
   <string name="period_report_export_pdf">Export PDF</string>
@@ -813,6 +815,7 @@
   <string name="account_type_card">Card</string>
   <string name="account_type_wallet">Wallet</string>
   <string name="account_type_other">Other</string>
+  <string name="account_type_ending_in">%1$s, ending in %2$s</string>
   <string name="account_currency_code">Currency code (optional)</string>
   <string name="account_initial_balance">Initial balance</string>
   <string name="account_save">Save</string>

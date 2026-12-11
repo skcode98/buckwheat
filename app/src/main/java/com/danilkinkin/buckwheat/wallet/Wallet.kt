@@ -122,7 +122,7 @@ fun Wallet(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.cancel),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -145,7 +145,7 @@ fun Wallet(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_edit),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.edit),
                             modifier = Modifier.size(24.dp)
                         )
                     }

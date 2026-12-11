@@ -515,24 +515,29 @@ class SpendsViewModel @Inject constructor(
             guard++
         }
 
-        // The marker advances in every mode so each due payment is evaluated exactly once
-        // per day. In ASK mode the queue survives only while the app is running; a dismissed
-        // or skipped sheet simply drops the pending payments for that day.
-        spendsRepository.setLastRecurringAppliedDate(today)
-
-        if (dueTransactions.isEmpty()) return
+        if (dueTransactions.isEmpty()) {
+            spendsRepository.setLastRecurringAppliedDate(today)
+            return
+        }
 
         when (mode) {
             RecurringAutoApplyMode.SILENT -> {
+                // Charge FIRST, marker after: advancing the marker first would permanently
+                // skip every remaining due payment if the process dies mid-loop.
                 dueTransactions.forEach { spendsRepository.addSpent(it) }
+                spendsRepository.setLastRecurringAppliedDate(today)
             }
 
             RecurringAutoApplyMode.ASK -> {
+                // The queue survives only while the app is running; a dismissed or skipped
+                // sheet simply drops the pending payments for that day, so advance now.
+                spendsRepository.setLastRecurringAppliedDate(today)
                 pendingRecurringCharges.value = dueTransactions
             }
 
             RecurringAutoApplyMode.OFF -> {
                 // Left to the daily reminder notification; nothing is recorded automatically.
+                spendsRepository.setLastRecurringAppliedDate(today)
             }
         }
     }
