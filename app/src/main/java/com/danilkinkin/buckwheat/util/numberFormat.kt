@@ -49,20 +49,21 @@ fun numberFormat(
     val thousand = BigDecimal(1000)
     var overflow = false
     if (trimDecimalPlaces) {
-        valueFinal = if (value >= thousand.pow(4) * BigDecimal(100)) {
+        val absValue = value.abs()
+        valueFinal = if (absValue >= thousand.pow(4) * BigDecimal(100)) {
             decimalPlace = context.getString(R.string.trillion_numerical_shorthand)
             overflow = true
-            100.toBigDecimal()
-        } else if (value >= thousand.pow(4)) {
+            if (value.signum() < 0) (-100).toBigDecimal() else 100.toBigDecimal()
+        } else if (absValue >= thousand.pow(4)) {
             decimalPlace = context.getString(R.string.trillion_numerical_shorthand)
             value / (thousand.pow(4))
-        } else if (value >= thousand.pow(3)) {
+        } else if (absValue >= thousand.pow(3)) {
             decimalPlace = context.getString(R.string.billion_numerical_shorthand)
             value / (thousand.pow(3))
-        } else if (value >= thousand.pow(2)) {
+        } else if (absValue >= thousand.pow(2)) {
             decimalPlace = context.getString(R.string.million_numerical_shorthand)
             value / (thousand.pow(2))
-        } else if (value >= thousand * BigDecimal(100)) {
+        } else if (absValue >= thousand * BigDecimal(100)) {
             decimalPlace = context.getString(R.string.thousand_numerical_shorthand)
             value / thousand
         } else {

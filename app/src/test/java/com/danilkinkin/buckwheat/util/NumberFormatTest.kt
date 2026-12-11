@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.util
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
+import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.di.roundValuesStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
@@ -56,6 +57,9 @@ class NumberFormatTest {
         return formatter.format(value) + " "
     }
 
+    private fun expectedShorthand(value: BigDecimal, shorthandRes: Int): String =
+        expected(value, 2, 0) + context.getString(shorthandRes)
+
     @Test
     fun showsFractionalDigitsByDefault() {
         assertEquals(
@@ -98,6 +102,86 @@ class NumberFormatTest {
                 minimumFractionDigits = 1,
                 applyRoundValues = false,
             ),
+        )
+    }
+
+    @Test
+    fun abbreviatesThousandWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("150"), R.string.thousand_numerical_shorthand),
+            numberFormat(context, BigDecimal("150000"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesNegativeThousandWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("-150"), R.string.thousand_numerical_shorthand),
+            numberFormat(context, BigDecimal("-150000"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesMillionWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("2.5"), R.string.million_numerical_shorthand),
+            numberFormat(context, BigDecimal("2500000.00"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesNegativeMillionWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("-2.5"), R.string.million_numerical_shorthand),
+            numberFormat(context, BigDecimal("-2500000.00"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesBillionWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("1.5"), R.string.billion_numerical_shorthand),
+            numberFormat(context, BigDecimal("1500000000.00"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesNegativeBillionWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("-1.5"), R.string.billion_numerical_shorthand),
+            numberFormat(context, BigDecimal("-1500000000.00"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesTrillionWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("1.5"), R.string.trillion_numerical_shorthand),
+            numberFormat(context, BigDecimal("1500000000000.00"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun abbreviatesNegativeTrillionWhenTrimmingDecimals() {
+        assertEquals(
+            expectedShorthand(BigDecimal("-1.5"), R.string.trillion_numerical_shorthand),
+            numberFormat(context, BigDecimal("-1500000000000.00"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun showsOverflowPrefixBeyondHundredTrillionWhenTrimmingDecimals() {
+        assertEquals(
+            "> " + expectedShorthand(BigDecimal("100"), R.string.trillion_numerical_shorthand),
+            numberFormat(context, BigDecimal("150000000000000"), currency, trimDecimalPlaces = true),
+        )
+    }
+
+    @Test
+    fun showsOverflowPrefixBeyondNegativeHundredTrillionWhenTrimmingDecimals() {
+        assertEquals(
+            "> " + expectedShorthand(BigDecimal("-100"), R.string.trillion_numerical_shorthand),
+            numberFormat(context, BigDecimal("-150000000000000"), currency, trimDecimalPlaces = true),
         )
     }
 }
