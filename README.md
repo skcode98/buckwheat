@@ -34,7 +34,7 @@ Requirements: JDK 17+, Android SDK platform 36.
 
 `local.properties` (sdk.dir) and `keystore.properties` + `keystore/` are machine-local signing files — never commit them; debug builds work without a keystore.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the [docs index](docs/README.md).
+Developer setup notes are kept in a local master reference file (machine-local, not tracked).
 
 ### Translations
 

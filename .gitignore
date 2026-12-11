@@ -26,6 +26,8 @@ keystore.properties
 .playwright-mcp/
 # Local OpenCode tooling (commands, plugins, skills) — machine-local only
 .opencode/
+# Local master reference for agents (consolidated docs/commands/rules) — never commit
+MASTER.md
 .superpowers/
 compile_output.txt
 .kotlin/
