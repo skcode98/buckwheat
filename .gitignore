@@ -53,3 +53,6 @@ server/.kotlin/
 scripts/e2e/output/
 *.log
 $log
+
+# Local agent rules (auto-loaded from disk, never commit)
+AGENTS.md
