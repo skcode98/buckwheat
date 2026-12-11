@@ -24,7 +24,8 @@ keystore.properties
 # Agent/IDE tool state (never commit)
 .kilo/
 .playwright-mcp/
-.opencode/plans/
+# Local OpenCode tooling (commands, plugins, skills) — machine-local only
+.opencode/
 .superpowers/
 compile_output.txt
 .kotlin/

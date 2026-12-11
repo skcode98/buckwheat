@@ -21,4 +21,4 @@ Agent working memory lives in `.track/` (local-only, gitignored — read from di
 Manual tooling (kept, not in CI):
 
 - `scripts/e2e/run.ps1` (+ `start.bat`) — E2E UI script against an emulator; see `testing.md`. Deliberately kept as a local regression tool; delete only if the team agrees it is dead.
-- `.opencode/` — shared agent tooling (commands, compaction-fix plugin, project skill) tracked on purpose.
+- `.opencode/` — local OpenCode tooling (commands, compaction-fix plugin, project skill), machine-local and gitignored, never committed.
