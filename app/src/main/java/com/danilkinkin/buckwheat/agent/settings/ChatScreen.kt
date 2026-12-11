@@ -72,7 +72,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -1164,7 +1166,15 @@ private fun PendingDraftCard(
                 TextButton(onClick = onCancel) {
                     Text(stringResource(R.string.local_ai_draft_cancel))
                 }
-                Button(onClick = onConfirm, modifier = Modifier.padding(start = 8.dp)) {
+                val hapticFeedback = LocalHapticFeedback.current
+                Button(
+                    onClick = {
+                        // Tactile confirmation when the draft is applied (Pennywise pattern).
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onConfirm()
+                    },
+                    modifier = Modifier.padding(start = 8.dp),
+                ) {
                     Text(stringResource(R.string.local_ai_draft_confirm))
                 }
             }
