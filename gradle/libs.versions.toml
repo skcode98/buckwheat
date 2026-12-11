@@ -33,6 +33,7 @@ work = "2.7.1"
 profileinstaller = "1.4.1"
 ksp = "2.2.0-2.0.2"
 litertlm = "0.20.1"
+guava = "33.5.0-android"
 
 [libraries]
 # Core
@@ -128,6 +129,8 @@ espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref =
 
 # On-device LLM
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
+# Guava: ListenableFuture type appears in WorkManager API signatures (app use site)
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
 
 [plugins]
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

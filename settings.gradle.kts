@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "buckwheat"
-include(":app", ":ocr")
+include(":app", ":ocr", ":llm")

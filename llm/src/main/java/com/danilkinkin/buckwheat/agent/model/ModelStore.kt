@@ -66,5 +66,7 @@ class ModelStore @Inject constructor(
 }
 
 // Pure selection logic (unit-tested): selected model when installed, else any installed.
-internal fun resolveModelToLoad(selected: LocalModel, installed: List<LocalModel>): LocalModel? =
+// Public (was internal): app unit tests live in a different module since the :llm split,
+// and internal visibility does not cross module boundaries.
+fun resolveModelToLoad(selected: LocalModel, installed: List<LocalModel>): LocalModel? =
     installed.firstOrNull { it.id == selected.id } ?: installed.firstOrNull()

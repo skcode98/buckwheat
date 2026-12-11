@@ -200,18 +200,19 @@ dependencies {
     // ML Kit OCR lives in :ocr (PdfStatementExtractor + recognizeText* moved verbatim).
     implementation(project(":ocr"))
 
-    // On-device LLM (LiteRT-LM 0.20.1 is built against Kotlin 2.4 metadata and coroutines
-    // 1.11; the metadata check is skipped below and kotlin-reflect is excluded so KSP symbol
-    // processing keeps working on the project's Kotlin 2.2 compiler. See plan §2.)
-    implementation(libs.litertlm.android) {
-        exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
-    }
+    // On-device LLM engine + model store live in :llm (LiteRT-LM dep moved there,
+    // kotlin-reflect exclusion replicated in llm/build.gradle.kts).
+    implementation(project(":llm"))
 
     // Desugar
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     // Work
     implementation(libs.work.runtime.ktx)
+    // Guava: WorkManager's setProgressAsync() returns ListenableFuture, so the compiler
+    // needs com.google.common.util.concurrent.ListenableFuture visible. It used to arrive
+    // transitively; the :llm split hid it. Explicit dep restores visibility at the use site.
+    implementation(libs.guava)
 
     // Transcodes a generated baseline profile when one is committed (see improvement-plan S11)
     implementation(libs.profileinstaller)
