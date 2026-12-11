@@ -643,6 +643,33 @@ class MoneyNotificationParserTest {
     }
 
     @Test
+    fun rupeeSymbolDebit() {
+        val result = parse(
+            title = "Bank",
+            text = "\u20B91,234.00 debited at DMART",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.SPENT, result.type)
+        assertAmount("1234.00", result.amount)
+        assertEquals("DMART", result.merchant)
+    }
+
+    @Test
+    fun refundToCardCredited() {
+        val result = parse(
+            title = "Bank",
+            text = "Refund of Rs.500.00 credited to card ending 4312 from AMAZON",
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals(TransactionType.INCOME, result.type)
+        assertAmount("500.00", result.amount)
+        assertEquals("4312", result.accountHintDigits)
+        assertEquals("AMAZON", result.merchant)
+    }
+
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
