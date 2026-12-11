@@ -93,10 +93,18 @@ android {
             isReturnDefaultValues = true
             all {
                 it.jvmArgs("-ea")
-                // preferencesDataStore() caches one DataStore per process, so state (and stale file
-                // handles) leaks between test classes sharing a JVM. A fresh JVM per class keeps the
-                // repository tests deterministic.
-                it.forkEvery = 1
+                // Was forkEvery = 1 (fresh JVM per test class): with ~99 test classes that meant
+                // ~99 sequential JVM startups, each re-loading Robolectric's instrumented
+                // android-all jar and destroying sandbox reuse between classes. The original
+                // reason was DataStore leaking between classes sharing a process, but the
+                // production DataStore cache is now keyed by applicationContext
+                // (MainActivity.kt) and tests clear() preferences in @Before, so classes can
+                // safely share a JVM for stretches. forkEvery = 10 is the staged middle ground:
+                // ~10 forks instead of ~99, periodic isolation retained. Verify with two full
+                // suite runs before lowering/raising it. maxParallelForks = 2 assumes the
+                // daemon heap caps in gradle.properties are in effect (8 GB RAM machine).
+                it.forkEvery = 10
+                it.maxParallelForks = 2
             }
         }
     }
@@ -181,8 +189,9 @@ dependencies {
     // Dagger/Hilt
     implementation(libs.dagger)
     implementation(libs.hilt.android)
+    // libs.bundles.hilt.ksp already contains dagger-compiler; a second
+    // ksp(libs.bundles.dagger.ksp) registered the same processor twice.
     ksp(libs.bundles.hilt.ksp)
-    ksp(libs.bundles.dagger.ksp)
 
     // Utils
     implementation(libs.commons.csv)

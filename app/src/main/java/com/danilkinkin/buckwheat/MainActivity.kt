@@ -58,7 +58,13 @@ import javax.inject.Inject
 // deleted (rename failures) and leaking values between tests. Keying the cache by
 // applicationContext keeps production's one-instance-per-file behaviour while giving
 // every test its own instance.
-private val dataStoreCache = mutableMapOf<Context, MutableMap<String, DataStore<Preferences>>>()
+// WeakHashMap: entry (and its DataStore) becomes GC-eligible once the owning
+// applicationContext is discarded — Robolectric creates a fresh Application per
+// test, so a strong map would retain every test's Context/DataStore for the
+// life of a shared test JVM. Production has one long-lived applicationContext,
+// so behaviour there is unchanged.
+private val dataStoreCache =
+    Collections.synchronizedMap(WeakHashMap<Context, MutableMap<String, DataStore<Preferences>>>())
 private val dataStoreCacheLock = Any()
 
 private object DataStoreKeyRef {
