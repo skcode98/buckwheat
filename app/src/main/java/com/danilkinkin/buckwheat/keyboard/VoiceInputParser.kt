@@ -71,7 +71,7 @@ fun parseVoiceInput(input: String): VoiceInputResult? {
         working = working.removeRange(timeMatch.range).trim()
         var hour = timeMatch.groupValues[2].toInt()
         val minute = timeMatch.groupValues[3].let { if (it.isEmpty()) 0 else it.toInt() }
-        val ampm = timeMatch.groupValues[4].lowercase()
+        val ampm = timeMatch.groupValues[4].lowercase().replace(".", "")
 
         when {
             ampm.startsWith("pm") && hour < 12 -> hour += 12

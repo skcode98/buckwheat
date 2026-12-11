@@ -97,6 +97,36 @@ class VoiceInputParserTest {
     }
 
     @Test
+    fun `time with dotted pm suffix converts to 24 hour`() {
+        val result = parseVoiceInput("dinner 300 at 5 p.m.")
+
+        assertEquals("300", result?.amount)
+        assertEquals("dinner", result?.comment)
+        assertEquals(17, result?.date?.toCalendar()?.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, result?.date?.toCalendar()?.get(Calendar.MINUTE))
+    }
+
+    @Test
+    fun `time with dotted am suffix at 12 converts to midnight`() {
+        val result = parseVoiceInput("snack 40 at 12 a.m.")
+
+        assertEquals("40", result?.amount)
+        assertEquals("snack", result?.comment)
+        assertEquals(0, result?.date?.toCalendar()?.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, result?.date?.toCalendar()?.get(Calendar.MINUTE))
+    }
+
+    @Test
+    fun `time with dotted pm suffix at 12 stays noon`() {
+        val result = parseVoiceInput("lunch 200 at 12 p.m.")
+
+        assertEquals("200", result?.amount)
+        assertEquals("lunch", result?.comment)
+        assertEquals(12, result?.date?.toCalendar()?.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, result?.date?.toCalendar()?.get(Calendar.MINUTE))
+    }
+
+    @Test
     fun `bare quantity number is not a time`() {
         val now = Calendar.getInstance()
         val result = parseVoiceInput("2 coffees 150")
