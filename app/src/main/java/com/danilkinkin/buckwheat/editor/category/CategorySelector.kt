@@ -1,17 +1,13 @@
 package com.danilkinkin.buckwheat.editor.category
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,10 +15,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
@@ -54,48 +48,45 @@ fun CategorySelector(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 24.dp, vertical = 4.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .height(36.dp)
-                .clip(CircleShape)
-                .clickable {
-                    appViewModel.openSheet(PathState(CATEGORY_SELECTOR_SHEET))
-                },
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 12.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        AssistChip(
+            onClick = {
+                appViewModel.openSheet(PathState(CATEGORY_SELECTOR_SHEET))
+            },
+            label = {
+                Text(
+                    text = selected?.let { categoryDisplayName(it) }
+                        ?: stringResource(R.string.category_auto),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            },
+            leadingIcon = {
                 if (selectedEmoji == null) {
                     Icon(
                         painter = painterResource(R.drawable.ic_label),
                         contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
                 } else {
                     Text(
                         text = selectedEmoji,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = selected?.let { categoryDisplayName(it) }
-                        ?: stringResource(R.string.category_auto),
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(6.dp))
+            },
+            trailingIcon = {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_down),
                     contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-            }
-        }
+            },
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            ),
+        )
     }
 }
 
