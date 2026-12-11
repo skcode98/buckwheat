@@ -38,8 +38,10 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,10 +54,12 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -271,55 +275,60 @@ fun AgentChatSheet(
             },
         ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).imePadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                    Icon(
-                        Icons.Filled.Menu,
-                        contentDescription = stringResource(R.string.local_ai_chats),
-                    )
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = conversations.firstOrNull { it.id == selectedId }?.title
-                            ?: archivedConversations.firstOrNull { it.id == selectedId }?.title
-                            ?: stringResource(R.string.local_ai_chat_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                    // Pennywise model-state pill pattern: state at a glance under the title.
-                    val pillText = when {
-                        !localAiEnabled -> stringResource(R.string.local_ai_model_off)
-                        engineState is EngineState.Ready -> stringResource(R.string.local_ai_model_ready)
-                        engineState is EngineState.NotDownloaded -> stringResource(R.string.local_ai_model_not_downloaded)
-                        engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
-                        engineState is EngineState.Error -> stringResource(R.string.chat_model_unavailable)
-                        else -> stringResource(R.string.local_ai_model_ready)
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.padding(top = 2.dp),
-                    ) {
+            val chatTitle = conversations.firstOrNull { it.id == selectedId }?.title
+                ?: archivedConversations.firstOrNull { it.id == selectedId }?.title
+                ?: stringResource(R.string.local_ai_chat_title)
+            val pillText = when {
+                !localAiEnabled -> stringResource(R.string.local_ai_model_off)
+                engineState is EngineState.Ready -> stringResource(R.string.local_ai_model_ready)
+                engineState is EngineState.NotDownloaded -> stringResource(R.string.local_ai_model_not_downloaded)
+                engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
+                engineState is EngineState.Error -> stringResource(R.string.chat_model_unavailable)
+                else -> stringResource(R.string.local_ai_model_ready)
+            }
+            CenterAlignedTopAppBar(
+                title = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = pillText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            text = chatTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.padding(top = 3.dp),
+                        ) {
+                            Text(
+                                text = pillText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(
+                            Icons.Filled.Menu,
+                            contentDescription = stringResource(R.string.local_ai_chats),
                         )
                     }
-                }
-                IconButton(onClick = viewModel::createConversation) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.local_ai_new_chat),
-                    )
-                }
-            }
+                },
+                actions = {
+                    IconButton(onClick = viewModel::createConversation) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.local_ai_new_chat),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = Color.Transparent,
+                ),
+            )
 
             val modelBanner = when {
                 !localAiEnabled -> stringResource(R.string.chat_ai_unavailable_off)
@@ -511,16 +520,20 @@ fun AgentChatSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 ) {
-                    OutlinedTextField(
+                    TextField(
                         value = input,
                         onValueChange = { input = it },
                         placeholder = { Text(stringResource(R.string.local_ai_chat_hint)) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            disabledBorderColor = Color.Transparent,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
                         ),
                         modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
                         maxLines = 4,
                     )
                     if (isGenerating) {
@@ -546,7 +559,7 @@ fun AgentChatSheet(
                             )
                         }
                     } else {
-                        IconButton(
+                        FilledIconButton(
                             onClick = {
                                 viewModel.send(input)
                                 input = ""
@@ -555,7 +568,6 @@ fun AgentChatSheet(
                             Icon(
                                 Icons.Filled.Send,
                                 contentDescription = stringResource(R.string.local_ai_chat_send),
-                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
