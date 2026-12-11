@@ -6,15 +6,10 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.util.roundToDay
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.math.BigDecimal
 import java.util.Calendar
 import java.util.Date
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class RecurringDueDedupTest {
 
     private val today = roundToDay(Date())

@@ -642,6 +642,7 @@ class MoneyNotificationParserTest {
         assertEquals("Bank", result.merchant)
     }
 
+    @Test
     fun failedPaymentRejected() {
         // Failed/declined alerts carry spend cues but no money moved — never capture.
         assertNull(
