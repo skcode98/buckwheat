@@ -98,12 +98,13 @@ android {
                 // android-all jar and destroying sandbox reuse between classes. The original
                 // reason was DataStore leaking between classes sharing a process, but the
                 // production DataStore cache is now keyed by applicationContext
-                // (MainActivity.kt) and tests clear() preferences in @Before, so classes can
-                // safely share a JVM for stretches. forkEvery = 10 is the staged middle ground:
-                // ~10 forks instead of ~99, periodic isolation retained. Verify with two full
-                // suite runs before lowering/raising it. maxParallelForks = 2 assumes the
+                // (MainActivity.kt, WeakHashMap) and tests clear() preferences in @Before.
+                // Staged rollout: forkEvery = 10 ran two full real suites clean (819 tests,
+                // 0 failures), so now forkEvery = 0 (Gradle default: maxParallelForks JVMs
+                // reused for all classes). Verify with two full suite runs; on any
+                // order-dependent flake revert to 10. maxParallelForks = 2 assumes the
                 // daemon heap caps in gradle.properties are in effect (8 GB RAM machine).
-                it.forkEvery = 10
+                it.forkEvery = 0
                 it.maxParallelForks = 2
             }
         }
