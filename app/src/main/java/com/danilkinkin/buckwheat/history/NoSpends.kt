@@ -2,16 +2,17 @@ package com.danilkinkin.buckwheat.history
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.ui.colorOnEditor
 
 @Composable
 fun NoSpends(modifier: Modifier = Modifier) {
@@ -19,10 +20,11 @@ fun NoSpends(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = stringResource(R.string.no_spends),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colorOnEditor.copy(alpha = 0.7f)
+        EmptyState(
+            modifier = Modifier.padding(horizontal = 32.dp),
+            icon = painterResource(R.drawable.ic_analytics),
+            headline = stringResource(R.string.history_empty_headline),
+            description = stringResource(R.string.history_empty_desc),
         )
     }
 }

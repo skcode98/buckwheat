@@ -30,6 +30,8 @@
   <string name="remove_spent">Expenditure returned to budget</string>
   <string name="remove_spent_undo">Undo</string>
   <string name="no_spends">No spending yet</string>
+  <string name="history_empty_headline">Nothing here yet</string>
+  <string name="history_empty_desc">Your spends for this period will show up here. Add one from the editor below.</string>
   <string name="total_per_day">Day total:</string>
   <string name="change_date">Change date</string>
   <string name="change_time">Change time</string>
