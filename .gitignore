@@ -47,5 +47,6 @@ orig-restore.kt
 # logs were accidentally committed on master: 464 files, no server source)
 **/build/
 server/.kotlin/
+scripts/e2e/output/
 *.log
 $log
