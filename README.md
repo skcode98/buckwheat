@@ -17,6 +17,25 @@ Are you going on a business trip or vacation? Buckwheat helps you save money dur
 
 A couple of years ago, I used the [tzlvt](https://www.fuckgrechka.ru/tzlvt/) app. I liked his idea and it helped me learn how to manage money. After I decided to improve this idea and it inspired me to create buckwheat
 
+### Build & run (developers)
+
+Requirements: JDK 17+, Android SDK platform 36.
+
+```bash
+# compile only (fastest sanity check)
+./gradlew :app:compileDebugKotlin
+
+# unit tests
+./gradlew :app:testDebugUnitTest
+
+# debug APKs (splits per ABI; install app-x86_64-debug.apk on an x86_64 emulator)
+./gradlew :app:assembleDebug
+```
+
+`local.properties` (sdk.dir) and `keystore.properties` + `keystore/` are machine-local signing files — never commit them; debug builds work without a keystore.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [docs index](docs/README.md).
+
 ### Translations
 
 If your language is missing or incomplete, please help to translate via [crowdin service](https://translate.buckwheat.app)

@@ -32,6 +32,10 @@ compile_output.txt
 # Local scratch/diagnostic junk (never commit)
 *.sqlite
 *-backup.json
+*.bak
+*~
+*.orig
+*.hprof
 hs_err_pid*.log
 replay_pid*.log
 tmp_xlsx_head.txt
