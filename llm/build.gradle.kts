@@ -1,11 +1,13 @@
 plugins {
+    // Built-in Kotlin (AGP 9+): org.jetbrains.kotlin.android plugin no longer applied.
+    // KGP 2.5.0 pinned via root buildscript classpath.
     id("com.android.library")
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "com.danilkinkin.buckwheat.llm"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 29

@@ -22,14 +22,25 @@ if (keystoreProperties.isNotEmpty()) {
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // Built-in Kotlin (AGP 9+): org.jetbrains.kotlin.android plugin no longer applied.
+    // KGP 2.5.0 pinned via root buildscript classpath.
     id("dagger.hilt.android.plugin")
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Hilt 2.61 (latest Dagger) bundles kotlin-metadata-jvm 2.4.x, which reads at most
+// Kotlin metadata 2.4.0; with KGP 2.5.0 compiled classes carry 2.5.0 metadata and
+// :app:hiltJavaCompileDebug fails. Force the 2.5.0 reader (matches KGP 2.5.0) on
+// annotation-processing classpaths. Remove when Dagger ships a 2.5-capable reader.
+configurations.configureEach {
+    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+}
+
 android {
-    compileSdk = 36
+    compileSdk = 37
+    // 37.2: Compose 1.13.1 AAR metadata requires compileSdk >= 37.1 (targetSdk stays 36)
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.danilkinkin.buckwheat"
@@ -44,6 +55,11 @@ android {
         arg("room.schemaLocation", "$projectDir/schemas")
         arg("dagger.hilt.disableModulesHaveInstallInCheck", "true")
         arg("room.incremental", "true")
+    }
+
+    sourceSets {
+        // MigrationTestHelper reads the exported Room schemas from test assets.
+        getByName("test").assets.srcDir("$projectDir/schemas")
     }
 
     buildTypes {
@@ -223,6 +239,7 @@ dependencies {
 
     // Testing
     testImplementation(libs.bundles.testing)
+    testImplementation(libs.room.testing)
     androidTestImplementation(libs.bundles.android.test)
     kspAndroidTest(libs.hilt.android.compiler)
 }

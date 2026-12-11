@@ -35,7 +35,7 @@ fun generateColors() = listOf(
     harmonize(Color(0xFFEB5F54)),
 )
 
-val textPaint = Paint().asFrameworkPaint().apply {
+val textPaint = android.graphics.Paint().apply {
     isAntiAlias = true
     textSize = 24.sp.value
     color = android.graphics.Color.BLUE

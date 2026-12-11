@@ -1,3 +1,12 @@
+// AGP 9 built-in Kotlin: pin KGP 2.5.0 + KSP 2.3.15 on the classpath so all modules
+// (:app via kotlin-compose alignment, :llm/:ocr via this pin) compile with Kotlin 2.5.0.
+buildscript {
+    dependencies {
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
+        classpath("com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.15")
+    }
+}
+
 subprojects {
     pluginManager.apply("com.diffplug.spotless")
 
@@ -18,12 +27,12 @@ subprojects {
 }
 
 plugins {
-    id("com.android.application") version "8.11.1" apply false
-    id("com.android.library") version "8.11.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.0" apply false
-    id("com.google.dagger.hilt.android") version "2.57" apply false
+    id("com.android.application") version "9.5.3" apply false
+    id("com.android.library") version "9.5.3" apply false
+    // org.jetbrains.kotlin.android removed: AGP 9 built-in Kotlin (KGP pinned in buildscript above)
+    id("com.google.dagger.hilt.android") version "2.61" apply false
     id("com.diffplug.spotless") version "8.9.0"
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin") version "2.0.1" apply false
     id("com.github.ben-manes.versions") version "0.67.0"
-    id("com.google.devtools.ksp") version "2.2.0-2.0.2" apply false
+    id("com.google.devtools.ksp") version "2.3.15" apply false
 }
