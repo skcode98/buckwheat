@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.editor
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
