@@ -15,8 +15,8 @@ local.properties
 keystore.properties
 /keystore/
 
-# Auto-managed session state (opencode compaction fix plugin)
-.track/.session-state.json
+# Agent memory + session state (opencode compaction fix plugin reads from disk; never commit)
+.track/
 
 # Visual Studio
 .vs/
