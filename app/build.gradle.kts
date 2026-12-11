@@ -197,7 +197,8 @@ dependencies {
     // Utils
     implementation(libs.commons.csv)
     implementation(libs.coil.compose)
-    implementation(libs.mlkit.text.recognition)
+    // ML Kit OCR lives in :ocr (PdfStatementExtractor + recognizeText* moved verbatim).
+    implementation(project(":ocr"))
 
     // On-device LLM (LiteRT-LM 0.20.1 is built against Kotlin 2.4 metadata and coroutines
     // 1.11; the metadata check is skipped below and kotlin-reflect is excluded so KSP symbol

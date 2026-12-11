@@ -1,8 +1,6 @@
 package com.danilkinkin.buckwheat.screenshotimport
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.net.Uri
 import com.danilkinkin.buckwheat.agent.engine.AgentBackend
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
@@ -15,16 +13,12 @@ import com.danilkinkin.buckwheat.keyboard.VoiceInputResult
 import com.danilkinkin.buckwheat.keyboard.parseVoiceAiContents
 import com.danilkinkin.buckwheat.keyboard.parseVoiceInputs
 import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.math.BigDecimal
@@ -35,8 +29,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 const val SCREENSHOT_IMPORT_SHEET = "screenshotImport"
 
@@ -56,29 +48,6 @@ data class ScreenshotParseOutcome(
     val usedAi: Boolean = false,
     val usedLocalAi: Boolean = false,
 )
-
-suspend fun recognizeTextFromUri(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-    val image = InputImage.fromFilePath(context, uri)
-    recognizeText(image)
-}
-
-suspend fun recognizeTextFromBitmap(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
-    val image = InputImage.fromBitmap(bitmap, 0)
-    recognizeText(image)
-}
-
-private suspend fun recognizeText(image: InputImage): String = suspendCancellableCoroutine { cont ->
-    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    recognizer.process(image)
-        .addOnSuccessListener { result ->
-            cont.resume(result.text.orEmpty())
-            recognizer.close()
-        }
-        .addOnFailureListener { e ->
-            if (cont.isActive) cont.resumeWithException(e)
-            recognizer.close()
-        }
-}
 
 internal fun normalizeOcrText(raw: String): String =
     raw.replace('\r', '\n')
