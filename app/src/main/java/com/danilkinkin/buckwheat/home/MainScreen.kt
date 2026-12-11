@@ -4,7 +4,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.animation.core.EaseInOutQuad
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -38,6 +38,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -353,11 +354,12 @@ fun MainScreen(
                     StatusBarStub()
                 } else {
                     Card(
-                        shape = RoundedCornerShape(bottomStart = 48.dp, bottomEnd = 48.dp),
+                        shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = colorEditor,
                             contentColor = colorOnEditor,
                         ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     ) {
                         Editor(
                             modifier = Modifier.requiredHeight(with(localDensity) { editorHeightAnimated.toDp() }),
@@ -376,18 +378,20 @@ fun MainScreen(
             derivedStateOf { appViewModel.snackbarHostState.currentSnackbarData }
         }
         if (sheetStates.isEmpty() && snackbarData == null) {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { appViewModel.openSheet(PathState(AGENT_CHAT_SHEET)) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = 16.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_comment),
-                    contentDescription = stringResource(R.string.local_ai_chat_title),
-                )
-            }
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.ic_comment),
+                        contentDescription = null,
+                    )
+                },
+                text = { Text(stringResource(R.string.local_ai_chat_title)) },
+            )
         }
 
         if (windowSizeClass == WindowWidthSizeClass.Compact) {

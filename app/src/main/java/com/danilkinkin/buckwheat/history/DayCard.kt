@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.history
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -43,7 +44,6 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.numberFormat
@@ -110,8 +110,12 @@ fun DayCard(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = DayCardContainerColor,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+        ),
     ) {
         Column {
             DayCardHeader(day = day, dayTotal = dayTotal, currency = currency)
@@ -223,36 +227,39 @@ private fun DayCardHeader(
         "$weekday, $datePart"
     }
 
-    Column(Modifier.padding(top = 14.dp)) {
+    Column(Modifier.padding(top = 16.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
+                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                // Section header in onSurface (Pennywise lesson): weight gives prominence, accent color reserved for actions/highlights.
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.total_per_day),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = numberFormat(context, dayTotal, currency = currency),
-                style = MaterialTheme.typography.titleMedium,
-                color = colorOnEditor,
-                maxLines = 1,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = stringResource(R.string.total_per_day),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    text = numberFormat(context, dayTotal, currency = currency),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 20.dp),

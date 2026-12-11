@@ -1,13 +1,12 @@
 package com.danilkinkin.buckwheat.editor.dateTimeEdit
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.getValue
@@ -55,31 +54,48 @@ fun DateTimeEditPill(
         Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
             com.danilkinkin.buckwheat.editor.SafeTodayText()
         }
-        Row(
-            modifier = Modifier
-                .offset(x = 8.dp)
-                .clip(CircleShape)
-                .clickable {
-                    hideKeyboard()
-                    isPickDate = true
-                }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(prettyDate(cachedDate, forceShowDate = true, showTime = false))
-        }
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable {
-                    hideKeyboard()
-                    isPickTime = true
-                }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(prettyDate(cachedDate, forceHideDate = true))
-        }
+        AssistChip(
+            onClick = {
+                hideKeyboard()
+                isPickDate = true
+            },
+            label = {
+                Text(
+                    text = prettyDate(cachedDate, forceShowDate = true, showTime = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_calendar),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            ),
+            modifier = Modifier.widthIn(max = 156.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        AssistChip(
+            onClick = {
+                hideKeyboard()
+                isPickTime = true
+            },
+            label = { Text(prettyDate(cachedDate, forceHideDate = true)) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_clock),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            ),
+        )
     }
 
     if (isPickTime) {

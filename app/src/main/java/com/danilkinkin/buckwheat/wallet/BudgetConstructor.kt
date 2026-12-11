@@ -212,22 +212,31 @@ fun BudgetConstructor(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { input ->
                 Column {
-                    Box(
-                        Modifier
+                    Surface(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 56.dp, bottom = 80.dp, start = 24.dp, end = 24.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+                        shape = MaterialTheme.shapes.extraLarge,
                     ) {
-                        if (!isFocused && rawBudget.isEmpty()) {
-                            Text(
-                                text = "0",
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12F),
-                                    textAlign = TextAlign.Center,
-                                ),
-                            )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 40.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!isFocused && rawBudget.isEmpty()) {
+                                Text(
+                                    text = "0",
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            .copy(alpha = 0.32f),
+                                        textAlign = TextAlign.Center,
+                                    ),
+                                )
+                            }
+                            input()
                         }
-                        input()
                     }
                 }
             },
