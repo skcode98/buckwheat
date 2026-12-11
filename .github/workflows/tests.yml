@@ -4,7 +4,9 @@ on:
   push:
     branches: ['**']
   pull_request:
-    types: [opened, synchronize, reopened]
+    # ready_for_review: draft PRs created by GITHUB_TOKEN (e.g. OpenCode Fix
+    # workflow) do not trigger workflows on creation; marking ready runs tests.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

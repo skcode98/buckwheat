@@ -1,0 +1,179 @@
+name: OpenCode Fix (draft PR)
+
+# Manual-only: a maintainer dispatches this workflow with a prompt, OpenCode
+# edits the checked-out ref on the runner, CI verifies the build, and the
+# workflow pushes an opencode/* branch and opens a DRAFT pull request.
+# Nothing is merged automatically; a human reviews and merges.
+#
+# One-time setup (Settings > Secrets and variables > Actions):
+#   Secrets:   add the API key for your provider, e.g. ANTHROPIC_API_KEY,
+#              OPENAI_API_KEY, OPENROUTER_API_KEY or GOOGLE_API_KEY.
+#   Variables: OPENCODE_MODEL=anthropic/claude-sonnet-5-5 (or pass the
+#              model input when dispatching the workflow).
+#
+# Safety: workflow_dispatch only (never trigger on pull_request / issue text
+# from forks: prompt injection + a write token is a bad mix). The GITHUB_TOKEN
+# with write access is only given to the commit/push/PR steps, never to the
+# OpenCode step, and checkout does not persist credentials for OpenCode.
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Task for OpenCode (one focused change)"
+        required: true
+        type: string
+      model:
+        description: "provider/model (empty = Actions variable OPENCODE_MODEL)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: opencode-fix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Resolve model and check provider secret
+        id: model
+        env:
+          INPUT_MODEL: ${{ inputs.model }}
+          VAR_MODEL: ${{ vars.OPENCODE_MODEL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          MODEL="${INPUT_MODEL:-$VAR_MODEL}"
+          if [ -z "$MODEL" ]; then
+            echo "::error::No model: pass the workflow 'model' input (provider/model) or set the Actions variable OPENCODE_MODEL, e.g. anthropic/claude-sonnet-5-5."
+            exit 1
+          fi
+          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$OPENAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GOOGLE_API_KEY" ]; then
+            echo "::error::No provider API key secret found. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY or GOOGLE_API_KEY under Settings > Secrets and variables > Actions (matching your model provider)."
+            exit 1
+          fi
+          echo "model=$MODEL" >> "$GITHUB_OUTPUT"
+          echo "Model: $MODEL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli
+
+      - name: Run OpenCode
+        env:
+          MODEL: ${{ steps.model.outputs.model }}
+          TASK: ${{ inputs.prompt }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          cat > "$RUNNER_TEMP/opencode-prompt.txt" <<PROMPT_EOF
+          You are working in the Buckwheat Android repository (Kotlin / Jetpack Compose) on a GitHub Actions runner. The checkout is at the ref the maintainer dispatched from. Make the requested change in the working tree.
+
+          Maintainer task:
+          $TASK
+
+          Binding rules:
+          - Smallest focused change that satisfies the task. Read the existing code and match its style and naming first.
+          - Do NOT commit, push, create branches, or open pull requests. The workflow does that from your working-tree changes after verifying the build.
+          - Do NOT add permissions or dependencies. Play-safe capture is non-negotiable: no RECEIVE_SMS / READ_SMS, no inbox scan, and raw notification or SMS text must never be stored or logged; only parsed amount, merchant, type, currency and account hint.
+          - Preserve core UX: custom keyboard, bottom card + top card (Editor/History), analytics page. No navigation restructure.
+          - New UI text only in res/values/strings.xml; no hardcoded UI strings in code.
+          - Never touch signing or credential files (keystore, keystore.properties, local.properties) or .github workflows unless the task explicitly asks for that file.
+          - Verify before finishing: run ./gradlew :app:compileDebugKotlin and the unit tests for the code you touched (./gradlew testDebugUnitTest --tests "<pattern>"). Do not run the full suite (too slow on CI); say in your summary if you think it is needed.
+          - If the task is unclear or impossible, make NO changes and explain why in your final message.
+
+          Final message format: short summary of what changed, files touched, and the exact verify commands you ran with their results (pass/fail). This text becomes the basis of the PR description, so include no secrets and no raw user data.
+          PROMPT_EOF
+          opencode run --standalone --auto --archived --model "$MODEL" "$(cat "$RUNNER_TEMP/opencode-prompt.txt")"
+
+      - name: Check OpenCode changes
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::error::OpenCode made no changes. See the Run OpenCode step log for its explanation."
+            echo "## OpenCode made no changes" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if git status --porcelain | cut -c4- | grep -Eq '^(keystore\.properties|keystore/|local\.properties|MASTER\.md|AGENTS\.md$)'; then
+            echo "::error::OpenCode touched local-only or credential files (keystore.properties, keystore/, local.properties, MASTER.md, AGENTS.md). Refusing to open a PR."
+            git status --short
+            exit 1
+          fi
+          { echo "## Changed files"; echo ""; git status --short; } >> "$GITHUB_STEP_SUMMARY"
+          git status --short
+
+      - name: Verify compile (code changes only)
+        run: |
+          if git status --porcelain | cut -c4- | grep -Eq '\.(kt|kts|xml)$|gradle|versions\.toml$'; then
+            ./gradlew :app:compileDebugKotlin
+          else
+            echo "No Kotlin/Gradle/resource changes; skipping compile."
+          fi
+
+      - name: Commit, push, and open draft PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TASK: ${{ inputs.prompt }}
+          MODEL: ${{ steps.model.outputs.model }}
+        run: |
+          BRANCH="opencode/$(date -u +%Y%m%d-%H%M%S)-$GITHUB_RUN_ID"
+          TITLE="opencode: $(printf '%s' "$TASK" | head -n 1 | cut -c1-60)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898280+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -A
+          git diff --cached --stat
+          git commit -m "$TITLE" -m "Generated by the OpenCode Fix workflow ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) with model $MODEL. Draft PR: review the diff and the OpenCode run log before merging."
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin "$BRANCH"
+          {
+            echo "## OpenCode draft PR"
+            echo ""
+            echo "Generated by the OpenCode Fix workflow. Review before merging: read the diff and the workflow run log (link below), where the OpenCode summary and compile result are recorded."
+            echo ""
+            echo "- Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "- Model: $MODEL"
+            echo "- Base: $GITHUB_REF_NAME"
+            echo ""
+            echo "### Maintainer task"
+            echo ""
+            printf '%s\n' "$TASK"
+            echo ""
+            echo "### Changed files"
+            echo ""
+            git diff --name-only HEAD~1 HEAD | sed 's/^/- /'
+            echo ""
+            echo "This PR was created with GITHUB_TOKEN, so GitHub did not trigger other workflows on creation. The OpenCode Fix workflow already ran :app:compileDebugKotlin when code changed; mark Ready for review to run the Tests workflow."
+          } > "$RUNNER_TEMP/pr-body.md"
+          PR_URL=$(gh pr create --draft --base "$GITHUB_REF_NAME" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "Draft PR: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$PR_URL"
