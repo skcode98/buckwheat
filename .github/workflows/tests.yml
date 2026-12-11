@@ -1,4 +1,4 @@
-﻿name: Tests
+name: Tests
 
 on:
   push:
@@ -240,7 +240,7 @@ jobs:
 
       - name: Upload unit test XML results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-results-xml
           path: app/build/test-results/testDebugUnitTest/*.xml
@@ -248,7 +248,7 @@ jobs:
 
       - name: Upload unit test HTML reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-reports-html
           path: app/build/reports/tests/testDebugUnitTest/**
@@ -256,7 +256,7 @@ jobs:
 
       - name: Upload unit test analysis
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-analysis
           path: |
@@ -266,7 +266,7 @@ jobs:
 
       - name: Upload unit test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-results
           path: |
@@ -318,7 +318,7 @@ jobs:
 
       - name: Upload android test XML results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-results-xml
           path: |
@@ -328,7 +328,7 @@ jobs:
 
       - name: Upload android test HTML reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-reports-html
           path: |
@@ -337,7 +337,7 @@ jobs:
 
       - name: Upload android test analysis
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-analysis
           path: |

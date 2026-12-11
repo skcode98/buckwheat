@@ -35,7 +35,7 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Upload APK as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
@@ -88,7 +88,7 @@ jobs:
         run: ./gradlew assembleRelease
 
       - name: Upload release APKs as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-release
           path: app/build/outputs/apk/release/*.apk
@@ -97,7 +97,7 @@ jobs:
         run: ./gradlew bundleRelease
 
       - name: Upload release bundle as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-release-aab
           path: app/build/outputs/bundle/release/*.aab
