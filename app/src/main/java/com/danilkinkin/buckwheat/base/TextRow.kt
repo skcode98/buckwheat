@@ -14,19 +14,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.util.combineColors
 
 @Composable
 fun TextRow(
     modifier: Modifier = Modifier,
     icon: Painter? = null,
-    iconTint: Color = contentColorFor(
-        combineColors(
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.surfaceVariant,
-            angle = 0.3F,
-        )
-    ),
+    iconTint: Color? = null,
     endIcon: Painter? = null,
     endContent: @Composable (() -> Unit)? = null,
     endCaption: String? = null,
@@ -37,109 +30,101 @@ fun TextRow(
     denseDescriptionOffset: Boolean = true,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     descriptionTextStyle: TextStyle = MaterialTheme.typography.bodySmall
-        .copy(color = LocalContentColor.current.copy(alpha = 0.6f)),
+        .copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
 ) {
-    Column(modifier) {
-        Box(Modifier.padding(top = 16.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(24.dp)
-                    .padding(horizontal = 24.dp)
-                    .height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.Top
-            ) {
-                Box(
-                    Modifier
-                        .padding(
-                            start = if (!iconInset && icon === null) 8.dp else (24 + 16).dp,
-                            top = 0.dp,
-                            bottom = if (description !== null) 0.dp else 16.dp,
-                        )
-                        .heightIn(24.dp)
-                        .widthIn(min = 100.dp)
-                        .weight(1f),
-                    contentAlignment = Alignment.CenterStart
-                ) {
+    ListItem(
+        modifier = modifier,
+        headlineContent = {
+            Text(
+                text = text,
+                style = textStyle,
+                maxLines = if (wrapMainText) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = description?.let {
+            {
+                Column {
+                    if (!denseDescriptionOffset) Spacer(Modifier.height(4.dp))
                     Text(
-                        text = text,
-                        style = textStyle,
-                        softWrap = wrapMainText,
-                        overflow = if (wrapMainText) TextOverflow.Visible else TextOverflow.Ellipsis,
+                        text = it,
+                        style = descriptionTextStyle,
                     )
                 }
-
-                if (endCaption !== null) {
-                    Text(
-                        modifier = Modifier.widthIn(max = 200.dp),
-                        text = endCaption,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = LocalContentColor.current.copy(alpha = 0.6f),
-                    )
-                }
-
-                if (endContent !== null || endIcon !== null) {
-                    Box(
-                        modifier = Modifier.fillMaxHeight(),
-                        contentAlignment = Alignment.TopEnd,
-                    ) {
-                        Row(
-                            Modifier
-                                .height(24.dp)
-                                .padding(start = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+            }
+        },
+        leadingContent = when {
+            icon != null -> {
+                {
+                    if (iconTint == null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.size(40.dp),
                         ) {
-                            if (endContent !== null) {
-                                endContent()
-                                if (endIcon == null) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                            }
-                            if (endIcon !== null) {
-                                Spacer(modifier = Modifier.width(16.dp))
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    painter = endIcon,
-                                    contentDescription = null
+                                    painter = icon,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = icon,
+                                tint = iconTint,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
                         }
                     }
                 }
             }
-
-            if (icon !== null) {
-                Box(
-                    Modifier
-                        .height(24.dp)
-                        .width(64.dp)
-                        .padding(start = 24.dp, end = 16.dp),
-                    contentAlignment = Alignment.CenterStart
+            iconInset -> {
+                { Spacer(Modifier.size(40.dp)) }
+            }
+            else -> null
+        },
+        trailingContent = if (endCaption != null || endContent != null || endIcon != null) {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        painter = icon,
-                        tint = iconTint,
-                        contentDescription = null
-                    )
+                    endCaption?.let {
+                        Text(
+                            text = it,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.widthIn(max = 120.dp),
+                        )
+                    }
+                    endContent?.invoke()
+                    if (endIcon != null) {
+                        Icon(
+                            painter = endIcon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
-        }
-        if (description !== null) {
-            Text(
-                text = description,
-                style = descriptionTextStyle,
-                softWrap = true,
-                modifier = Modifier
-                    .padding(
-                        start = if (!iconInset && icon === null) 32.dp else (24 + 24 + 16).dp,
-                        top = if (denseDescriptionOffset) 0.dp else 8.dp,
-                        end = 24.dp,
-                        bottom = 24.dp,
-                    )
-            )
-        }
-    }
+        } else {
+            null
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+        ),
+    )
 }
 
 @Preview

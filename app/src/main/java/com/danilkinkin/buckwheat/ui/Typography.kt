@@ -27,64 +27,79 @@ fun typography(context: Context): Typography {
 
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = getFont(750),
-            fontSize = 57.sp
+            fontFamily = getFont(700),
+            fontSize = 57.sp,
+            lineHeight = 64.sp,
         ),
         displayMedium = TextStyle(
-            fontFamily = getFont(900),
-            fontSize = 45.sp
+            fontFamily = getFont(750),
+            fontSize = 45.sp,
+            lineHeight = 52.sp,
         ),
         displaySmall = TextStyle(
             fontFamily = getFont(650),
-            fontSize = 28.sp
+            fontSize = 28.sp,
+            lineHeight = 36.sp,
         ),
         headlineLarge = TextStyle(
-            fontFamily = getFont(800),
-            fontSize = 36.sp
+            fontFamily = getFont(700),
+            fontSize = 36.sp,
+            lineHeight = 44.sp,
         ),
         headlineMedium = TextStyle(
             fontFamily = getFont(700),
-            fontSize = 28.sp
+            fontSize = 28.sp,
+            lineHeight = 36.sp,
         ),
         headlineSmall = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 24.sp
+            fontFamily = getFont(650),
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
         ),
         titleLarge = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 22.sp
+            fontFamily = getFont(650),
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
         ),
         titleMedium = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 16.sp
+            fontFamily = getFont(600),
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
         ),
         titleSmall = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 14.sp
+            fontFamily = getFont(600),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
         ),
         bodyLarge = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 16.sp
+            fontFamily = getFont(500),
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
         ),
         bodyMedium = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 14.sp
+            fontFamily = getFont(500),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
         ),
         bodySmall = TextStyle(
-            fontFamily = getFont(600),
-            fontSize = 14.sp
+            fontFamily = getFont(500),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
         ),
         labelLarge = TextStyle(
-            fontFamily = getFont(500),
-            fontSize = 13.sp
+            fontFamily = getFont(600),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
         ),
         labelMedium = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 12.sp
+            fontFamily = getFont(600),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
         ),
         labelSmall = TextStyle(
-            fontFamily = getFont(600),
-            fontSize = 11.sp
+            fontFamily = getFont(500),
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
         )
     )
 }
