@@ -345,7 +345,6 @@ fun Analytics(
             }
         }
 
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
