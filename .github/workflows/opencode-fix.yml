@@ -1,20 +1,27 @@
-name: OpenCode Fix (draft PR)
+name: OpenCode Fix + Chat
 
-# Manual-only: a maintainer dispatches this workflow with a prompt, OpenCode
-# edits the checked-out ref on the runner, CI verifies the build, and the
-# workflow pushes an opencode/* branch and opens a DRAFT pull request.
-# Nothing is merged automatically; a human reviews and merges.
+# Two ways to drive OpenCode on this repo, both end with human review:
 #
-# One-time setup (Settings > Secrets and variables > Actions):
-#   Secrets:   add the API key for your provider, e.g. ANTHROPIC_API_KEY,
-#              OPENAI_API_KEY, OPENROUTER_API_KEY or GOOGLE_API_KEY.
-#   Variables: OPENCODE_MODEL=anthropic/claude-sonnet-5-5 (or pass the
-#              model input when dispatching the workflow).
+# 1. Chatbot (works from the GitHub mobile app / browser):
+#    - Open an issue with the task as title/body, comment: /opencode
+#      (or: /opencode <extra instructions>)
+#    - Or comment /opencode <instructions> on an issue or a same-repo PR.
+#    - Issue        -> draft PR opened against the default branch (Closes #N).
+#    - Same-repo PR -> commits pushed directly to that PR branch; comment
+#                      /opencode again to iterate. Fork PRs are skipped
+#                      (GITHUB_TOKEN cannot push to fork branches).
+#    - Only OWNER / MEMBER / COLLABORATOR comments trigger runs.
 #
-# Safety: workflow_dispatch only (never trigger on pull_request / issue text
-# from forks: prompt injection + a write token is a bad mix). The GITHUB_TOKEN
-# with write access is only given to the commit/push/PR steps, never to the
-# OpenCode step, and checkout does not persist credentials for OpenCode.
+# 2. Manual dispatch (Actions tab or gh workflow run) with a prompt.
+#
+# One-time setup (already done 2026-12-11 via gh secret/variable set):
+#   Secrets:   OPENROUTER_API_KEY, OPENCODE_API_KEY, AI_GATEWAY_API_KEY
+#   Variable:  OPENCODE_MODEL=openrouter/~anthropic/claude-sonnet-latest
+#   (change the model any time: gh variable set OPENCODE_MODEL ...)
+#
+# Safety: the write-scoped GITHUB_TOKEN is only given to resolve (read-only
+# job permissions) and the commit/push/PR steps. Checkout does not persist
+# credentials, so the OpenCode step never sees the token.
 
 on:
   workflow_dispatch:
@@ -29,23 +36,131 @@ on:
         type: string
         default: ""
 
-permissions:
-  contents: write
-  pull-requests: write
+  issue_comment:
+    types: [created]
 
 concurrency:
-  group: opencode-fix-${{ github.ref }}
+  group: opencode-fix-${{ github.event.issue.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  resolve:
+    name: Resolve trigger
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+       startsWith(github.event.comment.body, '/opencode'))
+    outputs:
+      enabled: ${{ steps.resolve.outputs.enabled }}
+      mode: ${{ steps.resolve.outputs.mode }}
+      task: ${{ steps.resolve.outputs.task }}
+      ref: ${{ steps.resolve.outputs.ref }}
+      base: ${{ steps.resolve.outputs.base }}
+      head_branch: ${{ steps.resolve.outputs.head_branch }}
+      issue_number: ${{ steps.resolve.outputs.issue_number }}
+      pr_url: ${{ steps.resolve.outputs.pr_url }}
+      note: ${{ steps.resolve.outputs.note }}
+    steps:
+      - id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PROMPT: ${{ inputs.prompt }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ENABLED="true"
+          MODE="dispatch"
+          REF=""
+          BASE="$GITHUB_REF_NAME"
+          HEAD_BRANCH=""
+          PR_URL=""
+          NOTE="Your working-tree changes will be pushed on a new opencode/* branch and opened as a draft PR for human review. Do not commit or push yourself."
+          TASK="$INPUT_PROMPT"
+
+          if [ "$EVENT_NAME" = "issue_comment" ]; then
+            BODY="$(printf '%s' "$COMMENT_BODY" | sed -e 's/^[[:space:]]*//')"
+            TASK=""
+            FROM_FALLBACK="false"
+            case "$BODY" in
+              "/opencode "*)
+                TASK="$(printf '%s' "${BODY#/opencode }" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+                ;;
+              "/opencode")
+                TASK=""
+                ;;
+            esac
+            if [ -z "$TASK" ]; then
+              FROM_FALLBACK="true"
+              TASK="$(printf 'Issue #%s: %s\n\n%s' "$ISSUE_NUMBER" "$ISSUE_TITLE" "$(printf '%s' "$ISSUE_BODY" | cut -c1-6000)")"
+            fi
+            if [ "$IS_PR" = "true" ]; then
+              MODE="issue-comment"
+              PR_JSON="$(gh pr view "$ISSUE_NUMBER" --json state,isCrossRepository,headRefName,baseRefName,url,title,body)"
+              PR_STATE="$(printf '%s' "$PR_JSON" | jq -r '.state')"
+              IS_CROSS="$(printf '%s' "$PR_JSON" | jq -r '.isCrossRepository')"
+              HEAD_BRANCH="$(printf '%s' "$PR_JSON" | jq -r '.headRefName')"
+              BASE="$(printf '%s' "$PR_JSON" | jq -r '.baseRefName')"
+              PR_URL="$(printf '%s' "$PR_JSON" | jq -r '.url')"
+              if [ "$IS_CROSS" = "true" ] || [ "$PR_STATE" != "OPEN" ]; then
+                ENABLED="false"
+                NOTE="Skipped."
+                echo "Skipped /opencode on #${ISSUE_NUMBER}: cross-repo=$IS_CROSS state=$PR_STATE. Fork PRs and closed PRs are not handled; open an issue instead." >> "$GITHUB_STEP_SUMMARY"
+              else
+                MODE="pr-comment"
+                REF="$HEAD_BRANCH"
+                NOTE="Your working-tree changes will be committed directly to the PR branch $HEAD_BRANCH by the workflow. Do not commit or push yourself."
+                PR_TITLE="$(printf '%s' "$PR_JSON" | jq -r '.title')"
+                PR_BODY="$(printf '%s' "$PR_JSON" | jq -r '.body // ""' | cut -c1-4000)"
+                TASK="$(printf 'Context: pull request #%s (%s): %s\nHead branch: %s (base: %s)\n\n%s\n\nMaintainer instruction:\n%s' "$ISSUE_NUMBER" "$PR_URL" "$PR_TITLE" "$HEAD_BRANCH" "$BASE" "$PR_BODY" "$TASK")"
+              fi
+            else
+              MODE="issue-comment"
+              if [ "$FROM_FALLBACK" != "true" ]; then
+                TASK="$(printf 'Context: issue #%s: %s\n\n%s\n\nMaintainer instruction:\n%s' "$ISSUE_NUMBER" "$ISSUE_TITLE" "$(printf '%s' "$ISSUE_BODY" | cut -c1-6000)" "$TASK")"
+              fi
+            fi
+          fi
+
+          {
+            echo "enabled=$ENABLED"
+            echo "mode=$MODE"
+            echo "ref=$REF"
+            echo "base=$BASE"
+            echo "head_branch=$HEAD_BRANCH"
+            echo "issue_number=$ISSUE_NUMBER"
+            echo "pr_url=$PR_URL"
+            echo "note=$NOTE"
+          } >> "$GITHUB_OUTPUT"
+          DELIM="OPENCODE_TASK_EOF"
+          { echo "task<<$DELIM"; printf '%s\n' "$TASK"; echo "$DELIM"; } >> "$GITHUB_OUTPUT"
+          echo "Mode=$MODE enabled=$ENABLED ref=$REF base=$BASE issue=$ISSUE_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+
   fix:
+    name: OpenCode fix
+    needs: resolve
+    if: needs.resolve.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.resolve.outputs.ref }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -70,14 +185,16 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
         run: |
           MODEL="${INPUT_MODEL:-$VAR_MODEL}"
           if [ -z "$MODEL" ]; then
             echo "::error::No model: pass the workflow 'model' input (provider/model) or set the Actions variable OPENCODE_MODEL, e.g. anthropic/claude-sonnet-5-5."
             exit 1
           fi
-          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$OPENAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GOOGLE_API_KEY" ]; then
-            echo "::error::No provider API key secret found. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY or GOOGLE_API_KEY under Settings > Secrets and variables > Actions (matching your model provider)."
+          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$OPENAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GOOGLE_API_KEY" ] && [ -z "$OPENCODE_API_KEY" ] && [ -z "$AI_GATEWAY_API_KEY" ]; then
+            echo "::error::No provider API key secret found. Add one under Settings > Secrets and variables > Actions (matching your model provider), e.g. OPENROUTER_API_KEY."
             exit 1
           fi
           echo "model=$MODEL" >> "$GITHUB_OUTPUT"
@@ -89,17 +206,23 @@ jobs:
       - name: Run OpenCode
         env:
           MODEL: ${{ steps.model.outputs.model }}
-          TASK: ${{ inputs.prompt }}
+          TASK: ${{ needs.resolve.outputs.task }}
+          INTEGRATION_NOTE: ${{ needs.resolve.outputs.note }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          VERCEL_API_KEY: ${{ secrets.VERCEL_API_KEY }}
         run: |
           cat > "$RUNNER_TEMP/opencode-prompt.txt" <<PROMPT_EOF
-          You are working in the Buckwheat Android repository (Kotlin / Jetpack Compose) on a GitHub Actions runner. The checkout is at the ref the maintainer dispatched from. Make the requested change in the working tree.
+          You are working in the Buckwheat Android repository (Kotlin / Jetpack Compose) on a GitHub Actions runner. The checkout is at the ref the maintainer selected. Make the requested change in the working tree.
 
           Maintainer task:
           $TASK
+
+          Integration: $INTEGRATION_NOTE
 
           Binding rules:
           - Smallest focused change that satisfies the task. Read the existing code and match its style and naming first.
@@ -123,7 +246,7 @@ jobs:
             exit 1
           fi
           if git status --porcelain | cut -c4- | grep -Eq '^(keystore\.properties|keystore/|local\.properties|MASTER\.md|AGENTS\.md$)'; then
-            echo "::error::OpenCode touched local-only or credential files (keystore.properties, keystore/, local.properties, MASTER.md, AGENTS.md). Refusing to open a PR."
+            echo "::error::OpenCode touched local-only or credential files (keystore.properties, keystore/, local.properties, MASTER.md, AGENTS.md). Refusing to push."
             git status --short
             exit 1
           fi
@@ -138,12 +261,34 @@ jobs:
             echo "No Kotlin/Gradle/resource changes; skipping compile."
           fi
 
-      - name: Commit, push, and open draft PR
+      - name: Push commits to PR branch (/opencode on PR)
+        if: needs.resolve.outputs.mode == 'pr-comment'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TASK: ${{ needs.resolve.outputs.task }}
+          MODEL: ${{ steps.model.outputs.model }}
+          HEAD_BRANCH: ${{ needs.resolve.outputs.head_branch }}
+          PR_URL: ${{ needs.resolve.outputs.pr_url }}
+        run: |
+          TITLE="opencode: $(printf '%s' "$TASK" | head -n 1 | cut -c1-60)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898280+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "$TITLE" -m "Generated by the OpenCode workflow ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) with model $MODEL via /opencode comment. Review before merging."
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin "HEAD:$HEAD_BRANCH"
+          { echo "## OpenCode pushed to PR branch $HEAD_BRANCH"; echo ""; echo "PR: $PR_URL"; echo ""; echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit, push branch, and open draft PR (dispatch or issue)
+        if: needs.resolve.outputs.mode != 'pr-comment'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TASK: ${{ inputs.prompt }}
+          TASK: ${{ needs.resolve.outputs.task }}
           MODEL: ${{ steps.model.outputs.model }}
+          BASE: ${{ needs.resolve.outputs.base }}
+          ISSUE_NUMBER: ${{ needs.resolve.outputs.issue_number }}
         run: |
           BRANCH="opencode/$(date -u +%Y%m%d-%H%M%S)-$GITHUB_RUN_ID"
           TITLE="opencode: $(printf '%s' "$TASK" | head -n 1 | cut -c1-60)"
@@ -152,17 +297,21 @@ jobs:
           git checkout -b "$BRANCH"
           git add -A
           git diff --cached --stat
-          git commit -m "$TITLE" -m "Generated by the OpenCode Fix workflow ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) with model $MODEL. Draft PR: review the diff and the OpenCode run log before merging."
+          git commit -m "$TITLE" -m "Generated by the OpenCode workflow ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) with model $MODEL. Draft PR: review the diff and the OpenCode run log before merging."
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push origin "$BRANCH"
           {
             echo "## OpenCode draft PR"
             echo ""
-            echo "Generated by the OpenCode Fix workflow. Review before merging: read the diff and the workflow run log (link below), where the OpenCode summary and compile result are recorded."
+            echo "Generated by the OpenCode workflow. Review before merging: read the diff and the workflow run log (link below), where the OpenCode summary and compile result are recorded."
             echo ""
             echo "- Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "- Model: $MODEL"
-            echo "- Base: $GITHUB_REF_NAME"
+            echo "- Base: $BASE"
+            if [ -n "$ISSUE_NUMBER" ]; then
+              echo ""
+              echo "Closes #$ISSUE_NUMBER"
+            fi
             echo ""
             echo "### Maintainer task"
             echo ""
@@ -172,8 +321,8 @@ jobs:
             echo ""
             git diff --name-only HEAD~1 HEAD | sed 's/^/- /'
             echo ""
-            echo "This PR was created with GITHUB_TOKEN, so GitHub did not trigger other workflows on creation. The OpenCode Fix workflow already ran :app:compileDebugKotlin when code changed; mark Ready for review to run the Tests workflow."
+            echo "This PR was created with GITHUB_TOKEN, so GitHub did not trigger other workflows on creation. The OpenCode workflow already ran :app:compileDebugKotlin when code changed; mark Ready for review to run the Tests workflow. To iterate from your phone: comment /opencode <instructions> on this PR."
           } > "$RUNNER_TEMP/pr-body.md"
-          PR_URL=$(gh pr create --draft --base "$GITHUB_REF_NAME" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md")
+          PR_URL=$(gh pr create --draft --base "$BASE" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md")
           echo "Draft PR: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "$PR_URL"
