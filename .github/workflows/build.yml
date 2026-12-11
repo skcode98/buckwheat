@@ -103,7 +103,7 @@ jobs:
           path: app/build/outputs/bundle/release/*.aab
 
       - name: Attach signed release APKs to the GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             app/build/outputs/apk/release/*.apk
