@@ -134,7 +134,7 @@ litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", ve
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 
 [plugins]
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+# kotlin-android removed (AGP 9 built-in Kotlin); KGP 2.5.0 pinned via root buildscript classpath.
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
