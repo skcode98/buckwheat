@@ -22,3 +22,7 @@
 
 # Repackage classes into the top-level.
 -repackageclasses
+
+# commons-csv references the optional FindBugs annotation (not on release
+# classpath); annotation-only, safe to not warn (R8 missing_rules.txt).
+-dontwarn edu.umd.cs.findbugs.annotations.SuppressFBWarnings
