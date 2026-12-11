@@ -236,6 +236,15 @@ jobs:
 
           Final message format: short summary of what changed, files touched, and the exact verify commands you ran with their results (pass/fail). This text becomes the basis of the PR description, so include no secrets and no raw user data.
           PROMPT_EOF
+          # Security: expose only the selected provider's key to the agent process.
+          case "$MODEL" in
+            anthropic/*) unset OPENAI_API_KEY OPENROUTER_API_KEY GOOGLE_API_KEY OPENCODE_API_KEY AI_GATEWAY_API_KEY VERCEL_API_KEY ;;
+            openai/*) unset ANTHROPIC_API_KEY OPENROUTER_API_KEY GOOGLE_API_KEY OPENCODE_API_KEY AI_GATEWAY_API_KEY VERCEL_API_KEY ;;
+            openrouter/*) unset ANTHROPIC_API_KEY OPENAI_API_KEY GOOGLE_API_KEY OPENCODE_API_KEY AI_GATEWAY_API_KEY VERCEL_API_KEY ;;
+            google/*) unset ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY OPENCODE_API_KEY AI_GATEWAY_API_KEY VERCEL_API_KEY ;;
+            opencode/*) unset ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GOOGLE_API_KEY AI_GATEWAY_API_KEY VERCEL_API_KEY ;;
+            vercel/*) unset ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GOOGLE_API_KEY OPENCODE_API_KEY ;;
+          esac
           opencode run --standalone --auto --archived --model "$MODEL" "$(cat "$RUNNER_TEMP/opencode-prompt.txt")"
 
       - name: Check OpenCode changes
