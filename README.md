@@ -1,3 +1,4 @@
+<!-- opencode-smoke-test -->
 [<img width="100%" height="auto" src="/screenshots/en/github-screenshot.png" alt="Buckwheat logo with screenshots" />](https://buckwheat.app/)
 
 [![Latest release][release-badge]](https://github.com/danilkinkin/buckwheat/releases)
