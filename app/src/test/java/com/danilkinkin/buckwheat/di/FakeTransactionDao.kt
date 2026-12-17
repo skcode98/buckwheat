@@ -58,6 +58,12 @@ class FakeTransactionDao : TransactionDao {
         spends.addAll(transaction)
     }
 
+    override suspend fun insertConfirmed(transaction: Transaction): Long {
+        val id = (spends.maxOfOrNull { it.uid } ?: 0) + 1
+        spends.add(transaction.copy().also { it.uid = id })
+        return id.toLong()
+    }
+
     override suspend fun insertAll(transactions: List<Transaction>) {
         spends.addAll(transactions)
     }

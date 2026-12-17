@@ -42,6 +42,22 @@ class AgentDaoTest {
     }
 
     @Test
+    fun undoTargetsOnlyTheConfirmedInsertEvenWhenAnotherSpendIsIdentical() = runBlocking {
+        val dao = db.transactionDao()
+        val draft = com.danilkinkin.buckwheat.data.entities.Transaction(
+            type = com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT,
+            value = java.math.BigDecimal.TEN,
+            date = java.util.Date(1234000L),
+            comment = "Coffee",
+        )
+        val confirmed = dao.insertConfirmed(draft).toInt()
+        val duplicate = dao.insertConfirmed(draft.copy()).toInt()
+        assertTrue(confirmed != duplicate)
+        assertEquals(1, dao.deleteById(confirmed))
+        assertEquals(duplicate, dao.getAllNow().single().uid)
+    }
+
+    @Test
     fun deletingConversationCascadesToMessagesAndArtifacts() = runBlocking {
         val conversationId = db.agentConversationDao().insert(
             AgentConversation(title = "Budget questions")

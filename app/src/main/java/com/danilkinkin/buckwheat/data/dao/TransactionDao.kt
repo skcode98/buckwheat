@@ -88,6 +88,9 @@ interface TransactionDao {
     suspend fun insert(vararg transaction: Transaction)
 
     @Insert
+    suspend fun insertConfirmed(transaction: Transaction): Long
+
+    @Insert
     suspend fun insertAll(transactions: List<Transaction>)
 
     @Update(entity = Transaction::class, onConflict = OnConflictStrategy.REPLACE)

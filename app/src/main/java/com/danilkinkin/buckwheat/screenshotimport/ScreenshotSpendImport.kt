@@ -789,29 +789,19 @@ internal suspend fun callLocalScreenshotAi(
     // Never trigger a download here: only parse with a model already on disk.
     val model = entryPoint.modelStore().modelToLoad(selected) ?: return@withContext emptyList()
 
-    val ready = when (val current = engine.state.value) {
-        // Ready for a DIFFERENT model must not silently generate with it.
-        is EngineState.Ready -> current.modelId == model.id
-        is EngineState.Loading -> withTimeoutOrNull(90_000) {
-            engine.state.first {
-                it is EngineState.Ready || it is EngineState.Error ||
-                    it is EngineState.NotDownloaded || it is EngineState.Idle
-            }
-        }?.let { it is EngineState.Ready && it.modelId == model.id } ?: false
-        else -> {
-            val backend = runCatching {
-                AgentBackend.valueOf(settings.getLocalAiBackend().first())
-            }.getOrDefault(AgentBackend.AUTO)
-            val bigContext = settings.isLocalAiBigContext().first()
-            val loaded = withTimeoutOrNull(90_000) { engine.load(model, backend, bigContext) }
-            loaded is EngineState.Ready && loaded.modelId == model.id
-        }
-    }
-    if (!ready) return@withContext emptyList()
+    val backendName = settings.getLocalAiBackend().first()
+    val backend = AgentBackend.entries.firstOrNull { it.name == backendName } ?: AgentBackend.AUTO
+    val bigContext = settings.isLocalAiBigContext().first()
+    // load() serializes with prewarming and reuses a matching model/backend/context.
+    val loaded = withTimeoutOrNull(90_000) { engine.load(model, backend, bigContext) }
+    if (loaded !is EngineState.Ready || loaded.modelId != model.id ||
+        !settings.isLocalAiEnabled().first()
+    ) return@withContext emptyList()
 
     val reply = withTimeoutOrNull(120_000) {
         var full = ""
         engine.generate(
+            expectedModelId = model.id,
             question = plan.prompt,
             systemInstruction = plan.instruction,
             maxOutputTokens = 512,

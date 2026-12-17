@@ -61,6 +61,7 @@ data class StreamingUiState(val conversationId: Long? = null, val text: String =
 // Editable transaction parsed from a chat write-action ("add 250 groceries yesterday").
 // Nothing is written to Room until the user confirms the card in ChatScreen.
 data class PendingTransactionDraft(
+    val conversationId: Long,
     val amount: String,
     val comment: String,
     val date: String,
@@ -137,8 +138,8 @@ class ChatViewModel @Inject constructor(
 
     // Last model whose native load failed, with the attempt time. Without this guard
     // EVERY chat message paid a multi-second failed load before the template answer.
-    private var lastLoadFailureModelId: String? = null
-    private var lastLoadFailureAtMillis: Long = 0L
+    @Volatile private var lastLoadFailureModelId: String? = null
+    @Volatile private var lastLoadFailureAtMillis: Long = 0L
 
     private val pendingDraftState = MutableStateFlow<PendingTransactionDraft?>(null)
     val pendingDraft: StateFlow<PendingTransactionDraft?> = pendingDraftState
@@ -177,7 +178,7 @@ class ChatViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val recent = conversationDao.getMostRecentNow()
-            if (recent != null && !recent.archived) {
+            if (recent != null && !recent.archived && selectedId.value == null && !generatingState.value) {
                 selectedId.value = recent.id
                 refreshArtifacts(recent.id)
             }
@@ -232,6 +233,13 @@ class ChatViewModel @Inject constructor(
     }
 
     fun deleteConversation(id: Long) {
+        if (pendingDraftState.value?.conversationId == id) {
+            pendingDraftState.value = null
+            draftErrorState.value = null
+        }
+        if (pendingDeleteState.value?.conversationId == id) {
+            pendingDeleteState.value = null
+        }
         viewModelScope.launch {
             conversationDao.deleteById(id)
             if (selectedId.value == id) selectedId.value = null
@@ -239,6 +247,9 @@ class ChatViewModel @Inject constructor(
     }
 
     fun deleteAllConversations() {
+        pendingDraftState.value = null
+        draftErrorState.value = null
+        pendingDeleteState.value = null
         viewModelScope.launch {
             conversationDao.deleteAll()
             selectedId.value = null
@@ -304,6 +315,7 @@ class ChatViewModel @Inject constructor(
                 if (draft != null) {
                     draftErrorState.value = null
                     pendingDraftState.value = PendingTransactionDraft(
+                        conversationId = id,
                         amount = draft.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
                         comment = draft.comment,
                         date = draftDate(text).toString(),
@@ -359,9 +371,9 @@ class ChatViewModel @Inject constructor(
                 }
 
                 streamingState.value = StreamingUiState(id)
-                loadEngineIfNeeded()
+                val answeringModel = loadEngineIfNeeded()
 
-                orchestrator.answerFlow(text, history).collect { event ->
+                orchestrator.answerFlow(text, history, expectedModelId = answeringModel).collect { event ->
                     when (event) {
                         is AgentEvent.Thinking -> Unit
                         is AgentEvent.Delta -> {
@@ -391,13 +403,8 @@ class ChatViewModel @Inject constructor(
                                     )
                                 )
                             }
-                            if (event.answer.usedModel) {
-                                // Record the model that actually answered (fallback may
-                                // differ from the selected one, e.g. Qwen for Gemma).
-                                val readyModelId = (engine.state.value as? EngineState.Ready)?.modelId
-                                val modelId = readyModelId
-                                    ?: settingsRepository.getLocalAiModelId().first()
-                                conversationDao.setModelId(id, ModelCatalog.byId(modelId).id)
+                            if (event.answer.usedModel && answeringModel != null) {
+                                conversationDao.setModelId(id, answeringModel)
                             }
                         }
                     }
@@ -447,11 +454,14 @@ class ChatViewModel @Inject constructor(
     }
 
     fun updateDraft(draft: PendingTransactionDraft?) {
+        if (draft != null && draft.conversationId != selectedId.value) return
         pendingDraftState.value = draft
         draftErrorState.value = null
     }
 
     fun cancelDraft() {
+        val draft = pendingDraftState.value ?: return
+        if (draft.conversationId != selectedId.value) return
         pendingDraftState.value = null
         draftErrorState.value = null
     }
@@ -463,12 +473,12 @@ class ChatViewModel @Inject constructor(
 
     fun confirmDelete() {
         val pending = pendingDeleteState.value ?: return
+        if (pending.conversationId != selectedId.value || !pendingDeleteState.compareAndSet(pending, null)) return
         val target = pending.transaction
         viewModelScope.launch(Dispatchers.IO) {
             spendsRepository.removeSpent(target)
             undoableDeletedStackState.value =
                 undoableDeletedStackState.value + target
-            pendingDeleteState.value = null
             val label = listOf(moneyStr(target.value), target.comment.trim())
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
@@ -484,6 +494,8 @@ class ChatViewModel @Inject constructor(
     }
 
     fun cancelDelete() {
+        val pending = pendingDeleteState.value ?: return
+        if (pending.conversationId != selectedId.value) return
         pendingDeleteState.value = null
     }
 
@@ -500,6 +512,7 @@ class ChatViewModel @Inject constructor(
     // Writes the confirmed draft. Only reachable from the explicit Add tap in the UI.
     fun confirmDraft() {
         val draft = pendingDraftState.value ?: return
+        if (draft.conversationId != selectedId.value) return
         val amount = IntentRouter.parseMoneyAmount(draft.amount)
         if (amount == null || amount <= BigDecimal.ZERO) {
             draftErrorState.value = "Enter a valid amount greater than zero."
@@ -510,6 +523,7 @@ class ChatViewModel @Inject constructor(
             draftErrorState.value = "Invalid date — use yyyy-MM-dd."
             return
         }
+        if (!pendingDraftState.compareAndSet(draft, null)) return
         draftErrorState.value = null
         viewModelScope.launch(Dispatchers.IO) {
             val scaled = amount.setScale(2, RoundingMode.HALF_UP)
@@ -522,18 +536,10 @@ class ChatViewModel @Inject constructor(
                 comment = comment,
                 category = draft.category.takeIf { it.isNotBlank() },
             )
-            transactionDao.insert(tx)
-            val insertedUid = transactionDao.getAllNow()
-                .filter {
-                    it.type == tx.type && it.value.compareTo(scaled) == 0 &&
-                        it.date == txDate && it.comment == comment &&
-                        it.category == tx.category && it.accountId == tx.accountId
-                }
-                .maxByOrNull { it.uid }?.uid
+            val insertedUid = transactionDao.insertConfirmed(tx).toInt()
             undoableUidState.value = insertedUid
-            pendingDraftState.value = null
-            val convId = selectedId.value
-            if (convId != null) {
+            val convId = draft.conversationId
+            if (conversationDao.getByIdNow(convId) != null) {
                 messageDao.insert(
                     AgentMessage(
                         conversationId = convId,
@@ -548,9 +554,9 @@ class ChatViewModel @Inject constructor(
 
     fun undoDraft() {
         val uid = undoableUidState.value ?: return
+        if (!undoableUidState.compareAndSet(uid, null)) return
         viewModelScope.launch(Dispatchers.IO) {
             transactionDao.deleteById(uid)
-            undoableUidState.value = null
         }
     }
 
@@ -643,52 +649,32 @@ class ChatViewModel @Inject constructor(
         value.setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     fun stopGeneration() {
-        engine.cancel()
+        // Job cancellation unwinds only this chat's flow. A receipt may own the engine.
         generationJob?.cancel()
     }
 
-    private suspend fun loadEngineIfNeeded() {
-        if (!settingsRepository.isLocalAiEnabled().first()) return
+    private suspend fun loadEngineIfNeeded(): String? = withContext(Dispatchers.IO) {
+        if (!settingsRepository.isLocalAiEnabled().first()) return@withContext null
         val selected = ModelCatalog.byId(settingsRepository.getLocalAiModelId().first())
-        // Fall back to any installed model: a failed download of the selected model
-        // (e.g. gated Gemma) must not leave chat pointing at a missing file while a
-        // usable model (Qwen) is downloaded.
-        val model = modelStore.modelToLoad(selected)
-            ?: run {
-                // Sets EngineState.NotDownloaded so the unavailable path stays honest.
-                engine.load(selected)
-                return
-            }
-
-        val current = engine.state.value
-        if (current is EngineState.Loading) {
-            // A prewarm load is already running (chat just opened): wait for it
-            // instead of failing this turn with MODEL_NOT_READY.
-            withTimeoutOrNull(LOAD_AWAIT_TIMEOUT_MS) {
-                engine.state.first {
-                    it is EngineState.Ready || it is EngineState.Error ||
-                        it is EngineState.NotDownloaded || it is EngineState.Idle
-                }
-            }
-            return
-        }
-        if (current is EngineState.Error &&
+        val model = modelStore.modelToLoad(selected) ?: selected
+        if (engine.state.value is EngineState.Error &&
             lastLoadFailureModelId == model.id &&
             System.currentTimeMillis() - lastLoadFailureAtMillis < LOAD_FAILURE_COOLDOWN_MS
-        ) {
-            return
-        }
-        val backend = runCatching {
-            AgentBackend.valueOf(settingsRepository.getLocalAiBackend().first())
-        }.getOrDefault(AgentBackend.AUTO)
+        ) return@withContext null
+
+        val name = settingsRepository.getLocalAiBackend().first()
+        val backend = AgentBackend.entries.firstOrNull { it.name == name } ?: AgentBackend.AUTO
         val bigContext = settingsRepository.isLocalAiBigContext().first()
-        val result = engine.load(model, backend, bigContext)
+        val result = withTimeoutOrNull(LOAD_AWAIT_TIMEOUT_MS) {
+            engine.load(model, backend, bigContext)
+        }
         if (result is EngineState.Error) {
             lastLoadFailureModelId = model.id
             lastLoadFailureAtMillis = System.currentTimeMillis()
         } else {
             lastLoadFailureModelId = null
         }
+        (result as? EngineState.Ready)?.modelId
     }
 
     // Called when the chat opens with AI enabled: resolves NotDownloaded promptly and

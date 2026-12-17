@@ -173,10 +173,12 @@ class AgentOrchestrator @Inject constructor(
         question: String,
         history: List<AgentMessage> = emptyList(),
         today: LocalDate = LocalDate.now(),
+        expectedModelId: String? = (engine.state.value as? EngineState.Ready)?.modelId,
     ): Flow<AgentEvent> = flow {
         emit(AgentEvent.Thinking)
         val enabled = settingsRepository.isLocalAiEnabled().first()
-        val engineReady = engine.state.value is EngineState.Ready
+        val engineReady = expectedModelId != null &&
+            (engine.state.value as? EngineState.Ready)?.modelId == expectedModelId
         // Greetings/small talk never touch tools or the intent classifier: the
         // finance prompt made the small model refuse ("I do not have access…") or
         // copy a previous finance answer for a plain "hey".
@@ -189,7 +191,7 @@ class AgentOrchestrator @Inject constructor(
         // When it finds nothing and a model is ready, let the model classify the intent
         // (key only — date slots still come from the deterministic parse, never the model).
         if (!conversational && routed.intent == AgentIntent.GENERAL && enabled && engineReady) {
-            val classified = classifyIntent(question)
+            val classified = classifyIntent(question, expectedModelId)
             if (classified != null) routed = routed.copy(intent = classified)
         }
         // WHAT_IF without a percent slot must not silently assume 10%: fall back to
@@ -226,6 +228,7 @@ class AgentOrchestrator @Inject constructor(
             // a blank timeout is a failed generation, never a hung spinner.
             val completed = withTimeoutOrNull(MAIN_TIMEOUT_MS) {
                 engine.generate(
+                    expectedModelId = expectedModelId,
                     question = LocalPromptPrivacy.question(question),
                     systemInstruction = systemInstruction,
                     maxOutputTokens = if (conversational) 96 else MAIN_MAX_OUTPUT_TOKENS,
@@ -246,6 +249,7 @@ class AgentOrchestrator @Inject constructor(
                     var retryText = ""
                     withTimeoutOrNull(RETRY_TIMEOUT_MS) {
                         engine.generate(
+                            expectedModelId = expectedModelId,
                             question = LocalPromptPrivacy.question(question),
                             systemInstruction = systemInstruction +
                                 "\nReply without any digits or numbers at all.",
@@ -318,13 +322,14 @@ class AgentOrchestrator @Inject constructor(
 
     // Asks the loaded model to classify an ambiguous question into one read intent key.
     // Any failure (or unparsable reply) keeps the deterministic GENERAL route.
-    private suspend fun classifyIntent(question: String): AgentIntent? {
+    private suspend fun classifyIntent(question: String, expectedModelId: String?): AgentIntent? {
         // Read-only allowlist: the classifier must never invent a write action.
         val keys = READ_ONLY_INTENTS.joinToString(", ") { it.name }
         var reply = ""
         try {
             withTimeoutOrNull(CLASSIFY_TIMEOUT_MS) {
                 engine.generate(
+                    expectedModelId = expectedModelId,
                     question = LocalPromptPrivacy.question(question),
                     systemInstruction = """
                         Classify the user's budgeting question into exactly one intent key.

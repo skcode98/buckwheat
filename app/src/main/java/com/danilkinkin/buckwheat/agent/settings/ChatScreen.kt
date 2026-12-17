@@ -158,9 +158,11 @@ fun AgentChatSheet(
         }
     }
     val showStreaming = isGenerating && selectedId != null && streaming.conversationId == selectedId
-    val pendingDraft by viewModel.pendingDraft.collectAsState()
+    val draftState by viewModel.pendingDraft.collectAsState()
+    val pendingDraft = draftState?.takeIf { it.conversationId == selectedId }
     val draftError by viewModel.draftError.collectAsState()
-    val pendingDelete by viewModel.pendingDelete.collectAsState()
+    val deleteState by viewModel.pendingDelete.collectAsState()
+    val pendingDelete = deleteState?.takeIf { it.conversationId == selectedId }
     val undoableUid by viewModel.undoableUid.collectAsState()
     val undoableDeletedStack by viewModel.undoableDeletedStack.collectAsState()
     val yearReviewChart by viewModel.yearReviewChart.collectAsState()
@@ -224,9 +226,10 @@ fun AgentChatSheet(
     }
 
     // Keep the newest message (and the write-action confirm card) in view.
-    LaunchedEffect(messages.size, pendingDraft, showStreaming) {
+    LaunchedEffect(selectedId, messages.size, pendingDraft != null, pendingDelete != null, showStreaming) {
         val lastIndex = messages.size +
             (if (showStreaming) 1 else 0) +
+            (if (pendingDelete != null) 1 else 0) +
             (if (pendingDraft != null) 1 else 0) - 1
         if (lastIndex >= 0) {
             listState.animateScrollToItem(lastIndex)
@@ -421,10 +424,10 @@ fun AgentChatSheet(
                     }
                     // Inside the list (not pinned below it) so the card scrolls into
                     // view instead of pushing its buttons off the sheet.
-                    if (pendingDelete?.conversationId == selectedId) {
+                    if (pendingDelete != null) {
                         item(key = "pending_delete") {
                             PendingDeleteCard(
-                                draft = pendingDelete!!,
+                                draft = pendingDelete,
                                 onConfirm = viewModel::confirmDelete,
                                 onCancel = viewModel::cancelDelete,
                             )

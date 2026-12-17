@@ -25,8 +25,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,16 +66,7 @@ class LocalLlmEngine @Inject constructor(
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
     val state = _state.asStateFlow()
 
-    // Serializes load/unload lifecycle transitions. Generation itself does not hold
-    // this lock (it would deadlock with cancel), but engine/conversation references
-    // are only swapped under stateLock, and unload cancels any active conversation
-    // before closing the engine — no native engine is closed under a live section
-    // without first cancelling it, and two loads can never leak a second engine.
-    private val lifecycleLock = Mutex()
-    // Serializes generations: one native conversation at a time on the engine.
-    // Overlapping sendMessageAsync calls (chat + screenshot, or a retry racing a
-    // timeout) can crash the LiteRT-LM native layer and take the process down.
-    private val generationMutex = Mutex()
+    private val sessions = ModelSessionGate()
     private val stateLock = Any()
 
     @Volatile private var engine: Engine? = null
@@ -90,8 +79,8 @@ class LocalLlmEngine @Inject constructor(
         model: LocalModel,
         backendPreference: AgentBackend = AgentBackend.AUTO,
         bigContext: Boolean = false,
-    ): EngineState = lifecycleLock.withLock {
-        loadLocked(model, backendPreference, bigContext)
+    ): EngineState = withContext(Dispatchers.Default) {
+        sessions.exclusive { loadLocked(model, backendPreference, bigContext) }
     }
 
     private suspend fun loadLocked(
@@ -126,47 +115,53 @@ class LocalLlmEngine @Inject constructor(
         _state.value = EngineState.Loading(model.id)
 
         val started = System.currentTimeMillis()
-        return withContext(Dispatchers.Default) {
+        return try {
+            Engine.setNativeMinLogSeverity(LogSeverity.ERROR)
+            // The native engine rejects the load when the cache directory is missing, and it
+            // does not create it itself.
+            val cacheDir = modelStore.engineCacheDir
+            val cacheReady = cacheDir.isDirectory || cacheDir.mkdirs()
+            Log.i(
+                TAG,
+                "cacheDir=${cacheDir.absolutePath} ready=$cacheReady " +
+                    "exists=${cacheDir.exists()} writable=${cacheDir.canWrite()}",
+            )
+            val config = EngineConfig(
+                modelPath = modelStore.fileFor(model).absolutePath,
+                backend = backendPreference.toBackend(),
+                // Cap the runtime context (plan §5: 2048 by default, 4096 only when the
+                // user enables bigger-context mode on a larger device) even for models
+                // that advertise more: the chat trims history to the last 6 turns, and a
+                // smaller KV cache keeps memory/latency safe on 6 GB devices.
+                maxNumTokens = contextCap,
+                cacheDir = cacheDir.absolutePath,
+            )
+            val newEngine = Engine(config)
             try {
-                Engine.setNativeMinLogSeverity(LogSeverity.ERROR)
-                // The native engine rejects the load when the cache directory is missing, and it
-                // does not create it itself.
-                val cacheDir = modelStore.engineCacheDir
-                val cacheReady = cacheDir.isDirectory || cacheDir.mkdirs()
-                Log.i(
-                    TAG,
-                    "cacheDir=${cacheDir.absolutePath} ready=$cacheReady " +
-                        "exists=${cacheDir.exists()} writable=${cacheDir.canWrite()}",
-                )
-                val config = EngineConfig(
-                    modelPath = modelStore.fileFor(model).absolutePath,
-                    backend = backendPreference.toBackend(),
-                    // Cap the runtime context (plan §5: 2048 by default, 4096 only when the
-                    // user enables bigger-context mode on a larger device) even for models
-                    // that advertise more: the chat trims history to the last 6 turns, and a
-                    // smaller KV cache keeps memory/latency safe on 6 GB devices.
-                    maxNumTokens = contextCap,
-                    cacheDir = cacheDir.absolutePath,
-                )
-                val newEngine = Engine(config)
                 newEngine.initialize()
-
-                synchronized(stateLock) {
-                    engine = newEngine
-                    loadedModelId = model.id
-                    loadedContextCap = contextCap
-                    loadedBackend = backendPreference
-                }
-                EngineState.Ready(
-                    modelId = model.id,
-                    loadMillis = System.currentTimeMillis() - started,
-                    backend = backendPreference,
-                ).also { _state.value = it }
             } catch (e: Throwable) {
-                Log.e(TAG, "Engine failed to load ${model.id}", e)
-                unloadLocked()
-                EngineState.Error(e.message ?: e::class.java.simpleName).also { _state.value = it }
+                runCatching { newEngine.close() }
+                throw e
             }
+
+            synchronized(stateLock) {
+                engine = newEngine
+                loadedModelId = model.id
+                loadedContextCap = contextCap
+                loadedBackend = backendPreference
+            }
+            EngineState.Ready(
+                modelId = model.id,
+                loadMillis = System.currentTimeMillis() - started,
+                backend = backendPreference,
+            ).also { _state.value = it }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            unloadLocked()
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Engine failed to load ${model.id}", e)
+            unloadLocked()
+            EngineState.Error(e.message ?: e::class.java.simpleName).also { _state.value = it }
         }
     }
 
@@ -181,76 +176,73 @@ class LocalLlmEngine @Inject constructor(
         // thinking is off unless a caller asks for it.
         enableThinking: Boolean = false,
         temperature: Double = 0.3,
+        expectedModelId: String? = (state.value as? EngineState.Ready)?.modelId,
     ): Flow<GenerationChunk> = flow {
         val safeQuestion = question.take(MAX_QUESTION_CHARS)
-        generationMutex.withLock {
-        val eng = synchronized(stateLock) { engine } ?: throw IllegalStateException("Model is not loaded")
-        val safeSystem = systemInstruction.take(MAX_SYSTEM_CHARS)
-        val conversation = eng.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(safeSystem),
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature),
-                maxOutputToken = maxOutputTokens,
-                thinkingConfig = ThinkingConfig(
-                    enableThinking = enableThinking,
-                    thinkingTokenBudget = if (enableThinking) -1 else 0,
+        sessions.generate(expectedModelId, { loadedModelId }) {
+            val eng = synchronized(stateLock) { engine } ?: throw IllegalStateException("Model is not loaded")
+            val safeSystem = systemInstruction.take(MAX_SYSTEM_CHARS)
+            val conversation = eng.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(safeSystem),
+                    samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature),
+                    maxOutputToken = maxOutputTokens,
+                    thinkingConfig = ThinkingConfig(
+                        enableThinking = enableThinking,
+                        thinkingTokenBudget = if (enableThinking) -1 else 0,
+                    ),
                 ),
-            ),
-        )
-        synchronized(stateLock) { activeConversation = conversation }
-        var completed = false
-        try {
-            var accumulated = ""
-            var seen = 0
-            conversation.sendMessageAsync(safeQuestion).collect { message ->
-                currentCoroutineContext().ensureActive()
-                if (seen++ % 16 == 0) {
-                    Log.d(
-                        TAG,
-                        "msg role=${message.role} parts=${message.contents.contents.size} " +
-                            "tools=${message.toolCalls.size}",
-                    )
-                }
-                val text = message.text()
-                if (text.isEmpty()) return@collect
+            )
+            synchronized(stateLock) { activeConversation = conversation }
+            var completed = false
+            try {
+                var accumulated = ""
+                var seen = 0
+                conversation.sendMessageAsync(safeQuestion).collect { message ->
+                    currentCoroutineContext().ensureActive()
+                    if (seen++ % 16 == 0) {
+                        Log.d(
+                            TAG,
+                            "msg role=${message.role} parts=${message.contents.contents.size} " +
+                                "tools=${message.toolCalls.size}",
+                        )
+                    }
+                    val text = message.text()
+                    if (text.isEmpty()) return@collect
 
-                val previous = accumulated
-                val delta = when {
-                    text == previous -> ""
-                    text.startsWith(previous) -> text.substring(previous.length)
-                    else -> text
+                    val previous = accumulated
+                    val delta = when {
+                        text == previous -> ""
+                        text.startsWith(previous) -> text.substring(previous.length)
+                        else -> text
+                    }
+                    accumulated = if (text.startsWith(previous)) text else previous + text
+                    if (delta.isNotEmpty()) emit(GenerationChunk(delta = delta, full = accumulated))
                 }
-                accumulated = if (text.startsWith(previous)) text else previous + text
-                if (delta.isNotEmpty()) emit(GenerationChunk(delta = delta, full = accumulated))
+                completed = true
+            } finally {
+                synchronized(stateLock) {
+                    if (activeConversation === conversation) activeConversation = null
+                }
+                // Incomplete (cancel / timeout / Stop): cancel the native generation
+                // BEFORE closing, otherwise close races a live generation in JNI.
+                if (!completed) runCatching { conversation.cancelProcess() }
+                runCatching { conversation.close() }
             }
-            completed = true
-        } finally {
-            synchronized(stateLock) {
-                if (activeConversation === conversation) activeConversation = null
-            }
-            // Incomplete (cancel / timeout / Stop): cancel the native generation
-            // BEFORE closing, otherwise close races a live generation in JNI.
-            if (!completed) runCatching { conversation.cancelProcess() }
-            runCatching { conversation.close() }
-        }
         }
     }.flowOn(Dispatchers.Default)
 
-    fun cancel() {
-        val conversation = synchronized(stateLock) { activeConversation }
-        runCatching { conversation?.cancelProcess() }
+    suspend fun unload() = withContext(Dispatchers.Default) {
+        // Only an explicit unload interrupts other clients. The collecting
+        // coroutine owns close(), including cancellation and timeout paths.
+        synchronized(stateLock) { activeConversation }?.let { runCatching { it.cancelProcess() } }
+        sessions.exclusive { unloadLocked() }
     }
 
-    suspend fun unload() {
-        lifecycleLock.withLock { unloadLocked() }
-    }
-
-    // Caller must hold lifecycleLock (load path) or go through unload().
+    // Caller holds the exclusive session slot.
     private fun unloadLocked() {
-        val conversationToCancel: Conversation?
         val engineToClose: Engine?
         synchronized(stateLock) {
-            conversationToCancel = activeConversation
             engineToClose = engine
             activeConversation = null
             engine = null
@@ -258,12 +250,8 @@ class LocalLlmEngine @Inject constructor(
             loadedContextCap = 0
             loadedBackend = null
         }
-        // Cancel first so an in-flight generation unwinds before the native engine
-        // closes under it.
-        runCatching { conversationToCancel?.cancelProcess() }
-        runCatching { conversationToCancel?.close() }
         runCatching { engineToClose?.close() }
-        if (_state.value !is EngineState.Error) _state.value = EngineState.Idle
+        _state.value = EngineState.Idle
     }
 
     private fun Message.text(): String = contents.contents
