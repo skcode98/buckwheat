@@ -3,13 +3,16 @@ package com.danilkinkin.buckwheat.agent.settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,13 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
@@ -46,8 +48,10 @@ import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.model.LocalModel
 import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 
 const val LOCAL_AI_SETTINGS_SHEET = "local_ai_settings"
 
@@ -86,17 +90,13 @@ fun LocalAiSettingsSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = navigationBarHeight)
         ) {
-            Text(
-                text = stringResource(R.string.local_ai_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(24.dp),
-            )
+            SheetHeading(stringResource(R.string.local_ai_title))
 
             if (!state.deviceSupported) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.local_ai_device_unsupported),
@@ -150,7 +150,7 @@ fun LocalAiSettingsSheet(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 6.dp),
                 ) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -216,7 +216,7 @@ fun LocalAiSettingsSheet(
 
             OutlinedButton(
                 onClick = { safPicker.launch(arrayOf("*/*")) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp),
             ) {
                 Text(stringResource(R.string.local_ai_pick_model))
             }
@@ -227,7 +227,7 @@ fun LocalAiSettingsSheet(
                     text = downloadError.message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp),
                 )
             }
 
@@ -235,8 +235,9 @@ fun LocalAiSettingsSheet(
             // Hugging Face read token unlocks them; it never leaves this phone except
             // as the Authorization header to huggingface.co itself.
             SectionTitle(stringResource(R.string.hf_token_title))
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+            Column(Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 4.dp)) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = hfTokenText,
                     onValueChange = { hfTokenText = it },
                     label = { Text(stringResource(R.string.hf_token_hint)) },
@@ -287,12 +288,17 @@ fun LocalAiSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.selectBackend(backend) }
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                        .selectable(
+                            selected = state.backend == backend,
+                            role = Role.RadioButton,
+                            onClick = { viewModel.selectBackend(backend) },
+                        )
+                        .padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 4.dp),
                 ) {
                     RadioButton(
                         selected = state.backend == backend,
-                        onClick = { viewModel.selectBackend(backend) },
+                        onClick = null,
+                        modifier = Modifier.padding(12.dp),
                     )
                     Text(
                         text = when (backend) {
@@ -341,7 +347,7 @@ fun LocalAiSettingsSheet(
             Text(
                 text = stringResource(R.string.local_ai_storage, formatBytes(state.installedBytes)),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp),
             )
 
             if (state.installedBytes > 0) {
@@ -353,12 +359,12 @@ fun LocalAiSettingsSheet(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 4.dp),
+                            .padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 4.dp),
                     )
                 }
             }
 
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp)) {
                 Button(
                     onClick = {
                         appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
@@ -371,7 +377,7 @@ fun LocalAiSettingsSheet(
                     onClick = { confirmDeleteChats = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.local_ai_delete_all_chats))
+                    Text(stringResource(R.string.local_ai_delete_all_chats), color = MaterialTheme.colorScheme.error)
                 }
                 TextButton(
                     onClick = { confirmDeleteAll = true },
@@ -387,7 +393,7 @@ fun LocalAiSettingsSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.local_ai_disclaimer),
@@ -403,7 +409,7 @@ fun LocalAiSettingsSheet(
             onDismissRequest = { licenseCandidate = null },
             title = { Text(stringResource(R.string.local_ai_license_title)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("${model.displayName} is distributed under ${model.licenseName}. ${model.licenseUrl}")
                     if (model.requiresLicenseAcceptance) {
                         Text(
@@ -522,7 +528,7 @@ private fun SectionTitle(title: String) {
         text = title,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = LocalAppearance.current.spacing.gutter, top = 20.dp, bottom = 4.dp),
     )
 }
 
@@ -533,18 +539,22 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = LocalAppearance.current.spacing.gap),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(checked = checked, onCheckedChange = null)
         }
         Text(
             text = description,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )

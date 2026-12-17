@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.BuildConfig
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
@@ -226,6 +227,9 @@ fun Settings(
                 }
 
                 Group(R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment) { showAll ->
+                    if (showAll || visible(stringResource(R.string.settings_ai_open), stringResource(R.string.local_ai_chat_title))) {
+                        OpenRow(R.drawable.ic_comment, R.string.settings_ai_open, AGENT_CHAT_SHEET)
+                    }
                     if (showAll || visible(stringResource(R.string.ai_intelligence_title))) {
                         AiIntelligenceSetting()
                     }

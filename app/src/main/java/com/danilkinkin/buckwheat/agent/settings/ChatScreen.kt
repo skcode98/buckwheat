@@ -8,13 +8,15 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +32,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
@@ -38,13 +45,12 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,11 +62,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -82,30 +87,28 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.UnavailableReason
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.base.EmptyState
-import com.danilkinkin.buckwheat.base.ProfileAvatar
-import com.danilkinkin.buckwheat.di.SettingsRepository
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
-import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
+import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.di.SettingsRepository
 import kotlinx.coroutines.launch
 
 const val AGENT_CHAT_SHEET = "agent_chat"
@@ -123,7 +126,6 @@ fun AgentChatSheet(
     val archivedConversations by viewModel.archivedConversations.collectAsState()
     val selectedId by viewModel.selectedConversationId.collectAsState()
     val messages by viewModel.messages.collectAsState()
-    val allMessages by viewModel.messages.collectAsState()
     val artifactsByMessage by viewModel.artifactsByMessage.collectAsState()
     val streaming by viewModel.streaming.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
@@ -274,7 +276,13 @@ fun AgentChatSheet(
                 )
             },
         ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).imePadding()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp),
+        ) {
             val chatTitle = conversations.firstOrNull { it.id == selectedId }?.title
                 ?: archivedConversations.firstOrNull { it.id == selectedId }?.title
                 ?: stringResource(R.string.local_ai_chat_title)
@@ -286,48 +294,11 @@ fun AgentChatSheet(
                 engineState is EngineState.Error -> stringResource(R.string.chat_model_unavailable)
                 else -> stringResource(R.string.local_ai_model_ready)
             }
-            CenterAlignedTopAppBar(
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = chatTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.padding(top = 3.dp),
-                        ) {
-                            Text(
-                                text = pillText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(
-                            Icons.Filled.Menu,
-                            contentDescription = stringResource(R.string.local_ai_chats),
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::createConversation) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.local_ai_new_chat),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
+            ChatHeader(
+                chatTitle = chatTitle,
+                pillText = pillText,
+                onMenu = { scope.launch { drawerState.open() } },
+                onNewChat = viewModel::createConversation,
             )
 
             val modelBanner = when {
@@ -343,7 +314,11 @@ fun AgentChatSheet(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Column(
+                        Modifier.heightIn(max = 112.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
                         Text(
                             text = modelBanner,
                             style = MaterialTheme.typography.bodySmall,
@@ -356,11 +331,13 @@ fun AgentChatSheet(
                 }
             }
 
-            if (allMessages.isEmpty() && !isGenerating) {
+            if (messages.isEmpty() && !isGenerating) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     EmptyState(
@@ -368,10 +345,9 @@ fun AgentChatSheet(
                         headline = stringResource(R.string.local_ai_chat_empty_headline),
                         description = stringResource(R.string.local_ai_chat_empty),
                         content = {
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
                                 listOf(
                                     R.string.chat_suggestion_money,
@@ -402,10 +378,9 @@ fun AgentChatSheet(
                     state = listState,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .heightIn(min = 180.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalAppearance.current.spacing.gutter),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                 ) {
                     items(messages, key = { it.id }) { message ->
                         val chartSpecJson = artifactsByMessage[message.id].orEmpty()
@@ -435,7 +410,7 @@ fun AgentChatSheet(
                     if (showStreaming) {
                         item(key = "streaming") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator()
+                                CircularProgressIndicator(modifier = Modifier.size(32.dp))
                                 Text(
                                     text = streaming.text.ifBlank { "…" },
                                     style = MaterialTheme.typography.bodyMedium,
@@ -515,16 +490,22 @@ fun AgentChatSheet(
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
+                    .padding(top = 8.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(4.dp),
                 ) {
                     TextField(
                         value = input,
                         onValueChange = { input = it },
-                        placeholder = { Text(stringResource(R.string.local_ai_chat_hint)) },
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.local_ai_chat_hint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
@@ -584,6 +565,9 @@ fun AgentChatSheet(
             title = { Text(stringResource(R.string.local_ai_menu_rename)) },
             text = {
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    singleLine = true,
                     value = renameText,
                     onValueChange = { renameText = it },
                 )
@@ -611,6 +595,50 @@ fun AgentChatSheet(
 // the conversation list (grouped Pinned / Recent — the DAO already sorts pinned
 // first), archived threads behind a toggle, and Year in review as a drawer
 // destination. Selecting a row closes the drawer (handled by callers).
+
+@Composable
+internal fun ChatHeader(
+    chatTitle: String,
+    pillText: String,
+    onMenu: () -> Unit,
+    onNewChat: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onMenu) {
+            Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.local_ai_chats))
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = chatTitle,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = CircleShape,
+                modifier = Modifier.padding(top = 2.dp),
+            ) {
+                Text(
+                    text = pillText,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                )
+            }
+        }
+        IconButton(onClick = onNewChat) {
+            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.local_ai_new_chat))
+        }
+    }
+}
 
 @Composable
 private fun DrawerSectionHeader(title: String) {
@@ -944,7 +972,7 @@ private fun ConversationDrawerRow(
 // turns are plain full-width text (no bubble) with the chart rendered inline in a
 // card under the text when the answer carries one.
 @Composable
-private fun MessageBubble(
+internal fun MessageBubble(
     message: AgentMessage,
     userName: String = "",
     chartSpecJson: String? = null,
@@ -975,7 +1003,7 @@ private fun MessageBubble(
             Spacer(Modifier.width(8.dp))
             ProfileAvatar(
                 name = userName,
-                size = 28.dp,
+                size = 32.dp,
                 initialsStyle = MaterialTheme.typography.labelLarge,
             )
         }
@@ -1002,31 +1030,31 @@ private fun MessageBubble(
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f).padding(top = 4.dp)) {
                 Text(
                     text = remember(message.content) { renderMarkdownLite(message.content) },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-        if (chartSpec != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .clickable(enabled = onChartClick != null) { onChartClick?.invoke() },
-            ) {
-                Box(Modifier.padding(12.dp)) {
-                    ChartSpecView(spec = chartSpec)
+                if (chartSpec != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clickable(enabled = onChartClick != null) { onChartClick?.invoke() },
+                    ) {
+                        Box(Modifier.padding(12.dp)) {
+                            ChartSpecView(spec = chartSpec)
+                        }
+                    }
                 }
-            }
-        }
-        if (onListen != null) {
-            TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
-                Text(stringResource(R.string.local_ai_listen))
-            }
-        }
+                if (onListen != null) {
+                    TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(stringResource(R.string.local_ai_listen))
+                    }
+                }
             }
         }
     }
@@ -1118,24 +1146,27 @@ private fun PendingDraftCard(
                     label = { Text(stringResource(R.string.local_ai_draft_income)) },
                 )
             }
-            Row(Modifier.padding(top = 8.dp)) {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = draft.amount,
                     onValueChange = { onChange(draft.copy(amount = it)) },
                     label = { Text(stringResource(R.string.local_ai_draft_amount)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = draft.date,
                     onValueChange = { onChange(draft.copy(date = it)) },
                     label = { Text(stringResource(R.string.local_ai_draft_date)) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
                 value = draft.comment,
                 onValueChange = { onChange(draft.copy(comment = it)) },
                 label = { Text(stringResource(R.string.local_ai_draft_comment)) },
