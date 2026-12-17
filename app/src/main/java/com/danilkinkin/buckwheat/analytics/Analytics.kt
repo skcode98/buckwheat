@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -40,24 +39,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.categoriesChart.CategoriesChartCard
+import com.danilkinkin.buckwheat.analytics.categoriesChart.SpendCategoriesCard
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
-import com.danilkinkin.buckwheat.data.entities.TransactionType
-import java.math.BigDecimal
-import java.util.*
-import com.danilkinkin.buckwheat.analytics.categoriesChart.CategoriesChartCard
-import com.danilkinkin.buckwheat.analytics.categoriesChart.SpendCategoriesCard
 import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
+import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryCapsViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.util.countDaysToToday
 import com.danilkinkin.buckwheat.wallet.DaysLeftCard
 import com.danilkinkin.buckwheat.wallet.rememberExportCSV
+import java.math.BigDecimal
+import java.util.*
 
 const val ANALYTICS_SHEET = "finishPeriod"
 
@@ -119,6 +120,7 @@ fun Analytics(
 
 
 
+    val spacing = LocalAppearance.current.spacing
     val navigationBarHeight =
         LocalWindowInsets.current.calculateBottomPadding().coerceAtLeast(16.dp)
 
@@ -133,7 +135,7 @@ fun Analytics(
                 modifier = Modifier.verticalScroll(scrollState)
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = spacing.gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (periodFinished) {
@@ -150,7 +152,7 @@ fun Analytics(
                             finishDate = finishPeriodDate,
                             actualFinishDate = finishPeriodActualDate,
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(spacing.gutter))
                         if (spends.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
@@ -158,7 +160,7 @@ fun Analytics(
                                     .height(IntrinsicSize.Min),
                             ) {
                                 RestAndSpentBudgetCard(modifier = Modifier.weight(1f))
-                                Spacer(modifier = Modifier.width(16.dp))
+                                Spacer(modifier = Modifier.width(spacing.gutter))
                                 if (periodFinished) {
                                     FillCircleStub()
                                 } else {
@@ -168,7 +170,7 @@ fun Analytics(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -182,7 +184,7 @@ fun Analytics(
                                     spends = spends,
                                     currency = currency,
                                 )
-                                Spacer(modifier = Modifier.width(16.dp))
+                                Spacer(modifier = Modifier.width(spacing.gutter))
                                 MinMaxSpentCard(
                                     modifier = Modifier
                                         .weight(1f)
@@ -192,13 +194,13 @@ fun Analytics(
                                     currency = currency,
                                 )
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter))
                             SpendsCountCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 count = spends.size,
                             )
                             if (!afterMigrationToTransactions.value) {
-                                Spacer(modifier = Modifier.height(36.dp))
+                                Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
                                 if (finishPeriodDate != null) {
                                     SpendsCalendar(
                                         modifier = Modifier.zIndex(-1f),
@@ -220,7 +222,7 @@ fun Analytics(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(36.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
                             SpendCategoriesCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 spends = spends,
@@ -237,13 +239,13 @@ fun Analytics(
                                     )
                                 },
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter))
                             CategoriesChartCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 spends = spends,
                                 currency = currency,
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter))
                             if (finishPeriodDate != null) {
                                 SpendsTrendCard(
                                     modifier = Modifier.fillMaxWidth(),
@@ -253,7 +255,7 @@ fun Analytics(
                                     currency = currency,
                                     periods = budgetPeriods,
                                 )
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(spacing.gutter))
                                 SpendsWeekdayCard(
                                     modifier = Modifier.fillMaxWidth(),
                                     spends = spends,
@@ -261,9 +263,8 @@ fun Analytics(
                                     finishDate = finishPeriodDate!!,
                                     currency = currency,
                                 )
-                                Spacer(modifier = Modifier.height(16.dp))
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter))
                             CompareToLastPeriodCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 currentSpent = currentSpent,
@@ -272,7 +273,7 @@ fun Analytics(
                                 elapsedDays = elapsedDays,
                                 currency = currency,
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(spacing.gutter))
                         }
                     }
                 }
@@ -291,7 +292,7 @@ fun Analytics(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = spacing.gutter, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
@@ -332,7 +333,7 @@ fun Analytics(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(spacing.gutter))
                 }
 
                 if (periodFinished) {
@@ -355,7 +356,7 @@ fun Analytics(
                 Button(modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(60.dp)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = spacing.gutter),
                     onClick = {
                         onCreateNewPeriod()
                         onClose()

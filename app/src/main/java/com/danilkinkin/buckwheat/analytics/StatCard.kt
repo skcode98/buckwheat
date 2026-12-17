@@ -1,7 +1,6 @@
 package com.danilkinkin.buckwheat.analytics
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +12,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 @Composable
 fun StatCard(
@@ -29,7 +29,7 @@ fun StatCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = featureCardShape,
         colors = colors,
     ) {
         val textColor = LocalContentColor.current
@@ -54,9 +54,10 @@ fun StatCard(
             ) {
                 Text(
                     text = value,
-                    style = valueFontStyle,
+                    style = valueFontStyle.copy(fontFeatureSettings = "tnum"),
                     fontSize = valueFontSize,
                     overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
                     softWrap = false,
                     lineHeight = TextUnit(1.2f, TextUnitType.Em),
                 )
