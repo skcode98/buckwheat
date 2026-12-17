@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.statementimport
 
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -79,21 +81,11 @@ fun StatementImportSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.statement_import_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.statement_import_title))
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
+                    .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
                 val current = state
                 if (current == null) {
@@ -165,7 +157,7 @@ fun StatementImportSheet(
                             current.rows.size,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -180,7 +172,7 @@ fun StatementImportSheet(
                             Text(
                                 text = stringResource(R.string.statement_import_spends_only_desc),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
@@ -193,7 +185,7 @@ fun StatementImportSheet(
                         Text(
                             text = stringResource(R.string.statement_import_mapping_pdf_note),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else if ((current.sourceTable != null || current.sheetTables != null) && current.currentMapping != null) {
                         ColumnMappingSection(
@@ -206,7 +198,7 @@ fun StatementImportSheet(
                     Text(
                         text = stringResource(R.string.statement_import_preview_note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
                     current.rows.take(PREVIEW_ROW_LIMIT).forEachIndexed { index, row ->
@@ -259,7 +251,7 @@ fun StatementImportSheet(
                                 current.rows.size - PREVIEW_ROW_LIMIT,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.height(16.dp))

@@ -25,11 +25,11 @@ fun TextRow(
     endCaption: String? = null,
     iconInset: Boolean = true,
     text: String,
-    wrapMainText: Boolean = false,
+    wrapMainText: Boolean = true,
     description: String? = null,
     denseDescriptionOffset: Boolean = true,
-    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
-    descriptionTextStyle: TextStyle = MaterialTheme.typography.bodySmall
+    textStyle: TextStyle = MaterialTheme.typography.titleMedium,
+    descriptionTextStyle: TextStyle = MaterialTheme.typography.bodyMedium
         .copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
 ) {
     ListItem(
@@ -58,14 +58,14 @@ fun TextRow(
                 {
                     if (iconTint == null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.size(40.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     painter = icon,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                 )

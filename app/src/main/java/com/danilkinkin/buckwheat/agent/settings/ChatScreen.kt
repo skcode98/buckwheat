@@ -404,7 +404,8 @@ fun AgentChatSheet(
                         .weight(1f)
                         .fillMaxWidth()
                         .heightIn(min = 180.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {
                     items(messages, key = { it.id }) { message ->
                         val chartSpecJson = artifactsByMessage[message.id].orEmpty()
@@ -510,15 +511,15 @@ fun AgentChatSheet(
             }
 
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     TextField(
                         value = input,
@@ -616,7 +617,7 @@ private fun DrawerSectionHeader(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
     )
 }
@@ -963,7 +964,7 @@ private fun MessageBubble(
                 shape = RoundedCornerShape(
                     topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp,
                 ),
-                modifier = Modifier.widthIn(max = 320.dp),
+                modifier = Modifier.weight(1f, fill = false).widthIn(max = 320.dp),
             ) {
                 Text(
                     text = message.content,
@@ -1009,7 +1010,7 @@ private fun MessageBubble(
                 )
         if (chartSpec != null) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1093,7 +1094,7 @@ private fun PendingDraftCard(
     onCancel: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     ) {

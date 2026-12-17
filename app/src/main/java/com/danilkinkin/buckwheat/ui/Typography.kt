@@ -27,11 +27,13 @@ fun typography(context: Context): Typography {
 
     return Typography(
         displayLarge = TextStyle(
+            fontFeatureSettings = "tnum",
             fontFamily = getFont(700),
             fontSize = 57.sp,
             lineHeight = 64.sp,
         ),
         displayMedium = TextStyle(
+            fontFeatureSettings = "tnum",
             fontFamily = getFont(750),
             fontSize = 45.sp,
             lineHeight = 52.sp,
@@ -57,11 +59,13 @@ fun typography(context: Context): Typography {
             lineHeight = 32.sp,
         ),
         titleLarge = TextStyle(
+            fontFeatureSettings = "tnum",
             fontFamily = getFont(650),
             fontSize = 22.sp,
             lineHeight = 28.sp,
         ),
         titleMedium = TextStyle(
+            fontFeatureSettings = "tnum",
             fontFamily = getFont(600),
             fontSize = 16.sp,
             lineHeight = 24.sp,

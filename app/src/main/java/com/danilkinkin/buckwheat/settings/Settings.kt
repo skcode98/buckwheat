@@ -1,4 +1,4 @@
-﻿package com.danilkinkin.buckwheat.settings
+package com.danilkinkin.buckwheat.settings
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.background
@@ -65,13 +65,13 @@ private fun SettingsSection(title: String, icon: Painter? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
+            .padding(start = 16.dp, top = 24.dp, end = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -88,7 +88,7 @@ private fun SettingsSection(title: String, icon: Painter? = null) {
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = if (icon == null) 0.dp else 12.dp),
+            modifier = Modifier.padding(start = if (icon == null) 0.dp else 16.dp),
         )
     }
 }
@@ -128,7 +128,7 @@ fun Settings(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             ) {
                 Text(
                     text = stringResource(R.string.settings_title),
@@ -146,7 +146,7 @@ fun Settings(
                     onValueChange = { settingsQuery = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = MaterialTheme.shapes.large,
                     placeholder = { Text(stringResource(R.string.settings_search_hint)) },
                     leadingIcon = {
@@ -163,11 +163,11 @@ fun Settings(
                     SettingsSection(stringResource(R.string.settings_profile_title))
                     val headerName = (profileDraft ?: profileName).trim()
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 4.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         Column(
                             modifier = Modifier
@@ -248,12 +248,12 @@ fun Settings(
                     TextRow(icon = painterResource(R.drawable.ic_analytics), text = stringResource(R.string.past_periods_title), endIcon = painterResource(R.drawable.ic_arrow_right), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(PAST_PERIODS_SHEET)) })
                 }
                 if (visible(stringResource(R.string.multi_account_title))) {
-                    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = stringResource(R.string.multi_account_title), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             Switch(checked = multiAccountEnabled, onCheckedChange = { spendsViewModel.setMultiAccountEnabled(it) })
                         }
-                        Text(text = stringResource(R.string.multi_account_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                        Text(text = stringResource(R.string.multi_account_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 if (multiAccountEnabled && visible(stringResource(R.string.accounts_title))) {

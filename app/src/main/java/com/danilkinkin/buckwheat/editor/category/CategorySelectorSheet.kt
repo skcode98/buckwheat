@@ -1,19 +1,17 @@
 package com.danilkinkin.buckwheat.editor.category
 
-import androidx.compose.foundation.layout.Box
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -62,17 +60,7 @@ fun CategorySelectorSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.category_selector_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.category_selector_title))
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())

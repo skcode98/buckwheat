@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,22 +46,12 @@ fun TagsManagementSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.tags_management_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.tags_management_title))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
@@ -98,7 +90,7 @@ fun TagsManagementSheet(
                 modifier = Modifier
                     .weight(1f)
                     .padding(bottom = navigationBarHeight),
-                contentPadding = PaddingValues(horizontal = 24.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
                 items(tags, key = { "${it.id}_${it.name}" }) { tag ->
                     if (tag.id != null && editingId == tag.id) {

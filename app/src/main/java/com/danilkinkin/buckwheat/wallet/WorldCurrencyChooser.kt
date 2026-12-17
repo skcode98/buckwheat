@@ -111,14 +111,14 @@ fun WorldCurrencyChooserContent(
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier
             .widthIn(max = 500.dp)
-            .padding(36.dp)
+            .padding(horizontal = 16.dp, vertical = 24.dp)
             .imePadding()
     ) {
         Column {
             Text(
                 text = stringResource(R.string.select_currency_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(24.dp)
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(16.dp)
             )
             val containerColor = combineColors(
                 MaterialTheme.colorScheme.surface,
@@ -135,12 +135,12 @@ fun WorldCurrencyChooserContent(
                     Text(
                         text = stringResource(R.string.search_currency_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 leadingIcon = {
                     Icon(
-                        modifier = Modifier.padding(start = 24.dp, end = 8.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp),
                         painter = painterResource(R.drawable.ic_search),
                         contentDescription = null,
                     )
@@ -260,7 +260,7 @@ private fun LazyListScope.itemsCurrency(
                     onValueChange = { onClick() },
                     role = Role.Checkbox
                 )
-                .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
             Text(
                 text = currency.displayName.titleCase(),

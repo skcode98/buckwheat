@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
-import androidx.compose.foundation.layout.Box
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,21 +82,11 @@ fun AiInsightSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.ai_insight_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.ai_insight_title))
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = navigationBarHeight)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -245,7 +236,7 @@ private fun ReportStatusCard(summary: SpendInsightSummary) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -356,7 +347,7 @@ private fun ReportNarrative(report: AiInsightUiState.Report) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

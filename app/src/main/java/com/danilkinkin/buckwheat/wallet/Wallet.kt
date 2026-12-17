@@ -161,10 +161,10 @@ fun Wallet(
                     onClick = { showAccountPicker = true },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                 ) {
                     Row(
@@ -203,7 +203,7 @@ fun Wallet(
                                     activeAccount.currencyCode.takeIf { it.isNotBlank() }
                                         ?.let { ExtendCurrency.getInstance(it) } ?: currency,
                                 ),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -263,7 +263,7 @@ fun Wallet(
                                                 account.currencyCode.takeIf { it.isNotBlank() }
                                                     ?.let { ExtendCurrency.getInstance(it) } ?: currency,
                                             ),
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     },

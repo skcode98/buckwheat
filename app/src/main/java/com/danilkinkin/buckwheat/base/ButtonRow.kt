@@ -19,7 +19,7 @@ fun ButtonRow(
     iconInset: Boolean = true,
     endIcon: Painter? = null,
     text: String,
-    wrapMainText: Boolean = false,
+    wrapMainText: Boolean = true,
     description: String? = null,
     denseDescriptionOffset: Boolean = true,
     onClick: () -> Unit,
@@ -32,6 +32,7 @@ fun ButtonRow(
         modifier
             .clickable(
                 interactionSource = interactionSource,
+                role = androidx.compose.ui.semantics.Role.Button,
                 indication = ripple()
             ) { onClick.invoke() },
         icon = icon,

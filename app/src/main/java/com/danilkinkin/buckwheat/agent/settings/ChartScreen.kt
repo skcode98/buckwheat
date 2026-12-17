@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -60,11 +61,11 @@ fun LocalAiChartSheet(specJson: String?) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp)
+                .padding(16.dp)
         ) {
             Text(
                 text = stringResource(R.string.local_ai_chart_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 
@@ -76,7 +77,10 @@ fun LocalAiChartSheet(specJson: String?) {
                 return@Column
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 val currentKind = kindOverride ?: ChartKind.from(spec.kind) ?: ChartKind.TABLE
                 ChartKind.entries.forEach { kind ->
                     FilterChip(

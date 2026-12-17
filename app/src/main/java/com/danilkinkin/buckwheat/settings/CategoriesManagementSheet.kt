@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -50,22 +52,12 @@ fun CategoriesManagementSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.categories_management_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.categories_management_title))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 EmojiPicker(
                     selected = newCategoryEmoji,
@@ -114,7 +106,7 @@ fun CategoriesManagementSheet(
                 modifier = Modifier
                     .weight(1f)
                     .padding(bottom = navigationBarHeight),
-                contentPadding = PaddingValues(horizontal = 24.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
                 items(categories, key = { "${it.id}_${it.name}" }) { item ->
                     val isBuiltIn = item.id == null && SpendCategory.fromStored(item.name) != null
@@ -198,7 +190,7 @@ private fun CategoryItemRow(
             Text(
                 text = stringResource(R.string.categories_management_builtin),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(12.dp))
         } else {

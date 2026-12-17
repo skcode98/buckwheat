@@ -72,7 +72,7 @@ fun Onboarding(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ProfileAvatar(
@@ -101,7 +101,7 @@ fun Onboarding(
             }
             Spacer(Modifier.height(24.dp))
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -133,7 +133,7 @@ fun Onboarding(
             }
             Spacer(Modifier.height(24.dp))
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -159,8 +159,49 @@ fun Onboarding(
                 }
             }
             Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = {
+                    saveNameThen {
+                        onSetBudget()
+                        onClose()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.set_period_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_forward),
+                        contentDescription = null,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DescriptionButton(
+                title = { Text(stringResource(R.string.onboarding_restore_title)) },
+                description = { Text(stringResource(R.string.onboarding_restore_description)) },
+                icon = painterResource(R.drawable.ic_file_download),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                onClick = {
+                    saveNameThen(launchRestore)
+                },
+            )
+            Spacer(Modifier.height(20.dp))
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -187,7 +228,7 @@ fun Onboarding(
                         }
                         Text(
                             text = stringResource(R.string.onboarding_optional_capture),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 12.dp),
                         )
@@ -210,54 +251,13 @@ fun Onboarding(
                         }
                         Text(
                             text = stringResource(R.string.onboarding_optional_ai),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 12.dp),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = {
-                    saveNameThen {
-                        onSetBudget()
-                        onClose()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                contentPadding = PaddingValues(horizontal = 24.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.set_period_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_forward),
-                        contentDescription = null,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            DescriptionButton(
-                title = { Text(stringResource(R.string.onboarding_restore_title)) },
-                description = { Text(stringResource(R.string.onboarding_restore_description)) },
-                icon = painterResource(R.drawable.ic_file_download),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                ),
-                onClick = {
-                    saveNameThen(launchRestore)
-                },
-            )
         }
     }
 }

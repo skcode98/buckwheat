@@ -112,13 +112,13 @@ fun RecalcBudget(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(24.dp))
                     Text(
                         text = stringResource(R.string.new_day_title),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(24.dp))
@@ -128,7 +128,8 @@ fun RecalcBudget(
                             howMuchNotSpent,
                             currency = currency,
                         ),
-                        style = MaterialTheme.typography.displayLarge,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(24.dp))
@@ -145,7 +146,7 @@ fun RecalcBudget(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    Spacer(Modifier.height(48.dp))
+                    Spacer(Modifier.height(24.dp))
                 }
                 if (!isLastDay) {
                     ButtonRow(
@@ -171,7 +172,7 @@ fun RecalcBudget(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (isLastDay) {

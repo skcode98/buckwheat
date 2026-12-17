@@ -52,7 +52,11 @@ fun KeyboardButton(
     var minSizeFloat by remember { mutableStateOf(MAX_VALUE.toFloat()) }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed = interactionSource.collectIsPressedAsState()
-    val radius = animateDpAsState(targetValue = if (isPressed.value) 20.dp else minSize / 2)
+    val radius = animateDpAsState(targetValue = when {
+        isPressed.value -> 12.dp
+        type == KeyboardButtonType.DEFAULT -> 20.dp
+        else -> minSize / 2
+    })
 
     val color = when (type) {
         KeyboardButtonType.DEFAULT -> colorButton
@@ -71,7 +75,7 @@ fun KeyboardButton(
     }
 
     Surface(
-        tonalElevation = 10.dp,
+        tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned {
@@ -95,6 +99,7 @@ fun KeyboardButton(
                     },
                 )
                 .combinedClickable(
+                    role = androidx.compose.ui.semantics.Role.Button,
                     interactionSource = interactionSource,
                     indication = ripple(),
                     onClick = { onClick.invoke() },

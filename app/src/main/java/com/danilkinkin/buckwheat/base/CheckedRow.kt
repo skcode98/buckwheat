@@ -33,9 +33,11 @@ fun CheckedRow(
         iconTint = MaterialTheme.colorScheme.primary,
         text = text,
         description = description,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
+        textStyle = if (checked) {
+            MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary)
+        } else {
+            MaterialTheme.typography.bodyLarge
+        },
         endContent = endContent,
         endCaption = endCaption,
     )

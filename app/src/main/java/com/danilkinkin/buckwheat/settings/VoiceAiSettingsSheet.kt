@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -132,17 +134,7 @@ fun VoiceAiSettingsSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.ai_engine_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.ai_engine_title))
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
@@ -173,7 +165,7 @@ fun VoiceAiSettingsSheet(
                 Text(
                     text = stringResource(R.string.voice_ai_fallback_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
             }
@@ -206,7 +198,7 @@ private fun AiBackendCard(
                     Text(
                         text = stringResource(R.string.ai_backend_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 AiTestDot(
@@ -291,7 +283,7 @@ private fun AiTestDot(
                 painter = painterResource(R.drawable.ic_apply),
                 contentDescription = stringResource(R.string.voice_ai_test_connection),
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -329,7 +321,7 @@ private fun CategoryAutoAssignSetting(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 16.dp),
     ) {
         Row(
             modifier = Modifier
@@ -375,7 +367,7 @@ private fun CategoryAutoAssignSetting(
         Text(
             text = stringResource(R.string.category_auto_run_description),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 80.dp, end = 8.dp, bottom = 8.dp),
         )
         when {
@@ -391,7 +383,7 @@ private fun CategoryAutoAssignSetting(
                 Text(
                     text = stringResource(R.string.category_auto_pending, uncategorizedCount),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 80.dp, end = 8.dp, bottom = 8.dp),
                 )
             }

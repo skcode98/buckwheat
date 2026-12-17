@@ -199,7 +199,7 @@ fun BudgetConstructor(
             visualTransformation = visualTransformationAsCurrency(
                 context,
                 currency = ExtendCurrency.none(),
-                hintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                hintColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Decimal,
@@ -216,13 +216,13 @@ fun BudgetConstructor(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
                         shape = MaterialTheme.shapes.extraLarge,
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 40.dp),
+                                .padding(horizontal = 16.dp, vertical = 28.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (!isFocused && rawBudget.isEmpty()) {

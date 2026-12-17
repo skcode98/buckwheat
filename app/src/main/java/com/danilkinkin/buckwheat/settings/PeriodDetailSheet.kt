@@ -2,7 +2,7 @@ package com.danilkinkin.buckwheat.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
+import com.danilkinkin.buckwheat.base.SheetHeading
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -173,20 +173,10 @@ fun PeriodDetailSheet(
 
         Surface(
             modifier = Modifier.padding(top = localBottomSheetScrollState.topPadding),
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surface,
         ) {
             Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.period_detail_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                }
+                SheetHeading(stringResource(R.string.period_detail_title))
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
@@ -349,8 +339,8 @@ private fun PeriodBudgetEditor(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.period_budget_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!isEditing) {
                     Text(
@@ -431,8 +421,8 @@ private fun ArchivedTransactionItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = prettyDate(transaction.date),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (label.isNotEmpty()) {
                 Text(

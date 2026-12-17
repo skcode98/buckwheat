@@ -44,7 +44,6 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
@@ -59,11 +58,7 @@ import kotlin.math.absoluteValue
 val DayCardContainerColor: Color
     @Composable
     @ReadOnlyComposable
-    get() = combineColors(
-        MaterialTheme.colorScheme.surface,
-        MaterialTheme.colorScheme.surfaceVariant,
-        0.3f,
-    )
+    get() = MaterialTheme.colorScheme.surfaceContainerLow
 
 // History secondary-line label: plain account name, or "From → To" for transfers.
 // Hidden entirely in single-account mode (multi-account toggle off).
@@ -231,7 +226,7 @@ private fun DayCardHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -239,7 +234,7 @@ private fun DayCardHeader(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -247,7 +242,7 @@ private fun DayCardHeader(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = stringResource(R.string.total_per_day),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -262,7 +257,7 @@ private fun DayCardHeader(
             }
         }
         HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
     }

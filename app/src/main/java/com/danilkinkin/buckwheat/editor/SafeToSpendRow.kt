@@ -53,16 +53,16 @@ fun SafeTodayText(
     )
 
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+        color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.large,
     ) {
         Text(
             text = "${stringResource(R.string.safe_to_spend_label)} ${numberFormat(context, result.safeToday, currency)}",
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
         )
     }
 }

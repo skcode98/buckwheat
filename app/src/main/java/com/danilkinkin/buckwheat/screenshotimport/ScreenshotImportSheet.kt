@@ -1,10 +1,11 @@
 package com.danilkinkin.buckwheat.screenshotimport
 
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.core.content.FileProvider
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -180,22 +181,12 @@ fun ScreenshotImportSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.screenshot_import_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.screenshot_import_title))
 
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = navigationBarHeight),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -204,7 +195,7 @@ fun ScreenshotImportSheet(
                         Text(
                             text = stringResource(R.string.screenshot_import_description),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(
                             onClick = { pickImageLauncher.launch("image/*") },

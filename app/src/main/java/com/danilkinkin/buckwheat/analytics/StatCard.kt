@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.analytics
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,17 +19,17 @@ fun StatCard(
     modifier: Modifier = Modifier,
     value: String,
     label: String,
-    contentPadding: PaddingValues = PaddingValues(vertical = 16.dp, horizontal = 24.dp),
+    contentPadding: PaddingValues = PaddingValues(vertical = 16.dp, horizontal = 16.dp),
     colors: CardColors = CardDefaults.cardColors(),
     valueFontSize: TextUnit = MaterialTheme.typography.titleLarge.fontSize,
     valueFontStyle: TextStyle = MaterialTheme.typography.displayMedium,
-    labelFontStyle: TextStyle = MaterialTheme.typography.labelMedium,
+    labelFontStyle: TextStyle = MaterialTheme.typography.labelLarge,
     content: @Composable ColumnScope.() -> Unit = {},
     backdropContent: @Composable () -> Unit = {},
 ) {
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(24.dp),
         colors = colors,
     ) {
         val textColor = LocalContentColor.current
@@ -57,14 +58,14 @@ fun StatCard(
                     fontSize = valueFontSize,
                     overflow = TextOverflow.Ellipsis,
                     softWrap = false,
-                    lineHeight = TextUnit(0.2f, TextUnitType.Em)
+                    lineHeight = TextUnit(1.2f, TextUnitType.Em),
                 )
                 Text(
                     text = label,
                     style = labelFontStyle,
-                    color = textColor.copy(alpha = 0.6f),
+                    color = textColor.copy(alpha = 0.82f),
                     overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
+                    maxLines = 2,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -72,7 +73,7 @@ fun StatCard(
                     LocalContentColor provides textColor,
                 ) {
                     Column(
-                        //modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         content = content,
                     )
                 }

@@ -1,10 +1,11 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.base.SheetHeading
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,19 +36,10 @@ fun SearchHistorySheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.search_history_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.search_history_title))
 
             OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
@@ -80,6 +72,7 @@ fun SearchHistorySheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = minAmountText,
                     onValueChange = { minAmountText = it },
                     modifier = Modifier.weight(1f),
@@ -88,6 +81,7 @@ fun SearchHistorySheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = maxAmountText,
                     onValueChange = { maxAmountText = it },
                     modifier = Modifier.weight(1f),
