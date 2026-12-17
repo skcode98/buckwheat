@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -91,11 +93,17 @@ fun ScreenshotImportSheet(
     var currentIndex by remember { mutableIntStateOf(0) }
     var committedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ByteArray?>(null) }
+    var otherReading by remember { mutableStateOf<List<ScreenshotSpendDraft>>(emptyList()) }
     var showVision by remember { mutableStateOf(false) }
+    var directGoogle by remember { mutableStateOf(false) }
+    var geminiEnabled by remember { mutableStateOf(false) }
     var usedVision by remember { mutableStateOf(false) }
 
     fun resetToIdle() {
+        directGoogle = false
+        geminiEnabled = false
         preview = null
+        otherReading = emptyList()
         showVision = false
         usedVision = false
         stage = ImportStage.IDLE
@@ -123,6 +131,22 @@ fun ScreenshotImportSheet(
         }
     }
 
+    suspend fun readReceipt(uri: android.net.Uri) {
+        val (first, second, masked) = scanReceipt(context, uri, ::allowReceiptRow, ::allowReceiptPrice)
+        statusMessage = context.getString(R.string.screenshot_import_parsing)
+        val (outcome, alternate) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val initial = parseScreenshotDraftsLocally(first)
+            val enhanced = parseScreenshotDraftsLocally(second)
+            val chosen = if (initial.isEmpty() && enhanced.isNotEmpty()) second else first
+            val parsed = parseScreenshotSpendRecords(context, chosen)
+            val alternative = if (ocrReadingsDiffer(initial, enhanced)) enhanced else emptyList()
+            parsed to alternative
+        }
+        preview = masked
+        otherReading = alternate
+        handleParsed(outcome)
+    }
+
     val pickImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
@@ -132,15 +156,7 @@ fun ScreenshotImportSheet(
             statusMessage = context.getString(R.string.screenshot_import_extracting)
             errorMessage = null
             try {
-                val (text, masked) = scanReceipt(context, uri, ::allowReceiptRow)
-                preview = masked
-                if (normalizeOcrText(text).isBlank()) {
-                    stage = ImportStage.ERROR
-                    errorMessage = context.getString(R.string.screenshot_import_no_text)
-                } else {
-                    statusMessage = context.getString(R.string.screenshot_import_parsing)
-                    handleParsed(parseScreenshotSpendRecords(context, text))
-                }
+                readReceipt(uri)
             } catch (e: Exception) {
                 stage = ImportStage.ERROR
                 errorMessage = context.getString(R.string.screenshot_import_ocr_failed)
@@ -168,15 +184,7 @@ fun ScreenshotImportSheet(
             statusMessage = context.getString(R.string.screenshot_import_extracting)
             errorMessage = null
             try {
-                val (text, masked) = scanReceipt(context, uri, ::allowReceiptRow)
-                preview = masked
-                if (normalizeOcrText(text).isBlank()) {
-                    stage = ImportStage.ERROR
-                    errorMessage = context.getString(R.string.screenshot_import_no_text)
-                } else {
-                    statusMessage = context.getString(R.string.screenshot_import_parsing)
-                    handleParsed(parseScreenshotSpendRecords(context, text))
-                }
+                readReceipt(uri)
             } catch (e: Exception) {
                 stage = ImportStage.ERROR
                 errorMessage = context.getString(R.string.screenshot_import_ocr_failed)
@@ -187,14 +195,17 @@ fun ScreenshotImportSheet(
         }
     }
 
-    val maskedImage = preview
-    if (showVision && maskedImage != null && committedCount == 0) {
+    val receipt = preview
+    if (geminiEnabled && showVision && receipt != null && committedCount == 0) {
         ReceiptVisionDialog(
-            jpeg = maskedImage,
+            jpeg = receipt,
+            direct = directGoogle,
+            localRows = drafts.toList(),
             onClose = { showVision = false },
             onUse = { proposed ->
                 showVision = false
                 usedVision = true
+                otherReading = emptyList()
                 handleParsed(ScreenshotParseOutcome(proposed, usedAi = true))
             },
         )
@@ -212,11 +223,48 @@ fun ScreenshotImportSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if ((stage == ImportStage.REVIEW || stage == ImportStage.ERROR) && committedCount == 0) {
-                    if (maskedImage != null) {
-                        OutlinedButton(
-                            onClick = { showVision = true },
+                    if (otherReading.isNotEmpty()) {
+                        Text(stringResource(R.string.ocr_disagreement, otherReading.joinToString(", ") { it.amountText }),
+                            color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick = {
+                            val previous = drafts.toList()
+                            handleParsed(ScreenshotParseOutcome(otherReading))
+                            otherReading = previous
+                            usedVision = false
+                        }) { Text(stringResource(R.string.ocr_switch)) }
+                    }
+                    if (receipt != null) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.vision_retry)) }
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.vision_enable), style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.vision_enable_note), style = MaterialTheme.typography.bodySmall)
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = geminiEnabled,
+                                onCheckedChange = { geminiEnabled = it },
+                                modifier = Modifier.semantics { contentDescription = context.getString(R.string.vision_enable) },
+                            )
+                        }
+                        if (geminiEnabled) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = !directGoogle, onClick = { directGoogle = false },
+                                    label = { Text(stringResource(R.string.vision_homaie)) },
+                                )
+                                androidx.compose.material3.FilterChip(
+                                    selected = directGoogle, onClick = { directGoogle = true },
+                                    label = { Text(stringResource(R.string.vision_direct)) },
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { showVision = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(stringResource(R.string.vision_retry)) }
+                        }
                     } else {
                         Text(stringResource(R.string.vision_unavailable), style = MaterialTheme.typography.bodySmall)
                     }
@@ -360,6 +408,7 @@ fun ScreenshotImportSheet(
                                     )
                                     committedCount += 1
                                     preview = null
+                                    otherReading = emptyList()
                                     drafts.removeAt(safeIndex)
                                     if (drafts.isEmpty()) {
                                         stage = ImportStage.DONE

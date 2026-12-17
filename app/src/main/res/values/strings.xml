@@ -709,14 +709,22 @@
 
   <!-- Screenshot spend import -->
   <string name="screenshot_import_title">Import from screenshot</string>
+    <string name="vision_homaie">HomAIe</string>
+    <string name="vision_direct">Direct Gemini</string>
+    <string name="vision_google_setup">Enable AI in settings before using direct Gemini.</string>
+    <string name="vision_key">Google Gemini API key</string>
+    <string name="vision_key_note">Used only for this request. Buckwheat does not save this key.</string>
     <string name="vision_retry">Retry with AI</string>
+    <string name="vision_enable">Gemini for this receipt</string>
+    <string name="vision_enable_note">Choose a provider and check the masked preview before sending.</string>
+    <string name="vision_unconfirmed">Amount not confirmed by local OCR. Check the receipt.</string>
     <string name="vision_title">Check the masked image</string>
     <string name="vision_review">Review AI results</string>
-    <string name="vision_consent">Send this image once to %1$s and its AI provider? They may retain it. Masking can miss private details. Check the full preview and cancel if you see anything sensitive.</string>
-    <string name="vision_setup">Enable AI and configure an HTTPS endpoint, key and image-capable model in Voice AI settings.</string>
-    <string name="vision_send">Send image</string>
-    <string name="vision_failed">No usable result. Check your connection and vision model in Voice AI settings. Your drafts are unchanged.</string>
-    <string name="vision_unavailable">No safe image preview available. Try a clearer photo or enter the amount manually.</string>
+    <string name="vision_consent">Send this price preview once to %1$s using %2$s? The provider may retain it. Masking can miss details. Cancel if you see private information.</string>
+    <string name="vision_setup">Enable AI and configure an HTTPS HomAIe endpoint with an enabled Gemini vision model in Voice AI settings.</string>
+    <string name="vision_send">Send preview</string>
+    <string name="vision_failed">No usable result. Check the connection and Voice AI settings. Your drafts are unchanged.</string>
+    <string name="vision_unavailable">No price regions could be isolated for AI review. Try a clearer photo or add the record manually.</string>
     <string name="vision_check">Using these drafts replaces unsaved edits. Each record still needs your approval.</string>
     <string name="vision_verify">AI suggestion. Check the amount and date against the receipt before adding.</string>
     <string name="vision_total">Receipt total %1$s</string>
@@ -725,7 +733,9 @@
     <string name="vision_mismatch">Adjusted items differ from the total by %1$s. Check for missing or repeated items.</string>
     <string name="vision_date">No usable date found. Today is selected for review.</string>
     <string name="vision_use">Use drafts</string>
-    <string name="screenshot_import_description">Scan a receipt or payment screenshot. OCR and enabled local AI run first. With cloud AI enabled, uncertain text rows may be sent after redaction. Sending a masked image requires separate approval.</string>
+    <string name="screenshot_import_description">Two offline scans check the receipt. Installed local AI can review anonymous price codes. Retry with AI lets you inspect and approve a masked price image before cloud review.</string>
+    <string name="ocr_disagreement">The two scans disagree. Check the other reading against your receipt before adding records. Other amounts %1$s</string>
+    <string name="ocr_switch">Switch to other reading</string>
   <string name="screenshot_import_local_note">Parsed on device — image text stayed on this device.</string>
   <string name="screenshot_import_local_ai_note">Parsed with on-device AI — image text stayed on this device.</string>
   <string name="screenshot_import_ai_used_note">Parsed with AI using redacted text — card, account, phone, email and ID numbers were hidden.</string>

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ai.AiBackendConfig
 import com.danilkinkin.buckwheat.ai.receiptEndpoint
+import com.danilkinkin.buckwheat.ai.receiptModel
 import com.danilkinkin.buckwheat.ai.sendReceiptPreview
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -22,20 +23,25 @@ import java.net.URI
 @Composable
 internal fun ReceiptVisionDialog(
     jpeg: ByteArray,
+    direct: Boolean,
+    localRows: List<ScreenshotSpendDraft>,
     onClose: () -> Unit,
     onUse: (List<ScreenshotSpendDraft>) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val image = remember(jpeg) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap() }
+    var googleKey by remember { mutableStateOf("") }
     var config by remember { mutableStateOf<AiBackendConfig?>(null) }
+    var model by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<VisionReview?>(null) }
     var useTotal by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try {
-            config = receiptEndpoint(context)
+            config = receiptEndpoint(context, direct)
+            model = config?.let { if (direct) it.model else receiptModel(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -45,6 +51,7 @@ internal fun ReceiptVisionDialog(
         }
     }
     val endpoint = config
+    val selected = model
     val review = result
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
@@ -58,9 +65,22 @@ internal fun ReceiptVisionDialog(
                     when {
                         busy -> CircularProgressIndicator()
                         failed || image == null -> Text(stringResource(R.string.vision_failed))
-                        endpoint == null -> Text(stringResource(R.string.vision_setup))
+                        endpoint == null || selected == null -> Text(stringResource(if (direct) R.string.vision_google_setup else R.string.vision_setup))
                         review == null -> {
-                            Text(stringResource(R.string.vision_consent, URI(endpoint.url).authority))
+                            Text(stringResource(R.string.vision_consent, URI(endpoint.url).authority, selected))
+                            if (direct) {
+                                OutlinedTextField(
+                                    value = googleKey,
+                                    onValueChange = { googleKey = it.trim() },
+                                    singleLine = true,
+                                    label = { Text(stringResource(R.string.vision_key)) },
+                                    supportingText = { Text(stringResource(R.string.vision_key_note)) },
+                                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                                    ),
+                                )
+                            }
                             Image(image, stringResource(R.string.vision_title),
                                 Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height))
                         }
@@ -68,7 +88,8 @@ internal fun ReceiptVisionDialog(
                             Text(stringResource(R.string.vision_check))
                             if (review.missingDate) Text(stringResource(R.string.vision_date))
                             review.total?.let { Text(stringResource(R.string.vision_total, it.toPlainString())) }
-                            if (review.total != null && review.drafts.first().comment.isNotBlank()) {
+                            if (review.total != null && (review.drafts.size > 1 ||
+                                review.drafts.first().amount.compareTo(review.total) != 0)) {
                                 val sum = review.drafts.fold(java.math.BigDecimal.ZERO) { subtotal, row -> subtotal + row.amount }
                                 Text(stringResource(R.string.vision_items_sum, sum.toPlainString()))
                                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -81,6 +102,9 @@ internal fun ReceiptVisionDialog(
                                     color = MaterialTheme.colorScheme.error)
                             }
                             review.drafts.forEach { draft ->
+                                if (localRows.none { it.amount.compareTo(draft.amount) == 0 }) {
+                                    Text(stringResource(R.string.vision_unconfirmed), color = MaterialTheme.colorScheme.error)
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(draft.comment.ifBlank { stringResource(R.string.screenshot_import_amount) },
                                         Modifier.weight(1f))
@@ -93,7 +117,7 @@ internal fun ReceiptVisionDialog(
             }
         },
         confirmButton = {
-            if (!busy && !failed && endpoint != null && image != null) {
+            if (!busy && !failed && endpoint != null && selected != null && image != null) {
                 if (review != null) {
                     Button(onClick = {
                         val total = review.total
@@ -105,13 +129,16 @@ internal fun ReceiptVisionDialog(
                         } else onUse(review.drafts)
                     }) { Text(stringResource(R.string.vision_use)) }
                 } else {
-                    Button(onClick = {
+                    Button(enabled = !direct || googleKey.isNotBlank(), onClick = {
                         if (!busy) {
                             busy = true
                             scope.launch {
                                 try {
-                                    result = sendReceiptPreview(context, endpoint, jpeg, VISION_INSTRUCTION)
-                                        ?.let(::parseVisionReview)
+                                    result = sendReceiptPreview(
+                                        context, endpoint, selected, jpeg, VISION_INSTRUCTION,
+                                        googleKey = if (direct) googleKey else null,
+                                    )
+                                        ?.let(::parseVisionReview)?.restoreLocalLabels(localRows)
                                     result?.let { parsed ->
                                         val sum = parsed.drafts.fold(java.math.BigDecimal.ZERO) { subtotal, row -> subtotal + row.amount }
                                         useTotal = parsed.total?.compareTo(sum)?.let { it != 0 } == true
@@ -122,6 +149,7 @@ internal fun ReceiptVisionDialog(
                                 } catch (_: Exception) {
                                     failed = true
                                 } finally {
+                                    googleKey = ""
                                     busy = false
                                 }
                             }

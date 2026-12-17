@@ -158,10 +158,52 @@ private suspend fun attemptBackend(
     return lastAttempt
 }
 
-internal suspend fun receiptEndpoint(context: Context): AiBackendConfig? {
+internal const val GOOGLE_RECEIPT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+internal const val GOOGLE_RECEIPT_MODEL = "gemini-4-hydrogen"
+
+internal suspend fun receiptEndpoint(context: Context, direct: Boolean = false): AiBackendConfig? {
     val prefs = context.settingsDataStore.data.first()
     if (!aiIntelligenceEnabled(prefs)) return null
+    if (direct) return AiBackendConfig(GOOGLE_RECEIPT_URL, "", GOOGLE_RECEIPT_MODEL)
     return resolveAiBackendConfig(prefs)?.takeIf { isSecureScreenshotEndpoint(it.url) }
+}
+
+internal fun chooseReceiptModel(models: JSONArray, selected: String): String? {
+    val available = mutableSetOf<String>()
+    for (index in 0 until models.length()) {
+        val entry = models.optJSONObject(index) ?: continue
+        if (!entry.optBoolean("enabled") || entry.optString("provider") != "gemini") continue
+        val modality = entry.optJSONObject("meta")?.optString("modality").orEmpty()
+        if (!modality.contains("image", ignoreCase = true)) continue
+        val name = entry.optString("name")
+        if (Regex("""gemini-[0-9]+(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro)""").matches(name)) {
+            available.add("gemini/$name")
+        }
+    }
+    val current = if ('/' in selected) selected else "gemini/$selected"
+    if (current in available) return current
+    return listOf("gemini/gemini-3.5-flash", "gemini/gemini-2.5-flash",
+        "gemini/gemini-3.1-flash-lite", "gemini/gemini-2.5-flash-lite").firstOrNull { it in available }
+        ?: available.sorted().firstOrNull { it.endsWith("-flash") }
+}
+
+internal suspend fun receiptModel(config: AiBackendConfig): String? = withContext(Dispatchers.IO) {
+    if (!isSecureScreenshotEndpoint(config.url)) return@withContext null
+    val conn = URL(modelsEndpoint(config.url)).openConnection() as HttpURLConnection
+    try {
+        conn.instanceFollowRedirects = false
+        conn.connectTimeout = AI_CONNECT_TIMEOUT_MS
+        conn.readTimeout = AI_READ_TIMEOUT_MS
+        conn.useCaches = false
+        conn.setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+        if (config.url != GOOGLE_RECEIPT_URL) conn.setRequestProperty("X-API-Key", config.apiKey)
+        if (conn.responseCode !in 200..299) return@withContext null
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val models = JSONObject(body).optJSONArray("models") ?: return@withContext null
+        chooseReceiptModel(models, config.model)
+    } finally {
+        conn.disconnect()
+    }
 }
 
 // Bind consent to the configuration displayed in the preview. A changed
@@ -169,11 +211,17 @@ internal suspend fun receiptEndpoint(context: Context): AiBackendConfig? {
 internal suspend fun sendReceiptPreview(
     context: Context,
     approved: AiBackendConfig,
+    model: String,
     jpeg: ByteArray,
     instruction: String,
+    googleKey: String? = null,
 ): String? = withContext(Dispatchers.IO) {
-    if (jpeg.size !in 1..2_000_000 || receiptEndpoint(context) != approved) return@withContext null
-    postBackend(approved, instruction, "Read the masked receipt.", Base64.encodeToString(jpeg, Base64.NO_WRAP)).text
+    if (jpeg.size !in 1..2_000_000 || receiptEndpoint(context, googleKey != null) != approved) return@withContext null
+    val target = if (googleKey != null) {
+        if (googleKey.isBlank() || googleKey.any { it.isWhitespace() }) return@withContext null
+        AiBackendConfig(GOOGLE_RECEIPT_URL, googleKey, GOOGLE_RECEIPT_MODEL)
+    } else approved.copy(model = model)
+    postBackend(target, instruction, "Read the masked receipt.", Base64.encodeToString(jpeg, Base64.NO_WRAP)).text
 }
 
 private fun postBackend(
@@ -195,7 +243,7 @@ private fun postBackend(
         conn.useCaches = false
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         conn.setRequestProperty("Authorization", "Bearer ${config.apiKey}")
-        conn.setRequestProperty("X-API-Key", config.apiKey)
+        if (config.url != GOOGLE_RECEIPT_URL) conn.setRequestProperty("X-API-Key", config.apiKey)
         conn.doOutput = true
         conn.connect()
 
@@ -258,6 +306,7 @@ internal fun buildRequestBody(
         messages.put(JSONObject().put("role", "user").put("content", content))
     }
     val json = JSONObject()
+    if (imageBase64 != null && config.url != GOOGLE_RECEIPT_URL) json.put("sensitive", true)
     if (config.model.isNotBlank()) {
         json.put("model", config.model)
     }

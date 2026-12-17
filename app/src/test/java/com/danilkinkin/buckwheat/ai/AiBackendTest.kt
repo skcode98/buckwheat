@@ -12,6 +12,17 @@ import org.junit.Test
 
 class AiBackendTest {
     @Test
+    fun receiptSelectionRequiresEnabledImageSupport() {
+        val entries = org.json.JSONArray("""[
+            {"provider":"gemini","name":"gemini-3.5-flash","enabled":false,"meta":{"modality":"Image"}},
+            {"provider":"gemini","name":"gemini-2.5-flash","enabled":true,"meta":{"modality":"Text + Image"}}
+        ]""")
+        assertEquals("gemini/gemini-2.5-flash", chooseReceiptModel(entries, "text-only"))
+        entries.getJSONObject(1).put("enabled", false)
+        assertNull(chooseReceiptModel(entries, "gemini/gemini-2.5-flash"))
+    }
+
+    @Test
     fun imageRequestUsesOneInlineImageAndKeepsKeyOutOfBody() {
         val payload = JSONObject(buildRequestBody(config(), "system", "scan", "YWJj"))
         val parts = payload.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
@@ -252,3 +263,13 @@ class AiBackendTest {
         )
     }
 }
+    fun directGoogleUsesFixedEndpointWithoutHomAieExtensionsOrKeysInBody() {
+        val direct = AiBackendConfig(GOOGLE_RECEIPT_URL, "google-test-key", GOOGLE_RECEIPT_MODEL)
+        assertEquals(GOOGLE_RECEIPT_URL, chatCompletionsUrl(direct.url))
+        val body = JSONObject(buildRequestBody(direct, "system", "scan", "YWJj"))
+        assertFalse(body.has("sensitive"))
+        assertFalse(body.toString().contains(direct.apiKey))
+        assertEquals(GOOGLE_RECEIPT_MODEL, body.getString("model"))
+    }
+
+    @Test

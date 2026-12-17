@@ -34,20 +34,6 @@ class ScreenshotSpendImportTest {
         assertTrue(parseScreenshotDraftsLocally("Payment failed ₹125\nOTP\n123456", now).isEmpty())
     }
 
-    @Test
-    fun localModelSeesAmbiguousPricesBeforeLongReceiptContext() {
-        val text = "Store address\n".repeat(200) + "Coffee ₹120 ₹160"
-        val evidence = localScreenshotEvidence(text, "Coffee ₹120 ₹160")
-        assertTrue(evidence.startsWith("Coffee ₹120 ₹160"))
-        assertTrue(buildScreenshotUserPrompt(evidence).length <= 2000)
-    }
-
-    @Test
-    fun cloudEvidenceExcludesUnrelatedRowsAndIdentifiers() {
-        val text = "Coffee ₹120 ₹160\nBread ₹40\nAccount 43218765\nEmail person@example.org"
-        val evidence = screenshotCloudEvidence(text, parseScreenshotDraftsLocally(text, now))
-        assertEquals("Coffee ₹120 ₹160", evidence)
-    }
 
     @Test
     fun ambiguousRowAllowsOnlyItsOwnPrintedPrices() {
@@ -402,25 +388,6 @@ class ScreenshotSpendImportTest {
         assertTrue(redacted.contains("[upi]"))
         assertTrue(redacted.contains("[account]"))
         assertTrue(redacted.contains("[id]"))
-    }
-
-    @Test
-    fun `buildScreenshotSystemPrompt requests JSON array and redacted extraction rules`() {
-        val prompt = buildScreenshotSystemPrompt()
-        assertTrue(prompt.contains("JSON array"))
-        assertTrue(prompt.contains("amount"))
-        assertTrue(prompt.contains("comment"))
-        assertTrue(prompt.contains("date"))
-        assertTrue(prompt.contains("receipt") || prompt.contains("screenshot"))
-        assertTrue(prompt.contains("Ignore totals"))
-        assertTrue(prompt.contains("redacted"))
-    }
-
-    @Test
-    fun `buildScreenshotUserPrompt includes redacted ocr text`() {
-        val prompt = buildScreenshotUserPrompt("  Coffee 20\nLunch 150  ")
-        assertTrue(prompt.startsWith("OCR text (redacted):\n"))
-        assertTrue(prompt.contains("Coffee 20\nLunch 150"))
     }
 
     @Test
