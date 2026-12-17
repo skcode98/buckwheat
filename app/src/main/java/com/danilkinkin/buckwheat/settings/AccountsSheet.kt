@@ -54,6 +54,8 @@ import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.statementimport.StatementParser
 import java.math.BigDecimal
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 const val ACCOUNTS_SHEET = "accounts"
 
@@ -156,10 +158,8 @@ fun AccountsSheet(
                     }
                     Card(
                         onClick = { startEdit(account) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
-                        ),
-                        shape = RoundedCornerShape(24.dp),
+                        colors = featureCardColors(),
+                        shape = featureCardShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp),
@@ -339,7 +339,7 @@ fun AccountsSheet(
                 } else {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = featureCardShape,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 ) {
                 Column(Modifier.padding(20.dp)) {

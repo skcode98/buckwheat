@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +21,8 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import java.util.Date
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 @Composable
 fun SpendForecastCard(
@@ -32,10 +33,9 @@ fun SpendForecastCard(
     val context = LocalContext.current
 
     Card(
+        shape = featureCardShape,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = featureCardColors(),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

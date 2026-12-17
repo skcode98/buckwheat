@@ -81,6 +81,8 @@ import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.time.YearMonth
 import java.util.Locale
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 const val PATTERN_INSIGHTS_SHEET = "patterns"
 
@@ -184,7 +186,8 @@ private fun PatternsBody(
         Column(Modifier.fillMaxWidth()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = featureCardShape,
+                colors = featureCardColors(),
             ) {
                 Text(
                     text = stringResource(R.string.patterns_empty),
@@ -270,7 +273,8 @@ private fun PatternsBody(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = featureCardShape,
+            colors = featureCardColors(),
         ) {
             Column(
                 Modifier
@@ -483,7 +487,8 @@ private fun CategoryBreakdownCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -609,7 +614,8 @@ private fun DayOfMonthBars(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -696,7 +702,8 @@ private fun ComplianceCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -788,7 +795,8 @@ private fun AnomaliesCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -935,7 +943,8 @@ private fun CommentPatternsCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -1076,7 +1085,7 @@ private fun CommentPatternsCard(
                                     .fillMaxWidth()
                                     .height(3.dp),
                                 color = androidx.compose.ui.graphics.Color(colorInt),
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             )
                             // Predicted
                             if (pattern.monthSeries.size >= 2 && pattern.activeMonths >= 2) {
@@ -1169,7 +1178,7 @@ private fun CommentPatternsCard(
                                                 .weight(1f)
                                                 .height(8.dp),
                                             color = MaterialTheme.colorScheme.primary,
-                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
@@ -1273,7 +1282,8 @@ private fun RecurringForecastCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -1353,7 +1363,8 @@ private fun EnhancedForecastCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier
@@ -1484,7 +1495,8 @@ private fun NarrativeCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             Modifier

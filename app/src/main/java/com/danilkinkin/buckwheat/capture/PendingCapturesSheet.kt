@@ -40,6 +40,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.statementimport.StatementParser
 import java.math.BigDecimal
 import java.text.DateFormat
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 @Composable
 fun PendingCapturesSheet(
@@ -129,14 +130,14 @@ private fun PendingCaptureRow(
     val canConfirm = parsedAmount != null && parsedAmount > BigDecimal.ZERO
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = featureCardShape,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(12.dp),
+            .padding(16.dp),
     ) {
         Text(
             text = stringResource(

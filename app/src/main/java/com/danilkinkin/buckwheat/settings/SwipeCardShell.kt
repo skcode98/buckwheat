@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.danilkinkin.buckwheat.ui.featureCardRadius
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterialApi::class)
@@ -23,14 +24,14 @@ fun swipeAnimatedCardShape(state: DismissState): Shape {
         targetValue = when {
             state.dismissDirection == DismissDirection.StartToEnd &&
                     dragging -> 8.dp
-            else -> 22.dp
+            else -> featureCardRadius
         },
     )
     val endCorners by animateDpAsState(
         targetValue = when {
             state.dismissDirection == DismissDirection.EndToStart &&
                     dragging -> 8.dp
-            else -> 22.dp
+            else -> featureCardRadius
         },
     )
 

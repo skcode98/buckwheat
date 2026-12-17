@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 
 @Composable
 fun Divider() {
-    androidx.compose.material3.Divider(
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+    androidx.compose.material3.HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant
     )
 }

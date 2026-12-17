@@ -27,7 +27,6 @@ import androidx.compose.material.DismissState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -73,6 +72,8 @@ import com.danilkinkin.buckwheat.history.SwipeActionsConfig
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 const val RECURRING_PAYMENTS_SHEET = "recurringPayments"
 
@@ -214,10 +215,8 @@ fun RecurringPaymentsSheet(
                     items(suggestions, key = { "suggestion-" + it.comment }) { suggestion ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ),
+                            shape = featureCardShape,
+                            colors = featureCardColors(),
                         ) {
                             Row(
                                 modifier = Modifier.padding(16.dp),
@@ -336,10 +335,8 @@ fun RecurringPaymentsSheet(
                         Card(
                             onClick = { showCreateForm = true },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ),
+                            shape = featureCardShape,
+                            colors = featureCardColors(),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -472,9 +469,7 @@ private fun RecurringPaymentCard(
             .fillMaxWidth()
             .alpha(alpha),
         shape = swipeAnimatedCardShape(state),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = featureCardColors(),
     ) {
         Row(
             modifier = Modifier
@@ -555,10 +550,8 @@ private fun CreatePaymentCard(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

@@ -11,6 +11,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -22,13 +24,13 @@ fun DescriptionButton(
     icon: Painter = painterResource(R.drawable.ic_arrow_right),
     onClick: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-    colors: CardColors = CardDefaults.cardColors(),
+    colors: CardColors = featureCardColors(),
     elevation: CardElevation = CardDefaults.cardElevation(),
 ){
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
         colors = colors,
         elevation = elevation,
     ) {

@@ -38,10 +38,17 @@ fun darkColorScheme(): ColorScheme {
         background = Color(palette.n1.tone(10)),
         onBackground = Color(palette.n1.tone(90)),
         surface = Color(palette.n1.tone(10)),
+        surfaceDim = Color(palette.n1.tone(6)),
+        surfaceBright = Color(palette.n1.tone(24)),
+        surfaceContainerLowest = Color(palette.n1.tone(4)),
+        surfaceContainerLow = Color(palette.n1.tone(12)),
+        surfaceContainer = Color(palette.n1.tone(16)),
+        surfaceContainerHigh = Color(palette.n1.tone(22)),
+        surfaceContainerHighest = Color(palette.n1.tone(28)),
         onSurface = Color(palette.n1.tone(90)),
         surfaceVariant = Color(palette.n1.tone(30)),
         onSurfaceVariant = Color(palette.n1.tone(80)),
-        surfaceTint = Color(palette.n1.tone(90)), //
+        surfaceTint = Color(palette.a1.tone(80)),
         inverseSurface = Color(palette.n1.tone(90)),
         inverseOnSurface = Color(palette.n1.tone(20)),
         error = Color(palette.error.tone(80)),
@@ -49,7 +56,7 @@ fun darkColorScheme(): ColorScheme {
         errorContainer = Color(palette.error.tone(30)),
         onErrorContainer = Color(palette.error.tone(80)),
         outline = Color(palette.n2.tone(60)),
-        outlineVariant = Color(palette.n2.tone(50)), //
+        outlineVariant = Color(palette.n2.tone(30)),
         scrim = Color(palette.n1.tone(30)), //
     )
 }
@@ -74,10 +81,17 @@ fun lightColorScheme(): ColorScheme {
         background = Color(palette.n1.tone(99)),
         onBackground = Color(palette.n1.tone(10)),
         surface = Color(palette.n1.tone(99)),
+        surfaceDim = Color(palette.n1.tone(87)),
+        surfaceBright = Color(palette.n1.tone(99)),
+        surfaceContainerLowest = Color(palette.n1.tone(100)),
+        surfaceContainerLow = Color(palette.n1.tone(96)),
+        surfaceContainer = Color(palette.n1.tone(94)),
+        surfaceContainerHigh = Color(palette.n1.tone(92)),
+        surfaceContainerHighest = Color(palette.n1.tone(90)),
         onSurface = Color(palette.n1.tone(10)),
         surfaceVariant = Color(palette.n1.tone(90)),
         onSurfaceVariant = Color(palette.n1.tone(30)),
-        surfaceTint = Color(palette.n1.tone(10)), //
+        surfaceTint = Color(palette.a1.tone(40)),
         inverseSurface = Color(palette.n1.tone(20)),
         inverseOnSurface = Color(palette.n1.tone(95)),
         error = Color(palette.error.tone(40)),
@@ -85,7 +99,7 @@ fun lightColorScheme(): ColorScheme {
         errorContainer = Color(palette.error.tone(90)),
         onErrorContainer = Color(palette.error.tone(10)),
         outline = Color(palette.n2.tone(50)),
-        outlineVariant = Color(palette.n2.tone(50)), //
+        outlineVariant = Color(palette.n2.tone(80)),
         scrim = Color(palette.n1.tone(90)), //
     )
 }

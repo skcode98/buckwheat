@@ -26,7 +26,6 @@ import androidx.compose.material.DismissState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +64,7 @@ import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
+import com.danilkinkin.buckwheat.ui.featureCardColors
 
 const val CATEGORY_CAPS_SHEET = "categoryCaps"
 
@@ -216,9 +216,7 @@ private fun CategoryCapCard(
 
     Card(
         shape = swipeAnimatedCardShape(state),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = featureCardColors(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Header row: emoji + name + cap amount / action

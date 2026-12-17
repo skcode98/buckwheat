@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.DismissState
@@ -29,7 +28,6 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -84,6 +82,8 @@ import java.time.Month
 import java.time.format.TextStyle
 import java.util.*
 import java.util.concurrent.TimeUnit
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 const val GOALS_SHEET = "goals"
 
@@ -660,9 +660,7 @@ private fun GoalCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = swipeAnimatedCardShape(state),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = featureCardColors(),
     ) {
         Row(
             modifier = Modifier
@@ -843,10 +841,8 @@ private fun CreateGoalCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -940,10 +936,8 @@ private fun AddCardButton(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        shape = featureCardShape,
+        colors = featureCardColors(),
     ) {
         Box(
             modifier = Modifier
