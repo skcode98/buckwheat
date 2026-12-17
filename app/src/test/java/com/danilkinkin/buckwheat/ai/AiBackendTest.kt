@@ -12,6 +12,16 @@ import org.junit.Test
 
 class AiBackendTest {
     @Test
+    fun imageRequestUsesOneInlineImageAndKeepsKeyOutOfBody() {
+        val payload = JSONObject(buildRequestBody(config(), "system", "scan", "YWJj"))
+        val parts = payload.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
+        assertEquals(2, parts.length())
+        assertEquals("scan", parts.getJSONObject(0).getString("text"))
+        assertEquals("data:image/jpeg;base64,YWJj", parts.getJSONObject(1).getJSONObject("image_url").getString("url"))
+        assertFalse(payload.toString().contains(config().apiKey))
+    }
+
+    @Test
     fun screenshotEndpointRequiresHttpsWithoutEmbeddedCredentials() {
         assertEquals(true, isSecureScreenshotEndpoint("https://example.org/v1"))
         assertFalse(isSecureScreenshotEndpoint("http://example.org"))

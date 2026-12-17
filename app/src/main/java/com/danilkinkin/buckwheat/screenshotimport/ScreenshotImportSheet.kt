@@ -90,8 +90,14 @@ fun ScreenshotImportSheet(
     val drafts = remember { mutableStateListOf<ScreenshotSpendDraft>() }
     var currentIndex by remember { mutableIntStateOf(0) }
     var committedCount by remember { mutableIntStateOf(0) }
+    var preview by remember { mutableStateOf<ByteArray?>(null) }
+    var showVision by remember { mutableStateOf(false) }
+    var usedVision by remember { mutableStateOf(false) }
 
     fun resetToIdle() {
+        preview = null
+        showVision = false
+        usedVision = false
         stage = ImportStage.IDLE
         statusMessage = null
         errorMessage = null
@@ -103,7 +109,7 @@ fun ScreenshotImportSheet(
         committedCount = 0
     }
 
-    suspend fun handleParsed(outcome: ScreenshotParseOutcome) {
+    fun handleParsed(outcome: ScreenshotParseOutcome) {
         aiError = outcome.aiError
         usedAi = outcome.usedAi
         usedLocalAi = outcome.usedLocalAi
@@ -126,7 +132,8 @@ fun ScreenshotImportSheet(
             statusMessage = context.getString(R.string.screenshot_import_extracting)
             errorMessage = null
             try {
-                val text = recognizeTextFromUri(context, uri)
+                val (text, masked) = scanReceipt(context, uri, ::allowReceiptRow)
+                preview = masked
                 if (normalizeOcrText(text).isBlank()) {
                     stage = ImportStage.ERROR
                     errorMessage = context.getString(R.string.screenshot_import_no_text)
@@ -136,7 +143,7 @@ fun ScreenshotImportSheet(
                 }
             } catch (e: Exception) {
                 stage = ImportStage.ERROR
-                errorMessage = e.message ?: context.getString(R.string.screenshot_import_ocr_failed)
+                errorMessage = context.getString(R.string.screenshot_import_ocr_failed)
             } finally {
                 statusMessage = null
             }
@@ -161,7 +168,8 @@ fun ScreenshotImportSheet(
             statusMessage = context.getString(R.string.screenshot_import_extracting)
             errorMessage = null
             try {
-                val text = recognizeTextFromUri(context, uri)
+                val (text, masked) = scanReceipt(context, uri, ::allowReceiptRow)
+                preview = masked
                 if (normalizeOcrText(text).isBlank()) {
                     stage = ImportStage.ERROR
                     errorMessage = context.getString(R.string.screenshot_import_no_text)
@@ -171,12 +179,25 @@ fun ScreenshotImportSheet(
                 }
             } catch (e: Exception) {
                 stage = ImportStage.ERROR
-                errorMessage = e.message ?: context.getString(R.string.screenshot_import_ocr_failed)
+                errorMessage = context.getString(R.string.screenshot_import_ocr_failed)
             } finally {
                 file?.delete()
                 statusMessage = null
             }
         }
+    }
+
+    val maskedImage = preview
+    if (showVision && maskedImage != null && committedCount == 0) {
+        ReceiptVisionDialog(
+            jpeg = maskedImage,
+            onClose = { showVision = false },
+            onUse = { proposed ->
+                showVision = false
+                usedVision = true
+                handleParsed(ScreenshotParseOutcome(proposed, usedAi = true))
+            },
+        )
     }
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
@@ -190,6 +211,16 @@ fun ScreenshotImportSheet(
                     .padding(bottom = navigationBarHeight),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if ((stage == ImportStage.REVIEW || stage == ImportStage.ERROR) && committedCount == 0) {
+                    if (maskedImage != null) {
+                        OutlinedButton(
+                            onClick = { showVision = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.vision_retry)) }
+                    } else {
+                        Text(stringResource(R.string.vision_unavailable), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 when (stage) {
                     ImportStage.IDLE -> {
                         Text(
@@ -255,7 +286,9 @@ fun ScreenshotImportSheet(
 
                             Text(
                                 text = stringResource(
-                                    if (usedLocalAi) {
+                                    if (usedVision) {
+                                        R.string.vision_verify
+                                    } else if (usedLocalAi) {
                                         R.string.screenshot_import_local_ai_note
                                     } else if (usedAi) {
                                         R.string.screenshot_import_ai_used_note
@@ -326,6 +359,7 @@ fun ScreenshotImportSheet(
                                         )
                                     )
                                     committedCount += 1
+                                    preview = null
                                     drafts.removeAt(safeIndex)
                                     if (drafts.isEmpty()) {
                                         stage = ImportStage.DONE

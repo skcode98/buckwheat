@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.ai
 
 import android.content.Context
 import android.util.Log
+import android.util.Base64
 import androidx.datastore.preferences.core.Preferences
 import com.danilkinkin.buckwheat.di.aiIntelligenceEnabled
 import com.danilkinkin.buckwheat.di.voiceAiApiKeyStoreKey
@@ -157,10 +158,29 @@ private suspend fun attemptBackend(
     return lastAttempt
 }
 
+internal suspend fun receiptEndpoint(context: Context): AiBackendConfig? {
+    val prefs = context.settingsDataStore.data.first()
+    if (!aiIntelligenceEnabled(prefs)) return null
+    return resolveAiBackendConfig(prefs)?.takeIf { isSecureScreenshotEndpoint(it.url) }
+}
+
+// Bind consent to the configuration displayed in the preview. A changed
+// provider, model, key or toggle invalidates the request. No automatic repost.
+internal suspend fun sendReceiptPreview(
+    context: Context,
+    approved: AiBackendConfig,
+    jpeg: ByteArray,
+    instruction: String,
+): String? = withContext(Dispatchers.IO) {
+    if (jpeg.size !in 1..2_000_000 || receiptEndpoint(context) != approved) return@withContext null
+    postBackend(approved, instruction, "Read the masked receipt.", Base64.encodeToString(jpeg, Base64.NO_WRAP)).text
+}
+
 private fun postBackend(
     config: AiBackendConfig,
     systemPrompt: String,
     userPrompt: String,
+    imageBase64: String? = null,
 ): BackendAttempt {
     val url = chatCompletionsUrl(config.url)
     var connection: HttpURLConnection? = null
@@ -180,7 +200,7 @@ private fun postBackend(
         conn.connect()
 
         OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { writer ->
-            writer.write(buildRequestBody(config, systemPrompt, userPrompt))
+            writer.write(buildRequestBody(config, systemPrompt, userPrompt, imageBase64))
             writer.flush()
         }
 
@@ -222,6 +242,7 @@ internal fun buildRequestBody(
     config: AiBackendConfig,
     systemPrompt: String,
     userPrompt: String,
+    imageBase64: String? = null,
 ): String {
     val system = systemPrompt.trim()
     val user = userPrompt.trim()
@@ -230,7 +251,11 @@ internal fun buildRequestBody(
         messages.put(JSONObject().put("role", "system").put("content", system))
     }
     if (user.isNotEmpty()) {
-        messages.put(JSONObject().put("role", "user").put("content", user))
+        val content: Any = if (imageBase64 == null) user else JSONArray()
+            .put(JSONObject().put("type", "text").put("text", user))
+            .put(JSONObject().put("type", "image_url").put("image_url",
+                JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
+        messages.put(JSONObject().put("role", "user").put("content", content))
     }
     val json = JSONObject()
     if (config.model.isNotBlank()) {

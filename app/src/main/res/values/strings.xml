@@ -709,7 +709,23 @@
 
   <!-- Screenshot spend import -->
   <string name="screenshot_import_title">Import from screenshot</string>
-  <string name="screenshot_import_description">Pick or capture a receipt/payment screenshot. Text is extracted on-device (ML Kit OCR) and parsed locally first. If that finds nothing usable, your downloaded on-device AI model parses it on this device; only if no local model is available is redacted text sent to cloud AI.</string>
+    <string name="vision_retry">Retry with AI</string>
+    <string name="vision_title">Check the masked image</string>
+    <string name="vision_review">Review AI results</string>
+    <string name="vision_consent">Send this image once to %1$s and its AI provider? They may retain it. Masking can miss private details. Check the full preview and cancel if you see anything sensitive.</string>
+    <string name="vision_setup">Enable AI and configure an HTTPS endpoint, key and image-capable model in Voice AI settings.</string>
+    <string name="vision_send">Send image</string>
+    <string name="vision_failed">No usable result. Check your connection and vision model in Voice AI settings. Your drafts are unchanged.</string>
+    <string name="vision_unavailable">No safe image preview available. Try a clearer photo or enter the amount manually.</string>
+    <string name="vision_check">Using these drafts replaces unsaved edits. Each record still needs your approval.</string>
+    <string name="vision_verify">AI suggestion. Check the amount and date against the receipt before adding.</string>
+    <string name="vision_total">Receipt total %1$s</string>
+    <string name="vision_items_sum">Item prices alone add up to %1$s</string>
+    <string name="vision_total_only">Use one draft for the receipt total instead of individual items</string>
+    <string name="vision_mismatch">Adjusted items differ from the total by %1$s. Check for missing or repeated items.</string>
+    <string name="vision_date">No usable date found. Today is selected for review.</string>
+    <string name="vision_use">Use drafts</string>
+    <string name="screenshot_import_description">Scan a receipt or payment screenshot. OCR and enabled local AI run first. With cloud AI enabled, uncertain text rows may be sent after redaction. Sending a masked image requires separate approval.</string>
   <string name="screenshot_import_local_note">Parsed on device — image text stayed on this device.</string>
   <string name="screenshot_import_local_ai_note">Parsed with on-device AI — image text stayed on this device.</string>
   <string name="screenshot_import_ai_used_note">Parsed with AI using redacted text — card, account, phone, email and ID numbers were hidden.</string>
