@@ -8,10 +8,6 @@ on:
     # workflow) do not trigger workflows on creation; marking ready runs tests.
     types: [opened, synchronize, reopened, ready_for_review]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -19,6 +15,12 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
+    # Cancel-in-progress lives on the fast unit job ONLY. At workflow level it
+    # also cancelled the long android-tests job whenever a newer push arrived,
+    # so the emulator job routinely died mid-run before producing results.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     # The Robolectric-based suite takes well over 30 minutes on a cold CI runner
     # (it has to fetch the android-all-instrumented jars and boot several SDKs),
     # so the previous 30 minute limit cancelled otherwise healthy runs.
