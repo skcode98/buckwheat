@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ripple
 import androidx.compose.material3.*
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +45,7 @@ fun KeyboardButton(
     icon: Painter? = null,
     contentDescription: String? = null,
     onClick: (() -> Unit) = {},
-    onLongClick: (() -> Unit) = {},
+    onLongClick: (() -> Unit)? = null,
 ) {
     val localDensity = LocalDensity.current
     var minSize by remember { mutableStateOf(MAX_VALUE.dp) }
@@ -103,7 +103,7 @@ fun KeyboardButton(
                     interactionSource = interactionSource,
                     indication = ripple(),
                     onClick = { onClick.invoke() },
-                    onLongClick = { onLongClick.invoke() },
+                    onLongClick = onLongClick,
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -118,6 +118,7 @@ fun KeyboardButton(
                     color = contentColor,
                     style = MaterialTheme.typography.displaySmall,
                     fontSize = fontSize,
+                    maxLines = 1,
                 )
             }
             if (icon !== null) {
@@ -125,7 +126,7 @@ fun KeyboardButton(
                     painter = icon,
                     tint = contentColor,
                     modifier = Modifier.size(min(minSize * 0.34f, 154.dp)),
-                    contentDescription = contentDescription,
+                    contentDescription = null,
                 )
             }
         }

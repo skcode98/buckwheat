@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +43,9 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -359,7 +363,7 @@ fun Keyboard(
     Column(
         modifier
             .fillMaxSize()
-            .padding(14.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -434,6 +438,10 @@ fun Keyboard(
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            Spacer(Modifier.width(8.dp))
+            AssistantShortcut(compact = isListening || voiceStatus != null) {
+                appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
             }
             if (isListening) {
                 Text(
@@ -813,6 +821,26 @@ fun Keyboard(
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun AssistantShortcut(compact: Boolean = false, onClick: () -> Unit) {
+    val label = stringResource(R.string.local_ai_chat_title)
+    val icon = painterResource(R.drawable.ic_comment)
+    if (compact) {
+        FilledTonalIconButton(onClick = onClick) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+        }
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 

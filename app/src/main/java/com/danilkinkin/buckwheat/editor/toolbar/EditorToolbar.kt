@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -24,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -33,6 +33,7 @@ import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.editor.toolbar.restBudgetPill.RestBudgetPill
 import com.danilkinkin.buckwheat.settings.SETTINGS_SHEET
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import kotlinx.coroutines.launch
 
 @Composable
@@ -41,6 +42,7 @@ fun EditorToolbar(
     appViewModel: AppViewModel = hiltViewModel(),
     editorViewModel: EditorViewModel = hiltViewModel(),
 ) {
+    val spacing = LocalAppearance.current.spacing
     val coroutineScope = rememberCoroutineScope()
     val isDebug = appViewModel.isDebug.collectAsStateWithLifecycle(false)
     val mode by editorViewModel.mode.collectAsStateWithLifecycle(EditMode.ADD)
@@ -75,7 +77,7 @@ fun EditorToolbar(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .padding(start = spacing.gutter, end = spacing.gutter, top = 8.dp)
             .statusBarsPadding(),
     ) {
         if (isDebug.value) {
@@ -84,7 +86,7 @@ fun EditorToolbar(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_developer_mode),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.debug_menu_title),
                 )
             }
         }

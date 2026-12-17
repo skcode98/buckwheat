@@ -1,10 +1,6 @@
 package com.danilkinkin.buckwheat.home
 
 import androidx.activity.result.ActivityResultRegistryOwner
-import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.animation.core.EaseInOutQuad
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -38,11 +34,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.LocalWindowSize
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.base.SwipeableSnackbarHost
 import com.danilkinkin.buckwheat.base.TopSheetLayout
 import com.danilkinkin.buckwheat.base.TopSheetValue
@@ -65,7 +61,6 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.SystemBarState
 import com.danilkinkin.buckwheat.editor.Editor
-import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.history.History
 import com.danilkinkin.buckwheat.keyboard.Keyboard
 import com.danilkinkin.buckwheat.onboarding.ON_BOARDING_SHEET
@@ -77,7 +72,6 @@ import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.setSystemStyle
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -370,29 +364,6 @@ fun MainScreen(
         }
 
         BottomSheets(activityResultRegistryOwner)
-
-        // Sheets render above this layer; hide the FAB while any sheet is open so it
-        // never covers sheet controls (chat Send, switches, export buttons).
-        val sheetStates by appViewModel.sheetStates.collectAsState()
-        val snackbarData by remember {
-            derivedStateOf { appViewModel.snackbarHostState.currentSnackbarData }
-        }
-        if (sheetStates.isEmpty() && snackbarData == null) {
-            ExtendedFloatingActionButton(
-                onClick = { appViewModel.openSheet(PathState(AGENT_CHAT_SHEET)) },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 16.dp),
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_comment),
-                        contentDescription = null,
-                    )
-                },
-                text = { Text(stringResource(R.string.local_ai_chat_title)) },
-            )
-        }
 
         if (windowSizeClass == WindowWidthSizeClass.Compact) {
             SnackbarHost()
