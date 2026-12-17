@@ -290,12 +290,13 @@ jobs:
 
   android-tests:
     name: Android Instrumentation Tests
-    runs-on: macos-latest
-    timeout-minutes: 40
+    # Automatic on every push/PR (same triggers as unit-tests, no label gate):
+    # ubuntu + KVM runs hardware-accelerated emulators 2-3x faster than macos
+    # runners (reactivecircus/android-emulator-runner README). The LLM spike
+    # test assumeTrue-skips when no model file is pushed, so CI stays green.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [unit-tests]
-    if: |
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-android-tests')) ||
-      (github.event_name == 'workflow_dispatch')
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -308,13 +309,21 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Make gradlew executable
         run: chmod +x gradlew
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Run Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
+          cores: 4
+          ram-size: 3072M
           disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           heap-size: 2048M
           disk-size: 4096M
           script: ./gradlew connectedDebugAndroidTest --continue
