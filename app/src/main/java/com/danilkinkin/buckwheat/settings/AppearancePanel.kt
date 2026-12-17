@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -11,8 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.LocalWindowInsets
@@ -97,7 +102,13 @@ internal fun AppearancePanel(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (failed) {
-                    Text(stringResource(R.string.appearance_save_error), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(R.string.appearance_save_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = spacing.gutter, vertical = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -141,7 +152,22 @@ private fun <T> Options(title: Int, current: T, values: List<Pair<T, Int>>, onSe
                 FilterChip(
                     selected = value == current,
                     onClick = { onSelect(value) },
-                    label = { Text(stringResource(label)) },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(label), modifier = Modifier.weight(1f, fill = false))
+                            // Reserve the same width so selecting a chip never moves its neighbours.
+                            Spacer(Modifier.width(4.dp))
+                            val ink = LocalContentColor.current
+                            Canvas(Modifier.size(16.dp)) {
+                                if (value == current) {
+                                    val unit = size.width / 16f
+                                    val joint = Offset(6f, 11.5f) * unit
+                                    drawLine(ink, Offset(2f, 7.5f) * unit, joint, 2f * unit, StrokeCap.Round)
+                                    drawLine(ink, joint, Offset(14f, 3.5f) * unit, 2f * unit, StrokeCap.Round)
+                                }
+                            }
+                        }
+                    },
                     leadingIcon = swatch?.let { colour ->
                         { Box(Modifier.size(14.dp).background(colour, CircleShape)) }
                     },
