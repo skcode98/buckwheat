@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,6 +46,7 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
@@ -222,11 +225,12 @@ private fun DayCardHeader(
         "$weekday, $datePart"
     }
 
-    Column(Modifier.padding(top = 16.dp)) {
+    val spacing = LocalAppearance.current.spacing
+    Column(Modifier.padding(top = spacing.gutter)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                .padding(start = spacing.gutter, end = spacing.gutter, bottom = spacing.rowPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -236,7 +240,7 @@ private fun DayCardHeader(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -257,7 +261,7 @@ private fun DayCardHeader(
             }
         }
         HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = spacing.gutter),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
     }

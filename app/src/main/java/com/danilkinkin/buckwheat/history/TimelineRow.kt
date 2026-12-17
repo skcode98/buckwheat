@@ -45,6 +45,7 @@ import com.danilkinkin.buckwheat.data.categories.categoryKey
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
@@ -182,6 +183,7 @@ internal fun TimelineRowContent(
     accountColor: Color? = null,
 ) {
     val context = LocalContext.current
+    val spacing = LocalAppearance.current.spacing
     val palette = timelinePaletteFor(transaction)
     val name = category?.second ?: ""
     val comment = transaction.comment
@@ -190,7 +192,7 @@ internal fun TimelineRowContent(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            .padding(horizontal = spacing.gutter, vertical = spacing.rowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryFlipContainer(
@@ -198,7 +200,7 @@ internal fun TimelineRowContent(
             categoryName = name,
             palette = palette,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(spacing.rowPadding))
         Column(Modifier.weight(1f)) {
             Text(
                 text = comment.ifBlank { name },
@@ -212,7 +214,7 @@ internal fun TimelineRowContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = buildList {
-                        if (comment.isNotBlank()) add(name)
+                        if (comment.isNotBlank() && name.isNotBlank()) add(name)
                         add(time)
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
@@ -245,7 +247,7 @@ internal fun TimelineRowContent(
                 }
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(spacing.rowPadding))
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -253,7 +255,7 @@ internal fun TimelineRowContent(
         ) {
             Text(
                 text = numberFormat(context, transaction.value, currency = currency),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
