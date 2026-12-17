@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -21,10 +21,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.transactionMatchesCategory
@@ -35,20 +38,17 @@ import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.TUTORIAL_STAGE
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.editor.EditorViewModel
-import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
-import androidx.compose.runtime.derivedStateOf
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.*
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.util.*
 
 @Composable
 fun History(
@@ -444,17 +444,18 @@ fun History(
                 title = { Text(stringResource(R.string.bulk_set_category)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        TextButton(onClick = { applyCategory(null) }) {
-                            Text(stringResource(R.string.bulk_no_category))
+                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = { applyCategory(null) }) {
+                            Text(stringResource(R.string.bulk_no_category), modifier = Modifier.fillMaxWidth())
                         }
                         allCategories.forEach { category ->
-                            TextButton(onClick = { applyCategory(category.name) }) {
+                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { applyCategory(category.name) }) {
                                 Text(
                                     if (category.emoji.isBlank()) {
                                         category.name
                                     } else {
                                         "${category.emoji} ${category.name}"
-                                    }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }

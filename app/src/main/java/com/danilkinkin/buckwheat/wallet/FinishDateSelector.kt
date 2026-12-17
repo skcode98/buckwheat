@@ -2,8 +2,8 @@ package com.danilkinkin.buckwheat.wallet
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Surface
 import androidx.compose.material3.*
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -126,7 +126,7 @@ private fun FinishDateSelectorTopAppBar(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.cancel),
                     )
                 }
                 Spacer(Modifier.weight(1F))
@@ -153,7 +153,7 @@ private fun FinishDateSelectorTopAppBar(
                         start = 16.dp,
                         end = 16.dp,
                         top = 8.dp,
-                        bottom = 24.dp,
+                        bottom = 16.dp,
                     )
             ) {
                 Column {
@@ -184,7 +184,7 @@ private fun FinishDateSelectorTopAppBar(
                         ),
                         style = MaterialTheme.typography.titleMedium.copy(
                             color = MaterialTheme.colorScheme.onSurface
-                                .copy(alpha = if (calendarState.calendarUiState.value.hasSelectedDates) 0.6f else 0f),
+                                .copy(alpha = if (calendarState.calendarUiState.value.hasSelectedDates) 0.8f else 0f),
                         ),
                     )
                 }

@@ -8,8 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,10 +34,10 @@ import com.danilkinkin.buckwheat.backup.BackupCrypto
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @Composable
 fun BackupRestoreSetting(
@@ -127,6 +130,8 @@ fun BackupRestoreSetting(
             title = { Text(stringResource(R.string.backup_encrypt_title)) },
             text = {
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
                     value = exportPassword,
                     onValueChange = { exportPassword = it },
                     label = { Text(stringResource(R.string.backup_password_hint)) },
@@ -135,7 +140,7 @@ fun BackupRestoreSetting(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         pendingPassword = exportPassword
                         showExportPasswordDialog = false

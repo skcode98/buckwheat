@@ -1,17 +1,13 @@
 package com.danilkinkin.buckwheat.settings
 
 import android.content.Context
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -20,20 +16,22 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.edit
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.CheckedRow
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.categoryWidgetDesignStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetDesign
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetReceiver
-import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -101,18 +99,12 @@ fun CategoryWidgetDesignSettingDialog(onClose: () -> Unit) {
     }
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
-        Column(modifier = Modifier.padding(bottom = navigationBarHeight)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.category_widget_design_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = navigationBarHeight),
+        ) {
+            SheetHeading(stringResource(R.string.category_widget_design_title))
             CheckedRow(
                 checked = design == CategoryWidgetDesign.BATTERY,
                 onValueChange = { handleSwitch(CategoryWidgetDesign.BATTERY) },

@@ -3,11 +3,9 @@ package com.danilkinkin.buckwheat.analytics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
@@ -58,11 +57,10 @@ fun ViewerHistory(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.cancel),
                         modifier = Modifier.size(24.dp)
                     )
                 }
-                Spacer(Modifier.weight(1F))
                 Text(
                     text = when {
                         onlyCategoryKey != null -> when (onlyCategoryKey) {
@@ -78,9 +76,10 @@ fun ViewerHistory(
                         else -> stringResource(R.string.history_title)
                     },
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
-                Spacer(Modifier.weight(1F))
-                Spacer(Modifier.width(48.dp))
             }
             History(
                 readOnly = true,

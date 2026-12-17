@@ -58,7 +58,7 @@ fun NotificationAutoCaptureSetting() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             ) {
                 Text(
                     text = stringResource(
@@ -77,7 +77,7 @@ fun NotificationAutoCaptureSetting() {
                 )
                 Text(
                     text = stringResource(R.string.notification_auto_capture_disclaimer),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )

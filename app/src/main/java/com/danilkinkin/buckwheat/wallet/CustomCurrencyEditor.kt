@@ -3,9 +3,11 @@ package com.danilkinkin.buckwheat.wallet
 import OverrideLocalize
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,8 +28,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.RenderAdaptivePane
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import kotlinx.coroutines.delay
 import java.lang.Integer.min
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -45,9 +47,10 @@ fun CustomCurrencyEditorContent(
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier
             .widthIn(max = 500.dp)
-            .padding(36.dp)
+            .padding(16.dp)
+            .imePadding()
     ) {
-        Column {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(
                 text = stringResource(R.string.currency_custom_title),
                 style = MaterialTheme.typography.titleLarge,
@@ -98,18 +101,18 @@ fun CustomCurrencyEditorContent(
                     ) {
                         Text(
                             text = "150",
-                            style = MaterialTheme.typography.displayMedium,
+                            style = MaterialTheme.typography.displaySmall,
                         )
                         Spacer(Modifier.width(4.dp))
                         Box(
-                            modifier = Modifier.width(160.dp),
+                            modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             if (selectCurrency.isEmpty()) {
                                 Text(
                                     text = "$",
-                                    style = MaterialTheme.typography.displayMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             input()
@@ -122,16 +125,14 @@ fun CustomCurrencyEditorContent(
                 delay(100)
                 keyboard?.show()
             }
-            Row(
-                horizontalArrangement = Arrangement.End,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp, horizontal = 16.dp),
             ) {
-                Button(
+                TextButton(
                     onClick = { onClose() },
-                    colors = ButtonDefaults.textButtonColors(),
-                    contentPadding = ButtonDefaults.TextButtonContentPadding,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(text = stringResource(R.string.cancel))
                 }
@@ -140,8 +141,7 @@ fun CustomCurrencyEditorContent(
                         onChange(selectCurrency)
                         onClose()
                     },
-                    colors = ButtonDefaults.textButtonColors(),
-                    contentPadding = ButtonDefaults.TextButtonContentPadding,
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = selectCurrency.trim() !== "",
                 ) {
                     Text(text = stringResource(R.string.accept))

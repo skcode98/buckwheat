@@ -108,7 +108,7 @@ fun SpentItemActions(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.history_actions_delete)) },
+                    text = { Text(stringResource(R.string.history_actions_delete), color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         actionsMenuExpanded = false
                         onDelete()
@@ -116,6 +116,7 @@ fun SpentItemActions(
                     leadingIcon = {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete_forever),
+                            tint = MaterialTheme.colorScheme.error,
                             contentDescription = null,
                         )
                     },

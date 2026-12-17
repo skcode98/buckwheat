@@ -69,9 +69,9 @@ fun DatePickerDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.change_date),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier
-                            .padding(horizontal = 24.dp, vertical = 16.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                             .fillMaxWidth(),
                     )
                     Text(
@@ -82,10 +82,10 @@ fun DatePickerDialog(
                         ),
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier
-                            .padding(bottom = 16.dp, start = 24.dp, end = 24.dp)
+                            .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
                             .fillMaxWidth(),
                     )
-                    Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    Divider(color = MaterialTheme.colorScheme.outlineVariant)
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -100,7 +100,7 @@ fun DatePickerDialog(
                             }
                         )
                     }
-                    Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    Divider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp)) {
                         Spacer(modifier = Modifier.weight(1f))
 

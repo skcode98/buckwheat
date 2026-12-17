@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,16 +60,17 @@ fun TimePickerDialog(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
                 modifier = Modifier
-                    .padding(36.dp)
+                    .widthIn(max = 440.dp)
+                    .padding(12.dp)
                     .imePadding(),
             ) {
                 Column(
-                    Modifier.padding(16.dp),
+                    Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = stringResource(R.string.change_time),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier
                             .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
                             .fillMaxWidth(),
@@ -112,7 +115,7 @@ fun TimePickerDialog(
                                 painter = painterResource(
                                     if (inputMode) R.drawable.ic_clock else R.drawable.ic_keyboard
                                 ),
-                                contentDescription = "Edit",
+                                contentDescription = stringResource(R.string.edit),
                             )
                         }
 

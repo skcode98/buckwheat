@@ -2,6 +2,8 @@ package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,7 +88,7 @@ fun SpendDigestSetting() {
                     angle = 0.3F,
                 )
             )
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 TextRow(
                     icon = painterResource(R.drawable.ic_autorenew),
                     iconTint = iconTint,
@@ -107,7 +109,7 @@ fun SpendDigestSetting() {
             onDismissRequest = { showFrequencyPicker = false },
             title = { Text(stringResource(R.string.spend_digest_frequency)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     CheckedRow(
                         checked = frequency == SpendDigestFrequency.WEEKLY,
                         onValueChange = { persistFrequencyAndReschedule(SpendDigestFrequency.WEEKLY) },

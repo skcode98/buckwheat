@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +35,7 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetReceiver
@@ -68,18 +71,12 @@ fun TryWidgetDialog() {
     )
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
-        Column(modifier = Modifier.padding(bottom = navigationBarHeight)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.home_widgets_label),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = navigationBarHeight),
+        ) {
+            SheetHeading(stringResource(R.string.home_widgets_label))
 
             val appWidgetManager = AppWidgetManager.getInstance(context)
 
@@ -140,7 +137,7 @@ fun TryWidgetDialog() {
             } else {
                 Column(
                     modifier = Modifier
-                        .padding(24.dp)
+                        .padding(16.dp)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -181,7 +178,7 @@ fun TryWidgetDialog() {
 
             Text(
                 modifier = Modifier
-                    .padding(24.dp)
+                    .padding(16.dp)
                     .fillMaxWidth(),
                 text = stringResource(R.string.try_home_widgets_desc),
                 textAlign = TextAlign.Center,
@@ -197,7 +194,7 @@ fun WidgetRow(preview: Painter, description: String, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .clickable { onClick() }
-            .padding(24.dp),
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(

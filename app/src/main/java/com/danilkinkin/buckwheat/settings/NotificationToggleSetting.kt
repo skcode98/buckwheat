@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -40,9 +40,9 @@ import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.editor.dateTimeEdit.TimePickerDialog
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.combineColors
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.LocalTime
 
 /**
  * Shared composable for notification toggle settings with optional time picker
@@ -130,13 +130,13 @@ fun NotificationToggleSetting(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 24.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(64.dp)
+                .width(56.dp)
                 .padding(end = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -148,7 +148,7 @@ fun NotificationToggleSetting(
         }
         Text(
             text = stringResource(titleRes),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )
         Switch(

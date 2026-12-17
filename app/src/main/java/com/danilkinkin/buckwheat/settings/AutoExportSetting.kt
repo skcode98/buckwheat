@@ -8,7 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -38,9 +38,9 @@ import com.danilkinkin.buckwheat.di.finishPeriodDateStoreKey
 import com.danilkinkin.buckwheat.notifications.AutoExportScheduler
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.combineColors
+import java.util.Date
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Date
 
 // Settings switch for the silent end-of-period CSV auto-export: saves the just-finished period
 // into Downloads and posts a success notification. Opt-in and gated on POST_NOTIFICATIONS.
@@ -111,13 +111,13 @@ fun AutoExportSetting() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 24.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(64.dp)
+                .width(56.dp)
                 .padding(end = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -129,7 +129,7 @@ fun AutoExportSetting() {
         }
         Text(
             text = stringResource(R.string.auto_export_setting_title),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )
         Switch(

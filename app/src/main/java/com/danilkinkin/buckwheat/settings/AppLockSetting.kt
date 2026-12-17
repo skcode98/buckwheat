@@ -8,15 +8,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme as M3Theme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -41,23 +46,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.compose.foundation.text.KeyboardOptions
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.util.APP_LOCK_PIN_MAX_LENGTH
 import com.danilkinkin.buckwheat.util.APP_LOCK_PIN_MIN_LENGTH
 import com.danilkinkin.buckwheat.util.AppLockBiometricKey
+import com.danilkinkin.buckwheat.util.appLockLockoutMillis
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.generatePinHash
 import com.danilkinkin.buckwheat.util.isLegacyPinHash
 import com.danilkinkin.buckwheat.util.verifyPinHash
-import com.danilkinkin.buckwheat.util.appLockLockoutMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.material3.MaterialTheme as M3Theme
 
 private enum class AppLockDialog { SETUP, MENU, CHANGE, REMOVE }
 
@@ -125,13 +128,13 @@ fun AppLockSetting(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 24.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .width(64.dp)
+                    .width(56.dp)
                     .padding(end = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -148,7 +151,7 @@ fun AppLockSetting(
                 )
                 Text(
                     text = stringResource(R.string.app_lock_biometric_description),
-                    style = M3Theme.typography.bodySmall,
+                    style = M3Theme.typography.bodyMedium,
                     color = M3Theme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -226,8 +229,8 @@ fun AppLockSetting(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 24.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -237,7 +240,7 @@ fun AppLockSetting(
                 )
                 Text(
                     text = stringResource(R.string.app_lock_smart_timeout_desc),
-                    style = M3Theme.typography.bodySmall,
+                    style = M3Theme.typography.bodyMedium,
                     color = M3Theme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -253,6 +256,7 @@ fun AppLockSetting(
             ) {
                 OutlinedTextField(
                     value = selectedLabel,
+                    shape = M3Theme.shapes.large,
                     onValueChange = {},
                     readOnly = true,
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
@@ -303,7 +307,7 @@ fun AppLockSetting(
             onDismissRequest = { activeDialog = null },
             title = { Text(stringResource(R.string.app_lock_title)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     TextButton(
                         onClick = { activeDialog = AppLockDialog.CHANGE },
                     ) {
@@ -391,19 +395,19 @@ private fun PinSetupDialog(
             )
         },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 PinInputField(pin = pin, onPinChange = ::onPinChange)
                 error?.let {
                     Text(
                         text = it,
-                        style = M3Theme.typography.bodySmall,
+                        style = M3Theme.typography.bodyMedium,
                         color = M3Theme.colorScheme.error,
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            Button(onClick = {
                 when (step) {
                     0 -> {
                         if (pin.length < APP_LOCK_PIN_MIN_LENGTH ||
@@ -485,19 +489,19 @@ private fun PinChangeDialog(
             )
         },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 PinInputField(pin = pin, onPinChange = ::onPinChange)
                 error?.let {
                     Text(
                         text = it,
-                        style = M3Theme.typography.bodySmall,
+                        style = M3Theme.typography.bodyMedium,
                         color = M3Theme.colorScheme.error,
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            Button(onClick = {
                 when (step) {
                     0 -> {
                         coroutineScope.launch {
@@ -575,6 +579,7 @@ private fun PinInputField(
 ) {
     OutlinedTextField(
         value = pin,
+        shape = M3Theme.shapes.large,
         onValueChange = onPinChange,
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),

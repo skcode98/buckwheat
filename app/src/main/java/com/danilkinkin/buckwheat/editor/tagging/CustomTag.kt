@@ -44,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,6 +77,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.balloon.detectTapUnconsumed
@@ -306,7 +306,7 @@ fun CustomTag(
                                 modifier = Modifier
                                     .width(extendWidth)
                                     .heightIn(max = 240.dp),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(20.dp)
                             ) {
 
                                 LazyColumn(
@@ -349,8 +349,8 @@ private fun LazyListScope.itemSuggest(
                     onClick()
                 }
                 .fillMaxWidth()
-                .heightIn(42.dp)
-                .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Text(
                 text = name,
