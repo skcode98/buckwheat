@@ -26,12 +26,43 @@ suspend fun recognizeTextFromBitmap(bitmap: Bitmap): String = withContext(Dispat
     recognizeText(image)
 }
 
+data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+// ML Kit often returns the names as one block and prices as a second block.
+// Anchor each row to its first fragment so an unusually tall box cannot chain rows.
+fun orderReceiptLines(lines: List<OcrLine>): String {
+    val rows = mutableListOf<MutableList<OcrLine>>()
+    for (line in lines.sortedBy { it.top + it.bottom }) {
+        val row = rows.lastOrNull()
+        val anchor = row?.firstOrNull()
+        if (row != null && anchor != null &&
+            kotlin.math.abs(line.top + line.bottom - anchor.top - anchor.bottom) <=
+                minOf(line.bottom - line.top, anchor.bottom - anchor.top) &&
+            row.none { it.left < line.right && line.left < it.right }
+        ) {
+            row.add(line)
+        } else {
+            rows.add(mutableListOf(line))
+        }
+    }
+    return rows.joinToString("\n") { row -> row.sortedBy { it.left }.joinToString(" ") { it.text } }
+}
+
 private suspend fun recognizeText(image: InputImage): String = suspendCancellableCoroutine { cont ->
     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     recognizer.process(image)
         .addOnSuccessListener { result ->
-            cont.resume(result.text.orEmpty())
             recognizer.close()
+            if (!cont.isActive) return@addOnSuccessListener
+            val lines = result.textBlocks.flatMap { it.lines }
+            val positioned = lines.mapNotNull { line ->
+                val box = line.boundingBox ?: return@mapNotNull null
+                OcrLine(line.text, box.left, box.top, box.right, box.bottom)
+            }
+            val text = if (positioned.isNotEmpty() && positioned.size == lines.size) {
+                orderReceiptLines(positioned)
+            } else result.text.orEmpty()
+            cont.resume(text)
         }
         .addOnFailureListener { e ->
             if (cont.isActive) cont.resumeWithException(e)

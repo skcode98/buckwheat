@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
@@ -75,6 +76,12 @@ fun chatCompletionsUrl(raw: String): String = "${aiProviderBaseUrl(raw)}/chat/co
 // the standard "/v1/models" suffix. Pure so it is unit-testable.
 fun modelsEndpoint(raw: String): String = "${aiProviderBaseUrl(raw)}/models"
 
+internal fun isSecureScreenshotEndpoint(raw: String): Boolean = runCatching {
+    val uri = URI(raw)
+    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() &&
+        uri.userInfo == null && uri.rawQuery == null && uri.fragment == null
+}.getOrDefault(false)
+
 // Runs one prompt through the configured single backend. When the AI Intelligence master toggle
 // is off or no valid backend is configured the caller gets NotConfigured and uses its offline
 // fallback; when the backend request fails the reason is returned as Failure.
@@ -82,6 +89,7 @@ suspend fun callAi(
     context: Context,
     systemPrompt: String,
     userPrompt: String,
+    requireHttps: Boolean = false,
 ): AiRouterResult = withContext(Dispatchers.IO) {
     val prefs = context.settingsDataStore.data.first()
     if (!aiIntelligenceEnabled(prefs)) return@withContext AiRouterResult.NotConfigured
@@ -89,6 +97,7 @@ suspend fun callAi(
     val config = resolveAiBackendConfig(prefs)
     if (config == null) return@withContext AiRouterResult.NotConfigured
     if (!isValidAiProviderUrl(config.url)) return@withContext AiRouterResult.NotConfigured
+    if (requireHttps && !isSecureScreenshotEndpoint(config.url)) return@withContext AiRouterResult.NotConfigured
 
     val attempt = attemptBackend(config, systemPrompt, userPrompt)
     val text = attempt.text?.trim()
@@ -160,6 +169,7 @@ private fun postBackend(
             ?: return BackendAttempt(null, "unsupported protocol")
         connection = conn
         conn.requestMethod = "POST"
+        conn.instanceFollowRedirects = false
         conn.connectTimeout = AI_CONNECT_TIMEOUT_MS
         conn.readTimeout = AI_READ_TIMEOUT_MS
         conn.useCaches = false
@@ -186,14 +196,7 @@ private fun postBackend(
             return BackendAttempt(text, null)
         }
 
-        val errorBody = runCatching {
-            conn.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }
-        }.getOrNull().orEmpty()
-            .replace(Regex("<[^>]*>"), "")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(200)
-        val suffix = if (errorBody.isNotEmpty()) " — $errorBody" else ""
+        // A provider can echo the prompt or credentials in its error payload.
         val backoffMs = if (code == 429) {
             conn.getHeaderField("Retry-After")?.toLongOrNull()?.let { it * 1000L }
         } else {
@@ -202,13 +205,12 @@ private fun postBackend(
         Log.d("AiBackend", "backend HTTP $code")
         return BackendAttempt(
             text = null,
-            error = "HTTP $code$suffix",
+            error = "HTTP $code",
             backoffMs = backoffMs,
             retryable = code == 429 || code in 500..599,
         )
     } catch (e: Exception) {
-        Log.d("AiBackend", "backend request failed", e)
-        return BackendAttempt(null, e.message ?: e.javaClass.simpleName)
+        return BackendAttempt(null, e.javaClass.simpleName)
     } finally {
         connection?.disconnect()
     }

@@ -9,6 +9,63 @@ import java.math.BigDecimal
 import java.util.Calendar
 
 class ScreenshotSpendImportTest {
+    @Test
+    fun pairsPriceColumnsByHeightWithoutCombiningNeighbouringRows() {
+        val rows = orderReceiptLines(listOf(
+            OcrLine("Coffee", 0, 10, 60, 30),
+            OcrLine("Bread", 0, 32, 60, 52),
+            OcrLine("₹45", 110, 33, 150, 51),
+            OcrLine("₹120", 110, 12, 150, 30),
+        ))
+        assertEquals("Coffee ₹120\nBread ₹45", rows)
+    }
+
+    @Test
+    fun paidAmountWinsOverRunningBalanceAndSecurityCodes() {
+        val text = "Paid to Cafe ₹120 Avl Bal ₹4,300\nOTP 123456\nPIN 9876\nCVV 345"
+        val draft = parseScreenshotDraftsLocally(text, now).single()
+        assertAmount("120", draft.amount)
+        assertEquals("Cafe", draft.comment)
+        assertFalse(redactSensitiveText(text).contains("123456"))
+    }
+
+    @Test
+    fun failedPaymentsAndSplitSecurityCodesAreNotSpends() {
+        assertTrue(parseScreenshotDraftsLocally("Payment failed ₹125\nOTP\n123456", now).isEmpty())
+    }
+
+    @Test
+    fun localModelSeesAmbiguousPricesBeforeLongReceiptContext() {
+        val text = "Store address\n".repeat(200) + "Coffee ₹120 ₹160"
+        val evidence = localScreenshotEvidence(text, "Coffee ₹120 ₹160")
+        assertTrue(evidence.startsWith("Coffee ₹120 ₹160"))
+        assertTrue(buildScreenshotUserPrompt(evidence).length <= 2000)
+    }
+
+    @Test
+    fun cloudEvidenceExcludesUnrelatedRowsAndIdentifiers() {
+        val text = "Coffee ₹120 ₹160\nBread ₹40\nAccount 43218765\nEmail person@example.org"
+        val evidence = screenshotCloudEvidence(text, parseScreenshotDraftsLocally(text, now))
+        assertEquals("Coffee ₹120 ₹160", evidence)
+    }
+
+    @Test
+    fun ambiguousRowAllowsOnlyItsOwnPrintedPrices() {
+        val source = parseScreenshotDraftsLocally("Coffee ₹120 ₹160\nBread ₹40", now)
+        assertTrue(localDraftsNeedAi(source))
+        val correction = source.first().copy(amount = BigDecimal("120.00"))
+        val result = groundedScreenshotDrafts(listOf(correction), source)
+        assertEquals(listOf("120", "40"), result.map { it.amountText })
+    }
+
+    @Test
+    fun aiCannotInventAmountsOrRepeatOneSourceRow() {
+        val source = parseScreenshotDraftsLocally("Coffee ₹120\nBalance ₹999", now)
+        val good = source.single()
+        val bad = good.copy(amount = BigDecimal("999"))
+        assertEquals(listOf(good), groundedScreenshotDrafts(listOf(bad, good, good), source))
+    }
+
 
     private val now: java.util.Date = Calendar.getInstance().apply {
         set(2026, Calendar.AUGUST, 5, 10, 30, 0)

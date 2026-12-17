@@ -11,6 +11,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AiBackendTest {
+    @Test
+    fun screenshotEndpointRequiresHttpsWithoutEmbeddedCredentials() {
+        assertEquals(true, isSecureScreenshotEndpoint("https://example.org/v1"))
+        assertFalse(isSecureScreenshotEndpoint("http://example.org"))
+        assertFalse(isSecureScreenshotEndpoint("https://user@example.org"))
+        assertFalse(isSecureScreenshotEndpoint("https://example.org?key=test"))
+    }
+
 
     private fun config(model: String = "my-model") =
         AiBackendConfig("https://example.com", "secret-key", model)
