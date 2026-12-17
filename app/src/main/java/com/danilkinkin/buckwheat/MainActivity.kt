@@ -38,18 +38,18 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.home.MainScreen
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
-import dagger.hilt.android.AndroidEntryPoint
-import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.AppLockScreen
-import com.danilkinkin.buckwheat.ui.ThemeMode
+import com.danilkinkin.buckwheat.ui.Appearance
+import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.syncTheme
 import com.danilkinkin.buckwheat.util.locScreenOrientation
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetNotifications
+import dagger.hilt.android.AndroidEntryPoint
+import java.util.*
+import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import syncOverrideLocale
-import java.util.*
-import javax.inject.Inject
 
 // preferencesDataStore() delegates cache one DataStore per delegate instance, so a plain
 // top-level `by` would bind a single DataStore to whichever Context first touched it.
@@ -86,7 +86,8 @@ val Context.budgetDataStore: DataStore<Preferences>
 
 val Context.settingsDataStore: DataStore<Preferences>
     get() = dataStore("settings")
-var Context.appTheme by mutableStateOf(ThemeMode.SYSTEM)
+internal var Context.appAppearance by mutableStateOf(Appearance())
+val Context.appTheme get() = appAppearance.mode
 var Context.appLocale: Locale? by mutableStateOf(null)
 var Context.systemLocale: Locale? by mutableStateOf(null)
 var Context.errorForReport: String? by mutableStateOf(null)

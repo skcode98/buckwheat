@@ -8,10 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 
 @Composable
 internal fun SheetHeading(title: String) {
+    val spacing = LocalAppearance.current.spacing
     Text(
         text = title,
         style = MaterialTheme.typography.headlineSmall,
@@ -19,6 +20,6 @@ internal fun SheetHeading(title: String) {
         modifier = Modifier
             .fillMaxWidth()
             .semantics { heading() }
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.rowPadding, bottom = spacing.gutter),
     )
 }

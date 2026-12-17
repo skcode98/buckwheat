@@ -11,100 +11,54 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-fun typography(context: Context): Typography {
-    fun getFont(weight: Int) = FontFamily(
-        Font(
-            "font/manrope_variable.ttf", context.assets,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(weight),
-            ),
-        )
+fun typography(
+    context: Context,
+    font: AppFont = AppFont.MANROPE,
+    size: TextSize = TextSize.DEFAULT,
+): Typography {
+    val families = mutableMapOf<Int, FontFamily>()
+    fun family(weight: Int) = families.getOrPut(weight) {
+        when (font) {
+            AppFont.SYSTEM -> FontFamily.SansSerif
+            AppFont.SERIF -> FontFamily.Serif
+            AppFont.MANROPE -> FontFamily(
+                Font(
+                    "font/manrope_variable.ttf", context.assets,
+                    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+                )
+            )
+        }
+    }
+
+    fun style(weight: Int, points: Int, line: Int, numbers: Boolean = false) = TextStyle(
+        fontFamily = family(weight),
+        fontWeight = if (font == AppFont.MANROPE) null else FontWeight(weight),
+        fontSize = (points * size.scale).sp,
+        lineHeight = (line * size.scale).sp,
+        fontFeatureSettings = if (numbers) "tnum" else null,
     )
 
     return Typography(
-        displayLarge = TextStyle(
-            fontFeatureSettings = "tnum",
-            fontFamily = getFont(700),
-            fontSize = 57.sp,
-            lineHeight = 64.sp,
-        ),
-        displayMedium = TextStyle(
-            fontFeatureSettings = "tnum",
-            fontFamily = getFont(750),
-            fontSize = 45.sp,
-            lineHeight = 52.sp,
-        ),
-        displaySmall = TextStyle(
-            fontFamily = getFont(650),
-            fontSize = 28.sp,
-            lineHeight = 36.sp,
-        ),
-        headlineLarge = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 36.sp,
-            lineHeight = 44.sp,
-        ),
-        headlineMedium = TextStyle(
-            fontFamily = getFont(700),
-            fontSize = 28.sp,
-            lineHeight = 36.sp,
-        ),
-        headlineSmall = TextStyle(
-            fontFamily = getFont(650),
-            fontSize = 24.sp,
-            lineHeight = 32.sp,
-        ),
-        titleLarge = TextStyle(
-            fontFeatureSettings = "tnum",
-            fontFamily = getFont(650),
-            fontSize = 22.sp,
-            lineHeight = 28.sp,
-        ),
-        titleMedium = TextStyle(
-            fontFeatureSettings = "tnum",
-            fontFamily = getFont(600),
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-        ),
-        titleSmall = TextStyle(
-            fontFamily = getFont(600),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        ),
-        bodyLarge = TextStyle(
-            fontFamily = getFont(500),
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-        ),
-        bodyMedium = TextStyle(
-            fontFamily = getFont(500),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        ),
-        bodySmall = TextStyle(
-            fontFamily = getFont(500),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-        ),
-        labelLarge = TextStyle(
-            fontFamily = getFont(600),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        ),
-        labelMedium = TextStyle(
-            fontFamily = getFont(600),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-        ),
-        labelSmall = TextStyle(
-            fontFamily = getFont(500),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-        )
+        displayLarge = style(700, 57, 64, numbers = true),
+        displayMedium = style(750, 45, 52, numbers = true),
+        displaySmall = style(650, 28, 36),
+        headlineLarge = style(700, 36, 44),
+        headlineMedium = style(700, 28, 36),
+        headlineSmall = style(650, 24, 32),
+        titleLarge = style(650, 22, 28, numbers = true),
+        titleMedium = style(600, 16, 24, numbers = true),
+        titleSmall = style(600, 14, 20),
+        bodyLarge = style(500, 16, 24),
+        bodyMedium = style(500, 14, 20),
+        bodySmall = style(500, 12, 16),
+        labelLarge = style(600, 14, 20),
+        labelMedium = style(600, 12, 16),
+        labelSmall = style(500, 11, 16),
     )
 }
 

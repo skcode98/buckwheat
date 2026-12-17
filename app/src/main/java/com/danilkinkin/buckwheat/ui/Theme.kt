@@ -5,11 +5,13 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
+import com.danilkinkin.buckwheat.appAppearance
 import com.danilkinkin.buckwheat.appTheme
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.harmonize.palettes.CorePalette
@@ -18,8 +20,8 @@ import kotlinx.coroutines.flow.first
 
 enum class ThemeMode { LIGHT, NIGHT, SYSTEM }
 
-fun darkColorScheme(): ColorScheme {
-    val palette = CorePalette.contentOf(colorSeed.toArgb())
+fun darkColorScheme(seed: Color = colorSeed): ColorScheme {
+    val palette = CorePalette.contentOf(seed.toArgb())
     
     return darkColorScheme(
         primary = Color(palette.a1.tone(80)),
@@ -61,8 +63,8 @@ fun darkColorScheme(): ColorScheme {
     )
 }
 
-fun lightColorScheme(): ColorScheme {
-    val palette = CorePalette.contentOf(colorSeed.toArgb())
+fun lightColorScheme(seed: Color = colorSeed): ColorScheme {
+    val palette = CorePalette.contentOf(seed.toArgb())
 
     return lightColorScheme(
         primary = Color(palette.a1.tone(40)),
@@ -117,42 +119,35 @@ fun isNightMode(): Boolean = when (LocalContext.current.appTheme) {
 fun BuckwheatTheme(
     darkTheme: Boolean = isNightMode(),
     dynamicColor: Boolean = false,
+    appearance: Appearance = LocalContext.current.appAppearance,
     content: @Composable () -> Unit,
 ) {
-
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
+    val context = LocalContext.current
+    val seed = appearance.accent.seed
+    val scheme = when {
+        seed == null && dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> darkColorScheme()
-        else -> lightColorScheme()
+        darkTheme -> darkColorScheme(seed ?: colorSeed)
+        else -> lightColorScheme(seed ?: colorSeed)
     }
+    val type = remember(context, appearance.font, appearance.size) {
+        typography(context, appearance.font, appearance.size)
+    }
+    CompositionLocalProvider(LocalAppearance provides appearance) {
+        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = type, content = content)
+    }
+}
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        shapes = shapes,
-        typography = typography(LocalContext.current),
-        content = content
-    )
+suspend fun saveAppearance(context: Context, appearance: Appearance) {
+    context.settingsDataStore.edit { appearance.write(it) }
+    context.appAppearance = appearance
 }
 
 suspend fun switchTheme(context: Context, mode: ThemeMode) {
-    context.settingsDataStore.edit {
-        it[stringPreferencesKey("theme")] = mode.toString()
-    }
-
-    context.appTheme = mode
+    saveAppearance(context, context.appAppearance.copy(mode = mode))
 }
 
 suspend fun syncTheme(context: Context) {
-    val currentValue = context.settingsDataStore.data.first()
-
-    val mode = runCatching {
-        ThemeMode.valueOf(
-            currentValue[stringPreferencesKey("theme")] ?: ThemeMode.SYSTEM.toString()
-        )
-    }.getOrDefault(ThemeMode.SYSTEM)
-
-    context.appTheme = mode
+    context.appAppearance = Appearance.read(context.settingsDataStore.data.first())
 }
