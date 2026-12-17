@@ -1,13 +1,12 @@
 package com.danilkinkin.buckwheat.capture
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -33,14 +32,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.statementimport.StatementParser
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.math.BigDecimal
 import java.text.DateFormat
-import com.danilkinkin.buckwheat.ui.featureCardShape
 
 @Composable
 fun PendingCapturesSheet(
@@ -59,22 +59,12 @@ fun PendingCapturesSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.pending_captures_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.pending_captures_title))
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .imePadding()
-                    .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
+                    .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
                 if (captures.isEmpty()) {
                     Text(
@@ -151,6 +141,7 @@ private fun PendingCaptureRow(
             color = MaterialTheme.colorScheme.primary,
         )
         OutlinedTextField(
+            shape = MaterialTheme.shapes.large,
             value = amountText,
             onValueChange = { amountText = it },
             label = { Text(stringResource(R.string.pending_capture_amount)) },
@@ -160,6 +151,7 @@ private fun PendingCaptureRow(
             singleLine = true,
         )
         OutlinedTextField(
+            shape = MaterialTheme.shapes.large,
             value = merchantText,
             onValueChange = { merchantText = it },
             label = { Text(stringResource(R.string.pending_capture_merchant)) },

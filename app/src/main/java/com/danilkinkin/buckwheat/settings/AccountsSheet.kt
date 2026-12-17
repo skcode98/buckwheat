@@ -44,18 +44,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.statementimport.StatementParser
-import java.math.BigDecimal
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
+import java.math.BigDecimal
 
 const val ACCOUNTS_SHEET = "accounts"
 
@@ -117,22 +118,12 @@ fun AccountsSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.accounts_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            SheetHeading(stringResource(R.string.accounts_title))
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .imePadding()
-                    .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
+                    .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
                 if (accounts.isEmpty() && !showForm) {
                     EmptyState(
@@ -525,6 +516,7 @@ fun AccountsSheet(
                                 }
                             }
                             OutlinedTextField(
+                                shape = MaterialTheme.shapes.large,
                                 value = transferAmountText,
                                 onValueChange = { transferAmountText = it },
                                 label = { Text(stringResource(R.string.account_transfer_amount)) },

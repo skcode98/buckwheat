@@ -2,7 +2,6 @@ package com.danilkinkin.buckwheat.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.danilkinkin.buckwheat.base.SheetHeading
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,25 +41,27 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.Divider
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.toTransaction
-import com.danilkinkin.buckwheat.history.categoryLabelFor
-import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.export.buildAutoExportFileName
+import com.danilkinkin.buckwheat.history.categoryLabelFor
 import com.danilkinkin.buckwheat.statementimport.PeriodPdfReport
 import com.danilkinkin.buckwheat.statementimport.PeriodReportData
 import com.danilkinkin.buckwheat.statementimport.XlsxWriter
 import com.danilkinkin.buckwheat.statementimport.buildPeriodReportData
 import com.danilkinkin.buckwheat.util.numberFormat
-import com.danilkinkin.buckwheat.util.toLocalDate
 import com.danilkinkin.buckwheat.util.prettyDate
+import com.danilkinkin.buckwheat.util.toLocalDate
 import com.danilkinkin.buckwheat.wallet.FINISH_DATE_SELECTOR_SHEET
 import java.math.BigDecimal
 import java.util.Date
@@ -365,6 +365,7 @@ private fun PeriodBudgetEditor(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = budgetText,
                     onValueChange = { budgetText = it.filter { c -> c.isDigit() || c == '.' } },
                     modifier = Modifier.weight(1f),

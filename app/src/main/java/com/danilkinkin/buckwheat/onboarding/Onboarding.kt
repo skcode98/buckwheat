@@ -27,6 +27,7 @@ import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 
 const val ON_BOARDING_SHEET = "onBoarding"
 
@@ -48,7 +49,8 @@ fun Onboarding(
     val context = LocalContext.current
     val settingsRepo = remember { SettingsRepository(context) }
     val scope = rememberCoroutineScope()
-    val savedName by settingsRepo.getProfileName().collectAsStateWithLifecycle(initialValue = "")
+    val spacing = LocalAppearance.current.spacing
+    val savedName by remember { settingsRepo.getProfileName() }.collectAsStateWithLifecycle(initialValue = "")
     var nameDraft by rememberSaveable { mutableStateOf<String?>(null) }
     val displayName = (nameDraft ?: savedName).trim()
     fun saveNameThen(onSaved: () -> Unit) {
@@ -61,8 +63,9 @@ fun Onboarding(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = navigationBarHeight),
+                .padding(start = spacing.gutter, end = spacing.gutter, bottom = navigationBarHeight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(16.dp))
@@ -72,13 +75,13 @@ fun Onboarding(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    modifier = Modifier.padding(horizontal = spacing.gutter, vertical = spacing.gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ProfileAvatar(
                         name = displayName,
-                        size = 84.dp,
-                        initialsStyle = MaterialTheme.typography.headlineLarge,
+                        size = 56.dp,
+                        initialsStyle = MaterialTheme.typography.titleLarge,
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(
@@ -87,7 +90,7 @@ fun Onboarding(
                         } else {
                             stringResource(R.string.onboarding_hello_name, displayName)
                         },
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -99,14 +102,14 @@ fun Onboarding(
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(spacing.gutter))
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(spacing.gutter),
                     horizontalAlignment = Alignment.Start,
                 ) {
                     Text(
@@ -131,34 +134,7 @@ fun Onboarding(
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 20.dp),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    NumberedRow(
-                        number = 1,
-                        title = stringResource(R.string.help_set_budget_title),
-                        subtitle = stringResource(R.string.help_set_budget_description),
-                    )
-                    NumberedRow(
-                        number = 2,
-                        title = stringResource(R.string.help_record_spends_title),
-                        subtitle = stringResource(R.string.help_record_spends_description),
-                    )
-                    NumberedRow(
-                        number = 3,
-                        title = stringResource(R.string.help_good_luck_title),
-                        subtitle = stringResource(R.string.help_good_luck_description),
-                    )
-                }
-            }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(spacing.gutter))
             Button(
                 onClick = {
                     saveNameThen {
@@ -199,7 +175,34 @@ fun Onboarding(
                     saveNameThen(launchRestore)
                 },
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(spacing.gutter))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 20.dp),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    NumberedRow(
+                        number = 1,
+                        title = stringResource(R.string.help_set_budget_title),
+                        subtitle = stringResource(R.string.help_set_budget_description),
+                    )
+                    NumberedRow(
+                        number = 2,
+                        title = stringResource(R.string.help_record_spends_title),
+                        subtitle = stringResource(R.string.help_record_spends_description),
+                    )
+                    NumberedRow(
+                        number = 3,
+                        title = stringResource(R.string.help_good_luck_title),
+                        subtitle = stringResource(R.string.help_good_luck_description),
+                    )
+                }
+            }
+            Spacer(Modifier.height(spacing.gutter))
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(20.dp),

@@ -391,6 +391,7 @@ private fun MappingDropdown(
             .clickable { menuExpanded = true },
     ) {
         OutlinedTextField(
+            shape = MaterialTheme.shapes.large,
             value = selectedLabel,
             onValueChange = {},
             readOnly = true,

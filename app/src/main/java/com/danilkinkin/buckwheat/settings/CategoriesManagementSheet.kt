@@ -70,6 +70,7 @@ fun CategoriesManagementSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
                         value = newCategoryText,
                         onValueChange = { newCategoryText = it },
                         modifier = Modifier.weight(1f),
@@ -172,7 +173,7 @@ private fun CategoryItemRow(
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
-                .height(44.dp)
+                .heightIn(min = 48.dp)
                 .weight(1f),
         ) {
             Box(Modifier.padding(horizontal = 16.dp)) {
@@ -249,6 +250,7 @@ private fun EditingCategoryRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
                 value = currentName,
                 onValueChange = onNameChange,
                 modifier = Modifier.weight(1f),

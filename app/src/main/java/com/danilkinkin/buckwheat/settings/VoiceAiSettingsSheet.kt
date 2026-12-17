@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.foundation.layout.heightIn
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.compose.foundation.background
@@ -208,6 +209,7 @@ private fun AiBackendCard(
                 )
             }
             OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
                 value = providerUrl,
                 onValueChange = onProviderUrlChange,
                 label = { Text(stringResource(R.string.voice_ai_provider_url)) },
@@ -218,6 +220,7 @@ private fun AiBackendCard(
                     .padding(top = 8.dp),
             )
             OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
                 value = apiKey,
                 onValueChange = onApiKeyChange,
                 label = { Text(stringResource(R.string.voice_ai_api_key)) },
@@ -326,12 +329,12 @@ private fun CategoryAutoAssignSetting(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .width(64.dp)
+                    .width(56.dp)
                     .padding(end = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -368,14 +371,14 @@ private fun CategoryAutoAssignSetting(
             text = stringResource(R.string.category_auto_run_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 80.dp, end = 8.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 56.dp, bottom = 8.dp),
         )
         when {
             isCategorizing -> {
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 80.dp, end = 8.dp),
+                        .padding(start = 56.dp),
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -384,7 +387,7 @@ private fun CategoryAutoAssignSetting(
                     text = stringResource(R.string.category_auto_pending, uncategorizedCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 80.dp, end = 8.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = 56.dp, bottom = 8.dp),
                 )
             }
             else -> {
@@ -392,7 +395,7 @@ private fun CategoryAutoAssignSetting(
                     text = stringResource(R.string.category_auto_all_done),
                     style = MaterialTheme.typography.bodySmall,
                     color = colorGood,
-                    modifier = Modifier.padding(start = 80.dp, end = 8.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = 56.dp, bottom = 8.dp),
                 )
             }
         }

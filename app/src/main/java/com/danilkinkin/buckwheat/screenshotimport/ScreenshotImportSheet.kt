@@ -441,6 +441,7 @@ private fun ScreenshotDraftEditor(
     var showTimePicker by remember(draft.id) { mutableStateOf(false) }
 
     OutlinedTextField(
+        shape = MaterialTheme.shapes.large,
         value = draft.amountText,
         onValueChange = { text ->
             val parsed = parseAmountToBigDecimal(text)
@@ -459,6 +460,7 @@ private fun ScreenshotDraftEditor(
     )
 
     OutlinedTextField(
+        shape = MaterialTheme.shapes.large,
         value = draft.comment,
         onValueChange = { onChange(draft.copy(comment = it)) },
         label = { Text(stringResource(R.string.screenshot_import_comment)) },

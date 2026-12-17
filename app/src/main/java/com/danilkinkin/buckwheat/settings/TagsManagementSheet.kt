@@ -55,6 +55,7 @@ fun TagsManagementSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = newTagText,
                     onValueChange = { newTagText = it },
                     modifier = Modifier.weight(1f),
@@ -148,7 +149,7 @@ private fun TagItemRow(
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
-                .height(44.dp)
+                .heightIn(min = 48.dp)
                 .weight(1f),
         ) {
             Box(Modifier.padding(horizontal = 16.dp)) {
@@ -202,6 +203,7 @@ private fun EditingTagRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OutlinedTextField(
+            shape = MaterialTheme.shapes.large,
             value = currentName,
             onValueChange = onNameChange,
             modifier = Modifier.weight(1f),

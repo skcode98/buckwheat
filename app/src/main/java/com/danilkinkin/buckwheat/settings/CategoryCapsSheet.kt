@@ -54,17 +54,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
 import com.danilkinkin.buckwheat.editor.category.categoryDisplayName
 import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
+import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
-import com.danilkinkin.buckwheat.ui.featureCardColors
 
 const val CATEGORY_CAPS_SHEET = "categoryCaps"
 
@@ -89,37 +90,27 @@ fun CategoryCapsSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.category_caps_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.category_caps_title))
             Text(
                 text = stringResource(R.string.swipe_edit_delete_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
             Text(
                 text = stringResource(R.string.category_caps_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             Button(
                 onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_autorenew),
@@ -132,7 +123,7 @@ fun CategoryCapsSheet(
                 text = stringResource(R.string.category_caps_auto_assign_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
             LazyColumn(
                 modifier = Modifier
@@ -311,6 +302,7 @@ private fun CategoryCapCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
                         value = capText,
                         onValueChange = { capText = it.filter { c -> c.isDigit() || c == '.' } },
                         modifier = Modifier.weight(1f),

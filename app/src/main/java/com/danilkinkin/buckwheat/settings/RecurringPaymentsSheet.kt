@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.DismissState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
@@ -43,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -59,21 +60,23 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
-import com.danilkinkin.buckwheat.statementimport.StatementParser
 import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
+import com.danilkinkin.buckwheat.statementimport.StatementParser
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.util.numberFormat
-import java.math.BigDecimal
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
+import com.danilkinkin.buckwheat.util.numberFormat
+import java.math.BigDecimal
 
 const val RECURRING_PAYMENTS_SHEET = "recurringPayments"
 
@@ -121,26 +124,16 @@ fun RecurringPaymentsSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 20.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.recurring_payments_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.recurring_payments_title))
 
             Text(
                 text = stringResource(R.string.swipe_edit_delete_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
 
             LazyColumn(
@@ -153,8 +146,8 @@ fun RecurringPaymentsSheet(
                 // Auto-apply section
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = featureCardShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Column(
                             modifier = Modifier
@@ -395,12 +388,13 @@ fun RecurringPaymentsSheet(
             onDismissRequest = { editingTemplate = null },
             title = { Text(stringResource(R.string.history_actions_edit)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
                             value = editAmountText,
                             onValueChange = { editAmountText = it },
                             modifier = Modifier.weight(1f),
@@ -409,6 +403,7 @@ fun RecurringPaymentsSheet(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                         OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
                             value = editDayText,
                             onValueChange = { editDayText = it.filter { c -> c.isDigit() }.take(2) },
                             modifier = Modifier.width(72.dp),
@@ -419,6 +414,7 @@ fun RecurringPaymentsSheet(
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
                         value = editCommentText,
                         onValueChange = { editCommentText = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -561,6 +557,7 @@ private fun CreatePaymentCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = amountText,
                     onValueChange = onAmountChange,
                     modifier = Modifier.weight(1f),
@@ -572,6 +569,7 @@ private fun CreatePaymentCard(
                     ),
                 )
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = dayText,
                     onValueChange = onDayChange,
                     modifier = Modifier.width(72.dp),
@@ -585,6 +583,7 @@ private fun CreatePaymentCard(
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
                 value = commentText,
                 onValueChange = onCommentChange,
                 modifier = Modifier.fillMaxWidth(),

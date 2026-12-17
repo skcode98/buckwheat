@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.DismissState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
@@ -51,9 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import com.danilkinkin.buckwheat.history.SwipeActions
-import com.danilkinkin.buckwheat.history.SwipeActionsConfig
-import com.danilkinkin.buckwheat.ui.colorSuccess
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -71,9 +70,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
+import com.danilkinkin.buckwheat.history.SwipeActions
+import com.danilkinkin.buckwheat.history.SwipeActionsConfig
+import com.danilkinkin.buckwheat.ui.colorSuccess
+import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -82,8 +87,6 @@ import java.time.Month
 import java.time.format.TextStyle
 import java.util.*
 import java.util.concurrent.TimeUnit
-import com.danilkinkin.buckwheat.ui.featureCardColors
-import com.danilkinkin.buckwheat.ui.featureCardShape
 
 const val GOALS_SHEET = "goals"
 
@@ -148,26 +151,16 @@ fun GoalsSheet(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.goals_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
+            SheetHeading(stringResource(R.string.goals_title))
 
             Text(
                 text = stringResource(R.string.swipe_edit_delete_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
 
             LazyColumn(
@@ -293,13 +286,14 @@ fun GoalsSheet(
             },
             title = { Text(stringResource(R.string.goal_allocate_title)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         stringResource(R.string.goal_allocate_prompt),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
                         value = allocateAmount,
                         onValueChange = { allocateAmount = it },
                         placeholder = { Text(stringResource(R.string.goal_allocate_hint)) },
@@ -356,12 +350,13 @@ fun GoalsSheet(
             onDismissRequest = { showDatePickerDialog = false },
             title = { Text(stringResource(R.string.change_date)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     ExposedDropdownMenuBox(
                         expanded = monthExpanded,
                         onExpandedChange = { monthExpanded = it },
                     ) {
                         OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
                             value = monthNames[selectedMonth],
                             onValueChange = {},
                             readOnly = true,
@@ -392,6 +387,7 @@ fun GoalsSheet(
                         onExpandedChange = { yearExpanded = it },
                     ) {
                         OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
                             value = selectedYear.toString(),
                             onValueChange = {},
                             readOnly = true,
@@ -449,8 +445,9 @@ fun GoalsSheet(
             },
             title = { Text(stringResource(R.string.history_actions_edit)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
                         value = editNameText,
                         onValueChange = { editNameText = it },
                         label = { Text(stringResource(R.string.goal_name_hint)) },
@@ -458,6 +455,7 @@ fun GoalsSheet(
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
                         value = editTargetText,
                         onValueChange = {
                             editTargetText = it.filter { c -> c.isDigit() || c == '.' }
@@ -548,12 +546,13 @@ fun GoalsSheet(
             onDismissRequest = { showEditDatePickerDialog = false },
             title = { Text(stringResource(R.string.change_date)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     ExposedDropdownMenuBox(
                         expanded = monthExpanded,
                         onExpandedChange = { monthExpanded = it },
                     ) {
                         OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
                             value = monthNames[selectedMonth],
                             onValueChange = {},
                             readOnly = true,
@@ -584,6 +583,7 @@ fun GoalsSheet(
                         onExpandedChange = { yearExpanded = it },
                     ) {
                         OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
                             value = selectedYear.toString(),
                             onValueChange = {},
                             readOnly = true,
@@ -850,6 +850,7 @@ private fun CreateGoalCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = nameText,
                     onValueChange = onNameChange,
                     modifier = Modifier.weight(1f),
@@ -859,6 +860,7 @@ private fun CreateGoalCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
                     value = targetText,
                     onValueChange = onTargetChange,
                     modifier = Modifier.weight(1f),
