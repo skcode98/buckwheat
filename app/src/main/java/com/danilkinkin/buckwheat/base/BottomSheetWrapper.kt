@@ -115,6 +115,8 @@ fun BottomSheetWrapper(
             )
         } / statusBarHeight
     }.coerceIn(0f, 1f)
+    val dragHandleHeight = if (cancelable) 24.dp else 0.dp
+    val contentTopPadding = statusBarHeight * statusBarFillProgress + dragHandleHeight
 
     val focusManager = LocalFocusManager.current
 
@@ -154,29 +156,31 @@ fun BottomSheetWrapper(
             Box {
                 CompositionLocalProvider(
                     LocalBottomSheetScrollState provides BottomSheetScrollState(
-                        topPadding = statusBarHeight * statusBarFillProgress,
+                        topPadding = contentTopPadding,
                     )
                 ) {
                     content(state)
                 }
-            }
-
-            if (cancelable) {
-                Box(
-                    Modifier
-                        .padding(8.dp)
-                        .fillMaxWidth()
-                ) {
+                if (cancelable) {
                     Box(
-                        Modifier
-                            .height(4.dp)
-                            .width(30.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
-                                shape = CircleShape
-                            )
-                            .align(Alignment.Center)
-                    )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = statusBarHeight * statusBarFillProgress)
+                            .height(dragHandleHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .height(4.dp)
+                                .width(36.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = 0.4f,
+                                    ),
+                                    shape = CircleShape,
+                                )
+                        )
+                    }
                 }
             }
         }

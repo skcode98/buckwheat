@@ -1,7 +1,5 @@
 package com.danilkinkin.buckwheat.editor.account
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +8,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,49 +84,37 @@ fun AccountSelector(
                 if (index > 0) Spacer(Modifier.width(8.dp))
                 val isSelected = account.id == effectiveId
                 val accountColor = AccountColors.colorForId(account.id)
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        editorViewModel.currentAccountId.value = account.id
+                        spendsViewModel.setLastUsedAccountId(account.id)
                     },
-                    contentColor = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                    leadingIcon = {
+                        Surface(
+                            color = accountColor.copy(alpha = 0.16f),
+                            shape = CircleShape,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(AccountColors.iconForType(account.type)),
+                                    contentDescription = null,
+                                    tint = accountColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable {
-                            editorViewModel.currentAccountId.value = account.id
-                            spendsViewModel.setLastUsedAccountId(account.id)
-                        },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .background(accountColor, CircleShape),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            painter = painterResource(AccountColors.iconForType(account.type)),
-                            contentDescription = null,
-                            tint = accountColor,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
+                    label = {
                         Column {
                             Text(
                                 text = account.name,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
+                                modifier = Modifier.widthIn(max = 120.dp),
                             )
                             Text(
                                 text = (balances[account.id] ?: account.initialBalance)
@@ -138,8 +125,11 @@ fun AccountSelector(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                }
+                    },
+                    modifier = Modifier.padding(
+                        end = if (index == accounts.lastIndex) 0.dp else 8.dp,
+                    ),
+                )
             }
         }
     }

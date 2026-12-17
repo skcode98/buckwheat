@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,22 +71,22 @@ private fun SettingsSection(title: String, icon: Painter? = null) {
         if (icon != null) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(11.dp),
-                modifier = Modifier.size(34.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = if (icon == null) 0.dp else 12.dp),
         )
@@ -124,15 +125,15 @@ fun Settings(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
+                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp),
             ) {
                 Text(
                     text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Column(
@@ -146,6 +147,7 @@ fun Settings(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.large,
                     placeholder = { Text(stringResource(R.string.settings_search_hint)) },
                     leadingIcon = {
                         Icon(
@@ -156,7 +158,7 @@ fun Settings(
                     singleLine = true,
                 )
 
-                // Profile (local-only) — Pennywise profile-header pattern: centered avatar + name + privacy pill.
+                // Profile details stay local to this device.
                 if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
                     SettingsSection(stringResource(R.string.settings_profile_title))
                     val headerName = (profileDraft ?: profileName).trim()
@@ -168,36 +170,45 @@ fun Settings(
                             .padding(horizontal = 24.dp, vertical = 4.dp),
                     ) {
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(20.dp),
                         ) {
-                            ProfileAvatar(
-                                name = headerName,
-                                size = 72.dp,
-                            )
-                            if (headerName.isNotBlank()) {
-                                Text(
-                                    text = headerName,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    maxLines = 2,
-                                    modifier = Modifier.padding(top = 10.dp),
-                                )
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.padding(top = 10.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.profile_on_device),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                ProfileAvatar(
+                                    name = headerName,
+                                    size = 64.dp,
                                 )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = 16.dp),
+                                ) {
+                                    Text(
+                                        text = headerName.ifBlank {
+                                            stringResource(R.string.settings_profile_title)
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.profile_on_device),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
                             }
                             OutlinedTextField(
                                 value = profileDraft ?: profileName,
@@ -208,6 +219,7 @@ fun Settings(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 16.dp),
+                                shape = MaterialTheme.shapes.large,
                                 label = { Text(stringResource(R.string.settings_profile_name)) },
                                 supportingText = {
                                     Text(stringResource(R.string.settings_profile_name_desc))

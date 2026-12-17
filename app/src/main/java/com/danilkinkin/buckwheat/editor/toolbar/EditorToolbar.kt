@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
-import com.danilkinkin.buckwheat.base.BigIconButton
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
@@ -74,29 +75,35 @@ fun EditorToolbar(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (isDebug.value) 6.dp else 20.dp, end = 6.dp, top = 6.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .statusBarsPadding(),
     ) {
         if (isDebug.value) {
-            BigIconButton(
-                icon = painterResource(R.drawable.ic_developer_mode),
-                contentDescription = null,
+            FilledTonalIconButton(
                 onClick = { appViewModel.openSheet(PathState(DEBUG_MENU_SHEET)) },
-            )
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_developer_mode),
+                    contentDescription = null,
+                )
+            }
         }
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         if (mode == EditMode.EDIT) {
             CancelEditSpent()
         } else {
             RestBudgetPill()
         }
-        Spacer(modifier = Modifier.width(4.dp))
-        BigIconButton(
-            icon = painterResource(R.drawable.ic_settings),
-            contentDescription = stringResource(R.string.settings_title),
+        Spacer(modifier = Modifier.width(8.dp))
+        FilledTonalIconButton(
             onClick = {
                 appViewModel.openSheet(PathState(SETTINGS_SHEET))
             },
-        )
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_settings),
+                contentDescription = stringResource(R.string.settings_title),
+            )
+        }
     }
 }

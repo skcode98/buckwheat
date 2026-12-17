@@ -67,17 +67,17 @@ fun Onboarding(
         ) {
             Spacer(Modifier.height(16.dp))
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f),
+                shape = RoundedCornerShape(32.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ProfileAvatar(
                         name = displayName,
-                        size = 76.dp,
+                        size = 84.dp,
                         initialsStyle = MaterialTheme.typography.headlineLarge,
                     )
                     Spacer(Modifier.height(16.dp))
@@ -87,7 +87,7 @@ fun Onboarding(
                         } else {
                             stringResource(R.string.onboarding_hello_name, displayName)
                         },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -100,50 +100,63 @@ fun Onboarding(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Column(
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start,
             ) {
-                Text(
-                    text = stringResource(R.string.onboarding_name_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.onboarding_name_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = nameDraft ?: savedName,
-                    onValueChange = { nameDraft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
-                    singleLine = true,
-                )
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_name_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_name_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = nameDraft ?: savedName,
+                        onValueChange = { nameDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
+                        singleLine = true,
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
-            Column(
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start,
             ) {
-                NumberedRow(
-                    number = 1,
-                    title = stringResource(R.string.help_set_budget_title),
-                    subtitle = stringResource(R.string.help_set_budget_description),
-                )
-                NumberedRow(
-                    number = 2,
-                    title = stringResource(R.string.help_record_spends_title),
-                    subtitle = stringResource(R.string.help_record_spends_description),
-                )
-                NumberedRow(
-                    number = 3,
-                    title = stringResource(R.string.help_good_luck_title),
-                    subtitle = stringResource(R.string.help_good_luck_description),
-                )
+                Column(
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 20.dp),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    NumberedRow(
+                        number = 1,
+                        title = stringResource(R.string.help_set_budget_title),
+                        subtitle = stringResource(R.string.help_set_budget_description),
+                    )
+                    NumberedRow(
+                        number = 2,
+                        title = stringResource(R.string.help_record_spends_title),
+                        subtitle = stringResource(R.string.help_record_spends_description),
+                    )
+                    NumberedRow(
+                        number = 3,
+                        title = stringResource(R.string.help_good_luck_title),
+                        subtitle = stringResource(R.string.help_good_luck_description),
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
             Surface(
@@ -205,16 +218,33 @@ fun Onboarding(
                 }
             }
             Spacer(Modifier.height(20.dp))
-            DescriptionButton(
-                title = { Text(stringResource(R.string.set_period_title)) },
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
+            Button(
                 onClick = {
                     saveNameThen {
                         onSetBudget()
                         onClose()
                     }
                 },
-            )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.set_period_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_forward),
+                        contentDescription = null,
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
             DescriptionButton(
                 title = { Text(stringResource(R.string.onboarding_restore_title)) },
