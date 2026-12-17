@@ -1,0 +1,265 @@
+name: Temp Run (remote build/test)
+
+# On-demand only: dispatch a single build/test/emulator run on a GitHub
+# ubuntu runner instead of this weak local PC. Nothing runs automatically.
+#   gh workflow run temp-run.yml -f kind=testfull
+#   gh workflow run temp-run.yml -f kind=test -f tests='*PatternEngineTest*'
+#   gh workflow run temp-run.yml -f kind=connected -f api_level=35
+#   gh workflow run temp-run.yml -f kind=emulator-smoke
+# Then read: gh run view <id> --log-failed ; gh run download <id>
+# Local weak-PC rules (GRADLE_USER_HOME, emulator snapshot) do not apply here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'What to run'
+        required: true
+        default: 'testfull'
+        type: choice
+        options:
+          - compile
+          - test
+          - testfull
+          - assemble
+          - connected
+          - emulator-smoke
+      tests:
+        description: 'Optional --tests pattern (kind=test only, e.g. *PatternEngineTest*)'
+        required: false
+        default: ''
+        type: string
+      api_level:
+        description: 'Emulator API level (kind=connected/emulator-smoke)'
+        required: true
+        default: '35'
+        type: choice
+        options:
+          - 29
+          - 34
+          - 35
+          - 36
+
+concurrency:
+  group: temp-run-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  temp:
+    name: Temp build/test
+    if: inputs.kind != 'connected' && inputs.kind != 'emulator-smoke'
+    runs-on: ubuntu-latest
+    # Cold CI unit suite is known to exceed 30 min (tests.yml sets 60).
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run selected Gradle task
+        env:
+          KIND: ${{ inputs.kind }}
+          TEST_PATTERN: ${{ inputs.tests }}
+        run: |
+          set -o pipefail
+          args=(--console=plain)
+          case "$KIND" in
+            compile)  tasks=(compileDebugKotlin) ;;
+            assemble) tasks=(:app:assembleDebug) ;;
+            test)
+              tasks=(:app:testDebugUnitTest)
+              if [ -n "$TEST_PATTERN" ]; then args+=(--tests "$TEST_PATTERN"); fi
+              ;;
+            testfull) tasks=(:app:testDebugUnitTest --continue) ;;
+            *) echo "::error::unknown kind '$KIND'"; exit 2 ;;
+          esac
+          echo "Running: ./gradlew ${tasks[*]} ${args[*]}"
+          ./gradlew "${tasks[@]}" "${args[@]}" 2>&1 | tee gradle-temp.log
+
+      - name: Write summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
+          lines = ['## Temp Run Summary', '']
+          if files:
+              tot = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+              failures = []
+              for p in files:
+                  try:
+                      root = ET.parse(p).getroot()
+                  except Exception:
+                      continue
+                  suites = root.findall('testsuite') if root.tag == 'testsuites' else [root]
+                  for s in suites:
+                      for k in tot:
+                          tot[k] += int(float(s.get(k) or 0))
+                      for tc in s.findall('.//testcase'):
+                          f = tc.find('failure')
+                          e = tc.find('error')
+                          bad = f if f is not None else e
+                          if bad is not None:
+                              failures.append((tc.get('classname') or '', tc.get('name') or '', (bad.get('message') or (bad.text or '')).strip()[:500]))
+              lines.append(f"tests={tot['tests']} failures={tot['failures']} errors={tot['errors']} skipped={tot['skipped']}")
+              lines.append('')
+              lines.append('### Failures' + ('' if failures else ' — none'))
+              for c, n, m in failures[:20]:
+                  lines.append(f"- `{c}#{n}`: {m}")
+          else:
+              lines.append('No unit test XML found (compile/assemble run, or build failed early). See gradle-temp.log artifact.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as fh:
+              fh.write('\n'.join(lines) + '\n')
+          PY
+
+      - name: Upload gradle log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: temp-gradle-log
+          retention-days: 7
+          path: gradle-temp.log
+          if-no-files-found: warn
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: temp-test-results
+          retention-days: 7
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+
+      - name: Upload APKs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: temp-apks
+          retention-days: 7
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+
+  emulator:
+    name: Temp emulator
+    if: inputs.kind == 'connected' || inputs.kind == 'emulator-smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on emulator
+        if: inputs.kind == 'connected'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          arch: x86_64
+          cores: 4
+          ram-size: 3072M
+          heap-size: 2048M
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: ./gradlew connectedDebugAndroidTest --continue --console=plain
+
+      - name: Emulator smoke (install + launch)
+        if: inputs.kind == 'emulator-smoke'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          arch: x86_64
+          cores: 4
+          ram-size: 3072M
+          heap-size: 2048M
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            ./gradlew :app:assembleDebug --console=plain
+            adb wait-for-device
+            adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
+            adb shell am start -n com.danilkinkin.buckwheat/.MainActivity
+            sleep 5
+            adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity' || true
+            adb shell pidof com.danilkinkin.buckwheat
+
+      - name: Write summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = sorted(set(glob.glob('app/build/test-results/connectedDebugAndroidTest/*.xml') + glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True)))
+          lines = ['## Temp Emulator Summary', '']
+          if not files:
+              lines.append('No instrumentation XML found (smoke run, or tests failed before execution). See job log.')
+          else:
+              tot = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+              failures = []
+              for p in files:
+                  try:
+                      root = ET.parse(p).getroot()
+                  except Exception:
+                      continue
+                  suites = root.findall('testsuite') if root.tag == 'testsuites' else [root]
+                  for s in suites:
+                      for k in tot:
+                          tot[k] += int(float(s.get(k) or 0))
+                      for tc in s.findall('.//testcase'):
+                          f = tc.find('failure')
+                          e = tc.find('error')
+                          bad = f if f is not None else e
+                          if bad is not None:
+                              failures.append((tc.get('classname') or '', tc.get('name') or '', (bad.get('message') or (bad.text or '')).strip()[:500]))
+              lines.append(f"tests={tot['tests']} failures={tot['failures']} errors={tot['errors']} skipped={tot['skipped']}")
+              for c, n, m in failures[:20]:
+                  lines.append(f"- `{c}#{n}`: {m}")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as fh:
+              fh.write('\n'.join(lines) + '\n')
+          PY
+
+      - name: Upload android test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: temp-android-test-results
+          retention-days: 7
+          path: |
+            app/build/test-results/connectedDebugAndroidTest/*.xml
+            app/build/outputs/androidTest-results/**/*.xml
+            app/build/reports/androidTests/connected/**
+          if-no-files-found: warn
