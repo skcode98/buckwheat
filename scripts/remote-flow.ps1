@@ -123,26 +123,25 @@ if ($logFile) {
 }
 
 # --- extract test totals + failures from XML ---
+# Use XmlDocument SelectNodes: PowerShell adapted XML (@($x.testsuite)) enumerates
+# child nodes for a single-suite file and silently reads totals as 0.
 $xmlFiles = Get-ChildItem -Path $OutDir -Recurse -Filter '*.xml' -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match 'test-results' }
 if ($xmlFiles) {
     $tot = @{tests=0; failures=0; errors=0; skipped=0}
     $failed = @()
     foreach ($f in $xmlFiles) {
-        try { [xml]$x = Get-Content $f.FullName -Raw } catch { continue }
-        $suites = @($x.testsuites.testsuite)
-        if ($x.testsuite) { $suites = @($x.testsuite) }
-        foreach ($s in $suites) {
+        try { $doc = New-Object Xml.XmlDocument; $doc.Load($f.FullName) } catch { continue }
+        foreach ($s in $doc.SelectNodes('//testsuite')) {
             foreach ($k in @('tests','failures','errors','skipped')) {
-                $val = [int]([double]($s[$k]))
-                $tot[$k] += $val
+                $v = $s.GetAttribute($k)
+                if ($v) { $tot[$k] += [int]([double]$v) }
             }
-            foreach ($tc in @($s.testcase)) {
-                if ($tc.failure -or $tc.error) {
-                    $msg = ''
-                    if ($tc.failure) { $msg = [string]$tc.failure.message }
-                    if ($tc.error)   { $msg = [string]$tc.error.message }
-                    $failed += "$($tc.classname)#$($tc.name): $msg"
+            foreach ($tc in $s.SelectNodes('testcase')) {
+                $bad = $tc.SelectSingleNode('failure')
+                if (-not $bad) { $bad = $tc.SelectSingleNode('error') }
+                if ($bad) {
+                    $failed += "$($tc.GetAttribute('classname'))#$($tc.GetAttribute('name')): $($bad.GetAttribute('message'))"
                 }
             }
         }
