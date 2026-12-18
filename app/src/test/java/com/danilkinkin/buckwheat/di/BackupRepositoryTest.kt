@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.backup.parseBackupData
+import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
+import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
+import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
@@ -64,6 +67,8 @@ class BackupRepositoryTest {
             recurringDao = recurringDao,
             savingsGoalDao = savingsGoalDao,
             accountDao = FakeAccountDao(),
+            billDetailDao = database.billDetailDao(),
+            billItemDao = database.billItemDao(),
         )
     }
 
@@ -184,5 +189,79 @@ class BackupRepositoryTest {
 
         assertFalse(json.contains("sk-secret-123"))
         assertFalse(json.contains("voiceAiApiKey"))
+    }
+
+    @Test
+    fun exportThenRestorePreservesBillDetailsAndItems() = runTest {
+        val now = Date(1_700_000_000_000L)
+        transactionDao.insert(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = BigDecimal("103.00"),
+                date = now,
+                comment = "groceries",
+            ).also { it.uid = 7 }
+        )
+
+        val detailId = database.billDetailDao().insert(
+            BillDetail(
+                parentTransactionId = 7,
+                merchantName = "DMART",
+                billDate = now,
+                receiptImagePath = "bills/receipt.jpg",
+                verificationStatus = BillVerificationStatus.VERIFIED.name,
+                subtotal = BigDecimal("100.00"),
+                taxTotal = BigDecimal("5.00"),
+                discountTotal = BigDecimal("2.00"),
+                extractedTotal = BigDecimal("103.00"),
+            )
+        )
+        database.billItemDao().insert(
+            BillItem(
+                billDetailId = detailId,
+                itemName = "Milk",
+                category = "FOOD",
+                quantity = BigDecimal("2"),
+                unitPrice = BigDecimal("10.00"),
+                lineTotal = BigDecimal("20.00"),
+                position = 0,
+            )
+        )
+
+        val json = backupRepository.exportBackup()
+        assertTrue(json.contains("DMART"))
+        assertTrue(json.contains("Milk"))
+
+        transactionDao.deleteAll()
+        database.billItemDao().deleteAll()
+        database.billDetailDao().deleteAll()
+
+        assertTrue(backupRepository.restoreBackup(json))
+
+        val restoredDetails = database.billDetailDao().getAll()
+        assertEquals(1, restoredDetails.size)
+        assertEquals(7, restoredDetails[0].parentTransactionId)
+        assertEquals("DMART", restoredDetails[0].merchantName)
+        assertEquals(BillVerificationStatus.VERIFIED.name, restoredDetails[0].verificationStatus)
+        assertEquals(0, BigDecimal("5.00").compareTo(restoredDetails[0].taxTotal))
+
+        val restoredItems = database.billItemDao().getAll()
+        assertEquals(1, restoredItems.size)
+        assertEquals("Milk", restoredItems[0].itemName)
+        assertEquals(restoredDetails[0].id, restoredItems[0].billDetailId)
+        assertEquals(0, BigDecimal("20.00").compareTo(restoredItems[0].lineTotal))
+    }
+
+    @Test
+    fun restoreRejectsBillWithMissingParentAndKeepsExistingData() = runTest {
+        // A bill whose parent expense is not part of the backup must abort the whole
+        // restore before anything is wiped.
+        database.billDetailDao().insert(
+            BillDetail(parentTransactionId = 99, billDate = Date())
+        )
+        val json = backupRepository.exportBackup()
+
+        assertFalse(backupRepository.restoreBackup(json))
+        assertEquals(1, database.billDetailDao().getAll().size)
     }
 }

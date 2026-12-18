@@ -13,6 +13,9 @@ interface BillDetailDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(detail: BillDetail): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(details: List<BillDetail>): List<Long>
+
     @Update
     suspend fun update(detail: BillDetail)
 
@@ -44,4 +47,7 @@ interface BillDetailDao {
 
     @Query("SELECT * FROM bill_details")
     suspend fun getAll(): List<BillDetail>
+
+    @Query("DELETE FROM bill_details")
+    suspend fun deleteAll()
 }

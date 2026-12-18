@@ -18,6 +18,8 @@ import com.danilkinkin.buckwheat.backup.BackupValue
 import com.danilkinkin.buckwheat.backup.parseBackupData
 import com.danilkinkin.buckwheat.backup.toJsonString
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
+import com.danilkinkin.buckwheat.billbreakdown.data.BillItemDao
 import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
@@ -65,6 +67,8 @@ class BackupRepository @Inject constructor(
     private val recurringDao: RecurringDao,
     private val savingsGoalDao: SavingsGoalDao,
     private val accountDao: AccountDao,
+    private val billDetailDao: BillDetailDao,
+    private val billItemDao: BillItemDao,
 ) {
     suspend fun exportBackup(): String {
         val backup = BackupData(
@@ -80,12 +84,28 @@ class BackupRepository @Inject constructor(
             budgetPreferences = context.budgetDataStore.data.first().asBackupMap(),
             settingsPreferences = context.settingsDataStore.data.first().asBackupMap(),
             accounts = accountDao.getAllNow(),
+            billDetails = billDetailDao.getAll(),
+            billItems = billItemDao.getAll(),
         )
         return backup.toJsonString()
     }
 
     suspend fun restoreBackup(json: String): Boolean {
         val backup = parseBackupData(json) ?: return false
+
+        // Bill rows are validated before anything is touched: an item pointing at a
+        // detail that is not in the backup, or a bill whose parent expense is gone,
+        // would either abort the DB transaction mid-restore or leave dangling rows.
+        // Parents may be current or archived transactions (bills survive archiving).
+        val restoredTransactionUids = buildSet {
+            backup.transactions.forEach { add(it.uid) }
+            backup.archivedTransactions.forEach { add(it.uid) }
+        }
+        if (backup.billDetails.any { it.parentTransactionId !in restoredTransactionUids }) {
+            return false
+        }
+        val restoredBillIds = backup.billDetails.mapTo(HashSet()) { it.id }
+        if (backup.billItems.any { it.billDetailId !in restoredBillIds }) return false
 
         // Snapshot current prefs first: preferences are applied BEFORE the DB wipe,
         // and rolled back from this snapshot if either step fails, so a failed
@@ -126,6 +146,9 @@ class BackupRepository @Inject constructor(
         // instead of leaving a partially-destroyed database.
         try {
             database.withTransaction {
+                // Bill children first: bill_items has a CASCADE FK on bill_details.
+                billItemDao.deleteAll()
+                billDetailDao.deleteAll()
                 transactionDao.deleteAll()
                 savedTagDao.deleteAll()
                 savedCategoryDao.deleteAll()
@@ -150,6 +173,8 @@ class BackupRepository @Inject constructor(
                 budgetPeriodDao.insertAll(backup.budgetPeriods)
                 budgetPeriodDao.insertArchivedTransactions(backup.archivedTransactions)
                 transactionDao.insertAll(backup.transactions)
+                billDetailDao.insertAll(backup.billDetails)
+                billItemDao.insertAll(backup.billItems)
                 savedTagDao.insertAll(backup.savedTags)
                 savedCategoryDao.insertAll(backup.savedCategories)
                 recurringDao.insertAll(backup.recurringTemplates)

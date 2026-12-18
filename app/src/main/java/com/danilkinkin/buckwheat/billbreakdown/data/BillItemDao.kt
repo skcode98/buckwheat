@@ -39,6 +39,12 @@ interface BillItemDao {
     @Query("DELETE FROM bill_items WHERE bill_detail_id = :billId")
     suspend fun deleteForBill(billId: Long)
 
+    @Query("SELECT * FROM bill_items")
+    suspend fun getAll(): List<BillItem>
+
+    @Query("DELETE FROM bill_items")
+    suspend fun deleteAll()
+
     @Query("UPDATE bill_items SET category = :category WHERE id = :itemId")
     suspend fun setCategory(itemId: Long, category: String?)
 

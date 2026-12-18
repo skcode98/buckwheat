@@ -1,5 +1,9 @@
 package com.danilkinkin.buckwheat.backup
 
+import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
+import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
+import com.danilkinkin.buckwheat.billbreakdown.data.BillOcrStatus
+import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
@@ -84,6 +88,10 @@ data class BackupData(
     // backups written before accounts existed still parse (empty list → seeded default
     // account on restore).
     val accounts: List<Account> = emptyList(),
+    // Added with the smart bill breakdown, also defaulted: older backups restore with
+    // no bills, and receipt image bytes are never part of a backup (only the path).
+    val billDetails: List<BillDetail> = emptyList(),
+    val billItems: List<BillItem> = emptyList(),
 )
 
 // ---------- Serialization ----------
@@ -103,6 +111,8 @@ fun BackupData.toJsonString(): String {
         .put("budgetPreferences", preferencesToJson(budgetPreferences))
         .put("settingsPreferences", preferencesToJson(settingsPreferences))
         .put("accounts", JSONArray(accounts.map { it.toJson() }))
+        .put("billDetails", JSONArray(billDetails.map { it.toJson() }))
+        .put("billItems", JSONArray(billItems.map { it.toJson() }))
     return root.toString()
 }
 
@@ -135,6 +145,8 @@ fun parseBackupData(json: String): BackupData? {
                 root.optJSONObject("settingsPreferences") ?: JSONObject()
             ),
             accounts = root.optJSONArray("accounts")?.toAccountList() ?: emptyList(),
+            billDetails = root.optJSONArray("billDetails")?.toBillDetailList() ?: emptyList(),
+            billItems = root.optJSONArray("billItems")?.toBillItemList() ?: emptyList(),
         )
     } catch (_: Exception) {
         null
@@ -303,6 +315,67 @@ private fun JSONObject.toAccount(): Account {
     return account
 }
 
+private fun BillDetail.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("parentTransactionId", parentTransactionId)
+    .put("merchantName", merchantName ?: JSONObject.NULL)
+    .put("billDate", billDate.time)
+    .put("receiptImagePath", receiptImagePath ?: JSONObject.NULL)
+    .put("ocrStatus", ocrStatus)
+    .put("verificationStatus", verificationStatus)
+    .put("subtotal", subtotal?.toPlainString() ?: JSONObject.NULL)
+    .put("taxTotal", taxTotal?.toPlainString() ?: JSONObject.NULL)
+    .put("discountTotal", discountTotal?.toPlainString() ?: JSONObject.NULL)
+    .put("extractedTotal", extractedTotal?.toPlainString() ?: JSONObject.NULL)
+    .put("createdAt", createdAt.time)
+    .put("updatedAt", updatedAt.time)
+
+private fun JSONObject.optMoney(name: String): BigDecimal? =
+    if (isNull(name)) null else optString(name, null)?.toBigDecimalOrNull()
+
+private fun JSONObject.toBillDetail(): BillDetail = BillDetail(
+    id = optLong("id"),
+    parentTransactionId = optInt("parentTransactionId"),
+    merchantName = if (isNull("merchantName")) null else optString("merchantName", null),
+    billDate = Date(optLong("billDate")),
+    receiptImagePath = if (isNull("receiptImagePath")) null else optString("receiptImagePath", null),
+    ocrStatus = optString("ocrStatus", BillOcrStatus.MANUAL.name),
+    verificationStatus = optString("verificationStatus", BillVerificationStatus.UNVERIFIED.name),
+    subtotal = optMoney("subtotal"),
+    taxTotal = optMoney("taxTotal"),
+    discountTotal = optMoney("discountTotal"),
+    extractedTotal = optMoney("extractedTotal"),
+    createdAt = Date(optLong("createdAt")),
+    updatedAt = Date(optLong("updatedAt")),
+)
+
+private fun BillItem.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("billDetailId", billDetailId)
+    .put("itemName", itemName)
+    .put("category", category ?: JSONObject.NULL)
+    .put("quantity", quantity.toPlainString())
+    .put("unitPrice", unitPrice.toPlainString())
+    .put("lineTotal", lineTotal.toPlainString())
+    .put("confidenceScore", confidenceScore)
+    .put("isEdited", isEdited)
+    .put("position", position)
+    .put("createdAt", createdAt.time)
+
+private fun JSONObject.toBillItem(): BillItem = BillItem(
+    id = optLong("id"),
+    billDetailId = optLong("billDetailId"),
+    itemName = optString("itemName"),
+    category = if (isNull("category")) null else optString("category", null),
+    quantity = optString("quantity", "1").toBigDecimalOrNull() ?: BigDecimal.ONE,
+    unitPrice = optString("unitPrice", "0").toBigDecimalOrNull() ?: BigDecimal.ZERO,
+    lineTotal = optString("lineTotal", "0").toBigDecimalOrNull() ?: BigDecimal.ZERO,
+    confidenceScore = optDouble("confidenceScore", 1.0),
+    isEdited = optBoolean("isEdited"),
+    position = optInt("position"),
+    createdAt = Date(optLong("createdAt")),
+)
+
 // ---------- Preferences codecs ----------
 
 private fun preferencesToJson(prefs: Map<String, BackupValue>): JSONObject {
@@ -368,5 +441,17 @@ private fun JSONArray.toSavingsGoalList(): List<SavingsGoal> = buildList {
 private fun JSONArray.toAccountList(): List<Account> = buildList {
     for (i in 0 until length()) {
         optJSONObject(i)?.let { add(it.toAccount()) }
+    }
+}
+
+private fun JSONArray.toBillDetailList(): List<BillDetail> = buildList {
+    for (i in 0 until length()) {
+        optJSONObject(i)?.let { add(it.toBillDetail()) }
+    }
+}
+
+private fun JSONArray.toBillItemList(): List<BillItem> = buildList {
+    for (i in 0 until length()) {
+        optJSONObject(i)?.let { add(it.toBillItem()) }
     }
 }
