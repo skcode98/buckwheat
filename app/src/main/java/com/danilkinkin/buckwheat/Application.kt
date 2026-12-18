@@ -26,6 +26,7 @@ import androidx.work.Configuration
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetNotifications
 import com.danilkinkin.buckwheat.di.roundValuesStoreKey
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,7 @@ import javax.inject.Inject
 @HiltAndroidApp
 class Application : Application(), Configuration.Provider {
     @Inject lateinit var spendsRepository: SpendsRepository
+    @Inject lateinit var billRepository: BillRepository
 
     private val configScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -60,6 +62,12 @@ class Application : Application(), Configuration.Provider {
 
         configScope.launch {
             spendsRepository.reconcileCounters()
+        }
+
+        // Removes receipt files whose bill rows are gone (deleted bills, crashed
+        // saves). Runs before the user can create anything, so no live file races.
+        configScope.launch {
+            billRepository.pruneOrphanReceipts()
         }
 
         WidgetRefreshScheduler.schedule(this)

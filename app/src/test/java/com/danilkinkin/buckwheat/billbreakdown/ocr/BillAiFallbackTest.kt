@@ -1,0 +1,202 @@
+package com.danilkinkin.buckwheat.billbreakdown.ocr
+
+import android.graphics.Bitmap
+import android.net.Uri
+import com.danilkinkin.buckwheat.screenshotimport.OcrDocument
+import com.danilkinkin.buckwheat.screenshotimport.OcrLine
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.math.BigDecimal
+import java.util.Date
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class BillAiFallbackTest {
+
+    private val uri = Uri.parse("content://test/receipt")
+    private val date = Date(1_700_000_000_000L)
+
+    private fun doc(vararg lines: String): OcrDocument =
+        OcrDocument(lines.mapIndexed { index, text -> OcrLine(text, 0, index * 20, 400, index * 20 + 18) })
+
+    private fun strongDoc() = doc(
+        "SHOP COFFEE CORNER AND SNACKS",
+        "Coffee 50.00",
+        "TOTAL 50.00",
+    )
+
+    private fun weakDoc() = doc("SHOP", "Coffee")
+
+    private class FakePreprocessor : ReceiptImagePreprocessor {
+        var enhanceCalls = 0
+        override suspend fun decode(uri: Uri): Bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        override fun enhance(source: Bitmap): Bitmap {
+            enhanceCalls++
+            return Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        }
+    }
+
+    private class FakeRecognizer(private val documents: List<OcrDocument>) : ReceiptTextRecognizer {
+        constructor(vararg documents: OcrDocument) : this(documents.toList())
+
+        var calls = 0
+        override suspend fun recognize(bitmap: Bitmap): OcrDocument {
+            val result = documents[calls.coerceAtMost(documents.lastIndex)]
+            calls++
+            return result
+        }
+    }
+
+    private class FakeAi(private val result: BillAiParseResult) : BillAiParser {
+        var calls = 0
+        override suspend fun parse(ocrText: String): BillAiParseResult {
+            calls++
+            return result
+        }
+    }
+
+    private class FakeVision(private val result: BillAiParseResult) : BillVisionAiParser {
+        var calls = 0
+        override suspend fun parse(imageUri: Uri): BillAiParseResult {
+            calls++
+            return result
+        }
+    }
+
+    private val extraction = BillAiExtraction(
+        merchant = "AI Shop",
+        date = date,
+        total = BigDecimal("60.00"),
+        tax = null,
+        discount = null,
+        items = listOf(BillAiItem("Coffee", BigDecimal.ONE, BigDecimal("60.00"), BigDecimal("60.00"))),
+    )
+
+    private fun scanner(
+        recognizer: FakeRecognizer,
+        local: FakeAi,
+        cloud: FakeAi = FakeAi(BillAiParseResult(null)),
+        vision: FakeVision = FakeVision(BillAiParseResult(null)),
+    ): BillReceiptScanner = BillReceiptScanner(
+        preprocessor = FakePreprocessor(),
+        recognizer = recognizer,
+        parser = BillOcrParser(),
+        geminiVision = vision,
+        localAi = local,
+        cloudAi = cloud,
+    )
+
+    @Test
+    fun strongRulesResultSkipsAiEntirely() = runBlocking {
+        val local = FakeAi(BillAiParseResult(extraction))
+        val outcome = scanner(FakeRecognizer(strongDoc()), local).scan(uri, "Fallback", date, null)
+
+        assertEquals(BillScanSource.RULES, outcome.source)
+        assertEquals(0, local.calls)
+        assertNotNull(outcome.draft?.extractedTotal)
+    }
+
+    @Test
+    fun weakRulesResultUsesLocalAiFirst() = runBlocking {
+        val local = FakeAi(BillAiParseResult(extraction))
+        val cloud = FakeAi(BillAiParseResult(extraction))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local, cloud).scan(uri, null, date, null)
+
+        assertEquals(BillScanSource.LOCAL_AI, outcome.source)
+        assertEquals(1, local.calls)
+        assertEquals(0, cloud.calls)
+        assertEquals(1, outcome.draft?.items?.size)
+        assertTrue(outcome.draft!!.items[0].aiAssisted)
+    }
+
+    @Test
+    fun fallsBackToCloudWhenLocalAiFails() = runBlocking {
+        val local = FakeAi(BillAiParseResult(null))
+        val cloud = FakeAi(BillAiParseResult(extraction))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local, cloud).scan(uri, null, date, null)
+
+        assertEquals(BillScanSource.CLOUD_AI, outcome.source)
+        assertEquals(1, cloud.calls)
+    }
+
+    @Test
+    fun bothAiFailuresKeepRulesDraftAndSurfaceError() = runBlocking {
+        val local = FakeAi(BillAiParseResult(null))
+        val cloud = FakeAi(BillAiParseResult(null, error = "not configured"))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local, cloud).scan(uri, null, date, null)
+
+        assertEquals(BillScanSource.RULES, outcome.source)
+        assertEquals("not configured", outcome.aiError)
+        assertNotNull(outcome.draft)
+        assertTrue(outcome.draft!!.items.isEmpty())
+    }
+
+    @Test
+    fun secondOcrPassRunsOnlyWhenFirstIsWeakAndKeepsBetterDocument() = runBlocking {
+        val preprocessor = FakePreprocessor()
+        val recognizer = FakeRecognizer(weakDoc(), strongDoc())
+        val scanner = BillReceiptScanner(
+            preprocessor = preprocessor,
+            recognizer = recognizer,
+            parser = BillOcrParser(),
+            geminiVision = FakeVision(BillAiParseResult(null)),
+            localAi = FakeAi(BillAiParseResult(null)),
+            cloudAi = FakeAi(BillAiParseResult(null)),
+        )
+
+        val outcome = scanner.scan(uri, null, date, null)
+
+        assertEquals(2, recognizer.calls)
+        assertEquals(1, preprocessor.enhanceCalls)
+        assertNotNull(outcome.draft?.extractedTotal)
+        assertEquals(0, BigDecimal("50.00").compareTo(outcome.draft!!.extractedTotal))
+    }
+
+    @Test
+    fun secondOcrPassSkippedWhenFirstDocumentIsStrong() = runBlocking {
+        val preprocessor = FakePreprocessor()
+        val recognizer = FakeRecognizer(strongDoc())
+        val scanner = BillReceiptScanner(
+            preprocessor = preprocessor,
+            recognizer = recognizer,
+            parser = BillOcrParser(),
+            geminiVision = FakeVision(BillAiParseResult(null)),
+            localAi = FakeAi(BillAiParseResult(null)),
+            cloudAi = FakeAi(BillAiParseResult(null)),
+        )
+
+        scanner.scan(uri, null, date, null)
+
+        assertEquals(1, recognizer.calls)
+        assertEquals(0, preprocessor.enhanceCalls)
+    }
+
+    @Test
+    fun geminiVisionIsTriedBeforeLocalAi() = runBlocking {
+        val vision = FakeVision(BillAiParseResult(extraction))
+        val local = FakeAi(BillAiParseResult(extraction))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local, vision = vision).scan(uri, null, date, null)
+
+        assertEquals(BillScanSource.CLOUD_AI, outcome.source)
+        assertEquals(1, vision.calls)
+        assertEquals(0, local.calls)
+        assertEquals(1, outcome.draft?.items?.size)
+    }
+
+    @Test
+    fun geminiVisionFailureFallsThroughToLocalAi() = runBlocking {
+        val vision = FakeVision(BillAiParseResult(null, error = "no key"))
+        val local = FakeAi(BillAiParseResult(extraction))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local, vision = vision).scan(uri, null, date, null)
+
+        assertEquals(BillScanSource.LOCAL_AI, outcome.source)
+        assertEquals(1, vision.calls)
+        assertEquals(1, local.calls)
+    }
+}

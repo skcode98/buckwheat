@@ -98,6 +98,7 @@ fun ScreenshotImportSheet(
     var directGoogle by remember { mutableStateOf(false) }
     var geminiEnabled by remember { mutableStateOf(false) }
     var usedVision by remember { mutableStateOf(false) }
+    var usedDirectVision by remember { mutableStateOf(false) }
 
     fun resetToIdle() {
         directGoogle = false
@@ -106,6 +107,7 @@ fun ScreenshotImportSheet(
         otherReading = emptyList()
         showVision = false
         usedVision = false
+        usedDirectVision = false
         stage = ImportStage.IDLE
         statusMessage = null
         errorMessage = null
@@ -205,6 +207,7 @@ fun ScreenshotImportSheet(
             onUse = { proposed ->
                 showVision = false
                 usedVision = true
+                usedDirectVision = directGoogle
                 otherReading = emptyList()
                 handleParsed(ScreenshotParseOutcome(proposed, usedAi = true))
             },
@@ -334,19 +337,24 @@ fun ScreenshotImportSheet(
 
                             Text(
                                 text = stringResource(
-                                    if (usedVision) {
-                                        R.string.vision_verify
-                                    } else if (usedLocalAi) {
-                                        R.string.screenshot_import_local_ai_note
-                                    } else if (usedAi) {
-                                        R.string.screenshot_import_ai_used_note
-                                    } else {
-                                        R.string.screenshot_import_local_note
+                                    when {
+                                        usedVision && usedDirectVision -> R.string.screenshot_import_gemini_note
+                                        usedVision -> R.string.screenshot_import_homaie_note
+                                        usedLocalAi -> R.string.screenshot_import_local_ai_note
+                                        usedAi -> R.string.screenshot_import_ai_used_note
+                                        else -> R.string.screenshot_import_local_note
                                     }
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (usedVision) {
+                                Text(
+                                    text = stringResource(R.string.vision_verify),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
 
                             aiError?.let { err ->
                                 Card(

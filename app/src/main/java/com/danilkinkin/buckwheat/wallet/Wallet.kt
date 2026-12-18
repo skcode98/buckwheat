@@ -30,6 +30,7 @@ import com.danilkinkin.buckwheat.base.Divider
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.RestedBudgetDistributionMethod
 import com.danilkinkin.buckwheat.data.SpendsViewModel
@@ -403,6 +404,14 @@ fun Wallet(
                                 }
                             )
                         }
+
+                        ButtonRow(
+                            icon = painterResource(R.drawable.ic_receipt),
+                            text = stringResource(R.string.bill_items_title),
+                            onClick = {
+                                appViewModel.openSheet(PathState(BILL_ITEM_SEARCH_SHEET))
+                            }
+                        )
 
                         val exportCSVLaunch = rememberExportCSV(
                             activityResultRegistryOwner = activityResultRegistryOwner

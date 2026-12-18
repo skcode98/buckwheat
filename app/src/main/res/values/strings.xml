@@ -121,6 +121,8 @@
   <string name="voice_ai_optional">Voice AI (optional)</string>
   <string name="voice_ai_title">Voice AI</string>
   <string name="voice_ai_api_key">API key</string>
+  <string name="gemini_api_key_title">Google Gemini API key (optional)</string>
+  <string name="gemini_api_key_hint">Used first for receipt scanning when online; falls back to local AI, or local OCR.</string>
   <string name="voice_ai_provider_url">Provider URL</string>
   <string name="voice_ai_model">Model</string>
   <string name="voice_ai_fetch_models">Fetch models</string>
@@ -713,7 +715,7 @@
     <string name="vision_direct">Direct Gemini</string>
     <string name="vision_google_setup">Enable AI in settings before using direct Gemini.</string>
     <string name="vision_key">Google Gemini API key</string>
-    <string name="vision_key_note">Used only for this request. Buckwheat does not save this key.</string>
+    <string name="vision_key_note">Saved in Voice AI settings and used only for this request.</string>
     <string name="vision_retry">Retry with AI</string>
     <string name="vision_enable">Gemini for this receipt</string>
     <string name="vision_enable_note">Choose a provider and check the masked preview before sending.</string>
@@ -738,6 +740,8 @@
     <string name="ocr_switch">Switch to other reading</string>
   <string name="screenshot_import_local_note">Parsed on device — image text stayed on this device.</string>
   <string name="screenshot_import_local_ai_note">Parsed with on-device AI — image text stayed on this device.</string>
+  <string name="screenshot_import_gemini_note">Parsed with Gemini — sensitive fields and unmasked areas were hidden.</string>
+  <string name="screenshot_import_homaie_note">Parsed with HomAIe — sensitive fields and unmasked areas were hidden.</string>
   <string name="screenshot_import_ai_used_note">Parsed with AI using redacted text — card, account, phone, email and ID numbers were hidden.</string>
   <string name="screenshot_import_pick">Pick image</string>
   <string name="screenshot_import_capture">Take photo</string>

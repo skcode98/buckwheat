@@ -27,6 +27,8 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
@@ -329,6 +331,14 @@ fun History(
                         onSwipeEdit = { transaction ->
                             editorViewModel.startEditingSpent(transaction)
                             onClose()
+                        },
+                        onOpenBill = { transaction ->
+                            appViewModel.openSheet(
+                                PathState(
+                                    BILL_BREAKDOWN_SHEET,
+                                    mapOf("transactionUid" to transaction.uid),
+                                )
+                            )
                         },
                         onSwipeDelete = { transaction ->
                             spendsViewModel.removeSpent(transaction)

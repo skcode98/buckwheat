@@ -55,6 +55,7 @@ import com.danilkinkin.buckwheat.ai.testAiConnection
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
+import com.danilkinkin.buckwheat.di.geminiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiProviderUrlStoreKey
 import com.danilkinkin.buckwheat.keyboard.isValidAiProviderUrl
@@ -77,6 +78,7 @@ fun VoiceAiSettingsSheet(
 
     var apiKey by rememberSaveable { mutableStateOf("") }
     var providerUrl by rememberSaveable { mutableStateOf("") }
+    var geminiApiKey by rememberSaveable { mutableStateOf("") }
     var testResult by remember { mutableStateOf<AiRouterResult?>(null) }
     var testing by remember { mutableStateOf(false) }
 
@@ -84,6 +86,7 @@ fun VoiceAiSettingsSheet(
         val prefs = context.settingsDataStore.data.first()
         apiKey = prefs[voiceAiApiKeyStoreKey].orEmpty()
         providerUrl = prefs[voiceAiProviderUrlStoreKey].orEmpty()
+        geminiApiKey = prefs[geminiApiKeyStoreKey].orEmpty()
     }
 
     fun runTest() {
@@ -106,6 +109,7 @@ fun VoiceAiSettingsSheet(
         coroutineScope.launch {
             val url = providerUrl.trim()
             val key = apiKey.trim()
+            val geminiKey = geminiApiKey.trim()
             if (url.isNotBlank() && !isValidAiProviderUrl(url)) {
                 appViewModel.showSnackbar(
                     context.getString(R.string.voice_ai_invalid_url)
@@ -122,6 +126,11 @@ fun VoiceAiSettingsSheet(
                     prefs.remove(voiceAiProviderUrlStoreKey)
                 } else {
                     prefs[voiceAiProviderUrlStoreKey] = url
+                }
+                if (geminiKey.isBlank()) {
+                    prefs.remove(geminiApiKeyStoreKey)
+                } else {
+                    prefs[geminiApiKeyStoreKey] = geminiKey
                 }
             }
             appViewModel.showSnackbar(context.getString(R.string.voice_ai_saved))
@@ -151,8 +160,10 @@ fun VoiceAiSettingsSheet(
                 AiBackendCard(
                     apiKey = apiKey,
                     providerUrl = providerUrl,
+                    geminiApiKey = geminiApiKey,
                     onApiKeyChange = { apiKey = it },
                     onProviderUrlChange = { providerUrl = it },
+                    onGeminiApiKeyChange = { geminiApiKey = it },
                     isTesting = testing,
                     testResult = testResult,
                     onTest = { runTest() },
@@ -178,8 +189,10 @@ fun VoiceAiSettingsSheet(
 private fun AiBackendCard(
     apiKey: String,
     providerUrl: String,
+    geminiApiKey: String,
     onApiKeyChange: (String) -> Unit,
     onProviderUrlChange: (String) -> Unit,
+    onGeminiApiKeyChange: (String) -> Unit,
     isTesting: Boolean,
     testResult: AiRouterResult?,
     onTest: () -> Unit,
@@ -224,6 +237,18 @@ private fun AiBackendCard(
                 value = apiKey,
                 onValueChange = onApiKeyChange,
                 label = { Text(stringResource(R.string.voice_ai_api_key)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
+            OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
+                value = geminiApiKey,
+                onValueChange = onGeminiApiKeyChange,
+                label = { Text(stringResource(R.string.gemini_api_key_title)) },
+                supportingText = { Text(stringResource(R.string.gemini_api_key_hint)) },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()

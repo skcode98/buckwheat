@@ -30,6 +30,7 @@ class ImportAutoCategorizeTest {
     @Before
     fun init() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = inMemoryDatabase(context)
         spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -41,6 +42,8 @@ class ImportAutoCategorizeTest {
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
+            db,
+            db.billDetailDao(),
         )
     }
 

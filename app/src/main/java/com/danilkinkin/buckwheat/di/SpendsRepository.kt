@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
 import com.danilkinkin.buckwheat.data.RestedBudgetDistributionMethod
 import com.danilkinkin.buckwheat.data.normalizePeriodStart
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -84,6 +86,8 @@ class SpendsRepository @Inject constructor(
     private val categoryCapTracker: CategoryCapTracker,
     private val budgetCalculator: BudgetCalculator,
     private val accountDao: AccountDao,
+    private val db: DatabaseModule,
+    private val billDetailDao: BillDetailDao,
 ) {
     fun getAllTransactions(): Flow<List<Transaction>> = transactionDao.getAll()
     fun getAllArchivedTransactions(): Flow<List<ArchivedTransaction>> = budgetPeriodDao.getAllArchived()
@@ -610,7 +614,8 @@ class SpendsRepository @Inject constructor(
 
         // If transaction is outside current period, don't update budget values
         if (newTransaction.date.before(startPeriodDate) || newTransaction.date.after(finishPeriodDate)) {
-            this.transactionDao.insert(newTransaction)
+            // Keep uid: bill_details references the expense by uid, so the row id must be known.
+            newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
             if (newTransaction.category.isNullOrBlank()) {
                 categoryAssignmentScheduler.schedule()
@@ -685,7 +690,7 @@ class SpendsRepository @Inject constructor(
         }
 
         // Insert to DB AFTER successful DataStore update
-        this.transactionDao.insert(newTransaction)
+        newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
 
         if (notifyOverspend && (context.settingsDataStore.data.first()[overspendNotifyEnabledStoreKey] ?: false)) {
             val freshPrefs = context.budgetDataStore.data.first()
@@ -909,8 +914,12 @@ class SpendsRepository @Inject constructor(
         val oldOutside = oldTransaction.date.before(startPeriodDate) || oldTransaction.date.after(finishPeriodDate)
         val newOutside = newTransaction.date.before(startPeriodDate) || newTransaction.date.after(finishPeriodDate)
         if (oldOutside && newOutside) {
-            transactionDao.deleteById(oldTransaction.uid)
-            transactionDao.insert(newTransaction)
+            val bill = billDetailDao.getByParentNow(oldTransaction.uid)
+            db.withTransaction {
+                transactionDao.deleteById(oldTransaction.uid)
+                newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
+                bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
+            }
             categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
             return
@@ -936,8 +945,18 @@ class SpendsRepository @Inject constructor(
             newSpentFromDailyBudget = (spentFromDailyBudget + delta).coerceAtLeast(BigDecimal.ZERO)
             newOverspendNotified = newSpentFromDailyBudget!! > dailyBudget
         } else {
+            // removeSpent + addSpent re-inserts the row: keep the bill attached by repointing
+            // it to the fresh uid afterwards (or drop it if the insert never happened).
+            val bill = billDetailDao.getByParentNow(oldTransaction.uid)
             removeSpent(oldTransaction, silent = true)
             addSpent(newTransaction)
+            if (bill != null) {
+                if (transactionDao.getById(newTransaction.uid) != null) {
+                    billDetailDao.reparentById(bill.id, newTransaction.uid, Date())
+                } else {
+                    billDetailDao.deleteById(bill.id)
+                }
+            }
             return
         }
 
@@ -952,8 +971,12 @@ class SpendsRepository @Inject constructor(
             return
         }
 
-        transactionDao.deleteById(oldTransaction.uid)
-        transactionDao.insert(newTransaction)
+        val bill = billDetailDao.getByParentNow(oldTransaction.uid)
+        db.withTransaction {
+            transactionDao.deleteById(oldTransaction.uid)
+            newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
+            bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
+        }
         categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
         categoryCapTracker.checkCategoryCapAlert(newTransaction)
     }

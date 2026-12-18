@@ -38,6 +38,7 @@ class BulkSpentOperationsTest {
             context.settingsDataStore.edit { it.clear() }
         }
         transactionDao.spends.clear()
+        val db = inMemoryDatabase(context)
         spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -49,6 +50,8 @@ class BulkSpentOperationsTest {
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
+            db,
+            db.billDetailDao(),
         )
     }
 

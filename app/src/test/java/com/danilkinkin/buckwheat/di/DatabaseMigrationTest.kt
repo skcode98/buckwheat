@@ -59,7 +59,7 @@ class DatabaseMigrationTest {
 
     @Test
     fun everySchemaStepMigratesAndValidates() {
-        for (version in 1 until 23) {
+        for (version in 1 until 24) {
             val name = context.getDatabasePath("step-$version").absolutePath
             helper.createDatabase(name, version).close()
             helper.runMigrationsAndValidate(
@@ -164,6 +164,30 @@ class DatabaseMigrationTest {
                     ),
                     markers,
                 )
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun version23To24AddsBillTablesAndPreservesTransactions() {
+        helper.createDatabase(testDb, 23).apply {
+            execSQL("INSERT INTO transactions (type, value, date, comment) VALUES ('SPENT', '99.50', 1700000000000, '')")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 24, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT COUNT(*) FROM bill_details").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            query("SELECT COUNT(*) FROM bill_items").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            query("SELECT value FROM transactions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("99.50", cursor.getString(0))
             }
             close()
         }

@@ -85,4 +85,12 @@ object AppModule {
     @Singleton
     @Provides
     fun provideAccountDao(db: DatabaseModule) = db.accountDao()
+
+    @Singleton
+    @Provides
+    fun provideBillDetailDao(db: DatabaseModule) = db.billDetailDao()
+
+    @Singleton
+    @Provides
+    fun provideBillItemDao(db: DatabaseModule) = db.billItemDao()
 }

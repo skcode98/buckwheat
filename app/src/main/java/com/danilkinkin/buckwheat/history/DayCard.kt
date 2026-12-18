@@ -99,6 +99,7 @@ fun DayCard(
     onEdit: (Transaction) -> Unit = {},
     onDelete: (Transaction) -> Unit = {},
     onCopy: (Transaction) -> Unit = {},
+    onOpenBill: (Transaction) -> Unit = {},
     onSwipeEdit: (Transaction) -> Unit = {},
     onSwipeDelete: (Transaction) -> Unit = {},
     onTriedSwipe: () -> Unit = {},
@@ -158,6 +159,7 @@ fun DayCard(
                         onEdit = { onEdit(transaction) },
                         onDelete = { onDelete(transaction) },
                         onCopy = { onCopy(transaction) },
+                        onOpenBill = { onOpenBill(transaction) },
                     )
                 } else {
                     SwipeActions(
@@ -199,6 +201,7 @@ fun DayCard(
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },
                                 onCopy = { onCopy(transaction) },
+                                onOpenBill = { onOpenBill(transaction) },
                             )
                         }
                     }

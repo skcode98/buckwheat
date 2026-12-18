@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.editor
 
 import androidx.lifecycle.*
+import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,7 @@ enum class EditStage { IDLE, CREATING_SPENT, EDIT_SPENT, COMMITTING_SPENT }
 @HiltViewModel
 class EditorViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
+    private val pendingBillDraftStore: PendingBillDraftStore,
 ) : ViewModel() {
     var mode = MutableStateFlow(EditMode.ADD)
     var stage = MutableStateFlow(EditStage.IDLE)
@@ -34,6 +36,7 @@ class EditorViewModel @Inject constructor(
     var currentAccountId = MutableStateFlow<Long?>(null)
 
     fun startEditingSpent(transaction: Transaction) {
+        pendingBillDraftStore.clear()
         editedTransaction = transaction
         currentSpent = transaction.value
         currentDate = transaction.date
@@ -47,6 +50,7 @@ class EditorViewModel @Inject constructor(
     }
 
     fun startCreatingSpent() {
+        pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO
         currentCategory.value = null
         currentAccountId.value = null
@@ -61,6 +65,7 @@ class EditorViewModel @Inject constructor(
     }
 
     fun resetEditingSpent() {
+        pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO
         currentDate = Date()
         currentComment.value = ""

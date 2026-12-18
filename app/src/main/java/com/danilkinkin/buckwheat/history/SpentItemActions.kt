@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionType
 
 fun buildSpendCopyText(amount: String, comment: String): String =
     if (comment.isBlank()) amount else "$amount — $comment"
@@ -44,6 +45,7 @@ fun SpentItemActions(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
+    onOpenBill: (() -> Unit)? = null,
 ) {
     var actionsMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -107,6 +109,21 @@ fun SpentItemActions(
                         )
                     },
                 )
+                if (onOpenBill != null && transaction.type == TransactionType.SPENT) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.bill_sheet_title)) },
+                        onClick = {
+                            actionsMenuExpanded = false
+                            onOpenBill()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_receipt),
+                                contentDescription = null,
+                            )
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.history_actions_delete), color = MaterialTheme.colorScheme.error) },
                     onClick = {

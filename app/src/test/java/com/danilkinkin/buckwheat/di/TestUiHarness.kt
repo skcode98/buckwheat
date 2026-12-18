@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.billbreakdown.data.BillImageStore
+import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
+import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
@@ -34,6 +37,7 @@ fun buildTestUiHarness(): TestUiHarness {
     val budgetPeriodDao = FakeBudgetPeriodDao()
     val settingsRepository = SettingsRepository(context)
     val currentDateUseCase = FakeGetCurrentDateUseCase()
+    val sqlDb = inMemoryDatabase(context)
     val spendsRepository = SpendsRepository(
         context = context,
         transactionDao = transactionDao,
@@ -47,6 +51,8 @@ fun buildTestUiHarness(): TestUiHarness {
         categoryCapTracker = CategoryCapTracker(context, settingsRepository, transactionDao),
         budgetCalculator = BudgetCalculator(context, currentDateUseCase),
         accountDao = FakeAccountDao(),
+        db = sqlDb,
+        billDetailDao = sqlDb.billDetailDao(),
     )
     return TestUiHarness(
         spendsViewModel = SpendsViewModel(
@@ -55,6 +61,14 @@ fun buildTestUiHarness(): TestUiHarness {
             spendsRepository = spendsRepository,
             recurringDao = FakeRecurringDao(),
             settingsRepository = settingsRepository,
+            billRepository = BillRepository(
+                sqlDb,
+                sqlDb.billDetailDao(),
+                sqlDb.billItemDao(),
+                sqlDb.transactionDao(),
+                BillImageStore(context),
+            ),
+            pendingBillDraftStore = PendingBillDraftStore(),
         ),
         recurringPaymentsViewModel = RecurringPaymentsViewModel(
             recurringDao = FakeRecurringDao(),

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
+import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -52,6 +54,8 @@ class SpendsViewModel @Inject constructor(
     private val spendsRepository: SpendsRepository,
     private val recurringDao: RecurringDao,
     private val settingsRepository: SettingsRepository,
+    private val billRepository: BillRepository,
+    private val pendingBillDraftStore: PendingBillDraftStore,
 ) : ViewModel() {
     var tags: Flow<List<String>> = spendsRepository.getAllTags()
     var transactions: Flow<List<Transaction>> = spendsRepository.getAllTransactions()
@@ -297,6 +301,18 @@ class SpendsViewModel @Inject constructor(
     fun addSpent(transactionForAdd: Transaction) {
         viewModelScope.launch {
             spendsRepository.addSpent(transactionForAdd)
+
+            // A bill draft prepared while creating this expense attaches once
+            // the insert has assigned the row id. Failure keeps the draft.
+            val pending = pendingBillDraftStore.peek() ?: return@launch
+            if (transactionForAdd.uid == 0) return@launch
+            val saved = billRepository.saveDraft(
+                transactionUid = transactionForAdd.uid,
+                draft = pending.draft,
+                stagedImage = pending.stagedImage,
+                verified = pending.verified,
+            )
+            if (saved.isSuccess) pendingBillDraftStore.clear()
         }
     }
 

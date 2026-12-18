@@ -42,12 +42,11 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int
 // Anchor each row to its first fragment so an unusually tall box cannot chain rows.
 fun orderReceiptLines(lines: List<OcrLine>): String {
     val rows = mutableListOf<MutableList<OcrLine>>()
-    for (line in lines.sortedBy { it.top + it.bottom }) {
+    for (line in lines.sortedWith(compareBy<OcrLine> { it.top + it.bottom }.thenBy { it.left })) {
         val row = rows.lastOrNull()
         val anchor = row?.firstOrNull()
         if (row != null && anchor != null &&
-            kotlin.math.abs(line.top + line.bottom - anchor.top - anchor.bottom) <=
-                minOf(line.bottom - line.top, anchor.bottom - anchor.top) &&
+            sameReceiptRow(anchor, line) &&
             row.none { it.left < line.right && line.left < it.right }
         ) {
             row.add(line)
@@ -55,7 +54,18 @@ fun orderReceiptLines(lines: List<OcrLine>): String {
             rows.add(mutableListOf(line))
         }
     }
-    return rows.joinToString("\n") { row -> row.sortedBy { it.left }.joinToString(" ") { it.text } }
+    return rows.joinToString("\n") { row ->
+        row.sortedBy { it.left }.joinToString(" ") { it.text.trim() }.trim()
+    }
+}
+
+private fun sameReceiptRow(anchor: OcrLine, candidate: OcrLine): Boolean {
+    val anchorHeight = maxOf(1, anchor.bottom - anchor.top)
+    val candidateHeight = maxOf(1, candidate.bottom - candidate.top)
+    val centerDelta2 = kotlin.math.abs((candidate.top + candidate.bottom) - (anchor.top + anchor.bottom))
+    val verticalOverlap = minOf(anchor.bottom, candidate.bottom) - maxOf(anchor.top, candidate.top)
+    return centerDelta2 <= ((anchorHeight + candidateHeight) * 0.65).toInt() &&
+        (verticalOverlap > 0 || centerDelta2 <= minOf(anchorHeight, candidateHeight))
 }
 
 private suspend fun recognizeText(image: InputImage): String = orderedText(readBlocks(image))

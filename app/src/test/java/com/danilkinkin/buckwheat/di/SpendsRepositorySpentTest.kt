@@ -57,9 +57,9 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         spendsRepository.addSpent(spend_1)
         spendsRepository.addSpent(spend_2)
         spendsRepository.removeSpent(spend_1)
-        val spends = spendsRepository.getAllSpends().first()
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
 
-        assert(spends.isEmpty())
+        assert(spends.size == 1)
         assert(spendsRepository.getSpentFromDailyBudget().first() == 20.toBigDecimal().setScale(2))
     }
 
@@ -79,7 +79,7 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         distributeBudget()
 
         spendsRepository.removeSpent(spend)
-        val spends = spendsRepository.getAllSpends().first()
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
 
         assert(spends.isEmpty())
         assert(spendsRepository.getSpentFromDailyBudget().first() == 0.toBigDecimal().setScale(2))
@@ -100,7 +100,7 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         spendsRepository.addSpent(spend)
         spendsRepository.removeSpent(spend)
         spendsRepository.addSpent(spend)
-        val spends = spendsRepository.getAllSpends().first()
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
 
         assert(spends.contains(spend))
         assert(spends.size == 1)
@@ -124,7 +124,7 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
 
         spendsRepository.removeSpent(spend)
         spendsRepository.addSpent(spend)
-        val spends = spendsRepository.getAllSpends().first()
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
 
         assert(spends.contains(spend))
         assert(spends.size == 1)
@@ -172,7 +172,7 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         val edited = spend.copy(value = 25.toBigDecimal())
         spendsRepository.editSpent(spend, edited)
 
-        val spends = spendsRepository.getAllSpends().first()
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
         assert(spends.size == 1)
         assert(spends.contains(edited))
         assert(spendsRepository.getSpentFromDailyBudget().first() == 25.toBigDecimal().setScale(2))
@@ -193,7 +193,7 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         val edited = spend.copy(comment = "coffee")
         spendsRepository.editSpent(spend, edited)
 
-        val spends = spendsRepository.getAllSpends().first()
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
         assert(spends.size == 1)
         assert(spendsRepository.getSpentFromDailyBudget().first() == 10.toBigDecimal().setScale(2))
     }
@@ -214,10 +214,11 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         val afterFirst = spendsRepository.getSpentFromDailyBudget().first()
         assert(afterFirst == 15.toBigDecimal().setScale(2))
 
-        val second = spendsRepository.getAllSpends().first().first()
+        val second = spendsRepository.getAllSpends().first()
+            .filter { it.type == TransactionType.SPENT }.first()
         spendsRepository.editSpent(second, second.copy(value = 5.toBigDecimal()))
 
         assert(spendsRepository.getSpentFromDailyBudget().first() == 5.toBigDecimal().setScale(2))
-        assert(spendsRepository.getAllSpends().first().size == 1)
+        assert(spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }.size == 1)
     }
 }

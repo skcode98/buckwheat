@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.ai
 
 import androidx.datastore.preferences.core.preferencesOf
+import com.danilkinkin.buckwheat.di.aiIntelligenceEnabledStoreKey
+import com.danilkinkin.buckwheat.di.geminiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiModelStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiProviderUrlStoreKey
@@ -19,6 +21,19 @@ class AiBackendTest {
         assertFalse(body.has("sensitive"))
         assertFalse(body.toString().contains(direct.apiKey))
         assertEquals(GOOGLE_RECEIPT_MODEL, body.getString("model"))
+    }
+
+    @Test
+    fun directReceiptUsesTheSavedGeminiKey() {
+        assertEquals(
+            AiBackendConfig(GOOGLE_RECEIPT_URL, "saved-key", GOOGLE_RECEIPT_MODEL),
+            directReceiptConfig(preferencesOf(geminiApiKeyStoreKey to " saved-key ")),
+        )
+        assertEquals(
+            AiBackendConfig(GOOGLE_RECEIPT_URL, "", GOOGLE_RECEIPT_MODEL),
+            directReceiptConfig(preferencesOf()),
+        )
+        assertNull(directReceiptConfig(preferencesOf(aiIntelligenceEnabledStoreKey to false)))
     }
 
     @Test

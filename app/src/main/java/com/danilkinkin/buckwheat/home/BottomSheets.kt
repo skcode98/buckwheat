@@ -48,6 +48,12 @@ import com.danilkinkin.buckwheat.statementimport.STATEMENT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.StatementImportSheet
 import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.capture.PendingCapturesSheet
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
+import com.danilkinkin.buckwheat.billbreakdown.ui.BillAnalyticsSheet
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.billbreakdown.ui.BillBreakdownSheet
+import com.danilkinkin.buckwheat.billbreakdown.ui.BillItemSearchSheet
 import com.danilkinkin.buckwheat.wallet.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -418,6 +424,40 @@ fun BottomSheets(
         name = PENDING_CAPTURES_SHEET,
     ) {
         PendingCapturesSheet()
+    }
+
+    BottomSheetWrapper(
+        name = BILL_BREAKDOWN_SHEET,
+    ) { state ->
+        val scope = rememberCoroutineScope()
+        BillBreakdownSheet(
+            transactionUid = state.args["transactionUid"] as? Int,
+            pendingMode = state.args["pendingMode"] as? Boolean ?: false,
+            onClose = { scope.launch { state.hide() } },
+        )
+    }
+
+    BottomSheetWrapper(
+        name = BILL_ITEM_SEARCH_SHEET,
+    ) { state ->
+        val scope = rememberCoroutineScope()
+        val appViewModel: AppViewModel = hiltViewModel()
+        BillItemSearchSheet(
+            initialQuery = state.args["initialQuery"] as? String,
+            initialMerchant = state.args["merchant"] as? String,
+            initialCategory = state.args["category"] as? String,
+            onClose = { scope.launch { state.hide() } },
+            onOpenAnalytics = { appViewModel.openSheet(PathState(BILL_ANALYTICS_SHEET)) },
+        )
+    }
+
+    BottomSheetWrapper(
+        name = BILL_ANALYTICS_SHEET,
+    ) { state ->
+        val scope = rememberCoroutineScope()
+        BillAnalyticsSheet(
+            onClose = { scope.launch { state.hide() } },
+        )
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

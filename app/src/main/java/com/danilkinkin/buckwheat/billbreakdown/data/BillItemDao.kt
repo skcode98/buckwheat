@@ -1,0 +1,107 @@
+package com.danilkinkin.buckwheat.billbreakdown.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+import java.util.Date
+
+// Search/analytics row: the item plus the parent bill fields the UI shows.
+data class BillItemRow(
+    @Embedded val item: BillItem,
+    @ColumnInfo(name = "merchant_name") val merchantName: String?,
+    @ColumnInfo(name = "bill_date") val billDate: Date,
+    @ColumnInfo(name = "parent_transaction_id") val parentTransactionId: Int,
+    @ColumnInfo(name = "receipt_image_path") val receiptImagePath: String?,
+    @ColumnInfo(name = "verification_status") val verificationStatus: String,
+)
+
+@Dao
+interface BillItemDao {
+    @Query("SELECT * FROM bill_items WHERE id = :id")
+    suspend fun getById(id: Long): BillItem?
+
+    @Insert
+    suspend fun insert(item: BillItem): Long
+
+    @Insert
+    suspend fun insertAll(items: List<BillItem>): List<Long>
+
+    @Update
+    suspend fun update(item: BillItem)
+
+    @Query("DELETE FROM bill_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM bill_items WHERE bill_detail_id = :billId")
+    suspend fun deleteForBill(billId: Long)
+
+    @Query("UPDATE bill_items SET category = :category WHERE id = :itemId")
+    suspend fun setCategory(itemId: Long, category: String?)
+
+    @Query("SELECT * FROM bill_items WHERE bill_detail_id = :billId ORDER BY position")
+    fun itemsFor(billId: Long): Flow<List<BillItem>>
+
+    @Query("SELECT * FROM bill_items WHERE bill_detail_id = :billId ORDER BY position")
+    suspend fun itemsForNow(billId: Long): List<BillItem>
+
+    @Query(
+        """
+        SELECT bi.* FROM bill_items bi
+        INNER JOIN bill_details bd ON bd.id = bi.bill_detail_id
+        WHERE bd.parent_transaction_id = :uid
+        ORDER BY bi.position
+        """,
+    )
+    fun itemsForParent(uid: Int): Flow<List<BillItem>>
+
+    // Query/merchant strings arrive already escaped (BillSearchFilters.escapeLike).
+    @Query(
+        """
+        SELECT bi.*, bd.merchant_name, bd.bill_date, bd.parent_transaction_id,
+               bd.receipt_image_path, bd.verification_status
+        FROM bill_items bi
+        INNER JOIN bill_details bd ON bd.id = bi.bill_detail_id
+        WHERE (:query = '' OR bi.item_name LIKE '%' || :query || '%' ESCAPE '\')
+          AND (:merchant = '' OR bd.merchant_name LIKE '%' || :merchant || '%' ESCAPE '\')
+          AND (:start IS NULL OR bd.bill_date >= :start)
+          AND (:end IS NULL OR bd.bill_date <= :end)
+          AND (:filterCategories = 0 OR bi.category IN (:categories))
+          AND (:verifiedOnly = 0 OR bd.verification_status = 'VERIFIED')
+        ORDER BY bd.bill_date DESC, bi.position ASC
+        LIMIT :limit OFFSET :offset
+        """,
+    )
+    fun search(
+        query: String,
+        merchant: String,
+        start: Date?,
+        end: Date?,
+        filterCategories: Int,
+        categories: List<String>,
+        verifiedOnly: Int,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<BillItemRow>>
+
+    @Query(
+        """
+        SELECT bi.*, bd.merchant_name, bd.bill_date, bd.parent_transaction_id,
+               bd.receipt_image_path, bd.verification_status
+        FROM bill_items bi
+        INNER JOIN bill_details bd ON bd.id = bi.bill_detail_id
+        WHERE bd.bill_date BETWEEN :start AND :end
+        ORDER BY bd.bill_date DESC, bi.position ASC
+        """,
+    )
+    fun analyticsRows(start: Date, end: Date): Flow<List<BillItemRow>>
+
+    @Query("SELECT DISTINCT merchant_name FROM bill_details WHERE merchant_name IS NOT NULL AND merchant_name <> '' ORDER BY merchant_name")
+    fun merchants(): Flow<List<String>>
+
+    @Query("SELECT DISTINCT category FROM bill_items WHERE category IS NOT NULL AND category <> '' ORDER BY category")
+    fun usedCategories(): Flow<List<String>>
+}

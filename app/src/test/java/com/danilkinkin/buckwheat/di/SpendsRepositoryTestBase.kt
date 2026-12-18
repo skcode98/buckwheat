@@ -42,6 +42,7 @@ abstract class SpendsRepositoryTestBase {
             context.settingsDataStore.edit { it.clear() }
         }
         val transactionDao = FakeTransactionDao()
+        val db = inMemoryDatabase(context)
         spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -53,6 +54,8 @@ abstract class SpendsRepositoryTestBase {
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
+            db,
+            db.billDetailDao(),
         )
     }
 

@@ -32,6 +32,7 @@ internal fun ReceiptVisionDialog(
     val scope = rememberCoroutineScope()
     val image = remember(jpeg) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap() }
     var googleKey by remember { mutableStateOf("") }
+    var savedKey by remember { mutableStateOf("") }
     var config by remember { mutableStateOf<AiBackendConfig?>(null) }
     var model by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
@@ -40,8 +41,11 @@ internal fun ReceiptVisionDialog(
     var useTotal by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try {
-            config = receiptEndpoint(context, direct)
-            model = config?.let { if (direct) it.model else receiptModel(it) }
+            val cfg = receiptEndpoint(context, direct)
+            config = cfg
+            savedKey = if (direct) cfg?.apiKey.orEmpty() else ""
+            googleKey = savedKey
+            model = cfg?.let { if (direct) it.model else receiptModel(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -149,7 +153,7 @@ internal fun ReceiptVisionDialog(
                                 } catch (_: Exception) {
                                     failed = true
                                 } finally {
-                                    googleKey = ""
+                                    googleKey = savedKey
                                     busy = false
                                 }
                             }

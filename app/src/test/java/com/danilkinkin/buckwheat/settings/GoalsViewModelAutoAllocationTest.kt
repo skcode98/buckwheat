@@ -17,6 +17,7 @@ import com.danilkinkin.buckwheat.di.FakeSavingsGoalDao
 import com.danilkinkin.buckwheat.di.FakeTransactionDao
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.di.inMemoryDatabase
 import com.danilkinkin.buckwheat.util.toDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,6 +60,7 @@ class GoalsViewModelAutoAllocationTest {
         goalDao = FakeSavingsGoalDao()
         currentDateUseCase = FakeGetCurrentDateUseCase()
         val budgetPeriodDao = FakeBudgetPeriodDao()
+        val db = inMemoryDatabase(context)
         spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -70,6 +72,8 @@ class GoalsViewModelAutoAllocationTest {
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
+            db,
+            db.billDetailDao(),
         )
         viewModel = GoalsViewModel(
             savingsGoalDao = goalDao,

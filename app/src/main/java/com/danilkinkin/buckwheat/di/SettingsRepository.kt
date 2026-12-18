@@ -27,6 +27,7 @@ val showSpentCardByDefaultStoreKey = booleanPreferencesKey("showSpentCardByDefau
 val voiceAiApiKeyStoreKey = stringPreferencesKey("voiceAiApiKey")
 val voiceAiProviderUrlStoreKey = stringPreferencesKey("voiceAiProviderUrl")
 val voiceAiModelStoreKey = stringPreferencesKey("voiceAiModel")
+val geminiApiKeyStoreKey = stringPreferencesKey("geminiApiKey")
 val aiIntelligenceEnabledStoreKey = booleanPreferencesKey("aiIntelligenceEnabled")
 // On-device local AI agent (plan §11). Everything defaults off/empty: the feature is
 // opt-in, no model is downloaded and the engine is never loaded until the user enables it.
@@ -154,6 +155,9 @@ class SettingsRepository @Inject constructor(
     }
     fun getVoiceAiModel() = context.settingsDataStore.data.map {
         it[voiceAiModelStoreKey] ?: ""
+    }
+    fun getGeminiApiKey() = context.settingsDataStore.data.map {
+        it[geminiApiKeyStoreKey] ?: ""
     }
 
     // ── On-device local AI agent ─────────────────────────────────────────────────────
@@ -525,6 +529,16 @@ class SettingsRepository @Inject constructor(
                 it.remove(voiceAiApiKeyStoreKey)
             } else {
                 it[voiceAiApiKeyStoreKey] = apiKey.trim()
+            }
+        }
+    }
+
+    suspend fun setGeminiApiKey(apiKey: String) {
+        context.settingsDataStore.edit {
+            if (apiKey.isBlank()) {
+                it.remove(geminiApiKeyStoreKey)
+            } else {
+                it[geminiApiKeyStoreKey] = apiKey.trim()
             }
         }
     }

@@ -5,6 +5,7 @@ import android.util.Log
 import android.util.Base64
 import androidx.datastore.preferences.core.Preferences
 import com.danilkinkin.buckwheat.di.aiIntelligenceEnabled
+import com.danilkinkin.buckwheat.di.geminiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiModelStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiProviderUrlStoreKey
@@ -161,10 +162,21 @@ private suspend fun attemptBackend(
 internal const val GOOGLE_RECEIPT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 internal const val GOOGLE_RECEIPT_MODEL = "gemini-4-hydrogen"
 
+// Direct Google path: fixed endpoint plus the Gemini key saved in Voice AI settings.
+// Pure so it is unit-testable.
+internal fun directReceiptConfig(prefs: Preferences): AiBackendConfig? {
+    if (!aiIntelligenceEnabled(prefs)) return null
+    return AiBackendConfig(
+        GOOGLE_RECEIPT_URL,
+        prefs[geminiApiKeyStoreKey].orEmpty().trim(),
+        GOOGLE_RECEIPT_MODEL,
+    )
+}
+
 internal suspend fun receiptEndpoint(context: Context, direct: Boolean = false): AiBackendConfig? {
     val prefs = context.settingsDataStore.data.first()
+    if (direct) return directReceiptConfig(prefs)
     if (!aiIntelligenceEnabled(prefs)) return null
-    if (direct) return AiBackendConfig(GOOGLE_RECEIPT_URL, "", GOOGLE_RECEIPT_MODEL)
     return resolveAiBackendConfig(prefs)?.takeIf { isSecureScreenshotEndpoint(it.url) }
 }
 
