@@ -98,6 +98,32 @@ fun previousSpentAtSameElapsedDays(
         .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 }
 
+// Previous-period spend for the card. Prefers the elapsed-days sum over archived rows, which
+// is the only fair comparison while the current period is still running. When a period has no
+// archived SPENT rows at all (e.g. data restored from an older backup, or archiving that did
+// not record the period id), fall back to the period's stored total so the card never shows a
+// bogus zero next to a non-zero trend.
+fun previousSpentForPeriod(
+    archivedTransactions: List<ArchivedTransaction>,
+    previousPeriod: BudgetPeriod,
+    elapsedDays: Int,
+): BigDecimal {
+    val fromArchive = previousSpentAtSameElapsedDays(
+        archivedTransactions = archivedTransactions,
+        periodId = previousPeriod.id,
+        previousStart = previousPeriod.startDate,
+        elapsedDays = elapsedDays,
+    )
+    val hasArchivedSpends = archivedTransactions.any {
+        it.periodId == previousPeriod.id && it.type == TransactionType.SPENT
+    }
+    return if (!hasArchivedSpends && previousPeriod.totalSpent.signum() > 0) {
+        previousPeriod.totalSpent
+    } else {
+        fromArchive
+    }
+}
+
 fun formatPercent(value: BigDecimal): String {
     val scaled = value
         .setScale(1, java.math.RoundingMode.HALF_EVEN)
@@ -120,10 +146,9 @@ fun CompareToLastPeriodCard(
     val context = LocalContext.current
 
     val previousSpent = remember(previousPeriod, archivedTransactions, elapsedDays) {
-        previousSpentAtSameElapsedDays(
+        previousSpentForPeriod(
             archivedTransactions = archivedTransactions,
-            periodId = previousPeriod.id,
-            previousStart = previousPeriod.startDate,
+            previousPeriod = previousPeriod,
             elapsedDays = elapsedDays,
         )
     }

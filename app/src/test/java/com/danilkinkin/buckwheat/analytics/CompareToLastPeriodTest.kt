@@ -205,6 +205,68 @@ class CompareToLastPeriodTest {
     }
 
     @Test
+    fun previousSpentForPeriodPrefersElapsedDaysArchiveSum() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .also { it.id = 1 }
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = listOf(
+                archived(periodId = 1, daysAgo = 24, value = "100"),
+                archived(periodId = 1, daysAgo = 5, value = "999"),
+            ),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal("100"), result)
+    }
+
+    @Test
+    fun previousSpentForPeriodFallsBackToStoredTotalWhenNoArchiveRows() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .also { it.id = 1 }
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = emptyList(),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal("900"), result)
+    }
+
+    @Test
+    fun previousSpentForPeriodKeepsZeroWhenArchiveRowsExistButNoneInWindow() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .also { it.id = 1 }
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = listOf(archived(periodId = 1, daysAgo = 5, value = "999")),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal.ZERO, result)
+    }
+
+    @Test
+    fun previousSpentForPeriodKeepsZeroWhenNothingKnown() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal.ZERO)
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = emptyList(),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal.ZERO, result)
+    }
+
+    @Test
     fun formatPercentRoundsToOneDecimalWithSign() {
         assertEquals("+12.3%", formatPercent(BigDecimal("12.34")))
         assertEquals("-5%", formatPercent(BigDecimal("-5")))
