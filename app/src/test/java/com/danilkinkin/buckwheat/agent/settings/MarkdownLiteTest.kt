@@ -40,4 +40,20 @@ class MarkdownLiteTest {
 
         assertEquals("• one\n• two", rendered.text)
     }
+
+    @Test
+    fun linkRangesFindsHttpLinks() {
+        val text = "See https://example.com/a?b=1 and http://x.y for details"
+
+        val ranges = linkRanges(text)
+
+        assertEquals(2, ranges.size)
+        assertEquals("https://example.com/a?b=1", text.substring(ranges[0]))
+        assertEquals("http://x.y", text.substring(ranges[1]))
+    }
+
+    @Test
+    fun linkRangesIgnoresTextWithoutLinks() {
+        assertTrue(linkRanges("no links here, just 100 INR").isEmpty())
+    }
 }

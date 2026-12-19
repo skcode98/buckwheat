@@ -142,6 +142,9 @@ fun BillReviewScreen(
         }
         TextButton(onClick = onAddItem) { Text(stringResource(R.string.bill_add_item)) }
 
+        // Item totals vs the parent expense: warning only, the expense is never adjusted here.
+        state.reconciliation?.let { BillReconciliationBanner(reconciliation = it) }
+
         if (state.error != null) {
             Text(
                 state.error,

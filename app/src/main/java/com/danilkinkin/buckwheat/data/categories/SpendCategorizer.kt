@@ -55,12 +55,19 @@ sealed interface CategoryKey {
     data class Custom(val name: String) : CategoryKey
 }
 
+// Same rules as categoryKey(Transaction) for callers that only have a stored
+// category name (e.g. bill items): built-in enum when recognized, else custom.
+fun categoryKeyForName(name: String?): CategoryKey {
+    val stored = name?.takeIf { it.isNotBlank() } ?: return CategoryKey.BuiltIn(SpendCategory.OTHER)
+    return SpendCategory.fromStored(stored)
+        ?.let { CategoryKey.BuiltIn(it) }
+        ?: CategoryKey.Custom(stored)
+}
+
 fun categoryKey(transaction: Transaction): CategoryKey {
     val stored = transaction.category?.takeIf { it.isNotBlank() }
     return if (stored != null) {
-        SpendCategory.fromStored(stored)
-            ?.let { CategoryKey.BuiltIn(it) }
-            ?: CategoryKey.Custom(stored)
+        categoryKeyForName(stored)
     } else {
         CategoryKey.BuiltIn(offlineClassify(transaction.comment))
     }

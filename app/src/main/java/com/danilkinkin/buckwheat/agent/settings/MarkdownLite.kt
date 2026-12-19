@@ -67,3 +67,10 @@ internal fun renderMarkdownLite(text: String): AnnotatedString {
     }
     return builder.toAnnotatedString()
 }
+
+private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
+
+// Character ranges of http(s) links in already-rendered text, so the caller can
+// style them and route taps by offset. Pure, no side effects.
+internal fun linkRanges(text: String): List<IntRange> =
+    URL_REGEX.findAll(text).map { it.range }.toList()

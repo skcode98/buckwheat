@@ -67,7 +67,11 @@ internal fun categoryLabelFor(
 }
 
 @Composable
-internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalette {
+internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalette =
+    timelinePaletteFor(categoryKey(transaction))
+
+@Composable
+internal fun timelinePaletteFor(key: CategoryKey): HarmonizedColorPalette {
     val isNightMode = isNightMode()
     val colors = baseColors.map {
         toPalette(
@@ -77,7 +81,7 @@ internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalett
             ),
         )
     }
-    return when (val key = categoryKey(transaction)) {
+    return when (key) {
         is CategoryKey.BuiltIn -> if (key.category == SpendCategory.OTHER) {
             toPalette(
                 color = harmonize(

@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.agent.settings
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -86,7 +87,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -97,6 +101,7 @@ import com.danilkinkin.buckwheat.agent.UnavailableReason
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
 import com.danilkinkin.buckwheat.agent.engine.EngineState
+import com.danilkinkin.buckwheat.base.ClickableText
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.ProfileAvatar
@@ -1035,10 +1040,37 @@ internal fun MessageBubble(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).padding(top = 4.dp)) {
-                Text(
-                    text = remember(message.content) { renderMarkdownLite(message.content) },
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                val rendered = remember(message.content) { renderMarkdownLite(message.content) }
+                val links = remember(rendered) { linkRanges(rendered.text) }
+                if (links.isEmpty()) {
+                    Text(
+                        text = rendered,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                } else {
+                    val linkColor = MaterialTheme.colorScheme.primary
+                    val linked = remember(rendered, links, linkColor) {
+                        AnnotatedString.Builder(rendered).apply {
+                            links.forEach { range ->
+                                addStyle(
+                                    SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                                    range.first,
+                                    range.last + 1,
+                                )
+                            }
+                        }.toAnnotatedString()
+                    }
+                    val context = LocalContext.current
+                    ClickableText(text = linked, style = MaterialTheme.typography.bodyLarge) { offset ->
+                        links.firstOrNull { offset in it }?.let { range ->
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(rendered.text.substring(range))),
+                                )
+                            }
+                        }
+                    }
+                }
                 if (chartSpec != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,

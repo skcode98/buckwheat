@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
@@ -58,7 +58,12 @@ import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.billbreakdown.BillHistoryViewModel
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItemRow
+import com.danilkinkin.buckwheat.data.categories.CategoryKey
+import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import com.danilkinkin.buckwheat.data.categories.categoryKeyForName
 import com.danilkinkin.buckwheat.editor.EditorViewModel
+import com.danilkinkin.buckwheat.history.TimelineRail
+import com.danilkinkin.buckwheat.history.timelinePaletteFor
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -223,8 +228,21 @@ fun BillItemSearchSheet(
                             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
                         )
                     }
-                    items(rows, key = { "row-${it.item.id}" }) { row ->
-                        BillItemResultRow(row = row, onClick = { detail = row })
+                    itemsIndexed(rows, key = { _, it -> "row-${it.item.id}" }) { index, row ->
+                        val key = remember(row) { categoryKeyForName(row.item.category) }
+                        Row(Modifier.fillMaxWidth()) {
+                            TimelineRail(
+                                palette = timelinePaletteFor(key),
+                                emoji = categoryEmoji(key),
+                                isLast = index == rows.lastIndex,
+                                modifier = Modifier.padding(start = 12.dp),
+                            )
+                            BillItemResultRow(
+                                row = row,
+                                onClick = { detail = row },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
@@ -313,11 +331,16 @@ private fun DateFilterChip(
     )
 }
 
+private fun categoryEmoji(key: CategoryKey): String = when (key) {
+    is CategoryKey.BuiltIn -> key.category.emoji
+    is CategoryKey.Custom -> SpendCategory.emojiFor(key.name, null)
+}
+
 @Composable
-private fun BillItemResultRow(row: BillItemRow, onClick: () -> Unit) {
+private fun BillItemResultRow(row: BillItemRow, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
