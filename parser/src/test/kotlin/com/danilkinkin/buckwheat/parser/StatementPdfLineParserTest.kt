@@ -1,12 +1,12 @@
-package com.danilkinkin.buckwheat.statementimport
+package com.danilkinkin.buckwheat.parser
 
-import com.danilkinkin.buckwheat.data.entities.TransactionType
-import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
 
 class StatementPdfLineParserTest {
 
@@ -21,7 +21,7 @@ class StatementPdfLineParserTest {
         )
 
         assertEquals(1, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("250.00", result.rows[0].amount)
         assertEquals("Coffee Fifty", result.rows[0].comment)
         assertEquals(LocalDate.of(2026, 12, 1), result.rows[0].date.toLocalDate())
@@ -34,7 +34,7 @@ class StatementPdfLineParserTest {
         )
 
         assertEquals(1, result.rows.size)
-        assertEquals(TransactionType.INCOME, result.rows[0].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[0].type)
         assertAmount("50000.00", result.rows[0].amount)
     }
 
@@ -48,9 +48,9 @@ class StatementPdfLineParserTest {
         )
 
         assertEquals(2, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("799.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("125.50", result.rows[1].amount)
     }
 
@@ -78,7 +78,7 @@ class StatementPdfLineParserTest {
         )
 
         assertEquals(1, result.rows.size)
-        assertEquals(TransactionType.INCOME, result.rows[0].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[0].type)
         assertAmount("50000.00", result.rows[0].amount)
     }
 
@@ -92,4 +92,8 @@ class StatementPdfLineParserTest {
         assertTrue(result.rows[0].comment.contains("Groceries Mart"))
         assertAmount("1500.00", result.rows[0].amount)
     }
+
+    // :parser has no dependency on :app utilities; keep the conversion local.
+    private fun Date.toLocalDate(): LocalDate =
+        toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
 }

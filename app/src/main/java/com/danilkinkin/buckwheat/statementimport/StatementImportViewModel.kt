@@ -4,8 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.Transaction
-import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.toTransactionType
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.parser.ColumnMapping
+import com.danilkinkin.buckwheat.parser.MoneyDirection
+import com.danilkinkin.buckwheat.parser.ParsedStatementRow
+import com.danilkinkin.buckwheat.parser.StatementParseResult
+import com.danilkinkin.buckwheat.parser.StatementParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,7 +105,7 @@ class StatementImportViewModel @Inject constructor(
         val current = state.value ?: return
         if (enabled) {
             val incomeIndexes = current.rows.indices
-                .filter { current.rows[it].type == TransactionType.INCOME }
+                .filter { current.rows[it].type == MoneyDirection.INCOME }
                 .toSet()
             autoExcludedIncomeIndexes = incomeIndexes - excludedIndexes.value
             excludedIndexes.value = excludedIndexes.value + incomeIndexes
@@ -208,7 +213,7 @@ class StatementImportViewModel @Inject constructor(
         val accountId = effectiveAccountId()
         val transactions = rows.map { row ->
             Transaction(
-                type = row.type,
+                type = row.type.toTransactionType(),
                 value = row.amount,
                 date = row.date,
                 comment = row.comment,

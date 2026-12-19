@@ -1,6 +1,5 @@
-package com.danilkinkin.buckwheat.capture
+package com.danilkinkin.buckwheat.parser
 
-import com.danilkinkin.buckwheat.data.entities.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -31,7 +30,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("1234.00", result.amount)
         assertEquals("INR", result.currencyCode)
         assertEquals("AMAZON", result.merchant)
@@ -45,7 +44,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("12.30", result.amount)
         assertEquals("USD", result.currencyCode)
         assertEquals("Starbucks", result.merchant)
@@ -59,7 +58,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(MoneyDirection.INCOME, result.type)
         assertAmount("5000.00", result.amount)
         assertEquals("INR", result.currencyCode)
     }
@@ -89,7 +88,7 @@ class MoneyNotificationParserTest {
             text = "-€45.00 payment at REWE Markt",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("45.00", result.amount)
         assertEquals("EUR", result.currencyCode)
     }
@@ -103,7 +102,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         assertAmount("500.00", result!!.amount)
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
     }
 
     @Test
@@ -114,7 +113,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         assertAmount("250.00", result!!.amount)
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
     }
 
     @Test
@@ -167,7 +166,7 @@ class MoneyNotificationParserTest {
             text = "Sent Rs.500.00 to SWIGGY via UPI Ref 123456789012",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("500.00", result.amount)
         assertEquals("SWIGGY", result.merchant)
     }
@@ -179,7 +178,7 @@ class MoneyNotificationParserTest {
             text = "Paid Rs.1,250.00 to Zomato via UPI",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("1250.00", result.amount)
         assertEquals("Zomato", result.merchant)
     }
@@ -192,7 +191,7 @@ class MoneyNotificationParserTest {
             pkg = "sms:VM-HDFCBK",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("10000.00", result.amount)
         assertEquals("4321", result.accountHintDigits)
         assertEquals("EMPLOYER", result.merchant)
@@ -205,7 +204,7 @@ class MoneyNotificationParserTest {
             text = "Rs.750.00 spent on card ending 4312 at NETFLIX.COM on 03-Dec",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("750.00", result.amount)
         assertEquals("NETFLIX", result.merchant)
     }
@@ -299,7 +298,7 @@ class MoneyNotificationParserTest {
             text = "Rs.2,000.00 credited via IMPS from JOHN DOE. Ref 123456789012",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("2000.00", result.amount)
         assertEquals("INR", result.currencyCode)
     }
@@ -311,7 +310,7 @@ class MoneyNotificationParserTest {
             text = "NEFT Rs.15,000.00 credited to a/c XX7890 from ACME CORP",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("15000.00", result.amount)
         assertEquals("7890", result.accountHintDigits)
     }
@@ -324,7 +323,7 @@ class MoneyNotificationParserTest {
             pkg = "com.google.android.apps.nbu.paisa.user",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("300.00", result.amount)
         assertEquals("RAHUL SHARMA", result.merchant)
     }
@@ -337,7 +336,7 @@ class MoneyNotificationParserTest {
             pkg = "com.google.android.apps.nbu.paisa.user",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("450.00", result.amount)
         assertEquals("tea.stall", result.merchant)
     }
@@ -374,7 +373,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         assertAmount("500.00", result!!.amount)
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
     }
 
     @Test
@@ -384,7 +383,7 @@ class MoneyNotificationParserTest {
             text = "Avl.Bal. Rs.60,000.00. Salary credited Rs.10,000.00 from EMPLOYER",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("10000.00", result.amount)
     }
 
@@ -433,7 +432,7 @@ class MoneyNotificationParserTest {
             text = "Rs.500.00 debited at DMART as requested by you",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("500.00", result.amount)
     }
 
@@ -445,7 +444,7 @@ class MoneyNotificationParserTest {
             text = "Rs.500.00 debited at DMART on 05 Jan. Avl Bal Rs.9,500.00",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("500.00", result.amount)
         assertEquals("DMART", result.merchant)
     }
@@ -457,7 +456,7 @@ class MoneyNotificationParserTest {
             text = "Rs.10,000.00 credited from EMPLOYER. Balance: Rs.60,000.00",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("10000.00", result.amount)
         assertEquals("EMPLOYER", result.merchant)
     }
@@ -470,7 +469,7 @@ class MoneyNotificationParserTest {
             text = "Avl Bal Rs.10,000.00. Rs.500.00 debited at DMART. New Bal Rs.9,500.00",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.SPENT, result!!.type)
+        assertEquals(MoneyDirection.SPENT, result!!.type)
         assertAmount("500.00", result.amount)
         assertEquals("DMART", result.merchant)
     }
@@ -482,7 +481,7 @@ class MoneyNotificationParserTest {
             text = "Cashback of Rs.25.00 credited to your wallet",
         )
         assertNotNull(result)
-        assertEquals(TransactionType.INCOME, result!!.type)
+        assertEquals(MoneyDirection.INCOME, result!!.type)
         assertAmount("25.00", result.amount)
         assertEquals("INR", result.currencyCode)
     }
@@ -495,7 +494,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(MoneyDirection.INCOME, result.type)
         assertAmount("250.00", result.amount)
         assertEquals("AMAZON", result.merchant)
     }
@@ -508,7 +507,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(MoneyDirection.INCOME, result.type)
         assertAmount("1000.00", result.amount)
     }
 
@@ -520,7 +519,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("5000.00", result.amount)
         assertEquals("RAHUL SHARMA", result.merchant)
     }
@@ -533,7 +532,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("15000.00", result.amount)
     }
 
@@ -545,7 +544,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(MoneyDirection.INCOME, result.type)
         assertAmount("15000.00", result.amount)
     }
 
@@ -557,7 +556,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("999.00", result.amount)
         assertEquals("NETFLIX", result.merchant)
         assertEquals("1234", result.accountHintDigits)
@@ -571,7 +570,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("750.00", result.amount)
         assertEquals("DMART", result.merchant)
         assertEquals("4312", result.accountHintDigits)
@@ -585,7 +584,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(MoneyDirection.INCOME, result.type)
         assertAmount("15000.00", result.amount)
         assertEquals("7890", result.accountHintDigits)
     }
@@ -598,7 +597,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("1200.00", result.amount)
         assertEquals("AMAZON", result.merchant)
     }
@@ -611,7 +610,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("500.00", result.amount)
         assertEquals("DMART", result.merchant)
     }
@@ -624,7 +623,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("300.00", result.amount)
         assertEquals("AMAZON PRIME", result.merchant)
     }
@@ -637,7 +636,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("300.00", result.amount)
         assertEquals("Bank", result.merchant)
     }
@@ -650,7 +649,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.SPENT, result.type)
+        assertEquals(MoneyDirection.SPENT, result.type)
         assertAmount("1234.00", result.amount)
         assertEquals("DMART", result.merchant)
     }
@@ -663,7 +662,7 @@ class MoneyNotificationParserTest {
         )
         assertNotNull(result)
         result!!
-        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(MoneyDirection.INCOME, result.type)
         assertAmount("500.00", result.amount)
         assertEquals("4312", result.accountHintDigits)
         assertEquals("AMAZON", result.merchant)

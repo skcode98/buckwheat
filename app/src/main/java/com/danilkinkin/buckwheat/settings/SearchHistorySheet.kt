@@ -23,7 +23,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.history.History
-import com.danilkinkin.buckwheat.statementimport.StatementParser
+import com.danilkinkin.buckwheat.parser.StatementParser
 
 const val SEARCH_HISTORY_SHEET = "searchHistory"
 

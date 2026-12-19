@@ -44,7 +44,7 @@ class XlsxRoundTripTest {
     fun readerParsesSharedStringsAndNumericCells() {
         val table = XlsxReader.read(buildFixtureXlsx())
 
-        val result = StatementParser.parseTable(table)
+        val result = com.danilkinkin.buckwheat.parser.StatementParser.parseTable(table)
 
         // Serials 45658/45659 land in the date column as shared-string indices resolved
         // to plain numbers by the fixture, exercising the serial-date path end to end.

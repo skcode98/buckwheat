@@ -37,7 +37,7 @@ import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.TransactionType
-import com.danilkinkin.buckwheat.statementimport.StatementParser
+import com.danilkinkin.buckwheat.parser.StatementParser
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.math.BigDecimal
 import java.text.DateFormat

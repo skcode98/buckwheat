@@ -4,7 +4,9 @@ import android.content.Context
 import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
+import com.danilkinkin.buckwheat.data.entities.toTransactionType
 import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.parser.MoneyNotificationParser
 import kotlinx.coroutines.flow.first
 import java.util.Date
 import java.util.Locale
@@ -45,7 +47,7 @@ class CaptureIngestor @Inject constructor(
         val normalizedMerchant = parsed.merchant.trim().lowercase(Locale.ROOT)
         val recentSame = pendingCaptureDao.countRecentSameAmountMerchant(
             packageName = packageName,
-            type = parsed.type,
+            type = parsed.type.toTransactionType(),
             amount = parsed.amount,
             merchantLower = normalizedMerchant,
             fromEpochMillis = detectedAtEpochMillis - SEMANTIC_DEDUP_WINDOW_MS,
@@ -68,7 +70,7 @@ class CaptureIngestor @Inject constructor(
             PendingCapture(
                 packageName = packageName,
                 amount = parsed.amount,
-                type = parsed.type,
+                type = parsed.type.toTransactionType(),
                 merchant = parsed.merchant,
                 currencyCode = parsed.currencyCode,
                 detectedAt = Date(detectedAtEpochMillis),

@@ -1,12 +1,12 @@
-package com.danilkinkin.buckwheat.statementimport
+package com.danilkinkin.buckwheat.parser
 
-import com.danilkinkin.buckwheat.data.entities.TransactionType
-import com.danilkinkin.buckwheat.util.toLocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
 
 class StatementParserTest {
 
@@ -26,11 +26,11 @@ class StatementParserTest {
 
         assertEquals(2, result.rows.size)
         assertEquals(0, result.skipped)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("250.00", result.rows[0].amount)
         assertEquals("COFFEE SHOP", result.rows[0].comment)
         assertEquals(LocalDate.of(2026, 1, 12), result.rows[0].date.toLocalDate())
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("50000.00", result.rows[1].amount)
     }
 
@@ -45,9 +45,9 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(2, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("1234.50", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("75.25", result.rows[1].amount)
     }
 
@@ -62,9 +62,9 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(2, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("500.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("42.50", result.rows[1].amount)
         assertEquals(LocalDate.of(2026, 1, 12), result.rows[0].date.toLocalDate())
     }
@@ -79,7 +79,7 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(1, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("899.00", result.rows[0].amount)
     }
 
@@ -146,11 +146,11 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(3, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("1250.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("50000.00", result.rows[1].amount)
-        assertEquals(TransactionType.SPENT, result.rows[2].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[2].type)
         assertAmount("250.00", result.rows[2].amount)
     }
 
@@ -182,9 +182,9 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(2, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("250.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("50000.00", result.rows[1].amount)
     }
 
@@ -200,7 +200,7 @@ class StatementParserTest {
         assertEquals(1, result.rows.size)
         assertEquals(LocalDate.of(2026, 12, 2), result.rows[0].date.toLocalDate())
         assertEquals("UPI PAYMENT", result.rows[0].comment)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
     }
 
     @Test
@@ -250,7 +250,7 @@ class StatementParserTest {
         assertEquals(LocalDate.of(2026, 12, 1), result.rows[0].date.toLocalDate())
         // Unsigned single Amount with no type marker routes positive to INCOME by the
         // signed convention; direction comes from the mapping/signs in real files.
-        assertEquals(TransactionType.INCOME, result.rows[0].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[0].type)
     }
 
     @Test
@@ -264,9 +264,9 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(2, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("250.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("50000.00", result.rows[1].amount)
     }
 
@@ -279,9 +279,9 @@ class StatementParserTest {
         val result = StatementParser.parseCsv(csv)
 
         assertEquals(2, result.rows.size)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("250.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[1].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[1].type)
         assertAmount("50000.00", result.rows[1].amount)
     }
 
@@ -300,9 +300,9 @@ class StatementParserTest {
 
         assertEquals(3, result.rows.size)
         assertEquals("SHOP, MAIN, STREET, CITY", result.rows[0].comment)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
         assertAmount("250.00", result.rows[0].amount)
-        assertEquals(TransactionType.INCOME, result.rows[2].type)
+        assertEquals(MoneyDirection.INCOME, result.rows[2].type)
         assertAmount("50000.00", result.rows[2].amount)
     }
 
@@ -324,7 +324,7 @@ class StatementParserTest {
 
         assertEquals(1, result.rows.size)
         assertEquals("COFFEE", result.rows[0].comment)
-        assertEquals(TransactionType.SPENT, result.rows[0].type)
+        assertEquals(MoneyDirection.SPENT, result.rows[0].type)
     }
 
     @Test
@@ -337,4 +337,8 @@ class StatementParserTest {
         val local1900 = parsed1900.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         assertEquals(java.time.LocalDate.of(1899, 12, 30).plusDays(45000), local1900)
     }
+
+    // :parser has no dependency on :app utilities; keep the conversion local.
+    private fun Date.toLocalDate(): LocalDate =
+        toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
 }

@@ -53,7 +53,7 @@ import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
-import com.danilkinkin.buckwheat.statementimport.StatementParser
+import com.danilkinkin.buckwheat.parser.StatementParser
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.math.BigDecimal

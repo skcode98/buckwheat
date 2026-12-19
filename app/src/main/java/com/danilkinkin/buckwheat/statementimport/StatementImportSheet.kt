@@ -46,7 +46,9 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
-import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.parser.ColumnMapping
+import com.danilkinkin.buckwheat.parser.MoneyDirection
+import com.danilkinkin.buckwheat.parser.StatementParser
 import com.danilkinkin.buckwheat.util.prettyDate
 import kotlinx.coroutines.launch
 
@@ -134,8 +136,8 @@ fun StatementImportSheet(
                     Spacer(Modifier.height(8.dp))
                     // Totals by direction + selected count: a wrong-column parse is
                     // visible here before anything is written.
-                    val spendRows = current.rows.filter { it.type == TransactionType.SPENT }
-                    val incomeRows = current.rows.filter { it.type == TransactionType.INCOME }
+                    val spendRows = current.rows.filter { it.type == MoneyDirection.SPENT }
+                    val incomeRows = current.rows.filter { it.type == MoneyDirection.INCOME }
                     val selectedCount = current.rows.size - excludedIndexes.size
                     Text(
                         text = stringResource(
@@ -233,10 +235,10 @@ fun StatementImportSheet(
                                 }
                             }
                             Text(
-                                text = (if (row.type == TransactionType.INCOME) "+" else "-") +
+                                text = (if (row.type == MoneyDirection.INCOME) "+" else "-") +
                                     row.amount.setScale(2).toPlainString(),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (row.type == TransactionType.INCOME) {
+                                color = if (row.type == MoneyDirection.INCOME) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface

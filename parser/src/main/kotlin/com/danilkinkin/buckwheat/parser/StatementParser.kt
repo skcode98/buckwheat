@@ -1,6 +1,5 @@
-package com.danilkinkin.buckwheat.statementimport
+package com.danilkinkin.buckwheat.parser
 
-import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -16,7 +15,7 @@ import java.util.Locale
 data class ParsedStatementRow(
     val date: Date,
     val comment: String,
-    val type: TransactionType,
+    val type: MoneyDirection,
     val amount: BigDecimal,
 )
 
@@ -149,12 +148,12 @@ object StatementParser {
                 continue
             }
             val type = when {
-                firstAmount.signum() < 0 -> TransactionType.SPENT
-                firstMatch.value.trimStart().startsWith("+") -> TransactionType.INCOME
-                DR_TOKEN_REGEX.containsMatchIn(line) -> TransactionType.SPENT
-                CR_TOKEN_REGEX.containsMatchIn(line) -> TransactionType.INCOME
-                INCOME_WORD_REGEX.containsMatchIn(line) -> TransactionType.INCOME
-                else -> TransactionType.SPENT
+                firstAmount.signum() < 0 -> MoneyDirection.SPENT
+                firstMatch.value.trimStart().startsWith("+") -> MoneyDirection.INCOME
+                DR_TOKEN_REGEX.containsMatchIn(line) -> MoneyDirection.SPENT
+                CR_TOKEN_REGEX.containsMatchIn(line) -> MoneyDirection.INCOME
+                INCOME_WORD_REGEX.containsMatchIn(line) -> MoneyDirection.INCOME
+                else -> MoneyDirection.SPENT
             }
             var description = line.substring(dateMatch.range.last + 1, firstMatch.range.first)
             for (regex in DATE_TOKEN_REGEXES) {
@@ -351,7 +350,7 @@ object StatementParser {
         amount: String,
         typeCell: String,
         hasDebitCreditColumns: Boolean,
-    ): Pair<TransactionType, BigDecimal>? {
+    ): Pair<MoneyDirection, BigDecimal>? {
         if (typeCell.isNotBlank()) {
             val raw = amount.ifBlank { debit.ifBlank { credit } }
             val value = parseStatementAmount(raw)?.abs() ?: return null
@@ -359,10 +358,10 @@ object StatementParser {
             val marker = typeCell.lowercase().trim().trimEnd('.')
             return when {
                 "credit" in marker || "deposit" in marker ||
-                    marker == "cr" || marker == "in" -> TransactionType.INCOME to value
+                    marker == "cr" || marker == "in" -> MoneyDirection.INCOME to value
 
                 "debit" in marker || "withdraw" in marker ||
-                    marker == "dr" || marker == "out" -> TransactionType.SPENT to value
+                    marker == "dr" || marker == "out" -> MoneyDirection.SPENT to value
 
                 else -> null
             }
@@ -370,9 +369,9 @@ object StatementParser {
 
         if (hasDebitCreditColumns) {
             val debitValue = parseStatementAmount(debit)?.abs()?.takeIf { it.signum() > 0 }
-            if (debitValue != null) return TransactionType.SPENT to debitValue
+            if (debitValue != null) return MoneyDirection.SPENT to debitValue
             val creditValue = parseStatementAmount(credit)?.abs()?.takeIf { it.signum() > 0 }
-            return creditValue?.let { TransactionType.INCOME to it }
+            return creditValue?.let { MoneyDirection.INCOME to it }
         }
 
         val signed = parseStatementAmount(amount) ?: return null
@@ -385,20 +384,20 @@ object StatementParser {
             return direction to magnitude
         }
         return when {
-            signed.signum() > 0 -> TransactionType.INCOME to signed
-            signed.signum() < 0 -> TransactionType.SPENT to signed.abs()
+            signed.signum() > 0 -> MoneyDirection.INCOME to signed
+            signed.signum() < 0 -> MoneyDirection.SPENT to signed.abs()
             else -> null
         }
     }
 
     // Direction written inside the amount cell itself: "1,250.00 Dr", "500.00 CR",
     // "250.00-" (trailing-minus accounting). Null when the cell carries no marker.
-    private fun directionSuffix(raw: String): TransactionType? {
+    private fun directionSuffix(raw: String): MoneyDirection? {
         val upper = raw.trim().uppercase(Locale.ROOT).trimEnd('.')
         return when {
-            upper.endsWith(" DR") || upper.endsWith("DR") && upper.length > 2 -> TransactionType.SPENT
-            upper.endsWith(" CR") || upper.endsWith("CR") && upper.length > 2 -> TransactionType.INCOME
-            upper.endsWith("-") -> TransactionType.SPENT
+            upper.endsWith(" DR") || upper.endsWith("DR") && upper.length > 2 -> MoneyDirection.SPENT
+            upper.endsWith(" CR") || upper.endsWith("CR") && upper.length > 2 -> MoneyDirection.INCOME
+            upper.endsWith("-") -> MoneyDirection.SPENT
             else -> null
         }
     }
@@ -407,7 +406,7 @@ object StatementParser {
         raw.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 
     // Minimal RFC-4180-ish splitter: quoted cells, doubled quotes, CRLF, embedded newlines.
-    internal fun splitCsv(text: String): List<List<String>> =
+    fun splitCsv(text: String): List<List<String>> =
         splitDelimited(text.removePrefix("\uFEFF"), sniffDelimiter(text))
 
     internal fun splitDelimited(text: String, delimiter: Char): List<List<String>> {
@@ -460,7 +459,8 @@ object StatementParser {
 
     // Signed amount: "(1,234.00)" accounting negatives, leading minus, trailing Dr/Cr,
     // currency codes/symbols, and comma-as-thousands or decimal comma all tolerated.
-    internal fun parseStatementAmount(raw: String): BigDecimal? {
+    // Public: :app reuses this for balance/transfer/search amount fields.
+    fun parseStatementAmount(raw: String): BigDecimal? {
         var text = raw.trim()
         if (text.isEmpty()) return null
 

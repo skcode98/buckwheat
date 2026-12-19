@@ -216,6 +216,9 @@ dependencies {
     // ML Kit OCR lives in :ocr (PdfStatementExtractor + recognizeText* moved verbatim).
     implementation(project(":ocr"))
 
+    // Pure-JVM notification/statement parsers live in :parser (no Android dependencies).
+    implementation(project(":parser"))
+
     // On-device LLM engine + model store live in :llm (LiteRT-LM dep moved there,
     // kotlin-reflect exclusion replicated in llm/build.gradle.kts).
     implementation(project(":llm"))

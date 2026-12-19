@@ -1,13 +1,12 @@
-package com.danilkinkin.buckwheat.capture
+package com.danilkinkin.buckwheat.parser
 
-import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
 import java.util.Locale
 
 /** A money movement extracted from a notification. Raw notification text never leaves the parser. */
 data class ParsedCapture(
     val amount: BigDecimal,
-    val type: TransactionType,
+    val type: MoneyDirection,
     val merchant: String,
     val currencyCode: String?,
     val dedupKey: String,
@@ -138,15 +137,15 @@ object MoneyNotificationParser {
         // Direction: explicit sign wins; a reversal is income even when the alert
         // mentions the original debit; otherwise the cue nearest the amount decides.
         val type = when {
-            hit.sign == "-" || hit.sign == "−" -> TransactionType.SPENT
-            hit.sign == "+" -> TransactionType.INCOME
-            "revers" in lower -> TransactionType.INCOME
-            spentIdx.isEmpty() -> TransactionType.INCOME
-            incomeIdx.isEmpty() -> TransactionType.SPENT
+            hit.sign == "-" || hit.sign == "−" -> MoneyDirection.SPENT
+            hit.sign == "+" -> MoneyDirection.INCOME
+            "revers" in lower -> MoneyDirection.INCOME
+            spentIdx.isEmpty() -> MoneyDirection.INCOME
+            incomeIdx.isEmpty() -> MoneyDirection.SPENT
             else -> {
                 val dSpent = spentIdx.minOf { kotlin.math.abs(it - hit.start) }
                 val dIncome = incomeIdx.minOf { kotlin.math.abs(it - hit.start) }
-                if (dIncome < dSpent) TransactionType.INCOME else TransactionType.SPENT
+                if (dIncome < dSpent) MoneyDirection.INCOME else MoneyDirection.SPENT
             }
         }
 
@@ -253,10 +252,10 @@ object MoneyNotificationParser {
     private fun extractMerchant(
         title: String,
         text: String,
-        type: TransactionType,
+        type: MoneyDirection,
         packageName: String,
     ): String {
-        val patterns = if (type == TransactionType.SPENT) {
+        val patterns = if (type == MoneyDirection.SPENT) {
             listOf(
                 Regex("""\bat\s+([A-Za-z0-9][A-Za-z0-9 .&'\-]{1,39})"""),
                 // "spent on AMAZON" — capitalized only, so "on 05 Jan"/"on card" never match.
