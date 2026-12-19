@@ -94,18 +94,7 @@ fun BillBreakdownSheet(
                 state = state,
                 onMerchantChange = viewModel::updateMerchant,
                 onDateChange = viewModel::updateDate,
-                onTotalChange = viewModel::updateTotal,
-                onTaxChange = viewModel::updateTax,
-                onDiscountChange = viewModel::updateDiscount,
                 onItemName = { tempId, name -> viewModel.updateItem(tempId, name = name) },
-                onItemQuantity = { tempId, raw ->
-                    com.danilkinkin.buckwheat.screenshotimport.parseScreenshotAmount(raw)
-                        ?.let { viewModel.updateItem(tempId, quantity = it) }
-                },
-                onItemTotal = { tempId, raw ->
-                    com.danilkinkin.buckwheat.screenshotimport.parseScreenshotAmount(raw)
-                        ?.let { viewModel.updateItem(tempId, lineTotal = it) }
-                },
                 onItemCategory = viewModel::setCategory,
                 onRemoveItem = viewModel::removeItem,
                 onAddItem = viewModel::addBlankItem,

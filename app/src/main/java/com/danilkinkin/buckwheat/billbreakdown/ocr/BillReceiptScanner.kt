@@ -2,8 +2,8 @@ package com.danilkinkin.buckwheat.billbreakdown.ocr
 
 import android.graphics.Bitmap
 import android.net.Uri
-import com.danilkinkin.buckwheat.billbreakdown.di.CloudBillAi
 import com.danilkinkin.buckwheat.billbreakdown.di.GeminiBillAi
+import com.danilkinkin.buckwheat.billbreakdown.di.HomaieBillAi
 import com.danilkinkin.buckwheat.billbreakdown.di.LocalBillAi
 import com.danilkinkin.buckwheat.billbreakdown.util.suggestCategory
 import com.danilkinkin.buckwheat.screenshotimport.OcrDocument
@@ -12,16 +12,17 @@ import java.util.Date
 import javax.inject.Inject
 
 // Orchestrates receipt scanning: bounded image decode, up to two OCR passes,
-// rule parsing, then the AI fallback chain (on-device first, then redacted
-// cloud). Every failure is non-blocking: the caller still gets a draft for
-// manual entry. The image never leaves the device.
+// then the one shared image-recognition flow - Gemini vision, HomAIe vision,
+// the on-device AI agent - and finally the local OCR rules draft. Every failure
+// is non-blocking: the caller still gets a draft for manual entry. Only the
+// masked JPEG ever leaves the device.
 class BillReceiptScanner @Inject constructor(
     private val preprocessor: ReceiptImagePreprocessor,
     private val recognizer: ReceiptTextRecognizer,
     private val parser: BillOcrParser,
     @GeminiBillAi private val geminiVision: BillVisionAiParser,
+    @HomaieBillAi private val homaieVision: BillVisionAiParser,
     @LocalBillAi private val localAi: BillAiParser,
-    @CloudBillAi private val cloudAi: BillAiParser,
 ) {
     suspend fun scan(
         uri: Uri,
@@ -67,8 +68,9 @@ class BillReceiptScanner @Inject constructor(
 
         var aiError: String? = null
 
-        // Online vision OCR (Gemini) comes first when the device has internet
-        // and a saved key: it re-reads the masked receipt image.
+        // One shared image-recognition flow for the whole app: Gemini vision
+        // first, then HomAIe, then the on-device AI agent; the local OCR rules
+        // draft is the last resort.
         val vision = geminiVision.parse(uri)
         if (vision.extraction != null) {
             val merged = mergeDraft(rules, vision.extraction, parentCategory, customCategories)
@@ -81,24 +83,27 @@ class BillReceiptScanner @Inject constructor(
         }
         aiError = vision.error
 
-        var usedLocal = true
-        val local = localAi.parse(text)
-        val aiResult = if (local.extraction != null) {
-            local
-        } else {
-            usedLocal = false
-            val cloud = cloudAi.parse(text)
-            aiError = cloud.error ?: aiError
-            cloud
+        val homaie = homaieVision.parse(uri)
+        if (homaie.extraction != null) {
+            val merged = mergeDraft(rules, homaie.extraction, parentCategory, customCategories)
+            val source = if (rules.items.isNotEmpty() || rules.extractedTotal != null) {
+                BillScanSource.MIXED
+            } else {
+                BillScanSource.CLOUD_AI
+            }
+            return BillScanOutcome(merged, source, merged.warnings, homaie.error)
         }
-        val extraction = aiResult.extraction
-            ?: return BillScanOutcome(rules, BillScanSource.RULES, rules.warnings, aiError)
+        aiError = homaie.error ?: aiError
+
+        val local = localAi.parse(text)
+        val extraction = local.extraction
+            ?: return BillScanOutcome(rules, BillScanSource.RULES, rules.warnings, local.error ?: aiError)
 
         val merged = mergeDraft(rules, extraction, parentCategory, customCategories)
-        val source = when {
-            rules.items.isNotEmpty() || rules.extractedTotal != null -> BillScanSource.MIXED
-            usedLocal -> BillScanSource.LOCAL_AI
-            else -> BillScanSource.CLOUD_AI
+        val source = if (rules.items.isNotEmpty() || rules.extractedTotal != null) {
+            BillScanSource.MIXED
+        } else {
+            BillScanSource.LOCAL_AI
         }
         return BillScanOutcome(merged, source, merged.warnings, aiError)
     }

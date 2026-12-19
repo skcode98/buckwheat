@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,8 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ai.AiBackendConfig
 import com.danilkinkin.buckwheat.ai.AiRouterResult
+import com.danilkinkin.buckwheat.ai.GOOGLE_RECEIPT_MODEL
+import com.danilkinkin.buckwheat.ai.GOOGLE_RECEIPT_URL
 import com.danilkinkin.buckwheat.ai.testAiConnection
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -81,6 +84,8 @@ fun VoiceAiSettingsSheet(
     var geminiApiKey by rememberSaveable { mutableStateOf("") }
     var testResult by remember { mutableStateOf<AiRouterResult?>(null) }
     var testing by remember { mutableStateOf(false) }
+    var geminiTestResult by remember { mutableStateOf<AiRouterResult?>(null) }
+    var geminiTesting by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val prefs = context.settingsDataStore.data.first()
@@ -102,6 +107,24 @@ fun VoiceAiSettingsSheet(
                 )
             )
             testing = false
+        }
+    }
+
+    // Same connection check for the Gemini key, against the exact endpoint and model the
+    // receipt vision path uses, so a green dot here means receipt scanning can work.
+    fun runGeminiTest() {
+        if (geminiTesting) return
+        geminiTesting = true
+        geminiTestResult = null
+        coroutineScope.launch {
+            geminiTestResult = testAiConnection(
+                AiBackendConfig(
+                    url = GOOGLE_RECEIPT_URL,
+                    apiKey = geminiApiKey.trim(),
+                    model = GOOGLE_RECEIPT_MODEL,
+                )
+            )
+            geminiTesting = false
         }
     }
 
@@ -167,6 +190,9 @@ fun VoiceAiSettingsSheet(
                     isTesting = testing,
                     testResult = testResult,
                     onTest = { runTest() },
+                    isGeminiTesting = geminiTesting,
+                    geminiTestResult = geminiTestResult,
+                    onGeminiTest = { runGeminiTest() },
                 )
                 Button(
                     onClick = { save() },
@@ -196,6 +222,9 @@ private fun AiBackendCard(
     isTesting: Boolean,
     testResult: AiRouterResult?,
     onTest: () -> Unit,
+    isGeminiTesting: Boolean,
+    geminiTestResult: AiRouterResult?,
+    onGeminiTest: () -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -242,35 +271,59 @@ private fun AiBackendCard(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             )
+            AiTestResultText(testResult)
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.gemini_section_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.gemini_api_key_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AiTestDot(
+                    isTesting = isGeminiTesting,
+                    testResult = geminiTestResult,
+                    onTest = onGeminiTest,
+                )
+            }
             OutlinedTextField(
                 shape = MaterialTheme.shapes.large,
                 value = geminiApiKey,
                 onValueChange = onGeminiApiKeyChange,
                 label = { Text(stringResource(R.string.gemini_api_key_title)) },
-                supportingText = { Text(stringResource(R.string.gemini_api_key_hint)) },
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             )
-            when (val result = testResult) {
-                is AiRouterResult.Success -> Text(
-                    text = stringResource(R.string.voice_ai_test_success, result.text),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorGood,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                is AiRouterResult.Failure -> Text(
-                    text = stringResource(R.string.voice_ai_test_failed, result.message),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                AiRouterResult.NotConfigured -> Unit
-                null -> Unit
-            }
+            AiTestResultText(geminiTestResult)
         }
+    }
+}
+
+@Composable
+private fun AiTestResultText(result: AiRouterResult?) {
+    when (result) {
+        is AiRouterResult.Success -> Text(
+            text = stringResource(R.string.voice_ai_test_success, result.text),
+            style = MaterialTheme.typography.bodySmall,
+            color = colorGood,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        is AiRouterResult.Failure -> Text(
+            text = stringResource(R.string.voice_ai_test_failed, result.message),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        AiRouterResult.NotConfigured -> Unit
+        null -> Unit
     }
 }
 

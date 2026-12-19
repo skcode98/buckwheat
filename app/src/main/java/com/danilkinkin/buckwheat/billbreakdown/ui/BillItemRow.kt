@@ -23,8 +23,6 @@ fun BillItemRow(
     item: BillItemDraft,
     categoryOptions: List<String>,
     onNameChange: (String) -> Unit,
-    onQuantityChange: (String) -> Unit,
-    onLineTotalChange: (String) -> Unit,
     onCategoryChange: (String?) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
@@ -40,22 +38,6 @@ fun BillItemRow(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.bill_remove)) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = item.quantity.stripTrailingZeros().toPlainString(),
-                    onValueChange = onQuantityChange,
-                    label = { Text(stringResource(R.string.bill_qty)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = item.lineTotal.toPlainString(),
-                    onValueChange = onLineTotalChange,
-                    label = { Text(stringResource(R.string.bill_line_total)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(2f),
-                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

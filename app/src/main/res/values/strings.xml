@@ -122,6 +122,7 @@
   <string name="voice_ai_title">Voice AI</string>
   <string name="voice_ai_api_key">API key</string>
   <string name="gemini_api_key_title">Google Gemini API key (optional)</string>
+  <string name="gemini_section_title">Gemini</string>
   <string name="gemini_api_key_hint">Used first for receipt scanning when online; falls back to local AI, or local OCR.</string>
   <string name="voice_ai_provider_url">Provider URL</string>
   <string name="voice_ai_model">Model</string>

@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.billbreakdown.BillUiState
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillScanSource
-import com.danilkinkin.buckwheat.screenshotimport.parseScreenshotAmount
-import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
@@ -37,12 +35,7 @@ fun BillReviewScreen(
     state: BillUiState,
     onMerchantChange: (String) -> Unit,
     onDateChange: (Date) -> Unit,
-    onTotalChange: (BigDecimal?) -> Unit,
-    onTaxChange: (BigDecimal?) -> Unit,
-    onDiscountChange: (BigDecimal?) -> Unit,
     onItemName: (String, String) -> Unit,
-    onItemQuantity: (String, String) -> Unit,
-    onItemTotal: (String, String) -> Unit,
     onItemCategory: (String, String?) -> Unit,
     onRemoveItem: (String) -> Unit,
     onAddItem: () -> Unit,
@@ -131,29 +124,6 @@ fun BillReviewScreen(
             }.padding(vertical = 4.dp),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmountField(
-                value = draft.extractedTotal,
-                label = R.string.bill_total,
-                onChange = onTotalChange,
-                modifier = Modifier.weight(1f),
-            )
-            AmountField(
-                value = draft.taxTotal,
-                label = R.string.bill_tax,
-                onChange = onTaxChange,
-                modifier = Modifier.weight(1f),
-            )
-            AmountField(
-                value = draft.discountTotal,
-                label = R.string.bill_discount,
-                onChange = onDiscountChange,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        BillReconciliationBanner(state.reconciliation)
-
         if (draft.items.isEmpty()) {
             Text(
                 stringResource(R.string.bill_no_items),
@@ -166,8 +136,6 @@ fun BillReviewScreen(
                 item = item,
                 categoryOptions = categoryOptions,
                 onNameChange = { onItemName(item.tempId, it) },
-                onQuantityChange = { onItemQuantity(item.tempId, it) },
-                onLineTotalChange = { onItemTotal(item.tempId, it) },
                 onCategoryChange = { onItemCategory(item.tempId, it) },
                 onRemove = { onRemoveItem(item.tempId) },
             )
@@ -206,22 +174,6 @@ fun BillReviewScreen(
         }
         Spacer(Modifier.height(24.dp))
     }
-}
-
-@Composable
-private fun AmountField(
-    value: BigDecimal?,
-    label: Int,
-    onChange: (BigDecimal?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextField(
-        value = value?.toPlainString().orEmpty(),
-        onValueChange = { raw -> onChange(parseScreenshotAmount(raw)) },
-        label = { Text(stringResource(label)) },
-        singleLine = true,
-        modifier = modifier,
-    )
 }
 
 fun sourceLabel(source: BillScanSource): Int = when (source) {

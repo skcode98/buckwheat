@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -109,6 +110,10 @@ fun Settings(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.settings_title))
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = spacing.gutter, vertical = spacing.gap),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
             Column(
                 verticalArrangement = Arrangement.spacedBy(spacing.gap),
                 modifier = Modifier

@@ -81,15 +81,15 @@ class BillAiFallbackTest {
     private fun scanner(
         recognizer: FakeRecognizer,
         local: FakeAi,
-        cloud: FakeAi = FakeAi(BillAiParseResult(null)),
+        homaie: FakeVision = FakeVision(BillAiParseResult(null)),
         vision: FakeVision = FakeVision(BillAiParseResult(null)),
     ): BillReceiptScanner = BillReceiptScanner(
         preprocessor = FakePreprocessor(),
         recognizer = recognizer,
         parser = BillOcrParser(),
         geminiVision = vision,
+        homaieVision = homaie,
         localAi = local,
-        cloudAi = cloud,
     )
 
     @Test
@@ -103,33 +103,31 @@ class BillAiFallbackTest {
     }
 
     @Test
-    fun weakRulesResultUsesLocalAiFirst() = runBlocking {
+    fun weakRulesResultUsesLocalAiWhenOnlineStepsFail() = runBlocking {
         val local = FakeAi(BillAiParseResult(extraction))
-        val cloud = FakeAi(BillAiParseResult(extraction))
-        val outcome = scanner(FakeRecognizer(weakDoc()), local, cloud).scan(uri, null, date, null)
+        val outcome = scanner(FakeRecognizer(weakDoc()), local).scan(uri, null, date, null)
 
         assertEquals(BillScanSource.LOCAL_AI, outcome.source)
         assertEquals(1, local.calls)
-        assertEquals(0, cloud.calls)
         assertEquals(1, outcome.draft?.items?.size)
         assertTrue(outcome.draft!!.items[0].aiAssisted)
     }
 
     @Test
-    fun fallsBackToCloudWhenLocalAiFails() = runBlocking {
+    fun homaieVisionRunsAfterGeminiFails() = runBlocking {
         val local = FakeAi(BillAiParseResult(null))
-        val cloud = FakeAi(BillAiParseResult(extraction))
-        val outcome = scanner(FakeRecognizer(weakDoc()), local, cloud).scan(uri, null, date, null)
+        val homaie = FakeVision(BillAiParseResult(extraction))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local, homaie = homaie).scan(uri, null, date, null)
 
         assertEquals(BillScanSource.CLOUD_AI, outcome.source)
-        assertEquals(1, cloud.calls)
+        assertEquals(1, homaie.calls)
+        assertEquals(0, local.calls)
     }
 
     @Test
     fun bothAiFailuresKeepRulesDraftAndSurfaceError() = runBlocking {
-        val local = FakeAi(BillAiParseResult(null))
-        val cloud = FakeAi(BillAiParseResult(null, error = "not configured"))
-        val outcome = scanner(FakeRecognizer(weakDoc()), local, cloud).scan(uri, null, date, null)
+        val local = FakeAi(BillAiParseResult(null, error = "not configured"))
+        val outcome = scanner(FakeRecognizer(weakDoc()), local).scan(uri, null, date, null)
 
         assertEquals(BillScanSource.RULES, outcome.source)
         assertEquals("not configured", outcome.aiError)
@@ -146,8 +144,8 @@ class BillAiFallbackTest {
             recognizer = recognizer,
             parser = BillOcrParser(),
             geminiVision = FakeVision(BillAiParseResult(null)),
+            homaieVision = FakeVision(BillAiParseResult(null)),
             localAi = FakeAi(BillAiParseResult(null)),
-            cloudAi = FakeAi(BillAiParseResult(null)),
         )
 
         val outcome = scanner.scan(uri, null, date, null)
@@ -167,8 +165,8 @@ class BillAiFallbackTest {
             recognizer = recognizer,
             parser = BillOcrParser(),
             geminiVision = FakeVision(BillAiParseResult(null)),
+            homaieVision = FakeVision(BillAiParseResult(null)),
             localAi = FakeAi(BillAiParseResult(null)),
-            cloudAi = FakeAi(BillAiParseResult(null)),
         )
 
         scanner.scan(uri, null, date, null)

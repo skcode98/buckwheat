@@ -50,6 +50,7 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.TUTORS
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.editor.EditMode
 import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
@@ -464,6 +465,29 @@ fun Keyboard(
                 )
             }
             Spacer(Modifier.weight(1F))
+            Box(
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(colorButton)
+                    .clickable {
+                        val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
+                            editorViewModel.editedTransaction?.uid
+                        } else null
+                        val args: Map<String, Any> =
+                            if (uid != null) mapOf("transactionUid" to uid) else mapOf("pendingMode" to true)
+                        appViewModel.openSheet(PathState(BILL_BREAKDOWN_SHEET, args))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_receipt),
+                    contentDescription = stringResource(R.string.bill_sheet_title),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         Row(
             Modifier

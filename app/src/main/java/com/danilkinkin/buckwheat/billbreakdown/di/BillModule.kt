@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.billbreakdown.di
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillAiParser
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillCloudAiParser
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillGeminiVisionParser
+import com.danilkinkin.buckwheat.billbreakdown.ocr.BillHomaieVisionParser
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillImagePreprocessor
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillLocalAiParser
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillVisionAiParser
@@ -27,6 +28,10 @@ annotation class CloudBillAi
 @Retention(AnnotationRetention.BINARY)
 annotation class GeminiBillAi
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class HomaieBillAi
+
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class BillModule {
@@ -47,4 +52,8 @@ abstract class BillModule {
     @Binds
     @GeminiBillAi
     abstract fun bindGeminiVision(impl: BillGeminiVisionParser): BillVisionAiParser
+
+    @Binds
+    @HomaieBillAi
+    abstract fun bindHomaieVision(impl: BillHomaieVisionParser): BillVisionAiParser
 }
