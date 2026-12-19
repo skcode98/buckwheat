@@ -460,6 +460,15 @@ fun BottomSheets(
         )
     }
 
+    BottomSheetWrapper(
+        name = LEFTOVER_LOG_SHEET,
+    ) { state ->
+        val scope = rememberCoroutineScope()
+        LeftoverLogSheet(
+            onClose = { scope.launch { state.hide() } },
+        )
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Confetti(
             modifier = Modifier.fillMaxSize(),

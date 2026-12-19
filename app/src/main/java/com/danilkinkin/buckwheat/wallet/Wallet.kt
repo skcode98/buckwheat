@@ -32,7 +32,6 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
 import com.danilkinkin.buckwheat.data.PathState
-import com.danilkinkin.buckwheat.data.RestedBudgetDistributionMethod
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
@@ -67,7 +66,6 @@ fun Wallet(
     val startDateToValue = remember { mutableStateOf<Date?>(startPeriodDate) }
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val spends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
-    val restedBudgetDistributionMethod by spendsViewModel.restedBudgetDistributionMethod.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val accountBalances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
@@ -339,24 +337,6 @@ fun Wallet(
                         )
                     }
                 }
-                ButtonRow(
-                    icon = painterResource(R.drawable.ic_directions),
-                    text = stringResource(R.string.rest_label),
-                    onClick = {
-                        appViewModel.openSheet(PathState(DEFAULT_RECALC_BUDGET_CHOOSER))
-                    },
-                    endCaption = when (restedBudgetDistributionMethod) {
-                        RestedBudgetDistributionMethod.ASK -> stringResource(
-                            R.string.always_ask
-                        )
-                        RestedBudgetDistributionMethod.REST -> stringResource(
-                            R.string.method_split_to_rest_days_title
-                        )
-                        RestedBudgetDistributionMethod.ADD_TODAY -> stringResource(
-                            R.string.method_add_to_current_day_title
-                        )
-                    },
-                )
                 ButtonRow(
                     icon = painterResource(R.drawable.ic_currency),
                     text = stringResource(R.string.in_currency_label),

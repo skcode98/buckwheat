@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
 import com.danilkinkin.buckwheat.data.RestedBudgetDistributionMethod
+import com.danilkinkin.buckwheat.settings.nearestGoal
 import com.danilkinkin.buckwheat.data.normalizePeriodStart
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.util.DAY
@@ -307,6 +308,33 @@ class SpendsRepository @Inject constructor(
         context.budgetDataStore.edit {
             it[restedBudgetDistributionMethodStoreKey] = method.toString()
         }
+    }
+
+    // Moves the leftover of today's allowance into the goal with the nearest target
+    // date - the same movement as the per-goal "Use leftover" button, without its
+    // completion events. Returns the moved amount (zero when nothing moved).
+    suspend fun allocateLeftoverToNearestGoal(): BigDecimal {
+        val leftover = (
+            (getDailyBudget().first()) - (getSpentFromDailyBudget().first())
+            ).coerceAtLeast(BigDecimal.ZERO)
+        if (leftover <= BigDecimal.ZERO) return BigDecimal.ZERO
+        val goal = nearestGoal(db.savingsGoalDao().getAllNow()) ?: return BigDecimal.ZERO
+        val remaining = (goal.targetAmount - goal.currentAmount).max(BigDecimal.ZERO)
+        val amount = leftover.min(remaining)
+        if (amount <= BigDecimal.ZERO || howMuchBudgetRest() < amount) return BigDecimal.ZERO
+        val newAmount = goal.currentAmount + amount
+        db.savingsGoalDao().update(
+            goal.copy(currentAmount = newAmount, completed = newAmount >= goal.targetAmount),
+        )
+        addSpent(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = amount,
+                date = Date(),
+                comment = "\u2192 ${goal.name}",
+            ),
+        )
+        return amount
     }
 
     suspend fun hideOverspendingWarn(hide: Boolean) {

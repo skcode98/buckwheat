@@ -38,4 +38,6 @@
     <string name="report_remaining">Remaining</string>
     <string name="report_income">Income</string>
     <string name="report_categories">Spending by category</string>
+    <string name="method_move_to_goals_title">Move to goals</string>
+    <string name="method_move_to_goals_description">The leftover will be moved into the goal with the nearest target date</string>
 </resources>

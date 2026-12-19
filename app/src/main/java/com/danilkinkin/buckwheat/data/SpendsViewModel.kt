@@ -40,7 +40,7 @@ import java.time.LocalDate
 import java.util.Date
 import javax.inject.Inject
 
-enum class RestedBudgetDistributionMethod { REST, ADD_TODAY, ASK }
+enum class RestedBudgetDistributionMethod { REST, ADD_TODAY, ASK, GOALS }
 
 // Controls how due recurring payments are recorded. OFF leaves them to the daily reminder
 // notification, ASK surfaces a one-tap confirm sheet before recording, SILENT records them
@@ -456,6 +456,13 @@ class SpendsViewModel @Inject constructor(
                                     )
 
                                     setDailyBudget(notSpent)
+                                }
+
+                                RestedBudgetDistributionMethod.GOALS -> {
+                                    spendsRepository.allocateLeftoverToNearestGoal()
+                                    setDailyBudget(
+                                        spendsRepository.whatBudgetForDay(applyTodaySpends = true),
+                                    )
                                 }
                             }
                         } else {

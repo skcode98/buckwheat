@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="leftover_log_title">Leftover log</string>
+    <string name="leftover_log_total">Total leftover</string>
+    <string name="leftover_log_days">%1$d days logged</string>
+    <string name="leftover_log_spent">Spent %1$s</string>
+    <string name="leftover_log_empty">No days in this period yet</string>
+</resources>

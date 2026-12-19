@@ -125,51 +125,56 @@ fun BudgetConstructor(
     Column {
         val days = if (dateToValue.value != null) countDaysToToday(dateToValue.value!!) else 0
 
-        UseLastSuggestionChip(
-            visible = showUseSuggestion,
-            onClick = {
-                rawBudget =
-                    if (!budget.isZero()) {
-                        tryConvertStringToNumber(budget.toString()).join(
-                            third = false
-                        )
+        Row(
+            modifier = Modifier.padding(start = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            UseLastSuggestionChip(
+                visible = showUseSuggestion,
+                onClick = {
+                    rawBudget =
+                        if (!budget.isZero()) {
+                            tryConvertStringToNumber(budget.toString()).join(
+                                third = false
+                            )
+                        } else {
+                            Triple("", "0", "").join(third = false)
+                        }
+
+                    budgetCache = budget
+
+                    // finishPeriodDate can be null while the chip shows via useBudget alone
+                    // (budget set, no finish date yet): keep the current date then.
+                    val finish = finishPeriodDate
+                    val finishDate = if (finish !== null) {
+                        val length = countDays(finish, startPeriodDate)
+                        LocalDate.now().plusDays(length.toLong() - 1).toDate()
                     } else {
-                        Triple("", "0", "").join(third = false)
+                        dateToValue.value
                     }
 
-                budgetCache = budget
+                    dateToValue.value = finishDate
 
-                // finishPeriodDate can be null while the chip shows via useBudget alone
-                // (budget set, no finish date yet): keep the current date then.
-                val finish = finishPeriodDate
-                val finishDate = if (finish !== null) {
-                    val length = countDays(finish, startPeriodDate)
-                    LocalDate.now().plusDays(length.toLong() - 1).toDate()
-                } else {
-                    dateToValue.value
+                    onChange(
+                        budgetCache,
+                        startDateToValue.value,
+                        finishDate,
+                    )
+
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
+            )
 
-                dateToValue.value = finishDate
-
-                onChange(
-                    budgetCache,
-                    startDateToValue.value,
-                    finishDate,
-                )
-
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-        )
-
-        SuggestedBudgetChip(
-            suggested = suggestedBudget,
-            onClick = { amount ->
-                rawBudget = tryConvertStringToNumber(amount.toString()).join(third = false)
-                budgetCache = amount
-                onChange(budgetCache, startDateToValue.value, dateToValue.value)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-        )
+            SuggestedBudgetChip(
+                suggested = suggestedBudget,
+                onClick = { amount ->
+                    rawBudget = tryConvertStringToNumber(amount.toString()).join(third = false)
+                    budgetCache = amount
+                    onChange(budgetCache, startDateToValue.value, dateToValue.value)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            )
+        }
 
         val focusRequester = remember { FocusRequester() }
 
@@ -251,7 +256,7 @@ fun BudgetConstructor(
             text = if (days > 0) {
                 String.format(
                     pluralStringResource(R.plurals.finish_date_label, days),
-                    prettyDate(dateToValue.value!!, showTime = false, forceShowDate = true),
+                    prettyDate(dateToValue.value!!, showTime = false, forceShowDate = true, shortMonth = true),
                     days,
                 )
             } else {
@@ -290,7 +295,6 @@ fun UseLastSuggestionChip(
 
     Row(
         modifier = Modifier
-            .padding(start = 16.dp)
             .height(32.dp)
     ) {
         AnimatedVisibility(
@@ -349,7 +353,6 @@ fun SuggestedBudgetChip(
 
     Row(
         modifier = Modifier
-            .padding(start = 16.dp)
             .height(32.dp)
     ) {
         AnimatedVisibility(

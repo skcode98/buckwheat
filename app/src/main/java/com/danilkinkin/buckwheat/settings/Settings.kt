@@ -37,6 +37,7 @@ import com.danilkinkin.buckwheat.BuildConfig
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
+import com.danilkinkin.buckwheat.wallet.DEFAULT_RECALC_BUDGET_CHOOSER
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
@@ -174,6 +175,8 @@ fun Settings(
                 Group(R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet) { showAll ->
                     if (showAll || visible(stringResource(R.string.past_periods_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.past_periods_title, PAST_PERIODS_SHEET)
+                        OpenRow(R.drawable.ic_directions, R.string.rest_label, DEFAULT_RECALC_BUDGET_CHOOSER)
+                        OpenRow(R.drawable.ic_calendar, R.string.leftover_log_title, LEFTOVER_LOG_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.multi_account_title), stringResource(R.string.accounts_title))) {
                         TextRow(

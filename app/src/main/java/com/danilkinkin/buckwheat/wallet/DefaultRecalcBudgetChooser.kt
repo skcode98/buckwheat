@@ -98,6 +98,15 @@ fun DefaultRecalcBudgetChooser(
                     text = stringResource(R.string.method_add_to_current_day_title),
                     description = stringResource(R.string.method_add_to_current_day_description),
                 )
+                CheckedRow(
+                    checked = restedBudgetDistributionMethod === RestedBudgetDistributionMethod.GOALS,
+                    onValueChange = {
+                        spendsViewModel.changeRestedBudgetDistributionMethod(RestedBudgetDistributionMethod.GOALS)
+                        onClose()
+                    },
+                    text = stringResource(R.string.method_move_to_goals_title),
+                    description = stringResource(R.string.method_move_to_goals_description),
+                )
             }
         }
     }

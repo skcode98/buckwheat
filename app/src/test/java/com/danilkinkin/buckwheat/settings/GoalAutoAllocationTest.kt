@@ -1,8 +1,11 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigDecimal
+import java.util.Date
 
 class GoalAutoAllocationTest {
     @Test
@@ -35,5 +38,52 @@ class GoalAutoAllocationTest {
             0,
             dailyLeftover(BigDecimal.ZERO, BigDecimal.ZERO).compareTo(BigDecimal.ZERO),
         )
+    }
+
+    private fun goal(
+        id: Long,
+        days: Long?,
+        completed: Boolean = false,
+        current: String = "0",
+    ) = SavingsGoal(
+        name = "goal-$id",
+        targetAmount = BigDecimal("1000"),
+        currentAmount = BigDecimal(current),
+        deadline = days?.let { Date(System.currentTimeMillis() + it * 86_400_000L) },
+        completed = completed,
+        id = id,
+    )
+
+    @Test
+    fun nearestGoalPicksClosestDeadline() {
+        val result = nearestGoal(listOf(goal(1, 10), goal(2, 2), goal(3, 5)))
+
+        assertEquals(2L, result?.id)
+    }
+
+    @Test
+    fun nearestGoalSkipsCompletedAndReachedGoals() {
+        val result = nearestGoal(
+            listOf(
+                goal(1, 1, completed = true),
+                goal(2, 2, current = "1000"),
+                goal(3, 5),
+            ),
+        )
+
+        assertEquals(3L, result?.id)
+    }
+
+    @Test
+    fun nearestGoalSortsUndatedGoalsLast() {
+        val result = nearestGoal(listOf(goal(1, null), goal(2, 30)))
+
+        assertEquals(2L, result?.id)
+    }
+
+    @Test
+    fun nearestGoalNullWhenNothingEligible() {
+        assertNull(nearestGoal(emptyList()))
+        assertNull(nearestGoal(listOf(goal(1, 1, completed = true))))
     }
 }
