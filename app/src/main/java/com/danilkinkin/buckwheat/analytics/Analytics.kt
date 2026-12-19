@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +58,13 @@ import com.danilkinkin.buckwheat.settings.CategoryCapsViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.util.countDaysToToday
+import com.danilkinkin.buckwheat.analytics.insights.InsightsSection
+import com.danilkinkin.buckwheat.analytics.insights.buildInsightInputs
+import com.danilkinkin.buckwheat.analytics.insights.runwayInput
+import com.danilkinkin.buckwheat.analytics.insights.upcomingBills
+import com.danilkinkin.buckwheat.analytics.report.PdfReportWriter
+import com.danilkinkin.buckwheat.analytics.report.ReportLabels
+import com.danilkinkin.buckwheat.analytics.report.periodReport
 import com.danilkinkin.buckwheat.wallet.DaysLeftCard
 import com.danilkinkin.buckwheat.wallet.rememberExportCSV
 import java.math.BigDecimal
@@ -82,7 +92,10 @@ fun Analytics(
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val budgetPeriods by spendsViewModel.budgetPeriods.collectAsStateWithLifecycle()
     val archivedTransactions by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
+    val recurringTemplates by spendsViewModel.recurringTemplates.collectAsStateWithLifecycle()
+    val accountBalances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
+    val reportContext = LocalContext.current
 
     val previousPeriod = remember(budgetPeriods, startPeriodDate) {
         findPreviousPeriod(budgetPeriods, startPeriodDate)
@@ -274,6 +287,51 @@ fun Analytics(
                                 currency = currency,
                             )
                             Spacer(modifier = Modifier.height(spacing.gutter))
+                            InsightsSection(
+                                inputs = remember(
+                                    startPeriodDate,
+                                    finishPeriodDate,
+                                    wholeBudget,
+                                    transactions,
+                                    archivedTransactions,
+                                    recurringTemplates,
+                                    accountBalances,
+                                ) {
+                                    val today = Date()
+                                    val spendsNow = transactions.fold(BigDecimal.ZERO) { acc, tx ->
+                                        if (tx.type == com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT &&
+                                            !tx.isBudgetMarker
+                                        ) {
+                                            acc + tx.value
+                                        } else {
+                                            acc
+                                        }
+                                    }
+                                    buildInsightInputs(
+                                        today = today,
+                                        start = startPeriodDate,
+                                        end = finishPeriodDate,
+                                        budget = wholeBudget,
+                                        spends = transactions,
+                                        archived = archivedTransactions,
+                                        upcomingBills = upcomingBills(
+                                            recurringTemplates,
+                                            java.time.LocalDate.now(),
+                                        ),
+                                        subscriptionPriceChanges = com.danilkinkin.buckwheat.analytics.insights.subscriptionPriceChanges(
+                                            transactions,
+                                            recurringTemplates,
+                                        ),
+                                        runway = runwayInput(
+                                            accountBalances = accountBalances,
+                                            archived = archivedTransactions,
+                                            currentSpent = spendsNow,
+                                            start = startPeriodDate ?: today,
+                                            today = today,
+                                        ),
+                                    )
+                                },
+                            )
                         }
                     }
                 }
@@ -288,6 +346,30 @@ fun Analytics(
                         spendsViewModel = spendsViewModel,
                         categoryEmojis = categoryEmojis,
                     )
+
+                    val reportLabels = ReportLabels(
+                        title = stringResource(R.string.report_pdf_title),
+                        budget = stringResource(R.string.report_budget),
+                        spent = stringResource(R.string.report_spent),
+                        remaining = stringResource(R.string.report_remaining),
+                        income = stringResource(R.string.report_income),
+                        categories = stringResource(R.string.report_categories),
+                    )
+                    val pdfExportLaunch = rememberLauncherForActivityResult(
+                        ActivityResultContracts.CreateDocument("application/pdf"),
+                    ) { uri ->
+                        if (uri != null) {
+                            val report = periodReport(
+                                transactions = transactions,
+                                budget = wholeBudget,
+                                start = startPeriodDate,
+                                end = finishPeriodDate,
+                            )
+                            reportContext.contentResolver.openOutputStream(uri)?.use { stream ->
+                                PdfReportWriter.write(stream, report, reportLabels)
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier
@@ -309,6 +391,19 @@ fun Analytics(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.export_to_csv),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.report_pdf),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
