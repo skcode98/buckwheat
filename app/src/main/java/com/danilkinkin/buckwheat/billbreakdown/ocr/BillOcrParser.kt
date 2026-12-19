@@ -48,9 +48,12 @@ class BillOcrParser @Inject constructor() {
                     amounts.lastOrNull()?.let { subtotal = it }
                 }
                 TAX_REGEX.containsMatchIn(normalized) -> {
-                    if (amounts.isNotEmpty()) {
+                    // "Tax 2 0.0" mixes a slot label with the value; strip the label
+                    // before reading amounts so it cannot count as tax money.
+                    val values = moneyTokens(line.replace(TAX_SLOT_LABEL_REGEX, " "))
+                    if (values.isNotEmpty()) {
                         sawTax = true
-                        tax = tax.add(amounts.reduce(BigDecimal::add))
+                        tax = tax.add(values.reduce(BigDecimal::add))
                     }
                 }
                 DISCOUNT_REGEX.containsMatchIn(normalized) -> {
@@ -81,10 +84,15 @@ class BillOcrParser @Inject constructor() {
             }
         }
 
-        // Total fallback: largest plausible amount outside payment/change lines.
+        // Total fallback: largest plausible amount outside payment/change lines
+        // and header/footer noise (invoice numbers, dates, addresses).
         if (total == null) {
             total = lines.asSequence()
-                .filterNot { PAYMENT_REGEX.containsMatchIn(it.lowercase()) }
+                .filterNot {
+                    val lower = it.lowercase()
+                    PAYMENT_REGEX.containsMatchIn(lower) ||
+                        HEADER_FOOTER_REGEX.containsMatchIn(lower)
+                }
                 .flatMap { moneyTokens(it).asSequence() }
                 .maxOrNull()
         }
@@ -204,11 +212,18 @@ class BillOcrParser @Inject constructor() {
             """\b(cash|card|upi|payment|change|tender(?:ed)?|balance|round\s*off|wallet|credit|debit)\b""",
         )
         val HEADER_FOOTER_REGEX = Regex(
-            """\b(invoice|receipt|bill\s*no|order\s*no|table|cashier|server|date|time|gstin|fssai|hsn|sac|qty|item|description|rate|amount|thank|welcome|visit|www|http|phone|mobile|tel|address|upi\s*id)\b""",
+            """\b(invoice|inv|receipt|bill\s*no|order\s*no|table|cashier|server|date|time|gstin|fssai|hsn|sac|qty|item|description|rate|amount|thank|welcome|visit|www|http|phone|mobile|tel|address|upi\s*id)\b""",
         )
         val MERCHANT_SKIP_REGEX = Regex(
-            """\b(road|street|nagar|colony|floor|sector|pin|near|opp|phase|block|plot|shop\s*no|mob|email|state|india)\b""",
+            """\b(road|street|nagar|colony|floor|sector|pin|near|opp|phase|block|plot|shop\s*no|mob|email|state|india|customer|vat)\b""",
         )
+        val INVOICE_MARKER_REGEX = Regex(
+            """(?i)(\b(inv|invoice|bill\s*no|order\s*no|ref|vat\s*no)\s*[#:.\-]*\s*[A-Za-z]*|#\s*[A-Za-z]*)$""",
+        )
+        // "Tax 2", "VAT 1" - a slot label, not a rate. A real rate is followed by
+        // % (already skipped) or has decimals ("GST 12.00"), so bare 1-2 digit
+        // integers not followed by a decimal part are labels.
+        val TAX_SLOT_LABEL_REGEX = Regex("""(?i)\b(?:tax|vat|gst)\s*#?\s*\d{1,2}\b(?!\s*[.,]\d)""")
         val QUANTITY_REGEX = Regex(
             """(?i)\b(\d{1,3}(?:\.\d{1,2})?)\s*(?:x|×|@|\*)\s*(\d{1,6}(?:\.\d{1,2})?)\b""",
         )
@@ -232,7 +247,25 @@ class BillOcrParser @Inject constructor() {
             if (Regex("""(?i)\b(qty|quantity|pcs|nos?)\s*[:#-]?$""").containsMatchIn(before)) {
                 return@mapNotNull null
             }
+            // Identifiers, not prices: digits glued to letters (INV2302) and
+            // invoice-style markers (INV#, Order No, Bill #...).
+            // Only when glued with no space: a space-separated number is a
+            // separate column (price qty total), not part of an identifier.
+            val glued = match.range.first > 0 && line[match.range.first - 1].isLetterOrDigit()
+            if (glued) {
+                val word = line.substring(0, match.range.first).takeLastWhile { it.isLetterOrDigit() }
+                // Pure integer glued to letters is a code fragment (INV2302, AB1234),
+                // never a price; a glued decimal may still be a price after "x".
+                val integerOnly = !token.contains('.') && !token.contains(',')
+                if (integerOnly || word.any { it.isDigit() }) {
+                    return@mapNotNull null
+                }
+            }
+            if (INVOICE_MARKER_REGEX.containsMatchIn(before)) {
+                return@mapNotNull null
+            }
             parseScreenshotAmount(token)?.takeIf { it > BigDecimal.ZERO && it < MAX_PRICE }
         }.toList()
+
     }
 }
