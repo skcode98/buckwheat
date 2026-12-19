@@ -66,6 +66,7 @@ import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.util.combineColors
+import com.danilkinkin.buckwheat.util.SecurePreferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -89,9 +90,9 @@ fun VoiceAiSettingsSheet(
 
     LaunchedEffect(Unit) {
         val prefs = context.settingsDataStore.data.first()
-        apiKey = prefs[voiceAiApiKeyStoreKey].orEmpty()
+        apiKey = SecurePreferences.decrypt(prefs[voiceAiApiKeyStoreKey])
         providerUrl = prefs[voiceAiProviderUrlStoreKey].orEmpty()
-        geminiApiKey = prefs[geminiApiKeyStoreKey].orEmpty()
+        geminiApiKey = SecurePreferences.decrypt(prefs[geminiApiKeyStoreKey])
     }
 
     fun runTest() {
@@ -143,7 +144,7 @@ fun VoiceAiSettingsSheet(
                 if (key.isBlank()) {
                     prefs.remove(voiceAiApiKeyStoreKey)
                 } else {
-                    prefs[voiceAiApiKeyStoreKey] = key
+                    prefs[voiceAiApiKeyStoreKey] = SecurePreferences.encrypt(key)
                 }
                 if (url.isBlank()) {
                     prefs.remove(voiceAiProviderUrlStoreKey)
@@ -153,7 +154,7 @@ fun VoiceAiSettingsSheet(
                 if (geminiKey.isBlank()) {
                     prefs.remove(geminiApiKeyStoreKey)
                 } else {
-                    prefs[geminiApiKeyStoreKey] = geminiKey
+                    prefs[geminiApiKeyStoreKey] = SecurePreferences.encrypt(geminiKey)
                 }
             }
             appViewModel.showSnackbar(context.getString(R.string.voice_ai_saved))

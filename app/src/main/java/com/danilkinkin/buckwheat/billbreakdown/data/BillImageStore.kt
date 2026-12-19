@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.billbreakdown.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -34,12 +36,58 @@ class BillImageStore @Inject constructor(
         val name = "${UUID.randomUUID()}.jpg"
         val target = File(billsDir(), name)
         return try {
-            stagedFile.copyTo(target, overwrite = true)
+            writeCompressed(stagedFile, target)
             "bills/$name"
         } catch (_: Exception) {
             target.delete()
             null
         }
+    }
+
+    // Re-encodes the receipt at a bounded resolution so kept receipts stay small
+    // (a full camera JPEG can be several MB each). Falls back to a plain copy
+    // when the image cannot be decoded.
+    private fun writeCompressed(source: File, target: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.absolutePath, bounds)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        if (longest <= 0) {
+            source.copyTo(target, overwrite = true)
+            return
+        }
+        var sample = 1
+        while (longest / sample > MAX_EDGE * 2) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(
+            source.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: run {
+            source.copyTo(target, overwrite = true)
+            return
+        }
+        val scaled = if (maxOf(bitmap.width, bitmap.height) > MAX_EDGE) {
+            val factor = MAX_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * factor).toInt().coerceAtLeast(1),
+                (bitmap.height * factor).toInt().coerceAtLeast(1),
+                true,
+            ).also { if (it !== bitmap) bitmap.recycle() }
+        } else {
+            bitmap
+        }
+        target.outputStream().use { out ->
+            scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+        }
+        scaled.recycle()
+    }
+
+    // Deletes every stored receipt file (permanent and staged). Bill rows keep their
+    // paths, so their images simply resolve to null afterwards. Returns files removed.
+    fun clearAll(): Int {
+        var removed = 0
+        billsDir().listFiles()?.forEach { if (it.delete()) removed++ }
+        stagedDir().listFiles()?.forEach { if (it.delete()) removed++ }
+        return removed
     }
 
     fun resolve(relativePath: String): File? =
@@ -71,5 +119,7 @@ class BillImageStore @Inject constructor(
 
     private companion object {
         const val ORPHAN_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+        const val MAX_EDGE = 1600
+        const val JPEG_QUALITY = 80
     }
 }

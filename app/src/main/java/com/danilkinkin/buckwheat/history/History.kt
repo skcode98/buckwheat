@@ -29,6 +29,7 @@ import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
+import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
@@ -275,6 +276,25 @@ fun History(
 
                 item("spacer") {
                     Spacer(modifier = Modifier.height(18.dp))
+                }
+
+                item("skeleton") {
+                    HistorySkeletonSlot(isEmpty = animatedList.value.isEmpty())
+                }
+
+                if (searchQuery.isNotBlank()) {
+                    item("bill-search") {
+                        TextButton(
+                            onClick = {
+                                appViewModel.openSheet(
+                                    PathState(BILL_ITEM_SEARCH_SHEET, mapOf("initialQuery" to searchQuery)),
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            Text(stringResource(R.string.search_bill_items_for, searchQuery))
+                        }
+                    }
                 }
 
                 animatedItemsIndexed(
@@ -533,7 +553,9 @@ internal fun composeHistoryRows(
             }
         }
     }.filter { entry ->
-        (!searching || entry.comment.contains(searchQuery, ignoreCase = true)) &&
+        (!searching ||
+            entry.comment.contains(searchQuery, ignoreCase = true) ||
+            entry.transaction.category?.contains(searchQuery, ignoreCase = true) == true) &&
             (onlyDay == null || entry.day.isEqual(onlyDay)) &&
             (onlyCategoryKey == null || transactionMatchesCategory(entry.transaction, onlyCategoryKey))
     }.sortedBy { it.date }

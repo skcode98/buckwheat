@@ -19,6 +19,7 @@ import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.agent.model.ModelStore
 import com.danilkinkin.buckwheat.di.hfTokenStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.SecurePreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -295,7 +296,7 @@ class ModelDownloadWorker(
         val downloader = ModelDownloader(store, applicationContext)
         // Gated models (Gemma) need the user's Hugging Face token from Settings.
         val authToken = runCatching {
-            applicationContext.settingsDataStore.data.first()[hfTokenStoreKey]
+            SecurePreferences.decrypt(applicationContext.settingsDataStore.data.first()[hfTokenStoreKey])
         }.getOrNull()
         return try {
             when (val outcome = downloader.download(model, wifiOnly, authToken) { progress ->

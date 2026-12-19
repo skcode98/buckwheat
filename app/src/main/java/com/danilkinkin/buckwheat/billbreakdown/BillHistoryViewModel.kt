@@ -114,6 +114,11 @@ class BillHistoryViewModel @Inject constructor(
 
     fun receiptFile(relativePath: String?): File? = relativePath?.let { imageStore.resolve(it) }
 
+    // Deletes every stored receipt image; bill rows and their items are untouched.
+    fun clearReceipts() {
+        viewModelScope.launch { imageStore.clearAll() }
+    }
+
     private fun update(transform: (BillSearchFilters) -> BillSearchFilters) {
         _filters.update(transform)
         resetPage()

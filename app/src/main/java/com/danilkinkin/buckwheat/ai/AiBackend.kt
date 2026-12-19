@@ -11,6 +11,7 @@ import com.danilkinkin.buckwheat.di.voiceAiModelStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiProviderUrlStoreKey
 import com.danilkinkin.buckwheat.keyboard.isValidAiProviderUrl
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.SecurePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -49,7 +50,7 @@ sealed class AiRouterResult {
 // Pure so it is unit-testable.
 fun resolveAiBackendConfig(prefs: Preferences): AiBackendConfig? {
     val url = prefs[voiceAiProviderUrlStoreKey].orEmpty().trim()
-    val apiKey = prefs[voiceAiApiKeyStoreKey].orEmpty().trim()
+    val apiKey = SecurePreferences.decrypt(prefs[voiceAiApiKeyStoreKey]).trim()
     val model = prefs[voiceAiModelStoreKey].orEmpty().trim()
     if (url.isBlank() || apiKey.isBlank()) return null
     return AiBackendConfig(url, apiKey, model)
@@ -168,7 +169,7 @@ internal fun directReceiptConfig(prefs: Preferences): AiBackendConfig? {
     if (!aiIntelligenceEnabled(prefs)) return null
     return AiBackendConfig(
         GOOGLE_RECEIPT_URL,
-        prefs[geminiApiKeyStoreKey].orEmpty().trim(),
+        SecurePreferences.decrypt(prefs[geminiApiKeyStoreKey]).trim(),
         GOOGLE_RECEIPT_MODEL,
     )
 }

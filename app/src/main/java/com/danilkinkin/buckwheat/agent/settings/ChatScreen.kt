@@ -83,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -1070,6 +1071,20 @@ internal fun MessageBubble(
                             }
                         }
                     }
+                }
+                val clipboard = LocalClipboardManager.current
+                IconButton(
+                    onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .size(28.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_content_copy),
+                        contentDescription = stringResource(R.string.chat_copy_message),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
                 if (chartSpec != null) {
                     Surface(

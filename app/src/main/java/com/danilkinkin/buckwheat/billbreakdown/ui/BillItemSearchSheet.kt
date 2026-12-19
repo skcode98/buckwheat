@@ -95,6 +95,7 @@ fun BillItemSearchSheet(
     val parentMissing by viewModel.parentMissing.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var detail by remember { mutableStateOf<BillItemRow?>(null) }
+    var showClearReceipts by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.applyInitialArgs(initialQuery, initialMerchant, initialCategory)
@@ -132,9 +133,37 @@ fun BillItemSearchSheet(
                     )
                 }
             }
+            IconButton(onClick = { showClearReceipts = true }) {
+                Icon(
+                    painterResource(R.drawable.ic_delete_forever),
+                    contentDescription = stringResource(R.string.bill_clear_receipts),
+                )
+            }
             IconButton(onClick = onClose) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.bill_close))
             }
+        }
+        if (showClearReceipts) {
+            AlertDialog(
+                onDismissRequest = { showClearReceipts = false },
+                title = { Text(stringResource(R.string.bill_clear_receipts_title)) },
+                text = { Text(stringResource(R.string.bill_clear_receipts_message)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showClearReceipts = false
+                            viewModel.clearReceipts()
+                        },
+                    ) {
+                        Text(stringResource(R.string.delete))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearReceipts = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
 
         OutlinedTextField(

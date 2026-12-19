@@ -13,6 +13,7 @@ import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_MINUTE
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.SecurePreferences
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetDesign
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetDesign
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -148,7 +149,7 @@ class SettingsRepository @Inject constructor(
         it[showSpentCardByDefaultStoreKey] ?: false
     }
     fun getVoiceAiApiKey() = context.settingsDataStore.data.map {
-        it[voiceAiApiKeyStoreKey] ?: ""
+        it[voiceAiApiKeyStoreKey]?.let { stored -> SecurePreferences.decrypt(stored) } ?: ""
     }
     fun getVoiceAiProviderUrl() = context.settingsDataStore.data.map {
         it[voiceAiProviderUrlStoreKey] ?: ""
@@ -157,7 +158,7 @@ class SettingsRepository @Inject constructor(
         it[voiceAiModelStoreKey] ?: ""
     }
     fun getGeminiApiKey() = context.settingsDataStore.data.map {
-        it[geminiApiKeyStoreKey] ?: ""
+        SecurePreferences.decrypt(it[geminiApiKeyStoreKey])
     }
 
     // ── On-device local AI agent ─────────────────────────────────────────────────────
@@ -301,7 +302,7 @@ class SettingsRepository @Inject constructor(
     }
 
     fun getHfToken() = context.settingsDataStore.data.map {
-        it[hfTokenStoreKey] ?: ""
+        it[hfTokenStoreKey]?.let { stored -> SecurePreferences.decrypt(stored) } ?: ""
     }
 
     // How due recurring payments are recorded. Defaults to SILENT to preserve the historical
@@ -424,7 +425,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setHfToken(token: String) {
         val trimmed = token.trim()
         context.settingsDataStore.edit {
-            if (trimmed.isEmpty()) it.remove(hfTokenStoreKey) else it[hfTokenStoreKey] = trimmed
+            if (trimmed.isEmpty()) it.remove(hfTokenStoreKey) else it[hfTokenStoreKey] = SecurePreferences.encrypt(trimmed)
         }
     }
 
@@ -528,7 +529,7 @@ class SettingsRepository @Inject constructor(
             if (apiKey.isBlank()) {
                 it.remove(voiceAiApiKeyStoreKey)
             } else {
-                it[voiceAiApiKeyStoreKey] = apiKey.trim()
+                it[voiceAiApiKeyStoreKey] = SecurePreferences.encrypt(apiKey.trim())
             }
         }
     }
@@ -538,7 +539,7 @@ class SettingsRepository @Inject constructor(
             if (apiKey.isBlank()) {
                 it.remove(geminiApiKeyStoreKey)
             } else {
-                it[geminiApiKeyStoreKey] = apiKey.trim()
+                it[geminiApiKeyStoreKey] = SecurePreferences.encrypt(apiKey.trim())
             }
         }
     }

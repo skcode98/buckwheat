@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+    <string name="greeting_with_name">%1$s, %2$s</string>
+    <string name="chat_copy_message">Copy message</string>
+    <string name="bill_clear_receipts">Delete saved receipts</string>
+    <string name="bill_clear_receipts_title">Delete saved receipts?</string>
+    <string name="bill_clear_receipts_message">Receipt images will be removed from this device. Bill items and expenses stay.</string>
+    <string name="search_bill_items_for">Search bill items for \"%1$s\"</string>
+</resources>
