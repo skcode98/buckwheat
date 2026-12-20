@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextAlign
@@ -23,12 +24,14 @@ import androidx.compose.ui.unit.dp
 /**
  * Centered empty state (adapted from PennywiseAI's PennyWiseEmptyState pattern):
  * tonal icon, headline, width-capped description, optional action + slot.
- * Icon may be null for compact usages (e.g. drawer rows).
+ * Icon may be null for compact usages (e.g. drawer rows); [iconBackground] opts the
+ * disc into a gradient instead of the default tonal fill.
  */
 @Composable
 fun EmptyState(
     modifier: Modifier = Modifier,
     icon: Painter? = null,
+    iconBackground: Brush? = null,
     headline: String? = null,
     description: String,
     actionLabel: String? = null,
@@ -40,7 +43,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (icon != null) {
-            StateIcon(icon)
+            StateIcon(icon, brush = iconBackground)
             Spacer(Modifier.height(16.dp))
         }
         if (!headline.isNullOrBlank()) {
@@ -71,17 +74,34 @@ fun EmptyState(
     }
 }
 
+// Soft two-tone disc for empty states that opt into a gradient icon. Callers pass it as
+// EmptyState.iconBackground; the default tonal disc stays untouched everywhere else.
+@Composable
+fun emptyStateIconGradient(): Brush = Brush.linearGradient(
+    colors = listOf(
+        MaterialTheme.colorScheme.secondaryContainer,
+        MaterialTheme.colorScheme.tertiaryContainer,
+    ),
+)
+
 @Composable
 internal fun StateIcon(
     icon: Painter,
     background: Color = MaterialTheme.colorScheme.secondaryContainer,
     tint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    brush: Brush? = null,
 ) {
     Box(
         modifier = Modifier
             .size(64.dp)
             .clip(MaterialTheme.shapes.large)
-            .background(background),
+            .then(
+                if (brush != null) {
+                    Modifier.background(brush)
+                } else {
+                    Modifier.background(background)
+                }
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

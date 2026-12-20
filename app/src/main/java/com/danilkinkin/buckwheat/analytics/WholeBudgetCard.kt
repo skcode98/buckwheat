@@ -182,53 +182,19 @@ fun WholeBudgetCard(
             )
             if (paused || level != BudgetLevel.OK) {
                 Spacer(modifier = Modifier.height(8.dp))
-                // One chip at a time: paused is the dominant state, otherwise show the level.
+                // One badge at a time: paused is the dominant state, otherwise the level.
                 if (paused) {
-                    BudgetStatusChip(
+                    BudgetStatusBadge(
                         text = stringResource(R.string.budget_paused_badge),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 } else {
-                    when (level) {
-                        BudgetLevel.WARNING -> BudgetStatusChip(
-                            text = stringResource(R.string.budget_level_warning),
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-
-                        BudgetLevel.OVER -> BudgetStatusChip(
-                            text = stringResource(R.string.budget_level_over),
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-
-                        BudgetLevel.OK -> Unit
-                    }
+                    BudgetLevelBadge(level)
                 }
             }
         }
     )
-}
-
-@Composable
-private fun BudgetStatusChip(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
-) {
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-        )
-    }
 }
 
 @Composable

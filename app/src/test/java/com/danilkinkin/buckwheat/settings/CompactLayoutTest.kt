@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.ChatHeader
 import com.danilkinkin.buckwheat.agent.settings.MessageBubble
@@ -112,5 +114,46 @@ class CompactLayoutTest {
         val edit = compose.onNode(hasClickAction()).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(nameBounds.right < edit.left)
         preview("profile")
+    }
+
+    @Test
+    fun captureSourceCardFitsCompactWidth() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        compose.setContent {
+            BuckwheatTheme(darkTheme = false) {
+                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(320.dp)) {
+                    CaptureSourceCard(
+                        listenerEnabled = true,
+                        autoCaptureEnabled = true,
+                        pendingCount = 12,
+                        onConnect = {},
+                        onRecheck = {},
+                        onInspect = {},
+                        onDisconnect = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.capture_source_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.capture_source_stats_parsed)).assertIsDisplayed()
+        compose.onNodeWithText("12").assertIsDisplayed()
+        preview("capture-source")
+    }
+
+    @Test
+    fun captureRetentionRowFitsCompactWidth() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        compose.setContent {
+            BuckwheatTheme(darkTheme = false) {
+                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(320.dp)) {
+                    CaptureRetentionSetting(retentionDays = 30, onRetentionChange = {})
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.capture_retention_title)).assertIsDisplayed()
+        compose.onNodeWithText(
+            context.resources.getQuantityString(R.plurals.days_count, 30, 30),
+        ).assertIsDisplayed()
+        preview("capture-retention")
     }
 }

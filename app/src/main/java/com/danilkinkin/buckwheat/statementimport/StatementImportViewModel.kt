@@ -11,12 +11,32 @@ import com.danilkinkin.buckwheat.parser.MoneyDirection
 import com.danilkinkin.buckwheat.parser.ParsedStatementRow
 import com.danilkinkin.buckwheat.parser.StatementParseResult
 import com.danilkinkin.buckwheat.parser.StatementParser
+import com.danilkinkin.buckwheat.util.DAY
+import com.danilkinkin.buckwheat.util.roundToDay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import java.math.BigDecimal
+import java.util.Date
 import javax.inject.Inject
+
+// Opt-in statement anchor resolved from the checkbox, the parsed closing balance and the
+// effective account. Null means "save nothing". Top-level and pure so it is unit-testable
+// without the ViewModel's repository.
+internal data class ClosingBalanceAnchor(val accountId: Long, val balance: BigDecimal)
+
+internal fun closingBalanceAnchor(
+    optIn: Boolean,
+    closingBalance: BigDecimal?,
+    accountId: Long?,
+): ClosingBalanceAnchor? =
+    if (optIn && closingBalance != null && accountId != null) {
+        ClosingBalanceAnchor(accountId = accountId, balance = closingBalance)
+    } else {
+        null
+    }
 
 data class StatementImportState(
     val rows: List<ParsedStatementRow>,
@@ -30,6 +50,9 @@ data class StatementImportState(
     // instead of one concatenated table. Null for CSV/PDF/single-sheet imports.
     val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
+    // Bank-reported closing balance of the statement, when the file carries one.
+    // Optional anchor source: never saved unless the user opts in.
+    val closingBalance: BigDecimal? = null,
 )
 
 // Holds the parsed statement between the file picker (Settings) and the preview sheet,
@@ -56,6 +79,14 @@ class StatementImportViewModel @Inject constructor(
     // turning the switch off restores exactly those rows.
     private var autoExcludedIncomeIndexes: Set<Int> = emptySet()
 
+    // Opt-in: save the statement's closing balance as a BalanceSnapshot anchor after
+    // the import commits. Default off - an anchor supersedes older history.
+    val saveClosingBalance = MutableStateFlow(false)
+
+    fun setSaveClosingBalance(enabled: Boolean) {
+        saveClosingBalance.value = enabled
+    }
+
     fun load(
         result: StatementParseResult,
         sourceTable: List<List<String>>? = null,
@@ -72,11 +103,13 @@ class StatementImportViewModel @Inject constructor(
             isPdf = isPdf,
             sheetTables = sheetTables,
             sheetDate1904 = sheetDate1904,
+            closingBalance = result.closingBalance,
         )
         selectedAccountId.value = null
         excludedIndexes.value = emptySet()
         spendsOnly.value = false
         autoExcludedIncomeIndexes = emptySet()
+        saveClosingBalance.value = false
     }
 
     fun selectAccount(accountId: Long) {
@@ -89,6 +122,7 @@ class StatementImportViewModel @Inject constructor(
         excludedIndexes.value = emptySet()
         spendsOnly.value = false
         autoExcludedIncomeIndexes = emptySet()
+        saveClosingBalance.value = false
     }
 
     fun toggleRow(index: Int) {
@@ -130,6 +164,7 @@ class StatementImportViewModel @Inject constructor(
                 rows = result.rows,
                 skipped = result.skipped,
                 currentMapping = firstMapping ?: mapping,
+                closingBalance = result.closingBalance,
             )
         } else {
             val table = current.sourceTable ?: return
@@ -138,6 +173,7 @@ class StatementImportViewModel @Inject constructor(
                 rows = result.rows,
                 skipped = result.skipped,
                 currentMapping = mapping,
+                closingBalance = result.closingBalance,
             )
         }
         excludedIndexes.value = emptySet()
@@ -158,6 +194,7 @@ class StatementImportViewModel @Inject constructor(
                 rows = result.rows,
                 skipped = result.skipped,
                 currentMapping = firstMapping,
+                closingBalance = result.closingBalance,
             )
         } else {
             val table = current.sourceTable ?: return
@@ -167,6 +204,7 @@ class StatementImportViewModel @Inject constructor(
                 rows = result.rows,
                 skipped = result.skipped,
                 currentMapping = mapping,
+                closingBalance = result.closingBalance,
             )
         }
         excludedIndexes.value = emptySet()
@@ -182,6 +220,7 @@ class StatementImportViewModel @Inject constructor(
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
         var firstMapping: ColumnMapping? = null
+        var closingBalance: BigDecimal? = null
         sheets.forEachIndexed { index, sheet ->
             val mapping = mappingFor(sheet)
             if (index == 0) firstMapping = mapping
@@ -192,8 +231,10 @@ class StatementImportViewModel @Inject constructor(
             )
             rows += parsed.rows
             skipped += parsed.skipped
+            // Sheets are in workbook order: the last one with a balance is the closing one.
+            parsed.closingBalance?.let { closingBalance = it }
         }
-        return StatementParseResult(rows, skipped) to firstMapping
+        return StatementParseResult(rows, skipped, closingBalance) to firstMapping
     }
 
     fun selectedRows(): List<ParsedStatementRow> {
@@ -208,6 +249,7 @@ class StatementImportViewModel @Inject constructor(
             ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts.value)
 
     suspend fun confirm(): Int {
+        val current = state.value
         val rows = selectedRows()
         if (rows.isEmpty()) return 0
         val accountId = effectiveAccountId()
@@ -221,6 +263,25 @@ class StatementImportViewModel @Inject constructor(
             )
         }
         val inserted = spendsRepository.importTransactions(transactions, statementMode = true)
+
+        // Opt-in anchor: the statement's closing balance is "as of" its last row, so the
+        // snapshot is dated at the END of that day - every imported movement is absorbed
+        // into it and anything dated later still counts on top. Never guessed FX, never
+        // saved unless the user asked.
+        val anchor = closingBalanceAnchor(
+            optIn = saveClosingBalance.value,
+            closingBalance = current?.closingBalance,
+            accountId = accountId,
+        )
+        if (anchor != null) {
+            val lastRowDate = rows.maxOf { it.date }
+            spendsRepository.saveBalanceSnapshot(
+                accountId = anchor.accountId,
+                balance = anchor.balance,
+                date = Date(roundToDay(lastRowDate).time + DAY - 1000),
+            )
+        }
+
         clear()
         return inserted
     }

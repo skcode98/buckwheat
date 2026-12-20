@@ -8,23 +8,41 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
+import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.MerchantRule
+import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplateSource
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplateState
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.SavedTag
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionRule
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.util.Date
 
+// Legacy container version, still written under the old "version" key so an older
+// build can read new files. New readers use formatVersion (see BackupFormat).
 const val BACKUP_VERSION = 1
 
 const val BACKUP_APP_TAG = "buckwheat"
 const val BACKUP_APP_TAG_KEY = "app"
 const val BACKUP_VERSION_KEY = "version"
 const val BACKUP_EXPORTED_AT_KEY = "exportedAt"
+
+// Sections added after format 2 shipped: an older v2 file may legitimately omit them.
+private val OPTIONAL_TABLES = setOf(
+    BackupTable.RULES,
+    BackupTable.MERCHANT_RULES,
+    BackupTable.CATEGORY_KEYWORD_RULES,
+)
 
 // Typed value for one DataStore preference entry, so a restore can recreate the exact
 // Preferences.Key<*> type (a plain JSON value would blur Int vs Long vs String).
@@ -72,6 +90,8 @@ sealed class BackupValue {
     }
 }
 
+// Payload of a backup. The container header (format/schema/mode/checksum) is parsed
+// separately into BackupHeader so this stays a plain data holder.
 data class BackupData(
     val version: Int,
     val exportedAt: Long,
@@ -92,64 +112,232 @@ data class BackupData(
     // no bills, and receipt image bytes are never part of a backup (only the path).
     val billDetails: List<BillDetail> = emptyList(),
     val billItems: List<BillItem> = emptyList(),
+    // Automation rules (F9), also defaulted so older backups restore with none.
+    val rules: List<TransactionRule> = emptyList(),
+    // Merchant/category learning (F10), defaulted for the same reason.
+    val merchantRules: List<MerchantRule> = emptyList(),
+    val categoryKeywordRules: List<CategoryKeywordRule> = emptyList(),
 )
+
+// Deliberately excluded from the payload: balance_snapshots (its shape is owned by the
+// account slice), pending_captures and agent_* rows (device-local working state, not
+// user data worth restoring), rule_applications (device-local automation history; the
+// rules themselves are backed up) and soft-deleted transaction tombstones (never restored).
 
 // ---------- Serialization ----------
 
-fun BackupData.toJsonString(): String {
+fun BackupData.toJsonString(
+    schemaVersion: Int,
+    mode: BackupMode = BackupMode.FULL,
+    appVersion: String = "",
+): String {
     val root = JSONObject()
         .put(BACKUP_APP_TAG_KEY, BACKUP_APP_TAG)
+        // Legacy field kept for older readers; formatVersion below is authoritative.
         .put(BACKUP_VERSION_KEY, version)
+        .put(BACKUP_FORMAT_VERSION_KEY, BACKUP_FORMAT_VERSION)
+        .put(BACKUP_SCHEMA_VERSION_KEY, schemaVersion)
+        .put(BACKUP_APP_VERSION_KEY, appVersion)
+        .put(BACKUP_MODE_KEY, mode.name)
         .put(BACKUP_EXPORTED_AT_KEY, exportedAt)
-        .put("transactions", JSONArray(transactions.map { it.toJson() }))
-        .put("budgetPeriods", JSONArray(budgetPeriods.map { it.toJson() }))
-        .put("archivedTransactions", JSONArray(archivedTransactions.map { it.toJson() }))
-        .put("savedTags", JSONArray(savedTags.map { it.toJson() }))
-        .put("savedCategories", JSONArray(savedCategories.map { it.toJson() }))
-        .put("recurringTemplates", JSONArray(recurringTemplates.map { it.toJson() }))
-        .put("savingsGoals", JSONArray(savingsGoals.map { it.toJson() }))
-        .put("budgetPreferences", preferencesToJson(budgetPreferences))
-        .put("settingsPreferences", preferencesToJson(settingsPreferences))
-        .put("accounts", JSONArray(accounts.map { it.toJson() }))
-        .put("billDetails", JSONArray(billDetails.map { it.toJson() }))
-        .put("billItems", JSONArray(billItems.map { it.toJson() }))
+        .put(BackupTable.TRANSACTIONS.jsonKey, JSONArray(transactions.filterNot { it.isDeleted }.map { it.toJson() }))
+        .put(BackupTable.BUDGET_PERIODS.jsonKey, JSONArray(budgetPeriods.map { it.toJson() }))
+        .put(
+            BackupTable.ARCHIVED_TRANSACTIONS.jsonKey,
+            JSONArray(archivedTransactions.map { it.toJson() }),
+        )
+        .put(BackupTable.SAVED_TAGS.jsonKey, JSONArray(savedTags.map { it.toJson() }))
+        .put(BackupTable.SAVED_CATEGORIES.jsonKey, JSONArray(savedCategories.map { it.toJson() }))
+        .put(BackupTable.MERCHANT_RULES.jsonKey, JSONArray(merchantRules.map { it.toJson() }))
+        .put(
+            BackupTable.CATEGORY_KEYWORD_RULES.jsonKey,
+            JSONArray(categoryKeywordRules.map { it.toJson() }),
+        )
+        .put(
+            BackupTable.RECURRING_TEMPLATES.jsonKey,
+            JSONArray(recurringTemplates.map { it.toJson() }),
+        )
+        .put(BackupTable.SAVINGS_GOALS.jsonKey, JSONArray(savingsGoals.map { it.toJson() }))
+        .put(BackupTable.BUDGET_PREFERENCES.jsonKey, preferencesToJson(budgetPreferences))
+        .put(BackupTable.SETTINGS_PREFERENCES.jsonKey, preferencesToJson(settingsPreferences))
+        .put(BackupTable.ACCOUNTS.jsonKey, JSONArray(accounts.map { it.toJson() }))
+        .put(BackupTable.BILL_DETAILS.jsonKey, JSONArray(billDetails.map { it.toJson() }))
+        .put(BackupTable.BILL_ITEMS.jsonKey, JSONArray(billItems.map { it.toJson() }))
+        .put(BackupTable.RULES.jsonKey, JSONArray(rules.map { it.toJson() }))
+    root.put(BACKUP_CHECKSUM_KEY, computeBackupChecksum(root))
     return root.toString()
 }
 
 // ---------- Deserialization ----------
 
-fun parseBackupData(json: String): BackupData? {
-    return try {
-        val root = JSONObject(json)
-        if (root.optString(BACKUP_APP_TAG_KEY) != BACKUP_APP_TAG) return null
-        val version = root.optInt(BACKUP_VERSION_KEY)
-        if (version != BACKUP_VERSION) return null
+/**
+ * Parses and validates a backup without touching any storage.
+ *
+ * [currentSchemaVersion] is the running database version (DatabaseModule.DB_VERSION);
+ * a file exported from a newer schema is rejected instead of half-restored.
+ */
+fun parseBackupData(json: String, currentSchemaVersion: Int): BackupParseResult {
+    val root = try {
+        JSONObject(json)
+    } catch (e: Exception) {
+        return BackupParseResult.Failure(BackupFailureReason.MALFORMED_JSON, e.message)
+    }
 
-        BackupData(
-            version = version,
-            exportedAt = root.optLong(BACKUP_EXPORTED_AT_KEY),
-            transactions = root.optJSONArray("transactions")?.toTransactionList() ?: emptyList(),
-            budgetPeriods = root.optJSONArray("budgetPeriods")?.toBudgetPeriodList() ?: emptyList(),
-            archivedTransactions = root.optJSONArray("archivedTransactions")
-                ?.toArchivedTransactionList() ?: emptyList(),
-            savedTags = root.optJSONArray("savedTags")?.toSavedTagList() ?: emptyList(),
-            savedCategories = root.optJSONArray("savedCategories")
-                ?.toSavedCategoryList() ?: emptyList(),
-            recurringTemplates = root.optJSONArray("recurringTemplates")
-                ?.toRecurringTemplateList() ?: emptyList(),
-            savingsGoals = root.optJSONArray("savingsGoals")?.toSavingsGoalList() ?: emptyList(),
-            budgetPreferences = preferencesFromJson(
-                root.optJSONObject("budgetPreferences") ?: JSONObject()
-            ),
-            settingsPreferences = preferencesFromJson(
-                root.optJSONObject("settingsPreferences") ?: JSONObject()
-            ),
-            accounts = root.optJSONArray("accounts")?.toAccountList() ?: emptyList(),
-            billDetails = root.optJSONArray("billDetails")?.toBillDetailList() ?: emptyList(),
-            billItems = root.optJSONArray("billItems")?.toBillItemList() ?: emptyList(),
+    if (root.optString(BACKUP_APP_TAG_KEY) != BACKUP_APP_TAG) {
+        return BackupParseResult.Failure(BackupFailureReason.NOT_BUCKWHEAT)
+    }
+
+    val legacyVersion = root.optInt(BACKUP_VERSION_KEY, 0)
+    val hasFormatVersion = root.has(BACKUP_FORMAT_VERSION_KEY)
+    val formatVersion = if (hasFormatVersion) {
+        root.optInt(BACKUP_FORMAT_VERSION_KEY, 1).coerceAtLeast(1)
+    } else {
+        // Legacy container only ever had version 1. A higher value came from an
+        // unknown newer writer, so refuse it rather than misreading its rows.
+        if (legacyVersion > BACKUP_VERSION) {
+            return BackupParseResult.Failure(
+                BackupFailureReason.FORMAT_TOO_NEW,
+                "version $legacyVersion",
+            )
+        }
+        1
+    }
+    if (formatVersion > BACKUP_FORMAT_VERSION) {
+        return BackupParseResult.Failure(
+            BackupFailureReason.FORMAT_TOO_NEW,
+            "format $formatVersion > $BACKUP_FORMAT_VERSION",
         )
-    } catch (_: Exception) {
-        null
+    }
+
+    val schemaVersion = root.optInt(BACKUP_SCHEMA_VERSION_KEY, 1).coerceAtLeast(1)
+    if (schemaVersion > currentSchemaVersion) {
+        return BackupParseResult.Failure(
+            BackupFailureReason.SCHEMA_TOO_NEW,
+            "schema $schemaVersion > $currentSchemaVersion",
+        )
+    }
+
+    if (!verifyBackupChecksum(root)) {
+        return BackupParseResult.Failure(BackupFailureReason.CHECKSUM_MISMATCH)
+    }
+
+    // A v2 writer always emits every section. Legacy (v1) files may omit any of them.
+    // `rules` and the F10 tables were added after format 2 shipped, so an older v2 file
+    // without them parses as "none" instead of failing.
+    if (formatVersion >= 2) {
+        val missing = BackupTable.entries.firstOrNull {
+            it !in OPTIONAL_TABLES && !root.has(it.jsonKey)
+        }
+        if (missing != null) {
+            return BackupParseResult.Failure(BackupFailureReason.MISSING_TABLE, missing.jsonKey)
+        }
+    }
+
+    val issues = mutableListOf<BackupValidationIssue>()
+
+    fun array(table: BackupTable): JSONArray? = root.optJSONArray(table.jsonKey)
+
+    fun objectSection(table: BackupTable): JSONObject? {
+        val value = root.optJSONObject(table.jsonKey)
+        if (value == null && root.has(table.jsonKey)) {
+            issues += BackupValidationIssue(table, 0, "not an object")
+        }
+        return value
+    }
+
+    val data = BackupData(
+        version = if (legacyVersion > 0) legacyVersion else BACKUP_VERSION,
+        exportedAt = root.optLong(BACKUP_EXPORTED_AT_KEY),
+        transactions = array(BackupTable.TRANSACTIONS)
+            ?.decodeRows(BackupTable.TRANSACTIONS, issues) { it.toTransaction() }
+            // Tombstones are never restorable: a restore must not resurrect a row the
+            // user deleted (and a crafted file must not hide rows either).
+            ?.filterNot { it.isDeleted } ?: emptyList(),
+        budgetPeriods = array(BackupTable.BUDGET_PERIODS)
+            ?.decodeRows(BackupTable.BUDGET_PERIODS, issues) { it.toBudgetPeriod() } ?: emptyList(),
+        archivedTransactions = array(BackupTable.ARCHIVED_TRANSACTIONS)
+            ?.decodeRows(BackupTable.ARCHIVED_TRANSACTIONS, issues) { it.toArchivedTransaction() }
+            ?: emptyList(),
+        savedTags = array(BackupTable.SAVED_TAGS)
+            ?.decodeRows(BackupTable.SAVED_TAGS, issues) { it.toSavedTag() } ?: emptyList(),
+        savedCategories = array(BackupTable.SAVED_CATEGORIES)
+            ?.decodeRows(BackupTable.SAVED_CATEGORIES, issues) { it.toSavedCategory() }
+            ?: emptyList(),
+        merchantRules = array(BackupTable.MERCHANT_RULES)
+            ?.decodeRows(BackupTable.MERCHANT_RULES, issues) { it.toMerchantRule() }
+            ?: emptyList(),
+        categoryKeywordRules = array(BackupTable.CATEGORY_KEYWORD_RULES)
+            ?.decodeRows(BackupTable.CATEGORY_KEYWORD_RULES, issues) { it.toCategoryKeywordRule() }
+            ?: emptyList(),
+        recurringTemplates = array(BackupTable.RECURRING_TEMPLATES)
+            ?.decodeRows(BackupTable.RECURRING_TEMPLATES, issues) { it.toRecurringTemplate() }
+            ?: emptyList(),
+        savingsGoals = array(BackupTable.SAVINGS_GOALS)
+            ?.decodeRows(BackupTable.SAVINGS_GOALS, issues) { it.toSavingsGoal() } ?: emptyList(),
+        budgetPreferences = objectSection(BackupTable.BUDGET_PREFERENCES)
+            ?.let { preferencesFromJson(it) } ?: emptyMap(),
+        settingsPreferences = objectSection(BackupTable.SETTINGS_PREFERENCES)
+            ?.let { preferencesFromJson(it) } ?: emptyMap(),
+        accounts = array(BackupTable.ACCOUNTS)
+            ?.decodeRows(BackupTable.ACCOUNTS, issues) { it.toAccount() } ?: emptyList(),
+        billDetails = array(BackupTable.BILL_DETAILS)
+            ?.decodeRows(BackupTable.BILL_DETAILS, issues) { it.toBillDetail() } ?: emptyList(),
+        billItems = array(BackupTable.BILL_ITEMS)
+            ?.decodeRows(BackupTable.BILL_ITEMS, issues) { it.toBillItem() } ?: emptyList(),
+        rules = array(BackupTable.RULES)
+            ?.decodeRows(BackupTable.RULES, issues) { it.toRule() } ?: emptyList(),
+    )
+
+    issues += validateBackup(data)
+    if (issues.isNotEmpty()) {
+        val first = issues.first()
+        return BackupParseResult.Failure(
+            reason = BackupFailureReason.INVALID_ROW,
+            detail = "${first.table.jsonKey}[${first.index}]: ${first.reason}",
+            issues = issues,
+        )
+    }
+
+    val header = BackupHeader(
+        formatVersion = formatVersion,
+        schemaVersion = schemaVersion,
+        appVersion = root.optString(BACKUP_APP_VERSION_KEY),
+        exportedAt = data.exportedAt,
+        mode = runCatching {
+            BackupMode.valueOf(root.optString(BACKUP_MODE_KEY, BackupMode.FULL.name))
+        }.getOrDefault(BackupMode.FULL),
+        checksum = if (root.has(BACKUP_CHECKSUM_KEY)) {
+            root.optString(BACKUP_CHECKSUM_KEY, null)
+        } else {
+            null
+        },
+    )
+
+    return BackupParseResult.Success(data = data, header = header, summary = data.toSummary(header))
+}
+
+// ---------- Per-row decoding ----------
+
+private inline fun <T> JSONArray.decodeRows(
+    table: BackupTable,
+    issues: MutableList<BackupValidationIssue>,
+    crossinline decode: (JSONObject) -> T,
+): List<T> = buildList {
+    for (index in 0 until length()) {
+        val row = optJSONObject(index)
+        if (row == null) {
+            issues += BackupValidationIssue(table, index, "not an object")
+            continue
+        }
+        try {
+            add(decode(row))
+        } catch (e: Exception) {
+            issues += BackupValidationIssue(
+                table,
+                index,
+                e.message ?: e.javaClass.simpleName,
+            )
+        }
     }
 }
 
@@ -165,6 +353,12 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("accountId", accountId ?: JSONObject.NULL)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
     .put("isBudgetMarker", isBudgetMarker)
+    // Written for completeness; readers drop tombstone rows (see parseBackupData).
+    .put("isDeleted", isDeleted)
+    .put("deletedAt", deletedAt?.time ?: JSONObject.NULL)
+    .put("categoryLocked", categoryLocked)
+    // Nullable: old files omit it and parse as unknown.
+    .put("categorySource", categorySource?.name ?: JSONObject.NULL)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -176,6 +370,16 @@ private fun JSONObject.toTransaction(): Transaction {
         accountId = if (isNull("accountId")) null else optLong("accountId"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
         isBudgetMarker = optBoolean("isBudgetMarker"),
+        isDeleted = optBoolean("isDeleted"),
+        deletedAt = if (isNull("deletedAt")) null else Date(optLong("deletedAt")),
+        categoryLocked = optBoolean("categoryLocked"),
+        // A legacy file has no provenance: a locked row is the one case we can infer
+        // (the lock is only ever set by an explicit user choice).
+        categorySource = if (isNull("categorySource")) {
+            CategorySource.USER.takeIf { optBoolean("categoryLocked") }
+        } else {
+            CategorySource.fromStored(optString("categorySource", null))
+        },
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -190,6 +394,11 @@ private fun BudgetPeriod.toJson(): JSONObject = JSONObject()
     .put("currencyCode", currencyCode)
     .put("totalSpent", totalSpent.toPlainString())
     .put("isImported", isImported)
+    .put("periodType", periodType)
+    .put("trackType", trackType)
+    .put("budgetType", budgetType)
+    .put("accountIds", accountIds)
+    .put("paused", paused)
 
 private fun JSONObject.toBudgetPeriod(): BudgetPeriod {
     val period = BudgetPeriod(
@@ -200,6 +409,12 @@ private fun JSONObject.toBudgetPeriod(): BudgetPeriod {
         currencyCode = optString("currencyCode"),
         totalSpent = BigDecimal(optString("totalSpent", "0")),
         isImported = optBoolean("isImported"),
+        // Old backups have no scope fields: parse them as the legacy defaults.
+        periodType = optString("periodType", "CUSTOM"),
+        trackType = optString("trackType", "ALL"),
+        budgetType = optString("budgetType", "EXPENSE"),
+        accountIds = optString("accountIds", ""),
+        paused = optBoolean("paused"),
     )
     period.id = optInt("id")
     return period
@@ -216,6 +431,8 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("accountId", accountId ?: JSONObject.NULL)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
     .put("isBudgetMarker", isBudgetMarker)
+    .put("categoryLocked", categoryLocked)
+    .put("categorySource", categorySource?.name ?: JSONObject.NULL)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -228,6 +445,14 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         accountId = if (isNull("accountId")) null else optLong("accountId"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
         isBudgetMarker = optBoolean("isBudgetMarker"),
+        categoryLocked = optBoolean("categoryLocked"),
+        // A legacy file has no provenance: a locked row is the one case we can infer
+        // (the lock is only ever set by an explicit user choice).
+        categorySource = if (isNull("categorySource")) {
+            CategorySource.USER.takeIf { optBoolean("categoryLocked") }
+        } else {
+            CategorySource.fromStored(optString("categorySource", null))
+        },
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -247,11 +472,60 @@ private fun SavedCategory.toJson(): JSONObject = JSONObject()
     .put("id", id)
     .put("name", name)
     .put("emoji", emoji)
+    .put("seedName", seedName)
 
 private fun JSONObject.toSavedCategory(): SavedCategory {
-    val category = SavedCategory(name = optString("name"), emoji = optString("emoji"))
+    val category = SavedCategory(
+        name = optString("name"),
+        emoji = optString("emoji"),
+        seedName = optString("seedName"),
+    )
     category.id = optInt("id")
     return category
+}
+
+private fun MerchantRule.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("pattern", pattern)
+    .put("category", category)
+    .put("lockedByUser", lockedByUser)
+    .put("source", source)
+    .put("hitCount", hitCount)
+    .put("createdAt", createdAt)
+    .put("updatedAt", updatedAt)
+
+private fun JSONObject.toMerchantRule(): MerchantRule {
+    val source = optString("source", MerchantRuleSource.USER.name)
+    require(MerchantRuleSource.entries.any { it.name == source }) { "unknown source $source" }
+    return MerchantRule(
+        pattern = optString("pattern"),
+        category = optString("category"),
+        lockedByUser = optBoolean("lockedByUser"),
+        source = source,
+        hitCount = optInt("hitCount"),
+        createdAt = optLong("createdAt"),
+        updatedAt = optLong("updatedAt"),
+    ).also { it.id = optLong("id") }
+}
+
+private fun CategoryKeywordRule.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("category", category)
+    .put("keyword", keyword)
+    .put("kind", kind)
+    .put("position", position)
+    .put("createdAt", createdAt)
+
+private fun JSONObject.toCategoryKeywordRule(): CategoryKeywordRule {
+    val kind = optString("kind", CategoryKeywordKind.INCLUDE.name)
+    require(CategoryKeywordKind.entries.any { it.name == kind }) { "unknown kind $kind" }
+    return CategoryKeywordRule(
+        category = optString("category"),
+        keyword = optString("keyword"),
+        kind = kind,
+        position = optInt("position"),
+        createdAt = optLong("createdAt"),
+    ).also { it.id = optLong("id") }
 }
 
 private fun RecurringTemplate.toJson(): JSONObject = JSONObject()
@@ -260,6 +534,16 @@ private fun RecurringTemplate.toJson(): JSONObject = JSONObject()
     .put("comment", comment)
     .put("dayOfMonth", dayOfMonth)
     .put("enabled", enabled)
+    // F12 lifecycle fields. Old readers ignore unknown keys; old files omit them and
+    // parse back as monthly/active/manual (see below).
+    .put("cadence", cadence)
+    .put("anchorDate", anchorDate?.time ?: JSONObject.NULL)
+    .put("nextPaymentDate", nextPaymentDate?.time ?: JSONObject.NULL)
+    .put("lastPaidDate", lastPaidDate?.time ?: JSONObject.NULL)
+    .put("state", state.name)
+    .put("source", source.name)
+    .put("mandateKey", mandateKey ?: JSONObject.NULL)
+    .put("category", category ?: JSONObject.NULL)
 
 private fun JSONObject.toRecurringTemplate(): RecurringTemplate = RecurringTemplate(
     amount = BigDecimal(optString("amount", "0")),
@@ -267,6 +551,16 @@ private fun JSONObject.toRecurringTemplate(): RecurringTemplate = RecurringTempl
     dayOfMonth = optInt("dayOfMonth"),
     enabled = optBoolean("enabled"),
     id = optInt("id"),
+    cadence = RecurringCadence.fromKey(optString("cadence", RecurringCadence.Monthly.key)).storageKey,
+    anchorDate = if (isNull("anchorDate")) null else Date(optLong("anchorDate")),
+    nextPaymentDate = if (isNull("nextPaymentDate")) null else Date(optLong("nextPaymentDate")),
+    lastPaidDate = if (isNull("lastPaidDate")) null else Date(optLong("lastPaidDate")),
+    state = runCatching { RecurringTemplateState.valueOf(optString("state")) }
+        .getOrDefault(RecurringTemplateState.ACTIVE),
+    source = runCatching { RecurringTemplateSource.valueOf(optString("source")) }
+        .getOrDefault(RecurringTemplateSource.MANUAL),
+    mandateKey = if (isNull("mandateKey")) null else optString("mandateKey", null),
+    category = if (isNull("category")) null else optString("category", null),
 )
 
 private fun SavingsGoal.toJson(): JSONObject = JSONObject()
@@ -295,6 +589,9 @@ private fun Account.toJson(): JSONObject = JSONObject()
     .put("currencyCode", currencyCode)
     .put("last4Digits", last4Digits)
     .put("initialBalance", initialBalance.toPlainString())
+    .put("creditLimit", creditLimit.toPlainString())
+    .put("icon", icon)
+    .put("color", color)
     .put("isDefault", isDefault)
     .put("archived", archived)
     .put("createdAt", createdAt.time)
@@ -302,11 +599,13 @@ private fun Account.toJson(): JSONObject = JSONObject()
 private fun JSONObject.toAccount(): Account {
     val account = Account(
         name = optString("name"),
-        type = runCatching { AccountType.valueOf(optString("type")) }
-            .getOrDefault(AccountType.OTHER),
+        type = AccountType.valueOf(optString("type", AccountType.OTHER.name)),
         currencyCode = optString("currencyCode"),
         last4Digits = optString("last4Digits"),
         initialBalance = BigDecimal(optString("initialBalance", "0")),
+        creditLimit = BigDecimal(optString("creditLimit", "0")),
+        icon = optString("icon"),
+        color = optInt("color", -1),
         isDefault = optBoolean("isDefault"),
         archived = optBoolean("archived"),
         createdAt = Date(optLong("createdAt")),
@@ -330,24 +629,41 @@ private fun BillDetail.toJson(): JSONObject = JSONObject()
     .put("createdAt", createdAt.time)
     .put("updatedAt", updatedAt.time)
 
-private fun JSONObject.optMoney(name: String): BigDecimal? =
-    if (isNull(name)) null else optString(name, null)?.toBigDecimalOrNull()
+// Strict on purpose: a present but unparseable money field is a corrupt row, not a
+// value to silently replace with zero.
+private fun JSONObject.optMoney(name: String): BigDecimal? {
+    if (!has(name) || isNull(name)) return null
+    return optString(name).toBigDecimalOrNull()
+        ?: throw IllegalArgumentException("$name is not a valid amount")
+}
 
-private fun JSONObject.toBillDetail(): BillDetail = BillDetail(
-    id = optLong("id"),
-    parentTransactionId = optInt("parentTransactionId"),
-    merchantName = if (isNull("merchantName")) null else optString("merchantName", null),
-    billDate = Date(optLong("billDate")),
-    receiptImagePath = if (isNull("receiptImagePath")) null else optString("receiptImagePath", null),
-    ocrStatus = optString("ocrStatus", BillOcrStatus.MANUAL.name),
-    verificationStatus = optString("verificationStatus", BillVerificationStatus.UNVERIFIED.name),
-    subtotal = optMoney("subtotal"),
-    taxTotal = optMoney("taxTotal"),
-    discountTotal = optMoney("discountTotal"),
-    extractedTotal = optMoney("extractedTotal"),
-    createdAt = Date(optLong("createdAt")),
-    updatedAt = Date(optLong("updatedAt")),
-)
+private fun JSONObject.toBillDetail(): BillDetail {
+    val ocrStatus = optString("ocrStatus", BillOcrStatus.MANUAL.name)
+    val verificationStatus =
+        optString("verificationStatus", BillVerificationStatus.UNVERIFIED.name)
+    require(ocrStatus in billOcrStatusNames) { "unknown ocrStatus $ocrStatus" }
+    require(verificationStatus in billVerificationStatusNames) {
+        "unknown verificationStatus $verificationStatus"
+    }
+    return BillDetail(
+        id = optLong("id"),
+        parentTransactionId = optInt("parentTransactionId"),
+        merchantName = if (isNull("merchantName")) null else optString("merchantName", null),
+        billDate = Date(optLong("billDate")),
+        receiptImagePath = if (isNull("receiptImagePath")) null else optString("receiptImagePath", null),
+        ocrStatus = ocrStatus,
+        verificationStatus = verificationStatus,
+        subtotal = optMoney("subtotal"),
+        taxTotal = optMoney("taxTotal"),
+        discountTotal = optMoney("discountTotal"),
+        extractedTotal = optMoney("extractedTotal"),
+        createdAt = Date(optLong("createdAt")),
+        updatedAt = Date(optLong("updatedAt")),
+    )
+}
+
+private val billOcrStatusNames = BillOcrStatus.entries.mapTo(HashSet()) { it.name }
+private val billVerificationStatusNames = BillVerificationStatus.entries.mapTo(HashSet()) { it.name }
 
 private fun BillItem.toJson(): JSONObject = JSONObject()
     .put("id", id)
@@ -367,14 +683,43 @@ private fun JSONObject.toBillItem(): BillItem = BillItem(
     billDetailId = optLong("billDetailId"),
     itemName = optString("itemName"),
     category = if (isNull("category")) null else optString("category", null),
-    quantity = optString("quantity", "1").toBigDecimalOrNull() ?: BigDecimal.ONE,
-    unitPrice = optString("unitPrice", "0").toBigDecimalOrNull() ?: BigDecimal.ZERO,
-    lineTotal = optString("lineTotal", "0").toBigDecimalOrNull() ?: BigDecimal.ZERO,
+    quantity = optMoney("quantity") ?: BigDecimal.ONE,
+    unitPrice = optMoney("unitPrice") ?: BigDecimal.ZERO,
+    lineTotal = optMoney("lineTotal") ?: BigDecimal.ZERO,
     confidenceScore = optDouble("confidenceScore", 1.0),
     isEdited = optBoolean("isEdited"),
     position = optInt("position"),
     createdAt = Date(optLong("createdAt")),
 )
+
+private fun TransactionRule.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("description", description)
+    .put("priority", priority)
+    .put("isActive", isActive)
+    .put("isTemplate", isTemplate)
+    .put("conditionsJson", conditionsJson)
+    .put("actionsJson", actionsJson)
+    .put("createdAt", createdAt.time)
+    .put("updatedAt", updatedAt.time)
+
+private fun JSONObject.toRule(): TransactionRule {
+    val rule = TransactionRule(
+        name = optString("name"),
+        description = optString("description"),
+        priority = optInt("priority", 100),
+        isActive = optBoolean("isActive", true),
+        isTemplate = optBoolean("isTemplate"),
+        // Empty JSON is a safe no-op: the engine skips rules without conditions/actions.
+        conditionsJson = optString("conditionsJson", "[]"),
+        actionsJson = optString("actionsJson", "[]"),
+        createdAt = Date(optLong("createdAt")),
+        updatedAt = Date(optLong("updatedAt")),
+    )
+    rule.id = optLong("id")
+    return rule
+}
 
 // ---------- Preferences codecs ----------
 
@@ -394,64 +739,118 @@ private fun preferencesFromJson(obj: JSONObject): Map<String, BackupValue> {
     return result
 }
 
-// ---------- Array helpers ----------
+// ---------- Cross-table validation ----------
 
-private fun JSONArray.toTransactionList(): List<Transaction> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toTransaction()) }
+private fun validateBackup(backup: BackupData): List<BackupValidationIssue> = buildList {
+    fun issue(table: BackupTable, index: Int, reason: String) {
+        add(BackupValidationIssue(table, index, reason))
     }
-}
 
-private fun JSONArray.toBudgetPeriodList(): List<BudgetPeriod> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toBudgetPeriod()) }
+    fun checkIds(table: BackupTable, ids: List<Any?>) {
+        val seen = HashMap<Any?, Int>()
+        ids.forEachIndexed { index, id ->
+            val negative = (id is Long && id < 0) || (id is Int && id < 0)
+            if (negative) issue(table, index, "negative id $id")
+            val first = seen.put(id, index)
+            if (first != null) issue(table, index, "duplicate id $id (first at $first)")
+        }
     }
-}
 
-private fun JSONArray.toArchivedTransactionList(): List<ArchivedTransaction> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toArchivedTransaction()) }
+    checkIds(BackupTable.ACCOUNTS, backup.accounts.map { it.id })
+    checkIds(BackupTable.BUDGET_PERIODS, backup.budgetPeriods.map { it.id })
+    checkIds(BackupTable.ARCHIVED_TRANSACTIONS, backup.archivedTransactions.map { it.uid })
+    checkIds(BackupTable.TRANSACTIONS, backup.transactions.map { it.uid })
+    checkIds(BackupTable.BILL_DETAILS, backup.billDetails.map { it.id })
+    checkIds(BackupTable.BILL_ITEMS, backup.billItems.map { it.id })
+    checkIds(BackupTable.SAVED_TAGS, backup.savedTags.map { it.id })
+    checkIds(BackupTable.SAVED_CATEGORIES, backup.savedCategories.map { it.id })
+    checkIds(BackupTable.MERCHANT_RULES, backup.merchantRules.map { it.id })
+    checkIds(BackupTable.CATEGORY_KEYWORD_RULES, backup.categoryKeywordRules.map { it.id })
+    checkIds(BackupTable.RECURRING_TEMPLATES, backup.recurringTemplates.map { it.id })
+    checkIds(BackupTable.SAVINGS_GOALS, backup.savingsGoals.map { it.id })
+    checkIds(BackupTable.RULES, backup.rules.map { it.id })
+
+    val accountIds = backup.accounts.mapTo(HashSet<Long>()) { it.id }
+    val periodIds = backup.budgetPeriods.mapTo(HashSet<Int>()) { it.id }
+    val transactionIds = buildSet {
+        backup.transactions.forEach { add(it.uid) }
+        backup.archivedTransactions.forEach { add(it.uid) }
     }
-}
+    val billIds = backup.billDetails.mapTo(HashSet<Long>()) { it.id }
 
-private fun JSONArray.toSavedTagList(): List<SavedTag> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toSavedTag()) }
+    backup.transactions.forEachIndexed { index, row ->
+        if (row.accountId != null && row.accountId !in accountIds) {
+            issue(BackupTable.TRANSACTIONS, index, "unknown accountId ${row.accountId}")
+        }
+        if (row.toAccountId != null && row.toAccountId !in accountIds) {
+            issue(BackupTable.TRANSACTIONS, index, "unknown toAccountId ${row.toAccountId}")
+        }
     }
-}
-
-private fun JSONArray.toSavedCategoryList(): List<SavedCategory> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toSavedCategory()) }
+    backup.archivedTransactions.forEachIndexed { index, row ->
+        if (row.periodId !in periodIds) {
+            issue(BackupTable.ARCHIVED_TRANSACTIONS, index, "unknown periodId ${row.periodId}")
+        }
+        if (row.accountId != null && row.accountId !in accountIds) {
+            issue(BackupTable.ARCHIVED_TRANSACTIONS, index, "unknown accountId ${row.accountId}")
+        }
+        if (row.toAccountId != null && row.toAccountId !in accountIds) {
+            issue(
+                BackupTable.ARCHIVED_TRANSACTIONS,
+                index,
+                "unknown toAccountId ${row.toAccountId}",
+            )
+        }
     }
-}
-
-private fun JSONArray.toRecurringTemplateList(): List<RecurringTemplate> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toRecurringTemplate()) }
+    val billParents = HashMap<Int, Int>()
+    backup.billDetails.forEachIndexed { index, row ->
+        if (row.parentTransactionId !in transactionIds) {
+            issue(
+                BackupTable.BILL_DETAILS,
+                index,
+                "unknown parentTransactionId ${row.parentTransactionId}",
+            )
+        }
+        val first = billParents.put(row.parentTransactionId, index)
+        if (first != null) {
+            issue(
+                BackupTable.BILL_DETAILS,
+                index,
+                "duplicate parentTransactionId ${row.parentTransactionId} (first at $first)",
+            )
+        }
     }
-}
-
-private fun JSONArray.toSavingsGoalList(): List<SavingsGoal> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toSavingsGoal()) }
+    backup.billItems.forEachIndexed { index, row ->
+        if (row.billDetailId !in billIds) {
+            issue(BackupTable.BILL_ITEMS, index, "unknown billDetailId ${row.billDetailId}")
+        }
     }
-}
 
-private fun JSONArray.toAccountList(): List<Account> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toAccount()) }
+    val tagNames = HashMap<String, Int>()
+    backup.savedTags.forEachIndexed { index, row ->
+        val first = tagNames.put(row.name, index)
+        if (first != null) issue(BackupTable.SAVED_TAGS, index, "duplicate name ${row.name}")
     }
-}
-
-private fun JSONArray.toBillDetailList(): List<BillDetail> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toBillDetail()) }
+    val categoryNames = HashMap<String, Int>()
+    backup.savedCategories.forEachIndexed { index, row ->
+        val first = categoryNames.put(row.name, index)
+        if (first != null) {
+            issue(BackupTable.SAVED_CATEGORIES, index, "duplicate name ${row.name}")
+        }
     }
-}
 
-private fun JSONArray.toBillItemList(): List<BillItem> = buildList {
-    for (i in 0 until length()) {
-        optJSONObject(i)?.let { add(it.toBillItem()) }
+    // pattern is a unique index in the database: a duplicate would abort the restore.
+    val merchantPatterns = HashMap<String, Int>()
+    backup.merchantRules.forEachIndexed { index, row ->
+        val first = merchantPatterns.put(row.pattern, index)
+        if (row.pattern.isBlank()) {
+            issue(BackupTable.MERCHANT_RULES, index, "blank pattern")
+        } else if (first != null) {
+            issue(BackupTable.MERCHANT_RULES, index, "duplicate pattern ${row.pattern} (first at $first)")
+        }
+    }
+    backup.categoryKeywordRules.forEachIndexed { index, row ->
+        if (row.category.isBlank() || row.keyword.isBlank()) {
+            issue(BackupTable.CATEGORY_KEYWORD_RULES, index, "blank category or keyword")
+        }
     }
 }

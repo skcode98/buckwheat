@@ -18,8 +18,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,12 +30,11 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.combineColors
-import com.danilkinkin.buckwheat.util.harmonize
-import com.danilkinkin.buckwheat.util.harmonizeWithColor
-import com.danilkinkin.buckwheat.util.toPalette
+import com.danilkinkin.buckwheat.util.toPaletteWithTheme
 import java.math.BigDecimal
 import java.util.Date
 
@@ -49,59 +46,59 @@ data class TagUsage(
     var emoji: String = "",
 )
 
-internal val baseColors = listOf(
-    Color(0xFFF86BAE),
-    Color(0xFFF36FFF),
-    Color(0xFFAB96FF),
-    Color(0xFF5FC7E7),
-    Color(0xFF75E584),
-    Color(0xFFFFD386),
-    Color(0xFFEF7564),
-)
+// Maps one fixed CategoryPalette hue onto the HarmonizedColorPalette shape the chart, chips and
+// timeline consume. The hue/tone is used exactly as validated; only the text color is derived
+// from the theme (the light palette is dark-toned and vice versa).
+internal fun categoryColorPalette(color: Color, darkTheme: Boolean): HarmonizedColorPalette =
+    toPaletteWithTheme(color, darkTheme).copy(
+        main = color,
+        onSurface = if (darkTheme) Color(0xFF1A1A1A) else Color(0xFFF4F4F4),
+    )
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalStdlibApi::class)
+// Groups a donut's items into at most [maxSlices] slices: the largest entries stay as they are
+// and the remaining amounts are summed into one neutral "everything else" slice. The special
+// untagged bucket is moved to the end first (matching the old overflow behavior) so real tags
+// keep the visible slots. Pure so it is unit-testable.
+internal fun groupDonutSlices(
+    items: List<TagUsage>,
+    restLabel: String,
+    restColor: HarmonizedColorPalette,
+    maxSlices: Int = 5,
+): List<TagUsage> {
+    if (items.size <= maxSlices) return items
+    val ordered = items.filterNot { it.isSpecial } + items.filter { it.isSpecial }
+    val restAmount = ordered
+        .drop(maxSlices)
+        .fold(BigDecimal.ZERO) { acc, item -> acc + item.amount }
+    return ordered.take(maxSlices) + TagUsage(
+        name = restLabel,
+        amount = restAmount,
+        color = restColor,
+        isSpecial = true,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoriesChartCard(
     modifier: Modifier = Modifier,
     spends: List<Transaction>,
     currency: ExtendCurrency,
 ) {
-    val isNightMode = isNightMode()
+    val darkTheme = isNightMode()
     val labelWithoutTag = stringResource(R.string.without_tag)
     val labelRest = stringResource(R.string.rest_tags)
-    val maxDisplay = 7
 
-    val colors = baseColors.map {
-        toPalette(
-            color = harmonizeWithColor(
-                designColor = it,
-                sourceColor = MaterialTheme.colorScheme.primary
-            ),
-        )
-    }
-    val restColor = toPalette(
-        color = harmonize(
-            designColor = Color(0xFF222222),
-            sourceColor = MaterialTheme.colorScheme.primary
-        ),
-    ).copy(
-        main = MaterialTheme.colorScheme.onSurface,
-        onSurface = MaterialTheme.colorScheme.surface
-    )
-    val stubColor = toPalette(
-        color = harmonize(
-            designColor = Color(0xFFCCCCCC),
-            sourceColor = MaterialTheme.colorScheme.primary
-        ),
-    ).copy(
+    val colors = CategoryPalette.colors(darkTheme).map { categoryColorPalette(it, darkTheme) }
+    val restColor = categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
+    val stubColor = toPaletteWithTheme(MaterialTheme.colorScheme.surfaceVariant, darkTheme).copy(
         main = MaterialTheme.colorScheme.surfaceVariant,
     )
+    val maxDisplay = colors.size
 
-    var offsetColor = 0
-
-    val tags by remember(spends, labelWithoutTag, labelRest) {
+    val tags = remember(spends, labelWithoutTag, labelRest, maxDisplay, colors, restColor) {
         // Convert to TagUsage, group by tag and sum amounts
-        var result = spends
+        val grouped = spends
             .map { it.copy(comment = it.comment.ifEmpty { labelWithoutTag }) }
             .groupBy { it.comment.trim() }
             .map { tag ->
@@ -111,40 +108,41 @@ fun CategoriesChartCard(
                     isSpecial = tag.key == labelWithoutTag,
                 )
             }
-            .sortedBy { it.amount }
-            .reversed()
-            .toList()
+            .sortedByDescending { it.amount }
 
-        // Move without tag to the end if list will be overflow
-        if (result.size > maxDisplay) {
-            result.find { it.name == labelWithoutTag }?.let {
-                result = result.filter { tagUsage -> tagUsage.name != labelWithoutTag }
-                result = result + it
+        // Fixed palette order: the untagged bucket stays neutral and does not consume a hue.
+        var colorIndex = 0
+        grouped.forEach { tagUsage ->
+            tagUsage.color = if (tagUsage.isSpecial) {
+                restColor
+            } else {
+                colors[colorIndex++ % colors.size]
             }
         }
 
-        // Set colors
-        result.subList(0, result.size.coerceAtMost(maxDisplay)).forEachIndexed { index, tagUsage ->
-            tagUsage.color = if (tagUsage.name == labelWithoutTag) {
-                offsetColor++
-                restColor
-            } else colors.getOrNull(index - offsetColor) ?: colors.last()
+        // Move without tag to the end if the chips overflow, then fold the tail into one rest chip.
+        val ordered = if (grouped.size > maxDisplay) {
+            grouped.filterNot { it.isSpecial } + grouped.filter { it.isSpecial }
+        } else {
+            grouped
         }
-
-        // Combine rest tags to one
-        if (result.size > maxDisplay) {
-            result = result.slice(0..<maxDisplay) + TagUsage(
+        if (ordered.size > maxDisplay) {
+            ordered.take(maxDisplay) + TagUsage(
                 name = labelRest,
-                amount = result
-                    .slice(maxDisplay until result.size)
-                    .map { it.amount }
-                    .reduce { acc, next -> acc + next },
+                amount = ordered
+                    .drop(maxDisplay)
+                    .fold(BigDecimal.ZERO) { acc, tagUsage -> acc + tagUsage.amount },
                 color = restColor,
                 isSpecial = true,
             )
+        } else {
+            ordered
         }
+    }
 
-        mutableStateOf(result)
+    // The donut is capped at five slices plus the neutral "Everything else" slice.
+    val donutTags = remember(tags, labelRest, restColor) {
+        groupDonutSlices(tags, restLabel = labelRest, restColor = restColor, maxSlices = 5)
     }
 
     Card(
@@ -203,7 +201,7 @@ fun CategoriesChartCard(
                 modifier = Modifier
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                     .size(64.dp),
-                items = tags,
+                items = donutTags,
             )
             FlowRow(Modifier.padding(4.dp, 4.dp)) {
                 tags.forEach { tag ->

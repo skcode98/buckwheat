@@ -26,14 +26,18 @@ internal fun donutItemAngles(items: List<TagUsage>): List<Float> {
 
     val minSweepAngle = 28f
     val total = items.map { it.amount }.reduce { acc, next -> acc + next }
-    if (total == BigDecimal.ZERO) {
+    // signum, not equals: BigDecimal.ZERO != BigDecimal("0.00") (scale differs), so a
+    // Room-scale zero total would reach divide() and crash the Canvas draw.
+    if (total.signum() == 0) {
         // Equal slices keep the ring visible even when nothing was actually spent.
         return List(items.size) { 360f / items.size }
     }
+    // Absolute denominator: a cancelling negative total still yields positive shares.
+    val denominator = total.abs()
 
     var itemAngles = items.map {
         it.amount
-            .divide(total, 5, RoundingMode.HALF_DOWN)
+            .divide(denominator, 5, RoundingMode.HALF_DOWN)
             .multiply(360.toBigDecimal())
             .toFloat()
     }

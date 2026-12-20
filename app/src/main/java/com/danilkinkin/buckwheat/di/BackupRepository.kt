@@ -12,16 +12,32 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.withTransaction
+import com.danilkinkin.buckwheat.BuildConfig
 import com.danilkinkin.buckwheat.backup.BACKUP_VERSION
 import com.danilkinkin.buckwheat.backup.BackupData
+import com.danilkinkin.buckwheat.backup.BackupMode
+import com.danilkinkin.buckwheat.backup.BackupParseResult
+import com.danilkinkin.buckwheat.backup.BackupSanitizer
+import com.danilkinkin.buckwheat.backup.BackupTable
 import com.danilkinkin.buckwheat.backup.BackupValue
+import com.danilkinkin.buckwheat.backup.ExistingBackupRows
+import com.danilkinkin.buckwheat.backup.MergePlan
+import com.danilkinkin.buckwheat.backup.RestoreFailureReason
+import com.danilkinkin.buckwheat.backup.RestoreMode
+import com.danilkinkin.buckwheat.backup.RestoreResult
+import com.danilkinkin.buckwheat.backup.buildMergePlan
 import com.danilkinkin.buckwheat.backup.parseBackupData
+import com.danilkinkin.buckwheat.backup.select
 import com.danilkinkin.buckwheat.backup.toJsonString
+import com.danilkinkin.buckwheat.backup.toRestoreFailure
+import com.danilkinkin.buckwheat.backup.withDependencies
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItemDao
 import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
+import com.danilkinkin.buckwheat.data.dao.CategoryKeywordRuleDao
+import com.danilkinkin.buckwheat.data.dao.MerchantRuleDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
 import com.danilkinkin.buckwheat.data.dao.SavedTagDao
@@ -69,14 +85,29 @@ class BackupRepository @Inject constructor(
     private val accountDao: AccountDao,
     private val billDetailDao: BillDetailDao,
     private val billItemDao: BillItemDao,
+    private val merchantRuleDao: MerchantRuleDao,
+    private val categoryKeywordRuleDao: CategoryKeywordRuleDao,
 ) {
-    suspend fun exportBackup(): String {
+    suspend fun exportBackup(mode: BackupMode = BackupMode.FULL): String {
+        // Bills of soft-deleted expenses are kept until purge, but they must not leak into
+        // a backup without their parent (a restore would reject the dangling bill).
+        val transactions = transactionDao.getAllNow()
+        val archivedTransactions = budgetPeriodDao.getAllArchivedNow()
+        val deletedUids = transactionDao.getAllDeletedNow().mapTo(HashSet()) { it.uid }
+        val archivedUids = archivedTransactions.mapTo(HashSet()) { it.uid }
+        val billDetails = billDetailDao.getAll().filter {
+            // Archived rows live in a separate uid space, so a matching archived uid wins.
+            it.parentTransactionId !in deletedUids || it.parentTransactionId in archivedUids
+        }
+        val billIds = billDetails.map { it.id }.toSet()
+        val billItems = billItemDao.getAll().filter { it.billDetailId in billIds }
+
         val backup = BackupData(
             version = BACKUP_VERSION,
             exportedAt = System.currentTimeMillis(),
-            transactions = transactionDao.getAllNow(),
+            transactions = transactions,
             budgetPeriods = budgetPeriodDao.getAllNow(),
-            archivedTransactions = budgetPeriodDao.getAllArchivedNow(),
+            archivedTransactions = archivedTransactions,
             savedTags = savedTagDao.getAllNow(),
             savedCategories = savedCategoryDao.getAllNow(),
             recurringTemplates = recurringDao.getAllNow(),
@@ -84,28 +115,48 @@ class BackupRepository @Inject constructor(
             budgetPreferences = context.budgetDataStore.data.first().asBackupMap(),
             settingsPreferences = context.settingsDataStore.data.first().asBackupMap(),
             accounts = accountDao.getAllNow(),
-            billDetails = billDetailDao.getAll(),
-            billItems = billItemDao.getAll(),
+            billDetails = billDetails,
+            billItems = billItems,
+            rules = database.ruleDao().getAllNow(),
+            merchantRules = merchantRuleDao.getAllNow(),
+            categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
         )
-        return backup.toJsonString()
+        return BackupSanitizer.sanitize(backup, mode).toJsonString(
+            schemaVersion = DB_VERSION,
+            mode = mode,
+            appVersion = BuildConfig.VERSION_NAME,
+        )
     }
 
-    suspend fun restoreBackup(json: String): Boolean {
-        val backup = parseBackupData(json) ?: return false
+    // Parses + validates only; nothing is written. The UI shows the summary and asks
+    // for a restore mode before restoreBackup runs.
+    fun previewBackup(json: String): BackupParseResult = parseBackupData(json, DB_VERSION)
 
-        // Bill rows are validated before anything is touched: an item pointing at a
-        // detail that is not in the backup, or a bill whose parent expense is gone,
-        // would either abort the DB transaction mid-restore or leave dangling rows.
-        // Parents may be current or archived transactions (bills survive archiving).
-        val restoredTransactionUids = buildSet {
-            backup.transactions.forEach { add(it.uid) }
-            backup.archivedTransactions.forEach { add(it.uid) }
+    suspend fun restoreBackup(
+        json: String,
+        mode: RestoreMode = RestoreMode.REPLACE,
+        tables: Set<BackupTable> = BackupTable.entries.toSet(),
+        dateRange: LongRange? = null,
+    ): RestoreResult {
+        val parsed = parseBackupData(json, DB_VERSION)
+        if (parsed is BackupParseResult.Failure) return parsed.toRestoreFailure()
+        val backup = (parsed as BackupParseResult.Success).data
+
+        val selected = if (mode == RestoreMode.SELECTIVE) {
+            tables.withDependencies()
+        } else {
+            BackupTable.entries.toSet()
         }
-        if (backup.billDetails.any { it.parentTransactionId !in restoredTransactionUids }) {
-            return false
+        val payload = if (mode == RestoreMode.SELECTIVE) {
+            backup.select(selected, dateRange)
+        } else {
+            backup
         }
-        val restoredBillIds = backup.billDetails.mapTo(HashSet()) { it.id }
-        if (backup.billItems.any { it.billDetailId !in restoredBillIds }) return false
+
+        // Preference policy, made explicit: REPLACE restores them wholesale (the file is
+        // the new state). MERGE/SELECTIVE only overwrite keys present in the file, and only
+        // for a selected preference table - the selective checklist is the opt-out for
+        // values that only make sense with the old database (period dates, last account).
 
         // Snapshot current prefs first: preferences are applied BEFORE the DB wipe,
         // and rolled back from this snapshot if either step fails, so a failed
@@ -115,80 +166,189 @@ class BackupRepository @Inject constructor(
 
         try {
             context.budgetDataStore.edit { prefs ->
-                prefs.clear()
-                prefs.applyBackupMap(backup.budgetPreferences)
+                if (mode == RestoreMode.REPLACE) prefs.clear()
+                prefs.applyBackupMap(payload.budgetPreferences)
             }
             context.settingsDataStore.edit { prefs ->
-                prefs.clear()
-                prefs.applyBackupMap(backup.settingsPreferences)
-                // Never let a (possibly crafted) backup re-enable the app lock: the PIN hash is
-                // stripped on export, so restoring the flags could lock the user out.
-                prefs.remove(appLockEnabledStoreKey)
-                prefs.remove(appLockPinHashStoreKey)
-                prefs.remove(appLockBiometricEnabledStoreKey)
-                prefs.remove(appLockFailedAttemptsStoreKey)
-                prefs.remove(appLockLockoutUntilStoreKey)
-                prefs.remove(appLockBiometricIvStoreKey)
-                prefs.remove(appLockBiometricSecretStoreKey)
-                prefs.remove(appLockSmartTimeoutEnabledStoreKey)
-                prefs.remove(appLockSmartTimeoutSecondsStoreKey)
-                prefs.remove(appLockLastBackgroundTimeStoreKey)
+                if (mode == RestoreMode.REPLACE) {
+                    prefs.clear()
+                    // Never let a (possibly crafted) backup re-enable the app lock: the PIN
+                    // hash is stripped on export, so restoring the flags could lock the user
+                    // out. applyBackupMap already refuses these keys; removing them here keeps
+                    // the replace path explicit.
+                    prefs.remove(appLockEnabledStoreKey)
+                    prefs.remove(appLockPinHashStoreKey)
+                    prefs.remove(appLockBiometricEnabledStoreKey)
+                    prefs.remove(appLockFailedAttemptsStoreKey)
+                    prefs.remove(appLockLockoutUntilStoreKey)
+                    prefs.remove(appLockBiometricIvStoreKey)
+                    prefs.remove(appLockBiometricSecretStoreKey)
+                    prefs.remove(appLockSmartTimeoutEnabledStoreKey)
+                    prefs.remove(appLockSmartTimeoutSecondsStoreKey)
+                    prefs.remove(appLockLastBackgroundTimeStoreKey)
+                }
+                prefs.applyBackupMap(payload.settingsPreferences)
             }
         } catch (e: Exception) {
             Log.e("BackupRepository", "Preference restore failed, rolling back", e)
             rollbackPrefs(oldBudgetPrefs, oldSettingsPrefs)
-            return false
+            return RestoreResult.Failure(RestoreFailureReason.PREFERENCES_FAILED, e.message)
         }
 
-        // Wipe current data first. Deleting budget_periods cascades to archived_transactions
-        // via the FK, so no explicit archived delete is needed. The whole wipe + reinsert
-        // runs in a single Room transaction so a mid-restore failure rolls back cleanly
-        // instead of leaving a partially-destroyed database.
+        val restored = LinkedHashMap<BackupTable, Int>()
+        var skipped: Map<BackupTable, Int> = emptyMap()
+
+        // The whole wipe + reinsert (or merge) runs in one Room transaction so a
+        // mid-restore failure rolls back cleanly instead of leaving a half database.
+        // defer_foreign_keys lets inserts run in any order and validates FKs at commit.
         try {
             database.withTransaction {
-                // Bill children first: bill_items has a CASCADE FK on bill_details.
-                billItemDao.deleteAll()
-                billDetailDao.deleteAll()
-                transactionDao.deleteAll()
-                savedTagDao.deleteAll()
-                savedCategoryDao.deleteAll()
-                recurringDao.deleteAll()
-                savingsGoalDao.deleteAll()
-                accountDao.deleteAll()
-                budgetPeriodDao.deleteAll()
+                database.openHelper.writableDatabase.execSQL("PRAGMA defer_foreign_keys = ON")
 
-                // Insert in FK-safe order, preserving ids so archived_transactions keep their period link.
-                // Accounts go first (no FK) so transactions referencing them restore cleanly;
-                // pre-account backups seed the default Cash account like migration 19→20.
-                if (backup.accounts.isEmpty()) {
-                    accountDao.insert(
-                        com.danilkinkin.buckwheat.data.entities.Account(
-                            name = "Cash",
-                            type = com.danilkinkin.buckwheat.data.entities.AccountType.CASH,
+                if (mode == RestoreMode.REPLACE) {
+                    // Bill children first: bill_items has a CASCADE FK on bill_details.
+                    billItemDao.deleteAll()
+                    billDetailDao.deleteAll()
+                    transactionDao.deleteAll()
+                    savedTagDao.deleteAll()
+                    savedCategoryDao.deleteAll()
+                    recurringDao.deleteAll()
+                    savingsGoalDao.deleteAll()
+                    accountDao.deleteAll()
+                    budgetPeriodDao.deleteAll()
+                    // Audit rows are device-local history (not backed up); wiping the
+                    // rules leaves them orphaned by design, so clear them too.
+                    database.ruleDao().deleteAllApplications()
+                    database.ruleDao().deleteAll()
+                    merchantRuleDao.deleteAll()
+                    categoryKeywordRuleDao.deleteAll()
+
+                    // Insert preserving ids so archived_transactions keep their period link.
+                    // Accounts go first (no FK) so transactions referencing them restore cleanly;
+                    // pre-account backups seed the default Cash account like migration 19→20.
+                    if (backup.accounts.isEmpty()) {
+                        accountDao.insert(
+                            com.danilkinkin.buckwheat.data.entities.Account(
+                                name = "Cash",
+                                type = com.danilkinkin.buckwheat.data.entities.AccountType.CASH,
+                            )
                         )
-                    )
+                    } else {
+                        accountDao.insertAll(backup.accounts)
+                    }
+                    budgetPeriodDao.insertAll(backup.budgetPeriods)
+                    budgetPeriodDao.insertArchivedTransactions(backup.archivedTransactions)
+                    transactionDao.insertAll(backup.transactions)
+                    billDetailDao.insertAll(backup.billDetails)
+                    billItemDao.insertAll(backup.billItems)
+                    savedTagDao.insertAll(backup.savedTags)
+                    savedCategoryDao.insertAll(backup.savedCategories)
+                    recurringDao.insertAll(backup.recurringTemplates)
+                    savingsGoalDao.insertAll(backup.savingsGoals)
+                    database.ruleDao().insertAll(backup.rules)
+                    merchantRuleDao.insertAll(backup.merchantRules)
+                    categoryKeywordRuleDao.insertAll(backup.categoryKeywordRules)
+
+                    restored[BackupTable.ACCOUNTS] =
+                        if (backup.accounts.isEmpty()) 1 else backup.accounts.size
+                    restored[BackupTable.BUDGET_PERIODS] = backup.budgetPeriods.size
+                    restored[BackupTable.ARCHIVED_TRANSACTIONS] = backup.archivedTransactions.size
+                    restored[BackupTable.TRANSACTIONS] = backup.transactions.size
+                    restored[BackupTable.BILL_DETAILS] = backup.billDetails.size
+                    restored[BackupTable.BILL_ITEMS] = backup.billItems.size
+                    restored[BackupTable.SAVED_TAGS] = backup.savedTags.size
+                    restored[BackupTable.SAVED_CATEGORIES] = backup.savedCategories.size
+                    restored[BackupTable.RECURRING_TEMPLATES] = backup.recurringTemplates.size
+                    restored[BackupTable.SAVINGS_GOALS] = backup.savingsGoals.size
+                    restored[BackupTable.RULES] = backup.rules.size
+                    restored[BackupTable.MERCHANT_RULES] = backup.merchantRules.size
+                    restored[BackupTable.CATEGORY_KEYWORD_RULES] = backup.categoryKeywordRules.size
                 } else {
-                    accountDao.insertAll(backup.accounts)
+                    val existing = ExistingBackupRows(
+                        accounts = accountDao.getAllNow(),
+                        periods = budgetPeriodDao.getAllNow(),
+                        archived = budgetPeriodDao.getAllArchivedNow(),
+                        transactions = transactionDao.getAllNow(),
+                        deletedTransactions = transactionDao.getAllDeletedNow(),
+                        savedTags = savedTagDao.getAllNow(),
+                        savedCategories = savedCategoryDao.getAllNow(),
+                        recurringTemplates = recurringDao.getAllNow(),
+                        savingsGoals = savingsGoalDao.getAllNow(),
+                        billDetails = billDetailDao.getAll(),
+                        billItems = billItemDao.getAll(),
+                        rules = database.ruleDao().getAllNow(),
+                        merchantRules = merchantRuleDao.getAllNow(),
+                        categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
+                    )
+                    val plan: MergePlan = buildMergePlan(payload, existing)
+
+                    if (plan.accounts.isNotEmpty()) accountDao.insertAll(plan.accounts)
+                    if (plan.periods.isNotEmpty()) budgetPeriodDao.insertAll(plan.periods)
+                    if (plan.archivedTransactions.isNotEmpty()) {
+                        budgetPeriodDao.insertArchivedTransactions(plan.archivedTransactions)
+                    }
+                    if (plan.transactions.isNotEmpty()) transactionDao.insertAll(plan.transactions)
+                    if (plan.billDetails.isNotEmpty()) billDetailDao.insertAll(plan.billDetails)
+                    if (plan.billItems.isNotEmpty()) billItemDao.insertAll(plan.billItems)
+                    if (plan.savedTags.isNotEmpty()) savedTagDao.insertAll(plan.savedTags)
+                    if (plan.savedCategories.isNotEmpty()) {
+                        savedCategoryDao.insertAll(plan.savedCategories)
+                    }
+                    if (plan.recurringTemplates.isNotEmpty()) {
+                        recurringDao.insertAll(plan.recurringTemplates)
+                    }
+                    if (plan.savingsGoals.isNotEmpty()) savingsGoalDao.insertAll(plan.savingsGoals)
+                    if (plan.rules.isNotEmpty()) database.ruleDao().insertAll(plan.rules)
+                    if (plan.merchantRules.isNotEmpty()) merchantRuleDao.insertAll(plan.merchantRules)
+                    if (plan.categoryKeywordRules.isNotEmpty()) {
+                        categoryKeywordRuleDao.insertAll(plan.categoryKeywordRules)
+                    }
+
+                    restored[BackupTable.ACCOUNTS] = plan.accounts.size
+                    restored[BackupTable.BUDGET_PERIODS] = plan.periods.size
+                    restored[BackupTable.ARCHIVED_TRANSACTIONS] = plan.archivedTransactions.size
+                    restored[BackupTable.TRANSACTIONS] = plan.transactions.size
+                    restored[BackupTable.BILL_DETAILS] = plan.billDetails.size
+                    restored[BackupTable.BILL_ITEMS] = plan.billItems.size
+                    restored[BackupTable.SAVED_TAGS] = plan.savedTags.size
+                    restored[BackupTable.SAVED_CATEGORIES] = plan.savedCategories.size
+                    restored[BackupTable.RECURRING_TEMPLATES] = plan.recurringTemplates.size
+                    restored[BackupTable.SAVINGS_GOALS] = plan.savingsGoals.size
+                    restored[BackupTable.RULES] = plan.rules.size
+                    restored[BackupTable.MERCHANT_RULES] = plan.merchantRules.size
+                    restored[BackupTable.CATEGORY_KEYWORD_RULES] = plan.categoryKeywordRules.size
+                    skipped = plan.skipped
                 }
-                budgetPeriodDao.insertAll(backup.budgetPeriods)
-                budgetPeriodDao.insertArchivedTransactions(backup.archivedTransactions)
-                transactionDao.insertAll(backup.transactions)
-                billDetailDao.insertAll(backup.billDetails)
-                billItemDao.insertAll(backup.billItems)
-                savedTagDao.insertAll(backup.savedTags)
-                savedCategoryDao.insertAll(backup.savedCategories)
-                recurringDao.insertAll(backup.recurringTemplates)
-                savingsGoalDao.insertAll(backup.savingsGoals)
             }
         } catch (e: Exception) {
             Log.e("BackupRepository", "Database restore failed, keeping previous data", e)
             rollbackPrefs(oldBudgetPrefs, oldSettingsPrefs)
-            return false
+            return RestoreResult.Failure(RestoreFailureReason.DATABASE_FAILED, e.message)
         }
 
-        // The reminder alarm survives neither DataStore changes nor the DB wipe, so re-arm it
-        // from the restored settings (the alarm manager is not covered by the backup itself).
+        if (BackupTable.BUDGET_PREFERENCES in selected) {
+            restored[BackupTable.BUDGET_PREFERENCES] =
+                payload.budgetPreferences.applicablePreferenceCount()
+        }
+        if (BackupTable.SETTINGS_PREFERENCES in selected) {
+            restored[BackupTable.SETTINGS_PREFERENCES] =
+                payload.settingsPreferences.applicablePreferenceCount()
+        }
+
+        // Alarms survive neither DataStore changes nor the DB wipe, so re-arm them from
+        // the restored settings (the alarm manager is not covered by the backup itself).
+        rearmSchedulers()
+
+        return if (skipped.isEmpty()) {
+            RestoreResult.Success(mode, restored)
+        } else {
+            RestoreResult.Partial(mode, restored, skipped)
+        }
+    }
+
+    private suspend fun rearmSchedulers() {
         val restoredSettings = context.settingsDataStore.data.first()
+
         val reminderEnabled = restoredSettings[reminderEnabledStoreKey] ?: false
         val reminderHour = restoredSettings[reminderHourStoreKey] ?: DAILY_REMINDER_DEFAULT_HOUR
         val reminderMinute =
@@ -199,8 +359,7 @@ class BackupRepository @Inject constructor(
             DailyBudgetReminderScheduler.cancel(context)
         }
 
-        // Same for the period-finish alarm: re-arm it from the restored finish date. A restored
-        // period that already ended must not notify (the finish moment is in the past).
+        // A restored period that already ended must not notify (finish moment in the past).
         val periodFinishEnabled = restoredSettings[periodFinishEnabledStoreKey] ?: false
         if (periodFinishEnabled) {
             val finishDateMillis = context.budgetDataStore.data.first()[finishPeriodDateStoreKey]
@@ -215,27 +374,26 @@ class BackupRepository @Inject constructor(
             PeriodFinishScheduler.cancel(context)
         }
 
-        // Re-arm the recurring-payment alert from restored settings.
         val recurringAlertEnabled = restoredSettings[recurringAlertEnabledStoreKey] ?: false
         if (recurringAlertEnabled) {
             val hour = restoredSettings[recurringAlertHourStoreKey] ?: RECURRING_ALERT_DEFAULT_HOUR
-            val minute = restoredSettings[recurringAlertMinuteStoreKey] ?: RECURRING_ALERT_DEFAULT_MINUTE
+            val minute =
+                restoredSettings[recurringAlertMinuteStoreKey] ?: RECURRING_ALERT_DEFAULT_MINUTE
             RecurringPaymentAlertScheduler.schedule(context, hour, minute)
         } else {
             RecurringPaymentAlertScheduler.cancel(context)
         }
 
-        // Re-arm the on-track alert from restored settings.
         val onTrackEnabled = restoredSettings[onTrackAlertEnabledStoreKey] ?: false
         if (onTrackEnabled) {
             val hour = restoredSettings[onTrackAlertHourStoreKey] ?: DAILY_REMINDER_DEFAULT_HOUR
-            val minute = restoredSettings[onTrackAlertMinuteStoreKey] ?: DAILY_REMINDER_DEFAULT_MINUTE
+            val minute =
+                restoredSettings[onTrackAlertMinuteStoreKey] ?: DAILY_REMINDER_DEFAULT_MINUTE
             OnTrackAlertScheduler.schedule(context, hour, minute)
         } else {
             OnTrackAlertScheduler.cancel(context)
         }
 
-        // Re-arm the spend-digest alert from restored settings.
         val digestEnabled = restoredSettings[spendDigestEnabledStoreKey] ?: false
         if (digestEnabled) {
             val hour = restoredSettings[spendDigestHourStoreKey] ?: SPEND_DIGEST_DEFAULT_HOUR
@@ -257,15 +415,12 @@ class BackupRepository @Inject constructor(
             }
         }
 
-        // Re-arm the weekly insights worker from restored settings.
         val insightsEnabled = restoredSettings[localAiInsightsEnabledStoreKey] ?: false
         if (insightsEnabled) {
             InsightsWorker.enqueue(context)
         } else {
             InsightsWorker.cancel(context)
         }
-
-        return true
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -293,6 +448,8 @@ class BackupRepository @Inject constructor(
 // flags without a hash would lock the user out).
 private fun String.isSensitiveBackupKey(): Boolean =
     this == voiceAiApiKeyStoreKey.name ||
+        this == geminiApiKeyStoreKey.name ||
+        this == captureFingerprintSaltStoreKey.name ||
         endsWith(".apiKey") ||
         this == voiceAiProviderUrlStoreKey.name ||
         this == hfTokenStoreKey.name ||
@@ -349,4 +506,12 @@ private fun MutablePreferences.applyBackupMap(map: Map<String, BackupValue>) {
             is BackupValue.StrSet -> this[stringSetPreferencesKey(name)] = value.value
         }
     }
+}
+
+// Counts what applyBackupMap will actually write (sensitive / wrongly-typed entries are
+// dropped there), so the restore result reports real numbers.
+private fun Map<String, BackupValue>.applicablePreferenceCount(): Int = entries.count { (name, value) ->
+    !name.isSensitiveBackupKey() &&
+        !(name in moneyStringBackupKeys &&
+            (value !is BackupValue.Str || value.value.toBigDecimalOrNull() == null))
 }

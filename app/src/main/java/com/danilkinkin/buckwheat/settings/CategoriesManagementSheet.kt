@@ -26,6 +26,9 @@ import com.danilkinkin.buckwheat.base.CATEGORY_EMOJI_OPTIONS
 import com.danilkinkin.buckwheat.base.EmojiPicker
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
+import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.editor.category.categoryDisplayName
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 
@@ -38,6 +41,10 @@ fun CategoriesManagementSheet(
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
+    val keywordRules by viewModel.keywordRules.collectAsStateWithLifecycle()
+    val merchantRules by viewModel.merchantRules.collectAsStateWithLifecycle()
+    val pendingRename by viewModel.pendingRename.collectAsStateWithLifecycle()
+    val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -115,10 +122,15 @@ fun CategoriesManagementSheet(
                         EditingCategoryRow(
                             currentName = editingText,
                             currentEmoji = editingEmoji,
+                            keywordRules = keywordRules.filter { it.category == item.name },
                             onNameChange = { editingText = it },
                             onEmojiChange = { editingEmoji = it },
+                            onAddKeyword = { viewModel.addKeyword(item.name, it) },
+                            onDeleteKeyword = { viewModel.deleteKeyword(it) },
+                            onMoveKeyword = { rule, up -> viewModel.moveKeyword(rule, up) },
+                            onToggleKeyword = { viewModel.toggleKeywordKind(it) },
                             onSave = {
-                                viewModel.updateCategory(item.id, editingText, editingEmoji)
+                                viewModel.requestRename(item.id, editingText, editingEmoji)
                                 editingId = null
                                 editingText = ""
                                 editingEmoji = ""
@@ -144,13 +156,55 @@ fun CategoriesManagementSheet(
                                 { viewModel.addCategory(item.name) }
                             } else null,
                             onDelete = if (item.id != null) {
-                                { viewModel.deleteCategory(item.id) }
+                                { viewModel.requestDelete(item) }
                             } else null,
+                        )
+                    }
+                }
+
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.categories_management_merchant_rules),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (merchantRules.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.categories_management_merchant_rules_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                } else {
+                    items(merchantRules, key = { "merchant_${it.id}" }) { rule ->
+                        MerchantRuleRow(
+                            rule = rule,
+                            onDelete = { viewModel.deleteMerchantRule(rule.id) },
                         )
                     }
                 }
             }
         }
+    }
+
+    pendingRename?.let { request ->
+        RenameCategoryDialog(
+            request = request,
+            onConfirm = { viewModel.confirmRename() },
+            onDismiss = { viewModel.cancelRename() },
+        )
+    }
+
+    pendingDelete?.let { request ->
+        DeleteCategoryDialog(
+            request = request,
+            onConfirm = { viewModel.confirmDelete() },
+            onDismiss = { viewModel.cancelDelete() },
+        )
     }
 }
 
@@ -228,15 +282,22 @@ private fun CategoryItemRow(
 private fun EditingCategoryRow(
     currentName: String,
     currentEmoji: String,
+    keywordRules: List<CategoryKeywordRule>,
     onNameChange: (String) -> Unit,
     onEmojiChange: (String) -> Unit,
+    onAddKeyword: (String) -> Unit,
+    onDeleteKeyword: (Long) -> Unit,
+    onMoveKeyword: (CategoryKeywordRule, Boolean) -> Unit,
+    onToggleKeyword: (CategoryKeywordRule) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    var keywordText by remember { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(56.dp),
+            .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         EmojiPicker(
@@ -272,7 +333,207 @@ private fun EditingCategoryRow(
                 )
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.categories_management_keywords),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (keywordRules.isEmpty()) {
+            Text(
+                text = stringResource(R.string.categories_management_keyword_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        keywordRules.forEach { rule ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { onToggleKeyword(rule) }) {
+                    Text(
+                        text = if (rule.kindType == CategoryKeywordKind.INCLUDE) {
+                            stringResource(R.string.categories_management_keyword_include)
+                        } else {
+                            stringResource(R.string.categories_management_keyword_exclude)
+                        },
+                    )
+                }
+                Text(
+                    text = rule.keyword,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                IconButton(onClick = { onMoveKeyword(rule, true) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_up),
+                        contentDescription = stringResource(R.string.categories_management_move_up),
+                    )
+                }
+                IconButton(onClick = { onMoveKeyword(rule, false) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_down),
+                        contentDescription = stringResource(R.string.categories_management_move_down),
+                    )
+                }
+                IconButton(onClick = { onDeleteKeyword(rule.id) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.categories_management_delete),
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                shape = MaterialTheme.shapes.large,
+                value = keywordText,
+                onValueChange = { keywordText = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.categories_management_keyword_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (keywordText.isNotBlank()) {
+                            onAddKeyword(keywordText)
+                            keywordText = ""
+                        }
+                    }
+                ),
+            )
+            Spacer(Modifier.width(8.dp))
+            FilledIconButton(
+                onClick = {
+                    if (keywordText.isNotBlank()) {
+                        onAddKeyword(keywordText)
+                        keywordText = ""
+                    }
+                },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.categories_management_keyword_hint),
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun MerchantRuleRow(rule: MerchantRule, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = rule.pattern,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = rule.category,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (rule.lockedByUser) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lock),
+                contentDescription = stringResource(R.string.categories_management_merchant_rule_locked),
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.categories_management_merchant_rule_auto),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.categories_management_delete),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenameCategoryDialog(
+    request: CategoryRenameRequest,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.categories_management_rename_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.categories_management_rename_message,
+                    request.usage.transactions,
+                    request.usage.archived,
+                    request.usage.merchantRules,
+                    request.usage.billItems,
+                    request.newName,
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.categories_management_rename_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteCategoryDialog(
+    request: CategoryDeleteRequest,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.categories_management_delete_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.categories_management_delete_message,
+                    request.usage.transactions,
+                    request.usage.archived,
+                    request.usage.merchantRules,
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = stringResource(R.string.categories_management_delete_confirm),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @Preview

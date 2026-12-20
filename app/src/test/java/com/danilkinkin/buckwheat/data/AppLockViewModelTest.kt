@@ -2,13 +2,17 @@ package com.danilkinkin.buckwheat.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.settingsDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -53,6 +57,14 @@ class AppLockViewModelTest {
 
     @After
     fun teardown() = runBlocking {
+        // Let finite DataStore writes finish before the store is cleared; cancelling
+        // them mid-edit leaves a .tmp file and an uncaught IOException for the next
+        // test in the same JVM. Long-lived jobs (lockout ticker, verify) are then
+        // cancelled with the scope.
+        viewModel.viewModelScope.coroutineContext[Job]?.children?.toList()?.forEach { child ->
+            withTimeoutOrNull(2_000) { child.join() }
+        }
+        viewModel.viewModelScope.cancel()
         context.settingsDataStore.edit { it.clear() }
         Dispatchers.resetMain()
     }
@@ -259,7 +271,9 @@ class AppLockViewModelTest {
         repository.setBiometricEnabled(true)
         repository.setBiometricSecret("iv", "secret")
 
-        viewModel.disableBiometric()
+        // Join the write coroutine: leaving it suspended in DataStore while teardown
+        // clears the store makes it throw an uncaught IOException in the next test.
+        viewModel.disableBiometric().join()
 
         awaitUntil("biometric state was not cleared") {
             !viewModel.biometricEnabled &&

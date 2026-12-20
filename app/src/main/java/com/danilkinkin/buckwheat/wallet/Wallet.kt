@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.base.ButtonRow
@@ -85,9 +86,9 @@ fun Wallet(
         (budgetCache - spent - spentFromDailyBudget)
 
     val openConfirmFinishBudgetDialog = remember { mutableStateOf(false) }
-    // Set by the paused-budget banner: the next constructor confirmation re-applies the
+    // Set by the paused-budget banner: the constructor confirmation re-applies the
     // budget (and its currency) instead of merely changing the amount.
-    var reapplyRequested by remember { mutableStateOf(false) }
+    val reapplyRequested by spendsViewModel.requireReapplyBudget.collectAsStateWithLifecycle()
 
     val navigationBarHeight = LocalWindowInsets.current.calculateBottomPadding()
         .coerceAtLeast(16.dp)
@@ -125,7 +126,7 @@ fun Wallet(
                     IconButton(
                         onClick = {
                             isEdit = false
-                            reapplyRequested = false
+                            spendsViewModel.cancelReapplyBudget()
                         },
                     ) {
                         Icon(
@@ -211,6 +212,30 @@ fun Wallet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            AccountBalances.creditCardState(
+                                activeAccount,
+                                accountBalances[activeAccount.id] ?: activeAccount.initialBalance,
+                            )?.let { cardState ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.account_card_available_of,
+                                        numberFormat(
+                                            context,
+                                            cardState.available,
+                                            activeAccount.currencyCode.takeIf { it.isNotBlank() }
+                                                ?.let { ExtendCurrency.getInstance(it) } ?: currency,
+                                        ),
+                                        numberFormat(
+                                            context,
+                                            activeAccount.creditLimit,
+                                            activeAccount.currencyCode.takeIf { it.isNotBlank() }
+                                                ?.let { ExtendCurrency.getInstance(it) } ?: currency,
+                                        ),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_down),
@@ -341,7 +366,7 @@ fun Wallet(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             },
                             onReapply = {
-                                reapplyRequested = true
+                                spendsViewModel.reapplyBudget()
                                 isEdit = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             },
@@ -477,7 +502,7 @@ fun Wallet(
                                     }
                                 }
 
-                                reapplyRequested = false
+                                spendsViewModel.cancelReapplyBudget()
                                 onClose()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             },

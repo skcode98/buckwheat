@@ -9,8 +9,12 @@ import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.phaseAnchor
+import com.danilkinkin.buckwheat.di.RemovedBatch
+import com.danilkinkin.buckwheat.di.RemovedEntry
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.notifications.PeriodFinishScheduler
@@ -20,10 +24,12 @@ import com.danilkinkin.buckwheat.patterns.PatternSpend
 import com.danilkinkin.buckwheat.patterns.TagSuggestion
 import com.danilkinkin.buckwheat.patterns.buildTagSuggestions
 import com.danilkinkin.buckwheat.patterns.forecast
+import com.danilkinkin.buckwheat.rules.RuleApplyResult
 import com.danilkinkin.buckwheat.util.countDaysToToday
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.roundToDay
-import java.util.Calendar
+import com.danilkinkin.buckwheat.util.toDate
+import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
@@ -44,6 +50,14 @@ import java.util.Date
 import javax.inject.Inject
 
 enum class RestedBudgetDistributionMethod { REST, ADD_TODAY, ASK, GOALS }
+
+// One entry in the exact-undo stack: a single removal or a bulk removal.
+sealed interface UndoRemoval {
+    data class Single(val entry: RemovedEntry) : UndoRemoval
+    data class Batch(val batch: RemovedBatch) : UndoRemoval
+}
+
+private const val MAX_UNDO_ENTRIES = 20
 
 // Controls how due recurring payments are recorded. OFF leaves them to the daily reminder
 // notification, ASK surfaces a one-tap confirm sheet before recording, SILENT records them
@@ -241,9 +255,15 @@ class SpendsViewModel @Inject constructor(
 
     var requireDistributionRestedBudget = MutableStateFlow(false)
     var requireSetBudget = MutableStateFlow(false)
+    // Set by the paused-budget banner (wallet or analytics): the wallet opens in
+    // "apply" mode so the budget can be re-applied in the current currency.
+    var requireReapplyBudget = MutableStateFlow(false)
     var periodFinished = MutableStateFlow(false)
-    var lastRemovedTransaction: MutableStateFlow<Transaction?> = MutableStateFlow(null)
-    var lastRemovedBatch: MutableStateFlow<List<Transaction>> = MutableStateFlow(emptyList())
+    var lastRemovedTransaction: MutableStateFlow<RemovedEntry?> = MutableStateFlow(null)
+    var lastRemovedBatch: MutableStateFlow<RemovedBatch?> = MutableStateFlow(null)
+    // Last N removals (single or bulk) for multi-level undo. The snackbar still exposes
+    // only the latest one, so the current UX is unchanged.
+    val undoStack: MutableStateFlow<List<UndoRemoval>> = MutableStateFlow(emptyList())
     var pendingRecurringCharges: MutableStateFlow<List<Transaction>> = MutableStateFlow(emptyList())
 
     private val changeDayMutex = Mutex()
@@ -259,6 +279,14 @@ class SpendsViewModel @Inject constructor(
 
     // Budget handling
 
+    fun reapplyBudget() {
+        requireReapplyBudget.value = true
+    }
+
+    fun cancelReapplyBudget() {
+        requireReapplyBudget.value = false
+    }
+
     fun setBudget(newBudget: BigDecimal, newFinishDate: Date, newStartDate: Date? = null) {
         viewModelScope.launch {
             try {
@@ -268,6 +296,7 @@ class SpendsViewModel @Inject constructor(
             }
 
             requireSetBudget.value = false
+            requireReapplyBudget.value = false
             periodFinished.value = false
             syncPeriodFinishAlarm(newFinishDate)
         }
@@ -278,6 +307,7 @@ class SpendsViewModel @Inject constructor(
             spendsRepository.changeBudget(newBudget, newFinishDate, newStartDate)
 
             requireSetBudget.value = false
+            requireReapplyBudget.value = false
             periodFinished.value = false
             syncPeriodFinishAlarm(newFinishDate)
         }
@@ -308,61 +338,96 @@ class SpendsViewModel @Inject constructor(
 
     // Spend handling
 
-    fun addSpent(transactionForAdd: Transaction) {
-        viewModelScope.launch {
-            spendsRepository.addSpent(transactionForAdd)
+    // Last BLOCK reason from the rules engine; the editor shows it and clears it.
+    val ruleBlockedBy: MutableStateFlow<String?> = MutableStateFlow(null)
 
-            // A bill draft prepared while creating this expense attaches once
-            // the insert has assigned the row id. Failure keeps the draft.
-            val pending = pendingBillDraftStore.peek() ?: return@launch
-            if (transactionForAdd.uid == 0) return@launch
-            val saved = billRepository.saveDraft(
-                transactionUid = transactionForAdd.uid,
-                draft = pending.draft,
-                stagedImage = pending.stagedImage,
-                verified = pending.verified,
-            )
-            if (saved.isSuccess) pendingBillDraftStore.clear()
+    fun consumeRuleBlocked() {
+        ruleBlockedBy.value = null
+    }
+
+    fun addSpent(transactionForAdd: Transaction, onResult: (RuleApplyResult) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = spendsRepository.addSpent(transactionForAdd)
+            result.blockedByRuleName?.let { ruleBlockedBy.value = it }
+
+            if (!result.blocked) {
+                // A bill draft prepared while creating this expense attaches once
+                // the insert has assigned the row id. Failure keeps the draft.
+                val pending = pendingBillDraftStore.peek()
+                if (pending != null && transactionForAdd.uid != 0) {
+                    val saved = billRepository.saveDraft(
+                        transactionUid = transactionForAdd.uid,
+                        draft = pending.draft,
+                        stagedImage = pending.stagedImage,
+                        verified = pending.verified,
+                    )
+                    if (saved.isSuccess) pendingBillDraftStore.clear()
+                }
+            }
+            onResult(result)
         }
     }
 
-    fun editSpent(oldTransaction: Transaction, newTransaction: Transaction) {
+    fun editSpent(
+        oldTransaction: Transaction,
+        newTransaction: Transaction,
+        onResult: (RuleApplyResult) -> Unit = {},
+    ) {
         viewModelScope.launch {
-            spendsRepository.editSpent(oldTransaction, newTransaction)
+            val result = spendsRepository.editSpent(oldTransaction, newTransaction)
+            result.blockedByRuleName?.let { ruleBlockedBy.value = it }
+            onResult(result)
         }
     }
 
     fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false) {
         viewModelScope.launch {
-            spendsRepository.removeSpent(transactionForRemove, silent)
+            val removed = spendsRepository.removeSpent(transactionForRemove, silent) ?: return@launch
 
             if (!silent) {
-                lastRemovedTransaction.value = transactionForRemove
+                pushUndo(UndoRemoval.Single(removed))
+                lastRemovedTransaction.value = removed
             }
         }
     }
 
-    fun undoRemoveSpent(transaction: Transaction) {
+    fun undoRemoveSpent(entry: RemovedEntry) {
         viewModelScope.launch {
-            spendsRepository.addSpent(transaction)
+            spendsRepository.undoRemove(entry)
+            dropUndo(UndoRemoval.Single(entry))
         }
     }
 
     fun removeSpentBulk(transactionsForRemove: List<Transaction>) {
-        // Publish the undo batch BEFORE mutating, so even a failure mid-removal
-        // leaves a restorable record of what was selected.
-        lastRemovedBatch.value = transactionsForRemove
         viewModelScope.launch {
-            spendsRepository.removeSpendsBulk(transactionsForRemove)
+            val batch = spendsRepository.removeSpendsBulk(transactionsForRemove) ?: return@launch
+            pushUndo(UndoRemoval.Batch(batch))
+            lastRemovedBatch.value = batch
         }
     }
 
-    fun undoRemoveSpentBulk(transactions: List<Transaction>) {
+    fun undoRemoveSpentBulk(batch: RemovedBatch) {
         viewModelScope.launch {
-            transactions.forEach {
-                spendsRepository.addSpent(it)
-            }
+            spendsRepository.undoRemove(batch)
+            dropUndo(UndoRemoval.Batch(batch))
         }
+    }
+
+    // Pops and undoes the most recent removal (stack-level undo for a future UI).
+    fun undoLatest() {
+        val latest = undoStack.value.lastOrNull() ?: return
+        when (latest) {
+            is UndoRemoval.Single -> undoRemoveSpent(latest.entry)
+            is UndoRemoval.Batch -> undoRemoveSpentBulk(latest.batch)
+        }
+    }
+
+    private fun pushUndo(action: UndoRemoval) {
+        undoStack.value = (undoStack.value + action).takeLast(MAX_UNDO_ENTRIES)
+    }
+
+    private fun dropUndo(action: UndoRemoval) {
+        undoStack.value = undoStack.value.toMutableList().also { it.remove(action) }
     }
 
     fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?) {
@@ -501,11 +566,22 @@ class SpendsViewModel @Inject constructor(
         }
     }
 
+    // One expanded occurrence of a template inside the unapplied window. nextDate is
+    // carried so the template can advance exactly once after the window is handled.
+    private data class DueRecurringCharge(
+        val template: RecurringTemplate,
+        val date: LocalDate,
+        val nextDate: LocalDate,
+    )
+
     // Applies recurring payments for every day since the last application, so payments
-    // are never skipped when the app is closed on the due day. Self-guarded by a dedicated
-    // DataStore key, independent of the budget-distribution date. The mode setting decides
-    // what happens to the due payments: OFF skips recording, SILENT records them, ASK queues
-    // them for the confirm sheet via pendingRecurringCharges.
+    // are never skipped when the app is closed on the due day. Each template expands its
+    // own occurrences (a weekly plan can hit several times, a monthly plan missed while
+    // the app was closed is still charged) and next_payment_date advances so the same
+    // occurrence can never be charged twice. Self-guarded by a dedicated DataStore key,
+    // independent of the budget-distribution date. The mode setting decides what happens
+    // to the due payments: OFF skips recording, SILENT records them, ASK queues them for
+    // the confirm sheet via pendingRecurringCharges.
     private suspend fun processDueRecurringPayments() {
         val lastApplied = spendsRepository.getLastRecurringAppliedDate().first()
         val today = roundToDay(Date())
@@ -520,37 +596,41 @@ class SpendsViewModel @Inject constructor(
         }
 
         val mode = settingsRepository.getRecurringAutoApplyMode().first()
+        val windowStart = roundToDay(lastApplied).toLocalDate()
+        val todayDate = today.toLocalDate()
 
-        var cursor = roundToDay(lastApplied)
-        var guard = 0
-        val maxBackfillDays = 366
-        val dueTransactions: MutableList<Transaction> = mutableListOf()
-        // One shared clamp rule everywhere (UI text, SafeToSpend reserve, charging):
-        // a day-31 template is due on the last day of shorter months.
-        val enabledTemplates = recurringDao.getAllNow().filter { it.enabled }
-        while (cursor.time < today.time && guard < maxBackfillDays) {
-            val calendar = Calendar.getInstance().apply { time = cursor }
-            val maxDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-            val currentDayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
+        val dueCharges = recurringDao.getAllNow()
+            .filter { it.isEffectivelyActive }
+            .flatMap { template ->
+                // Never re-expand an occurrence already charged/queued: the stored next
+                // date is the lower bound when it is ahead of the unapplied window.
+                val from = template.nextPaymentDate?.toLocalDate()
+                    ?.takeIf { it.isAfter(windowStart) }
+                    ?: windowStart
+                val anchor = template.phaseAnchor(windowStart)
+                template.cadenceSpec
+                    .occurrencesBetween(anchor, from, todayDate)
+                    .map { date ->
+                        DueRecurringCharge(
+                            template = template,
+                            date = date,
+                            nextDate = template.cadenceSpec.nextOccurrence(anchor, date),
+                        )
+                    }
+            }
 
-            enabledTemplates
-                .filter { minOf(it.dayOfMonth, maxDay) == currentDayOfMonth }
-                .forEach { template ->
-                    dueTransactions += Transaction(
-                        type = TransactionType.SPENT,
-                        value = template.amount,
-                        date = Date(cursor.time),
-                        comment = template.comment,
-                    )
-                }
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-            cursor = calendar.time
-            guard++
-        }
-
-        if (dueTransactions.isEmpty()) {
+        if (dueCharges.isEmpty()) {
             spendsRepository.setLastRecurringAppliedDate(today)
             return
+        }
+
+        val dueTransactions = dueCharges.map { charge ->
+            Transaction(
+                type = TransactionType.SPENT,
+                value = charge.template.amount,
+                date = charge.date.toDate(),
+                comment = charge.template.comment,
+            )
         }
 
         when (mode) {
@@ -558,22 +638,56 @@ class SpendsViewModel @Inject constructor(
                 // Charge FIRST, marker after: advancing the marker first would permanently
                 // skip every remaining due payment if the process dies mid-loop.
                 dueTransactions.forEach { spendsRepository.addSpent(it) }
+                recordChargedTemplates(dueCharges)
                 spendsRepository.setLastRecurringAppliedDate(today)
             }
 
             RecurringAutoApplyMode.ASK -> {
                 // The queue survives only while the app is running; a dismissed or skipped
                 // sheet simply drops the pending payments for that day, so advance now.
+                advanceQueuedTemplates(dueCharges)
                 spendsRepository.setLastRecurringAppliedDate(today)
                 pendingRecurringCharges.value = dueTransactions
             }
 
             RecurringAutoApplyMode.OFF -> {
-                // Left to the daily reminder notification; nothing is recorded automatically.
+                // Left to the daily reminder notification; nothing is recorded
+                // automatically, and the dates still advance so switching the mode on
+                // later never back-charges old occurrences.
+                advanceQueuedTemplates(dueCharges)
                 spendsRepository.setLastRecurringAppliedDate(today)
             }
         }
     }
+
+    // A recorded charge sets the paid date, the advanced next date and ACTIVE state.
+    private suspend fun recordChargedTemplates(charges: List<DueRecurringCharge>) {
+        lastChargePerTemplate(charges).forEach { charge ->
+            recurringDao.recordPayment(
+                id = charge.template.id,
+                lastPaidDate = charge.date.toDate().time,
+                nextPaymentDate = charge.nextDate.toDate().time,
+            )
+        }
+    }
+
+    // Queued (ASK) or intentionally skipped (OFF) occurrences advance the next date only:
+    // nothing was paid yet, so last_paid_date must stay untouched.
+    private suspend fun advanceQueuedTemplates(charges: List<DueRecurringCharge>) {
+        lastChargePerTemplate(charges).forEach { charge ->
+            recurringDao.advanceNextPayment(
+                id = charge.template.id,
+                nextPaymentDate = charge.nextDate.toDate().time,
+            )
+        }
+    }
+
+    private fun lastChargePerTemplate(charges: List<DueRecurringCharge>): List<DueRecurringCharge> =
+        charges
+            .groupBy { it.template.id }
+            .filterKeys { it > 0 }
+            .values
+            .map { rows -> rows.maxBy { it.date } }
 
     fun confirmRecurringCharges() {
         val pending = pendingRecurringCharges.value.orEmpty()

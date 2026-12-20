@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.capture
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
+import com.danilkinkin.buckwheat.data.entities.CaptureStatus
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.FakeAccountDao
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.math.BigDecimal
+import java.util.Date
 import java.util.Locale
 
 /** In-memory PendingCaptureDao replicating the Room query semantics used by the ingestor. */
@@ -64,6 +66,82 @@ private class FakePendingCaptureDao : PendingCaptureDao {
         stored.removeAll { it.detectedAt.time < beforeEpochMillis }
         flow.value = stored.toList()
     }
+
+    // New F2/F3/F15 DAO surface: not exercised by this ingestor test. The dedicated
+    // PendingCaptureDao Room test covers these; this fake only keeps the interface
+    // compiling for the ingestor tests above.
+    override suspend fun getById(id: Int): PendingCapture? = TODO("not used by CaptureIngestorTest")
+
+    override suspend fun findByDedupKey(dedupKey: String): PendingCapture? =
+        stored.firstOrNull { it.dedupKey == dedupKey }
+
+    override suspend fun getOpenInWindow(
+        fromEpochMillis: Long,
+        toEpochMillis: Long,
+    ): List<PendingCapture> = TODO("not used by CaptureIngestorTest")
+
+    override suspend fun findRecentByReference(
+        reference: String,
+        type: TransactionType,
+        amount: BigDecimal,
+        fromEpochMillis: Long,
+        toEpochMillis: Long,
+    ): PendingCapture? = TODO("not used by CaptureIngestorTest")
+
+    override fun getAllOpen(): Flow<List<PendingCapture>> = TODO("not used by CaptureIngestorTest")
+
+    override fun getOpenCount(): Flow<Int> = TODO("not used by CaptureIngestorTest")
+
+    override fun getByStatus(status: CaptureStatus): Flow<List<PendingCapture>> =
+        TODO("not used by CaptureIngestorTest")
+
+    override fun getCountByStatus(status: CaptureStatus): Flow<Int> =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun updateStatus(id: Int, status: CaptureStatus): Int =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun resolve(id: Int, status: CaptureStatus, resolvedAt: Date): Int =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun markConfirmed(id: Int, transactionId: Int, resolvedAt: Date): Int =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun markDismissed(id: Int, resolvedAt: Date): Int =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun markDuplicate(
+        id: Int,
+        transactionId: Int?,
+        mergeScore: Double?,
+        resolvedAt: Date,
+    ): Int = TODO("not used by CaptureIngestorTest")
+
+    override suspend fun markMerged(
+        id: Int,
+        transactionId: Int,
+        mergeScore: Double?,
+        resolvedAt: Date,
+    ): Int = TODO("not used by CaptureIngestorTest")
+
+    override suspend fun updateMergeScore(id: Int, mergeScore: Double?): Int =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun incrementRepostCount(id: Int): Int = TODO("not used by CaptureIngestorTest")
+
+    override suspend fun enrich(
+        id: Int,
+        merchant: String,
+        accountId: Long?,
+        currencyCode: String?,
+        reference: String?,
+    ): Int = TODO("not used by CaptureIngestorTest")
+
+    override suspend fun deleteResolvedBefore(beforeEpochMillis: Long): Int =
+        TODO("not used by CaptureIngestorTest")
+
+    override suspend fun deleteByStatusBefore(status: CaptureStatus, beforeEpochMillis: Long): Int =
+        TODO("not used by CaptureIngestorTest")
 }
 
 @RunWith(RobolectricTestRunner::class)

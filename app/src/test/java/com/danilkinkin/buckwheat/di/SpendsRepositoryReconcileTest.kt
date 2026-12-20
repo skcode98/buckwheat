@@ -106,6 +106,26 @@ class SpendsRepositoryReconcileTest : SpendsRepositoryTestBase() {
         )
     }
 
+    // Reconcile ignores soft-deleted rows: a tombstone never feeds the counters back.
+    @Test
+    fun reconcileIgnoresTombstones() = runTest {
+        setBudget()
+
+        val deleted = Transaction(TransactionType.SPENT, 9.toBigDecimal(), currentDateUseCase.value)
+        spendsRepository.addSpent(deleted)
+        spendsRepository.removeSpent(deleted)
+
+        // Simulate drift as if the tombstone still counted.
+        driftSpentFromDailyBudget(9.toBigDecimal())
+
+        spendsRepository.reconcileCounters()
+
+        assertEquals(
+            0,
+            spendsRepository.getSpentFromDailyBudget().first().compareTo(BigDecimal.ZERO),
+        )
+    }
+
     private suspend fun driftSpentFromDailyBudget(value: BigDecimal) {
         ApplicationProvider.getApplicationContext<Context>()
             .budgetDataStore.edit { it[spentFromDailyBudgetStoreKey] = value.toString() }

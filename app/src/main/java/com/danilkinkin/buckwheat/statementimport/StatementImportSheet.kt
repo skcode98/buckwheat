@@ -49,8 +49,11 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.parser.ColumnMapping
 import com.danilkinkin.buckwheat.parser.MoneyDirection
 import com.danilkinkin.buckwheat.parser.StatementParser
+import com.danilkinkin.buckwheat.ui.colorExpense
+import com.danilkinkin.buckwheat.ui.colorIncome
 import com.danilkinkin.buckwheat.util.prettyDate
 import kotlinx.coroutines.launch
+import java.math.RoundingMode
 
 const val STATEMENT_IMPORT_SHEET = "statement_import"
 
@@ -73,6 +76,7 @@ fun StatementImportSheet(
     val selectedAccountId by importViewModel.selectedAccountId.collectAsStateWithLifecycle()
     val excludedIndexes by importViewModel.excludedIndexes.collectAsStateWithLifecycle()
     val spendsOnly by importViewModel.spendsOnly.collectAsStateWithLifecycle()
+    val saveClosingBalance by importViewModel.saveClosingBalance.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -182,6 +186,38 @@ fun StatementImportSheet(
                             onCheckedChange = { importViewModel.setSpendsOnly(it) },
                         )
                     }
+                    // Bank anchor, opt-in and only when the statement actually reported a
+                    // closing balance: saves it as a BalanceSnapshot checkpoint on import.
+                    current.closingBalance?.let { closingBalance ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    importViewModel.setSaveClosingBalance(!saveClosingBalance)
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.statement_import_save_balance),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.statement_import_save_balance_desc,
+                                        closingBalance.setScale(2, RoundingMode.HALF_EVEN).toPlainString(),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Checkbox(
+                                checked = saveClosingBalance,
+                                onCheckedChange = { importViewModel.setSaveClosingBalance(it) },
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     if (current.isPdf) {
                         Text(
@@ -239,9 +275,9 @@ fun StatementImportSheet(
                                     row.amount.setScale(2).toPlainString(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (row.type == MoneyDirection.INCOME) {
-                                    MaterialTheme.colorScheme.primary
+                                    colorIncome
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    colorExpense
                                 }.copy(alpha = dimAlpha),
                             )
                         }

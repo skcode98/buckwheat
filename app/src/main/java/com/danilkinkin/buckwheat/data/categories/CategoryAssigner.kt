@@ -3,105 +3,151 @@ package com.danilkinkin.buckwheat.data.categories
 import android.content.Context
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
+import com.danilkinkin.buckwheat.di.DatabaseModule
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 // Categorizes every spend in the transactions and archived_transactions tables that has no
-// persisted category and saves the assignment to the DB: the offline keyword classifier first
-// (instant, deterministic, no AI needed), then the AI model for whatever the keywords couldn't
-// place. Persisting means the analytics category breakdown is stable (for current and historical
-// periods) and no AI reload is ever required. Runs on an application-scoped background coroutine
-// (see CategoryAssignmentScheduler), so it never blocks the caller and survives the screen that
-// triggered it.
+// persisted category and saves the assignment to the DB: persisted merchant rules and
+// ordered keyword rules first (F10), then the offline seed classifier, then the AI model
+// for whatever is left. Persisting means the analytics category breakdown is stable (for
+// current and historical periods) and no AI reload is ever required. Runs on an
+// application-scoped background coroutine (see CategoryAssignmentScheduler), so it never
+// blocks the caller and survives the screen that triggered it.
+//
+// Lock discipline: a row with category_locked = 1 is the user's explicit choice and is
+// never touched here. AI only fills the row; it never locks and never persists a merchant
+// rule (a user correction is what teaches the merchant).
 @Singleton
 class CategoryAssigner @Inject constructor(
     @ApplicationContext private val context: Context,
     private val transactionDao: TransactionDao,
     private val budgetPeriodDao: BudgetPeriodDao,
+    private val db: DatabaseModule,
 ) {
     suspend fun assignToUncategorized() {
-        assignTransactions()
-        assignArchived()
+        val inputs = resolverInputs()
+        assignTransactions(inputs)
+        assignArchived(inputs)
     }
 
-    private suspend fun assignTransactions() {
-        val uncategorized = transactionDao.getAllNow()
-            .filter { it.type == TransactionType.SPENT && it.category.isNullOrBlank() }
+    private data class ResolverInputs(
+        val merchantRules: List<MerchantRuleCandidate>,
+        val keywordRules: List<KeywordRuleCandidate>,
+        val seedCategories: List<SeedKeywordCategory>,
+    )
+
+    // One persisted assignment: which row, which category, and who produced it (F13).
+    private data class AssignedCategory(
+        val uid: Int,
+        val category: String,
+        val source: CategorySource,
+    )
+
+    // Shared resolver precedence plus provenance: persisted merchant/keyword rules are
+    // LEARNED, seed keywords are OFFLINE and merchant memory is LEARNED.
+    private fun resolveAssignment(
+        comment: String,
+        inputs: ResolverInputs,
+        learned: Map<String, String>,
+    ): Pair<String, CategorySource>? {
+        MerchantRuleResolver.resolveWithSource(
+            comment = comment,
+            merchantRules = inputs.merchantRules,
+            keywordRules = inputs.keywordRules,
+            seedCategories = inputs.seedCategories,
+        )?.let { return it.category to it.source }
+        return MerchantCategoryMemory.categoryFor(comment, learned)
+            ?.let { it to CategorySource.LEARNED }
+    }
+
+    private suspend fun resolverInputs(): ResolverInputs {
+        val merchantRules = db.merchantRuleDao().getAllNow().map {
+            MerchantRuleCandidate(it.pattern, it.category, it.lockedByUser, it.sourceType)
+        }
+        val keywordRules = db.categoryKeywordRuleDao().getAllNow().map {
+            KeywordRuleCandidate(it.category, it.keyword, CategoryKeywordKind.fromStored(it.kind), it.position)
+        }
+        val saved = db.savedCategoryDao().getAllNow()
+        val seededNames = saved.mapNotNull { it.seedName.takeIf { seed -> seed.isNotBlank() } }.toSet()
+        val seedCategories = buildList {
+            SpendCategory.entries
+                .filter { it.keywords.isNotEmpty() && it.name !in seededNames }
+                .forEach { add(SeedKeywordCategory(it.name, it.keywords)) }
+            saved.forEach { category ->
+                val seed = SpendCategory.fromStored(category.seedName) ?: return@forEach
+                add(SeedKeywordCategory(category.name, seed.keywords))
+            }
+        }
+        return ResolverInputs(merchantRules, keywordRules, seedCategories)
+    }
+
+    private suspend fun assignTransactions(inputs: ResolverInputs) {
+        val all = transactionDao.getAllNow()
+        val uncategorized = all
+            .filter { it.type == TransactionType.SPENT && it.category.isNullOrBlank() && !it.categoryLocked }
         if (uncategorized.isEmpty()) return
 
-        // Merchant memory first: a merchant the user already categorized keeps that category.
-        val learned = MerchantCategoryMemory.learn(transactionDao.getAllNow())
-        val learnedAssigned = uncategorized.mapNotNull { transaction ->
-            MerchantCategoryMemory.categoryFor(transaction.comment, learned)
-                ?.let { transaction.uid to it }
+        // Merchant memory last: a merchant the user already categorized keeps that category
+        // when no persisted rule/keyword matched.
+        val learned = MerchantCategoryMemory.learn(all)
+        val resolvedAssigned = uncategorized.mapNotNull { transaction ->
+            resolveAssignment(transaction.comment, inputs, learned)
+                ?.let { (category, source) ->
+                    AssignedCategory(transaction.uid, category, source)
+                }
         }
-        learnedAssigned.forEach { (uid, category) ->
-            transactionDao.updateCategory(uid, category)
+        resolvedAssigned.forEach {
+            transactionDao.updateCategory(it.uid, it.category, it.source)
         }
-        val learnedUids = learnedAssigned.map { it.first }.toSet()
+        val assignedUids = resolvedAssigned.map { it.uid }.toSet()
 
-        val offlineAssigned = uncategorized
-            .filter { it.uid !in learnedUids }
-            .mapNotNull { transaction ->
-                offlineCategoryOrNull(transaction.comment)
-                    ?.let { transaction.uid to it.name }
-            }
-        offlineAssigned.forEach { (uid, category) ->
-            transactionDao.updateCategory(uid, category)
-        }
-
-        val aiCandidates = uncategorized.filter {
-            it.uid !in learnedUids && offlineCategoryOrNull(it.comment) == null
-        }
+        val aiCandidates = uncategorized.filter { it.uid !in assignedUids }
         if (aiCandidates.isEmpty()) return
 
+        // AI output is applied to the row only. It never locks and never becomes a
+        // persisted merchant rule without the user confirming a category (grounded-AI
+        // draft -> confirm -> execute); a user correction is what teaches the merchant.
         val assigned = categorizeSpendsWithAi(context, aiCandidates)
         assigned.forEach { (uid, category) ->
-            transactionDao.updateCategory(uid, category.name)
+            transactionDao.updateCategory(uid, category.name, CategorySource.AI)
         }
     }
 
     // Historical spends live in archived_transactions (a separate table with its own uid space),
     // so they are batched separately and persisted via BudgetPeriodDao.
-    private suspend fun assignArchived() {
-        val uncategorized = budgetPeriodDao.getAllArchivedNow()
-            .filter { it.type == TransactionType.SPENT && it.category.isNullOrBlank() }
+    private suspend fun assignArchived(inputs: ResolverInputs) {
+        val all = budgetPeriodDao.getAllArchivedNow()
+        val uncategorized = all
+            .filter { it.type == TransactionType.SPENT && it.category.isNullOrBlank() && !it.categoryLocked }
         if (uncategorized.isEmpty()) return
 
         val learned = MerchantCategoryMemory.learn(
-            budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() } +
-                transactionDao.getAllNow()
+            all.map { it.toTransaction() } + transactionDao.getAllNow()
         )
-        val learnedAssigned = uncategorized.mapNotNull { transaction ->
-            MerchantCategoryMemory.categoryFor(transaction.comment, learned)
-                ?.let { transaction.uid to it }
+        val resolvedAssigned = uncategorized.mapNotNull { transaction ->
+            resolveAssignment(transaction.comment, inputs, learned)
+                ?.let { (category, source) ->
+                    AssignedCategory(transaction.uid, category, source)
+                }
         }
-        learnedAssigned.forEach { (uid, category) ->
-            budgetPeriodDao.updateCategory(uid, category)
+        resolvedAssigned.forEach {
+            budgetPeriodDao.updateCategory(it.uid, it.category, it.source)
         }
-        val learnedUids = learnedAssigned.map { it.first }.toSet()
+        val assignedUids = resolvedAssigned.map { it.uid }.toSet()
 
-        val offlineAssigned = uncategorized
-            .filter { it.uid !in learnedUids }
-            .mapNotNull { transaction ->
-                offlineCategoryOrNull(transaction.comment)
-                    ?.let { transaction.uid to it.name }
-            }
-        offlineAssigned.forEach { (uid, category) ->
-            budgetPeriodDao.updateCategory(uid, category)
-        }
-
-        val aiCandidates = uncategorized.filter {
-            it.uid !in learnedUids && offlineCategoryOrNull(it.comment) == null
-        }
+        val aiCandidates = uncategorized.filter { it.uid !in assignedUids }
         if (aiCandidates.isEmpty()) return
 
+        // Same rule for archived spends: the AI fills the row, the user teaches the merchant.
         val assigned = categorizeSpendsWithAi(context, aiCandidates.map { it.toTransaction() })
         assigned.forEach { (uid, category) ->
-            budgetPeriodDao.updateCategory(uid, category.name)
+            budgetPeriodDao.updateCategory(uid, category.name, CategorySource.AI)
         }
     }
 }

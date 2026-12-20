@@ -31,7 +31,11 @@ class AppLockViewModel @Inject constructor(
         private set
     var hasPin by mutableStateOf(false)
         private set
+    var appLockEnabled by mutableStateOf(false)
+        private set
     var biometricEnabled by mutableStateOf(false)
+        private set
+    var biometricKeyLost by mutableStateOf(false)
         private set
     var pinInput by mutableStateOf("")
         private set
@@ -72,16 +76,22 @@ class AppLockViewModel @Inject constructor(
         biometricIv = repository.getBiometricIv()
         biometricSecret = repository.getBiometricSecret()
         val enroll = repository.isBiometricEnabled().first()
+        val keystoreKeyAvailable = AppLockBiometricKey.hasKey()
         biometricEnabled = enroll &&
             biometricIv != null &&
             biometricSecret != null &&
-            AppLockBiometricKey.hasKey()
+            keystoreKeyAvailable
         showBiometricButton = biometricEnabled
         if (enroll && !biometricEnabled) {
             repository.setBiometricEnabled(false)
             repository.setBiometricSecret(null, null)
+            // Explain the opt-out instead of silently dropping biometrics: the keystore
+            // key can disappear after a backup restore or a factory reset of secure data.
+            if (!keystoreKeyAvailable) repository.setBiometricKeyLost(true)
         }
+        biometricKeyLost = repository.isBiometricKeyLost()
         val enabled = repository.isAppLockEnabled().first()
+        appLockEnabled = enabled
         isLocked = enabled && hasPin
         lockoutUntilMillis = repository.getLockoutUntil()
         startLockoutTicker()
@@ -192,12 +202,14 @@ class AppLockViewModel @Inject constructor(
         }
     }
 
-    fun disableBiometric() {
-        viewModelScope.launch {
-            biometricEnabled = false
-            showBiometricButton = false
-            repository.setBiometricEnabled(false)
-            repository.setBiometricSecret(null, null)
+    fun disableBiometric(keyLost: Boolean = false) = viewModelScope.launch {
+        biometricEnabled = false
+        showBiometricButton = false
+        repository.setBiometricEnabled(false)
+        repository.setBiometricSecret(null, null)
+        if (keyLost) {
+            repository.setBiometricKeyLost(true)
+            biometricKeyLost = true
         }
     }
 

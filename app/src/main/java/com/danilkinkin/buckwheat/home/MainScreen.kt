@@ -125,11 +125,11 @@ fun MainScreen(
 
     LaunchedEffect(Unit) {
         spendsViewModel.lastRemovedBatch.collect { batch ->
-            if (batch.isNotEmpty()) {
-                spendsViewModel.lastRemovedBatch.value = emptyList()
+            if (batch != null) {
+                spendsViewModel.lastRemovedBatch.value = null
                 val removedBatch = batch
                 appViewModel.showSnackbar(
-                    message = context.getString(R.string.bulk_removed, removedBatch.size),
+                    message = context.getString(R.string.bulk_removed, removedBatch.entries.size),
                     actionLabel = snackBarAction,
                     duration = SnackbarDuration.Long,
                 ) { snackbarResult ->

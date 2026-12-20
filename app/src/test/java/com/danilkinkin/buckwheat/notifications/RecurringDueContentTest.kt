@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
+import com.danilkinkin.buckwheat.util.toDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -11,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.math.BigDecimal
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -83,5 +86,39 @@ class RecurringDueContentTest {
     @Test
     fun emptyListYieldsEmptyText() {
         assertEquals("", buildRecurringDueText(context, emptyList(), currency))
+    }
+
+    @Test
+    fun nonMonthlyCadenceIsLabelled() {
+        val templates = listOf(
+            RecurringTemplate(
+                amount = BigDecimal("700.00"),
+                comment = "Groceries",
+                dayOfMonth = 1,
+                cadence = RecurringCadence.Weekly.storageKey,
+            )
+        )
+
+        assertEquals(
+            "Groceries — ${format(BigDecimal("700.00"))} · Weekly",
+            buildRecurringDueText(context, templates, currency, LocalDate.of(2026, 12, 7)),
+        )
+    }
+
+    @Test
+    fun overdueTemplateShowsDaysLate() {
+        val templates = listOf(
+            RecurringTemplate(
+                amount = BigDecimal("5000.00"),
+                comment = "Rent",
+                dayOfMonth = 1,
+                nextPaymentDate = LocalDate.of(2026, 12, 1).toDate(),
+            )
+        )
+
+        assertEquals(
+            "Rent — ${format(BigDecimal("5000.00"))} · Overdue by 6 days",
+            buildRecurringDueText(context, templates, currency, LocalDate.of(2026, 12, 7)),
+        )
     }
 }

@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.danilkinkin.buckwheat.analytics.categoriesChart.baseColors
+import com.danilkinkin.buckwheat.analytics.categoriesChart.categoryColorPalette
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
@@ -45,15 +45,15 @@ import com.danilkinkin.buckwheat.data.categories.categoryKey
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.colorExpense
+import com.danilkinkin.buckwheat.ui.colorIncome
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
-import com.danilkinkin.buckwheat.util.harmonize
-import com.danilkinkin.buckwheat.util.harmonizeWithColor
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
-import com.danilkinkin.buckwheat.util.toPalette
 import java.math.BigDecimal
 import java.util.Date
 
@@ -67,35 +67,38 @@ internal fun categoryLabelFor(
 }
 
 @Composable
-internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalette =
-    timelinePaletteFor(categoryKey(transaction))
+internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalette {
+    val key = categoryKey(transaction)
+    val directionColor = when (transaction.type) {
+        TransactionType.INCOME -> colorIncome
+        TransactionType.SPENT -> colorExpense
+        else -> null
+    }
+    // Direction is the only signal when the transaction has no spend category; categorized
+    // spends keep their category hue on the timeline.
+    return if (directionColor != null && key == CategoryKey.BuiltIn(SpendCategory.OTHER)) {
+        categoryColorPalette(directionColor, isNightMode())
+    } else {
+        timelinePaletteFor(key)
+    }
+}
 
 @Composable
 internal fun timelinePaletteFor(key: CategoryKey): HarmonizedColorPalette {
-    val isNightMode = isNightMode()
-    val colors = baseColors.map {
-        toPalette(
-            color = harmonizeWithColor(
-                designColor = it,
-                sourceColor = MaterialTheme.colorScheme.primary,
-            ),
-        )
-    }
+    val darkTheme = isNightMode()
     return when (key) {
         is CategoryKey.BuiltIn -> if (key.category == SpendCategory.OTHER) {
-            toPalette(
-                color = harmonize(
-                    designColor = Color(0xFF222222),
-                    sourceColor = MaterialTheme.colorScheme.primary,
-                ),
-            ).copy(
-                main = if (isNightMode) Color(0xFFF0F0F0) else Color(0xFF222222),
-                onSurface = if (isNightMode) Color(0xFF1A1A1A) else Color(0xFFF4F4F4),
-            )
+            categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
         } else {
-            colors[key.category.ordinal % colors.size]
+            categoryColorPalette(
+                CategoryPalette.color(key.category.ordinal, darkTheme),
+                darkTheme,
+            )
         }
-        is CategoryKey.Custom -> colors[Math.floorMod(key.name.hashCode(), colors.size)]
+        is CategoryKey.Custom -> categoryColorPalette(
+            CategoryPalette.color(key.name.hashCode(), darkTheme),
+            darkTheme,
+        )
     }
 }
 

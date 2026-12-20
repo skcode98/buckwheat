@@ -14,6 +14,11 @@ data class SavedCategory(
     val name: String,
     @ColumnInfo(name = "emoji", defaultValue = "")
     val emoji: String = "",
+    // Built-in SpendCategory this saved category was derived from (empty for user-only
+    // categories). Renaming only changes `name`; the seed keyword list keeps resolving
+    // to this category through seedName.
+    @ColumnInfo(name = "seed_name", defaultValue = "")
+    val seedName: String = "",
 ) {
     @PrimaryKey(autoGenerate = true) var id: Int = 0
 }

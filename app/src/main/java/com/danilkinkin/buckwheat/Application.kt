@@ -63,6 +63,9 @@ class Application : Application(), Configuration.Provider {
 
         configScope.launch {
             spendsRepository.reconcileCounters()
+            // Tombstones past the undo window go away together with their bills and
+            // receipt files; the counters above already ignore them.
+            spendsRepository.purgeDeletedTransactions()
         }
 
         // Removes receipt files whose bill rows are gone (deleted bills, crashed

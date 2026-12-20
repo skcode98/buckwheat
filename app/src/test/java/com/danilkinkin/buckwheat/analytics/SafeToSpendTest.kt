@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.analytics
 
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
+import com.danilkinkin.buckwheat.util.toDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.math.BigDecimal
@@ -94,5 +96,19 @@ class SafeToSpendTest {
             LocalDate.of(2027, 1, 31),
             SafeToSpend.nextDueDate(template, LocalDate.of(2027, 1, 15)),
         )
+    }
+
+    @Test
+    fun weeklyCadenceCanOccurTwiceInTheHorizon() {
+        val today = LocalDate.of(2026, 12, 7)
+        val weekly = RecurringTemplate(
+            amount = BigDecimal("100"),
+            comment = "Weekly",
+            dayOfMonth = 7,
+            cadence = RecurringCadence.Weekly.storageKey,
+            anchorDate = today.toDate(),
+        )
+
+        assertAmount("200", SafeToSpend.upcomingRecurringTotal(listOf(weekly), today))
     }
 }

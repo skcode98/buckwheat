@@ -8,6 +8,9 @@ import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -20,11 +23,16 @@ class AccountBalancesTest {
         initial: String = "0",
         archived: Boolean = false,
         isDefault: Boolean = false,
+        type: AccountType = AccountType.CASH,
+        currency: String = "",
+        creditLimit: String = "0",
     ): Account =
         Account(
             name = "Acc$id",
-            type = AccountType.CASH,
+            type = type,
+            currencyCode = currency,
             initialBalance = BigDecimal(initial),
+            creditLimit = BigDecimal(creditLimit),
             archived = archived,
             isDefault = isDefault,
         ).also { it.id = id }
@@ -398,5 +406,162 @@ class AccountBalancesTest {
 
         assertAmount("0", balances[1])
         assertAmount("470", balances[2])
+    }
+
+    @Test
+    fun snapshotTieOnDateUsesHighestId() {
+        val date = Date(1_700_000_000_000L)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(account(1, "0")),
+            transactions = emptyList(),
+            snapshots = listOf(
+                snapshot(1, "70", date = date, id = 3),
+                snapshot(1, "40", date = date, id = 7),
+            ),
+        )
+
+        // Same timestamp: the DAO order (date DESC, id DESC) picks id 7.
+        assertAmount("40", balances[1])
+    }
+
+    @Test
+    fun transferAfterSnapshotCountsAgainstTheSnapshot() {
+        val snapshotDate = Date(1_700_000_000_000L)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(account(1, "0"), account(2, "0")),
+            transactions = listOf(
+                tx(
+                    TransactionType.TRANSFER, "100", accountId = 1, toAccountId = 2,
+                    date = Date(snapshotDate.time - 1000),
+                ),
+                tx(
+                    TransactionType.TRANSFER, "40", accountId = 1, toAccountId = 2,
+                    date = Date(snapshotDate.time + 1000),
+                ),
+            ),
+            snapshots = listOf(
+                snapshot(1, "500", date = snapshotDate),
+                snapshot(2, "200", date = snapshotDate),
+            ),
+        )
+
+        // The older transfer is inside both checkpoints; only the later one moves money.
+        assertAmount("460", balances[1])
+        assertAmount("240", balances[2])
+    }
+
+    // ── Credit cards ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun creditCardStateCountsNegativeBalanceAsOutstanding() {
+        val state = AccountBalances.creditCardState(BigDecimal("-1500"), BigDecimal("10000"))
+
+        assertAmount("1500", state.outstanding)
+        assertAmount("8500", state.available)
+        assertAmount("0.15", state.utilisation)
+        assertFalse(state.overpaid)
+    }
+
+    @Test
+    fun creditCardStateOverpaidCardExceedsLimit() {
+        val state = AccountBalances.creditCardState(BigDecimal("500"), BigDecimal("10000"))
+
+        assertAmount("0", state.outstanding)
+        assertAmount("10500", state.available)
+        assertAmount("0", state.utilisation)
+        assertTrue(state.overpaid)
+    }
+
+    @Test
+    fun creditCardStateWithoutLimitHasNoUtilisation() {
+        val state = AccountBalances.creditCardState(BigDecimal("-500"), BigDecimal.ZERO)
+
+        assertAmount("500", state.outstanding)
+        assertAmount("-500", state.available)
+        assertNull(state.utilisation)
+    }
+
+    @Test
+    fun creditCardStateOnlyForCardAccountsWithLimit() {
+        val card = account(1, type = AccountType.CARD, creditLimit = "5000")
+        val cash = account(2, type = AccountType.CASH)
+
+        assertNotNull(AccountBalances.creditCardState(card, BigDecimal("-1000")))
+        assertNull(AccountBalances.creditCardState(cash, BigDecimal("-1000")))
+        assertNull(
+            AccountBalances.creditCardState(
+                card.copy(creditLimit = BigDecimal.ZERO),
+                BigDecimal("-1000"),
+            ),
+        )
+    }
+
+    // ── Net worth ───────────────────────────────────────────────────────────────────
+
+    @Test
+    fun netWorthSplitsAssetsAndLiabilities() {
+        val accounts = listOf(
+            account(1, "1000"),
+            account(2, "500"),
+            account(3, type = AccountType.CARD, creditLimit = "5000"),
+        )
+        val balances = mapOf(
+            1L to BigDecimal("1500"),
+            2L to BigDecimal("-400"),
+            3L to BigDecimal("-1200"),
+        )
+
+        val worth = AccountBalances.netWorth(accounts, balances, "")
+
+        assertAmount("1500", worth.converted.assets)
+        assertAmount("1600", worth.converted.liabilities)
+        assertAmount("-100", worth.converted.net)
+        assertTrue(worth.excluded.isEmpty())
+    }
+
+    @Test
+    fun netWorthExcludesUnconvertedCurrencies() {
+        val accounts = listOf(
+            account(1, currency = "INR"),
+            account(2, currency = "USD"),
+            account(3, currency = "INR"),
+        )
+        val balances = mapOf(
+            1L to BigDecimal("1000"),
+            2L to BigDecimal("10"),
+            3L to BigDecimal("-250"),
+        )
+
+        val worth = AccountBalances.netWorth(accounts, balances, "INR")
+
+        assertAmount("1000", worth.converted.assets)
+        assertAmount("250", worth.converted.liabilities)
+        assertAmount("750", worth.converted.net)
+        assertEquals(1, worth.excluded.size)
+        assertEquals("USD", worth.excluded[0].currencyCode)
+        assertAmount("10", worth.excluded[0].net)
+    }
+
+    @Test
+    fun netWorthBlankCurrencyCountsAsDisplayCurrency() {
+        val accounts = listOf(account(1), account(2, currency = "INR"))
+        val balances = mapOf(1L to BigDecimal("100"), 2L to BigDecimal("50"))
+
+        val worth = AccountBalances.netWorth(accounts, balances, "INR")
+
+        assertAmount("150", worth.converted.net)
+        assertTrue(worth.excluded.isEmpty())
+    }
+
+    @Test
+    fun netWorthEmptyAccountsIsZero() {
+        val worth = AccountBalances.netWorth(emptyList(), emptyMap(), "INR")
+
+        assertAmount("0", worth.converted.assets)
+        assertAmount("0", worth.converted.liabilities)
+        assertAmount("0", worth.converted.net)
+        assertTrue(worth.excluded.isEmpty())
     }
 }

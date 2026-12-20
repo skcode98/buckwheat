@@ -128,4 +128,21 @@ class AppLockRepositoryTest {
         assertEquals(0L, repo.getLockoutUntil())
         assertEquals(0L, repo.getLastBackgroundTime())
     }
+
+    @Test
+    fun biometricKeyLost_roundTripAndClearsOnNewEnrollment() = runTest {
+        repo.setBiometricKeyLost(true)
+        assertTrue(repo.isBiometricKeyLost())
+
+        repo.setBiometricEnabled(true)
+
+        assertFalse(repo.isBiometricKeyLost())
+    }
+
+    @Test
+    fun clearAll_removesBiometricKeyLostNotice() = runTest {
+        repo.setBiometricKeyLost(true)
+        repo.clearAll()
+        assertFalse(repo.isBiometricKeyLost())
+    }
 }

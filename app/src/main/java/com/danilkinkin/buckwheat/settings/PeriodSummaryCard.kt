@@ -53,8 +53,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.BudgetLevelBadge
 import com.danilkinkin.buckwheat.analytics.dailySpendTotals
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.budget.budgetLevel
+import com.danilkinkin.buckwheat.data.budget.recommendedDailySpend
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -288,11 +291,15 @@ private fun SpentBanner(
                 Spacer(Modifier.height(4.dp))
                 if (hasBudget) {
                     val percent = summary.spentPercent?.let { "$it%" } ?: "-"
-                    Text(
-                        text = stringResource(R.string.period_summary_utilized, percent),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.period_summary_utilized, percent),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        BudgetLevelBadge(budgetLevel(summary.totalSpent, summary.budget))
+                    }
                 } else {
                     Text(
                         text = stringResource(R.string.period_summary_no_budget),
@@ -536,6 +543,21 @@ private fun MetricGrid(
                 },
                 icon = "📊",
             )
+        }
+        if (summary.budget > BigDecimal.ZERO) {
+            val totalDays = countDays(summary.endDate, summary.startDate).coerceAtLeast(1)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.period_summary_recommended_day),
+                    value = numberFormat(
+                        LocalContext.current,
+                        recommendedDailySpend(summary.budget, totalDays.toLong()),
+                        currency = currency,
+                    ),
+                    icon = "🎯",
+                )
+            }
         }
     }
 }

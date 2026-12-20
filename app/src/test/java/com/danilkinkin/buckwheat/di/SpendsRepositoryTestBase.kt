@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
 import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -50,12 +51,13 @@ abstract class SpendsRepositoryTestBase {
             FakeSavedCategoryDao(),
             budgetPeriodDao,
             currentDateUseCase,
-            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao)),
+            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao, db)),
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
             db,
             db.billDetailDao(),
+            BudgetAlertTracker(context, SettingsRepository(context)),
         )
     }
 

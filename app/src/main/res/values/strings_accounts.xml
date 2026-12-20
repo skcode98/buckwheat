@@ -24,4 +24,10 @@
     <string name="account_card_available">Available</string>
     <string name="account_card_used">Used %1$s of %2$s</string>
     <string name="account_look">Look</string>
+    <string name="account_card_available_of">%1$s available of %2$s</string>
+    <string name="account_card_overpaid">Overpaid - available credit exceeds the limit</string>
+    <string name="net_worth_title">Net worth</string>
+    <string name="net_worth_assets">Assets</string>
+    <string name="net_worth_liabilities">Liabilities</string>
+    <string name="net_worth_excluded_currency">Not converted: %1$s</string>
 </resources>

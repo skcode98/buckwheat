@@ -250,6 +250,7 @@ class AgentOrchestrator @Inject constructor(
                     question = LocalPromptPrivacy.question(question),
                     systemInstruction = systemInstruction,
                     maxOutputTokens = if (conversational) 96 else MAIN_MAX_OUTPUT_TOKENS,
+                    topK = if (conversational) DEFAULT_TOP_K else FACTUAL_TOP_K,
                 ).collect { chunk ->
                     modelText = chunk.full
                     // Stream only complete sentences that already pass the number guard;
@@ -294,7 +295,40 @@ class AgentOrchestrator @Inject constructor(
             emit(AgentEvent.Unavailable(UnavailableReason.MODEL_FAILED))
             return@flow
         }
-        val guarded = NumberGuard.guardOrNull(modelText, factSheet.facts, factSheet.chartSpec)
+        var guarded = NumberGuard.guardOrNull(modelText, factSheet.facts, factSheet.chartSpec)
+        if (guarded == null && !conversational) {
+            // One constrained retry before giving up: the fact sheet is already in the
+            // system prompt, so repeating it with an explicit "no new numbers" rule is
+            // cheaper than losing the answer. Not streamed - the user keeps the first
+            // attempt's safe prefix.
+            val retryText = try {
+                var collected = ""
+                withTimeoutOrNull(RETRY_TIMEOUT_MS) {
+                    engine.generate(
+                        expectedModelId = expectedModelId,
+                        question = LocalPromptPrivacy.question(question),
+                        systemInstruction = systemInstruction +
+                            "\nEvery number you write must appear verbatim in the facts above." +
+                            " Do not compute, round or invent numbers.",
+                        maxOutputTokens = MAIN_MAX_OUTPUT_TOKENS,
+                        temperature = 0.1,
+                        topK = FACTUAL_TOP_K,
+                    ).collect { chunk -> collected = chunk.full }
+                }
+                collected
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                ""
+            }
+            if (retryText.isNotBlank()) {
+                val retried = NumberGuard.guardOrNull(retryText, factSheet.facts, factSheet.chartSpec)
+                if (retried != null) {
+                    modelText = retryText
+                    guarded = retried
+                }
+            }
+        }
         if (guarded == null) {
             // Salvage the already-streamed, guard-passing prefix instead of making
             // the answer vanish after the user watched it type out.
@@ -463,6 +497,10 @@ class AgentOrchestrator @Inject constructor(
         const val MAIN_TIMEOUT_MS = 180_000L
         const val RETRY_TIMEOUT_MS = 90_000L
         const val CLASSIFY_TIMEOUT_MS = 60_000L
+        // Factual narration uses a tight nucleus; conversational replies keep the
+        // engine's wider default.
+        const val FACTUAL_TOP_K = 20
+        const val DEFAULT_TOP_K = 40
 
         // Intents the model classifier may return: read-only questions only. Write
         // actions (ADD_TRANSACTION/DELETE_LAST) and GENERAL are excluded — writes

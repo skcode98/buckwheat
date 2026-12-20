@@ -98,8 +98,8 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
             date = currentDateUseCase.value,
         )
         spendsRepository.addSpent(spend)
-        spendsRepository.removeSpent(spend)
-        spendsRepository.addSpent(spend)
+        val removed = spendsRepository.removeSpent(spend)!!
+        spendsRepository.undoRemove(removed)
         val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
 
         assert(spends.contains(spend))
@@ -122,14 +122,16 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         rewindTime(1)
         distributeBudget()
 
-        spendsRepository.removeSpent(spend)
-        spendsRepository.addSpent(spend)
+        val removed = spendsRepository.removeSpent(spend)!!
+        spendsRepository.undoRemove(removed)
         val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
 
         assert(spends.contains(spend))
         assert(spends.size == 1)
         assert(spendsRepository.getSpentFromDailyBudget().first() == 0.toBigDecimal().setScale(2))
-        assert(spendsRepository.nextDayBudget() == 110.toBigDecimal().setScale(2))
+        assert(spendsRepository.getSpent().first() == 10.toBigDecimal().setScale(2))
+        // Exact undo: the daily budget is the pre-removal value, not re-derived.
+        assert(spendsRepository.getDailyBudget().first() == 110.toBigDecimal().setScale(2))
     }
 
     // Change day of spent
@@ -220,5 +222,40 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
 
         assert(spendsRepository.getSpentFromDailyBudget().first() == 5.toBigDecimal().setScale(2))
         assert(spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }.size == 1)
+    }
+
+    // Undo restores the same uid and the counters captured at removal time, even when a
+    // day rollover (fold) ran in between - no re-derivation from dates.
+    @Test
+    fun undoRestoresUidAndExactCountersAcrossRollover() = runTest {
+        setBudget()
+
+        val spend = Transaction(
+            type = TransactionType.SPENT,
+            value = 10.toBigDecimal(),
+            date = currentDateUseCase.value,
+        )
+        spendsRepository.addSpent(spend)
+        val uid = spend.uid
+        val dailyBudgetBefore = spendsRepository.getDailyBudget().first()
+        val spentFromDailyBudgetBefore = spendsRepository.getSpentFromDailyBudget().first()
+        val spentBefore = spendsRepository.getSpent().first()
+
+        val removed = spendsRepository.removeSpent(spend)!!
+        assert(spendsRepository.getAllSpends().first().none { it.uid == uid })
+
+        rewindTime(1)
+        distributeBudget() // re-derives the daily budget for the rolled-over day
+        // The only spend was removed above, so there is nothing left to fold into
+        // `spent`; the rollover's observable effect here is the re-derived daily budget.
+        assert(spendsRepository.getDailyBudget().first() != dailyBudgetBefore)
+
+        spendsRepository.undoRemove(removed)
+
+        val restored = spendsRepository.getAllSpends().first().single()
+        assert(restored.uid == uid)
+        assert(spendsRepository.getDailyBudget().first() == dailyBudgetBefore)
+        assert(spendsRepository.getSpentFromDailyBudget().first() == spentFromDailyBudgetBefore)
+        assert(spendsRepository.getSpent().first() == spentBefore)
     }
 }

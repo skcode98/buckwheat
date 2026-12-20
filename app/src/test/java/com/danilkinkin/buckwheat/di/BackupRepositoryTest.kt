@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.danilkinkin.buckwheat.backup.parseBackupData
+import com.danilkinkin.buckwheat.backup.BACKUP_CHECKSUM_KEY
+import com.danilkinkin.buckwheat.backup.BACKUP_SCHEMA_VERSION_KEY
+import com.danilkinkin.buckwheat.backup.BackupParseResult
+import com.danilkinkin.buckwheat.backup.RestoreResult
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
 import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
@@ -69,6 +72,8 @@ class BackupRepositoryTest {
             accountDao = FakeAccountDao(),
             billDetailDao = database.billDetailDao(),
             billItemDao = database.billItemDao(),
+            merchantRuleDao = database.merchantRuleDao(),
+            categoryKeywordRuleDao = database.categoryKeywordRuleDao(),
         )
     }
 
@@ -137,7 +142,7 @@ class BackupRepositoryTest {
         context.settingsDataStore.edit { it.clear() }
 
         val restored = backupRepository.restoreBackup(json)
-        assertTrue(restored)
+        assertTrue(restored is RestoreResult.Success)
 
         val restoredTransactions = transactionDao.spends
         assertEquals(1, restoredTransactions.size)
@@ -163,21 +168,40 @@ class BackupRepositoryTest {
     }
 
     @Test
+    fun restoreRejectsNewerSchemaAndKeepsData() = runTest {
+        transactionDao.insert(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = BigDecimal("1.00"),
+                date = Date(0),
+                comment = "keep",
+            ).also { it.uid = 1 }
+        )
+        val root = org.json.JSONObject(backupRepository.exportBackup())
+        root.put(BACKUP_SCHEMA_VERSION_KEY, DB_VERSION + 1)
+        root.remove(BACKUP_CHECKSUM_KEY)
+
+        assertTrue(backupRepository.restoreBackup(root.toString()) is RestoreResult.Failure)
+        assertEquals(1, transactionDao.spends.size)
+    }
+
+    @Test
     fun restoreRejectsInvalidJson() = runTest {
-        assertFalse(backupRepository.restoreBackup("garbage"))
-        assertFalse(backupRepository.restoreBackup(""))
-        assertFalse(backupRepository.restoreBackup("{\"app\":\"other\",\"version\":1}"))
+        assertTrue(backupRepository.restoreBackup("garbage") is RestoreResult.Failure)
+        assertTrue(backupRepository.restoreBackup("") is RestoreResult.Failure)
+        assertTrue(
+            backupRepository.restoreBackup("{\"app\":\"other\",\"version\":1}")
+                is RestoreResult.Failure
+        )
     }
 
     @Test
     fun exportProducesParseableJson() = runTest {
         val json = backupRepository.exportBackup()
-        val parsed = parseBackupData(json)
+        val parsed = backupRepository.previewBackup(json) as BackupParseResult.Success
 
-        assertTrue(parsed != null)
-        parsed!!
-        assertTrue(parsed.transactions.isEmpty())
-        assertTrue(parsed.budgetPeriods.isEmpty())
+        assertTrue(parsed.data.transactions.isEmpty())
+        assertTrue(parsed.data.budgetPeriods.isEmpty())
     }
 
     @Test
@@ -236,7 +260,7 @@ class BackupRepositoryTest {
         database.billItemDao().deleteAll()
         database.billDetailDao().deleteAll()
 
-        assertTrue(backupRepository.restoreBackup(json))
+        assertTrue(backupRepository.restoreBackup(json) is RestoreResult.Success)
 
         val restoredDetails = database.billDetailDao().getAll()
         assertEquals(1, restoredDetails.size)
@@ -261,7 +285,7 @@ class BackupRepositoryTest {
         )
         val json = backupRepository.exportBackup()
 
-        assertFalse(backupRepository.restoreBackup(json))
+        assertTrue(backupRepository.restoreBackup(json) is RestoreResult.Failure)
         assertEquals(1, database.billDetailDao().getAll().size)
     }
 }

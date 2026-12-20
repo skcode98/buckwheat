@@ -4,6 +4,7 @@ import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -112,14 +113,89 @@ class FakeBudgetPeriodDao : BudgetPeriodDao {
         periods.removeIf { it.id == id }
     }
 
-    override suspend fun updateCategory(uid: Int, category: String?) {
+    override suspend fun updateCategory(uid: Int, category: String?, source: CategorySource?) {
         val index = archivedTransactions.indexOfFirst { it.uid == uid }
         if (index >= 0) {
-            archivedTransactions[index] = archivedTransactions[index].copy(category = category).also { it.uid = uid }
+            archivedTransactions[index] =
+                archivedTransactions[index].copy(category = category, categorySource = source)
+                    .also { it.uid = uid }
         }
     }
 
+    override suspend fun updateCategoryAndLock(
+        uid: Int,
+        category: String?,
+        locked: Boolean,
+        source: CategorySource?,
+    ): Int {
+        val index = archivedTransactions.indexOfFirst { it.uid == uid }
+        if (index < 0) return 0
+        archivedTransactions[index] = archivedTransactions[index]
+            .copy(category = category, categoryLocked = locked, categorySource = source)
+            .also { it.uid = uid }
+        return 1
+    }
+
+    override suspend fun getUnlockedForBackfill(): List<ArchivedTransaction> =
+        archivedTransactions.filter { !it.categoryLocked }
+
+    override suspend fun backfillCategory(
+        uids: List<Int>,
+        category: String,
+        source: CategorySource?,
+    ): Int {
+        var updated = 0
+        uids.forEach { uid ->
+            val index = archivedTransactions.indexOfFirst { it.uid == uid && !it.categoryLocked }
+            if (index >= 0) {
+                archivedTransactions[index] =
+                    archivedTransactions[index]
+                        .copy(category = category, categorySource = source)
+                        .also { it.uid = uid }
+                updated++
+            }
+        }
+        return updated
+    }
+
+    override suspend fun renameCategory(oldCategory: String, newCategory: String): Int {
+        var updated = 0
+        archivedTransactions.forEachIndexed { index, row ->
+            if (row.category == oldCategory) {
+                archivedTransactions[index] =
+                    row.copy(category = newCategory).also { it.uid = row.uid }
+                updated++
+            }
+        }
+        return updated
+    }
+
+    override suspend fun countByCategory(category: String): Int =
+        archivedTransactions.count { it.category == category }
+
     override suspend fun insertArchivedTransactions(transactions: List<ArchivedTransaction>) {
         archivedTransactions.addAll(transactions)
+    }
+
+    override suspend fun updateScope(
+        id: Int,
+        periodType: String,
+        trackType: String,
+        budgetType: String,
+        accountIds: String,
+        paused: Boolean,
+    ) {
+        val index = periods.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            periods[index] = periods[index]
+                .copy(
+                    periodType = periodType,
+                    trackType = trackType,
+                    budgetType = budgetType,
+                    accountIds = accountIds,
+                    paused = paused,
+                )
+                .also { it.id = id }
+        }
     }
 }

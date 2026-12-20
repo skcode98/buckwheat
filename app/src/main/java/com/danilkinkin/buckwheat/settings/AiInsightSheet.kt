@@ -68,13 +68,15 @@ fun AiInsightSheet(
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val state by aiInsightViewModel.state.collectAsStateWithLifecycle()
     val currentState = state
+    val selectedPeriodId by aiInsightViewModel.selectedPeriodId.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
         16.dp,
     )
 
-    LaunchedEffect(Unit) {
+    // Regenerate when the shared month switcher changes the selected period.
+    LaunchedEffect(selectedPeriodId) {
         if (aiInsightViewModel.state.value == AiInsightUiState.Idle) {
             aiInsightViewModel.generate()
         }

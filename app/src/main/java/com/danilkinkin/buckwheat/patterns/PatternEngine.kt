@@ -1088,27 +1088,28 @@ private fun majoritySpelling(raws: List<String>): String =
 
 // --- Recurring template forecast -----------------------------------------------
 
-// Computes upcoming payments (next 3 occurrences based on day_of_month) and annual projection
-// for each enabled recurring template.
+// Computes upcoming payments (next 3 occurrences for the template's cadence) and the
+// annual projection from its monthly equivalent, so a yearly plan is not undercounted
+// as one month's amount.
 fun recurringTemplateForecasts(
     templates: List<PatternRecurringTemplate>,
     today: LocalDate,
 ): List<RecurringForecast> {
     return templates
-        .filter { it.enabled && it.amount > BigDecimal.ZERO && it.dayOfMonth in 1..31 }
+        .filter { it.enabled && it.amount > BigDecimal.ZERO }
         .map { template ->
-            val upcoming = generateSequence(today) { it.plusMonths(1) }
-                .drop(1)
-                .take(3)
-                .map { nextMonth: LocalDate ->
-                    val yearMonth = YearMonth.from(nextMonth)
-                    val maxDay = yearMonth.lengthOfMonth()
-                    val day = template.dayOfMonth.coerceAtMost(maxDay)
-                    yearMonth.atDay(day)
+            val anchor = template.nextPaymentDate
+                ?: today.withDayOfMonth(template.dayOfMonth.coerceIn(1, today.lengthOfMonth()))
+            val upcoming = buildList {
+                var due = template.cadence.dueOnOrAfter(anchor, today)
+                repeat(3) {
+                    add(due)
+                    due = template.cadence.nextOccurrence(anchor, due)
                 }
-                .toList()
-            val monthly = template.amount
-            val annual = monthly.multiply(BigDecimal(12)).setScale(2, RoundingMode.HALF_UP)
+            }
+            val annual = template.monthlyEquivalent
+                .multiply(BigDecimal(12))
+                .setScale(2, RoundingMode.HALF_UP)
             RecurringForecast(
                 template = template,
                 upcomingPayments = upcoming,

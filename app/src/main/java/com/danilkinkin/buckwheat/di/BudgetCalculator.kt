@@ -3,6 +3,8 @@ package com.danilkinkin.buckwheat.di
 import android.content.Context
 import android.util.Log
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.daysLeftInclusive
+import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -46,6 +48,11 @@ class BudgetCalculator @Inject constructor(
         it[lastChangeDailyBudgetDateStoreKey]?.let { value -> Date(value) }
     }
 
+    // Inclusive calendar days left, DST-safe (the old countDays derived days from epoch
+    // millis and could shave one across a 23-hour DST day).
+    private fun daysLeft(finish: Date): Long =
+        daysLeftInclusive(getCurrentDateUseCase().toLocalDate(), finish.toLocalDate())
+
     suspend fun whatBudgetForDay(
         excludeCurrentDay: Boolean = false,
         applyTodaySpends: Boolean = false,
@@ -59,7 +66,7 @@ class BudgetCalculator @Inject constructor(
             getFinishPeriodDate().first() ?: return BigDecimal.ZERO
 
         val restDays =
-            com.danilkinkin.buckwheat.util.countDays(finishPeriodDate, getCurrentDateUseCase()) - if (excludeCurrentDay) 1 else 0
+            daysLeft(finishPeriodDate) - if (excludeCurrentDay) 1 else 0
         var restBudget = budget - spent
 
         restBudget -= notCommittedSpent
@@ -118,10 +125,10 @@ class BudgetCalculator @Inject constructor(
             getLastChangeDailyBudgetDate().first() ?: getStartPeriodDate().first() ?: getCurrentDateUseCase()
 
 
-        val restDays = com.danilkinkin.buckwheat.util.countDays(finishPeriodDate, getCurrentDateUseCase()).coerceAtLeast(0)
-        val skippedDays = com.danilkinkin.buckwheat.util.countDays(
-            Date(min(getCurrentDateUseCase().time, finishPeriodDate.time)),
-            lastChangeDailyBudgetDate
+        val restDays = daysLeft(finishPeriodDate).coerceAtLeast(0)
+        val skippedDays = daysLeftInclusive(
+            lastChangeDailyBudgetDate.toLocalDate(),
+            Date(min(getCurrentDateUseCase().time, finishPeriodDate.time)).toLocalDate(),
         ).coerceAtLeast(0) - 1
 
         var restBudget = budget - spent
@@ -129,7 +136,7 @@ class BudgetCalculator @Inject constructor(
         // Cap skippedDays at restDays to prevent negative "not spent" when skippedDays > restDays
         val effectiveSkippedDays = minOf(skippedDays, restDays)
 
-        val howMuchNotSpent = if (restDays == 0) {
+        val howMuchNotSpent = if (restDays == 0L) {
             restBudget - spentFromDailyBudget
         } else if (excludeSkippedPart) {
             restBudget
@@ -184,10 +191,10 @@ class BudgetCalculator @Inject constructor(
             getLastChangeDailyBudgetDate().first() ?: getStartPeriodDate().first() ?: getCurrentDateUseCase()
 
 
-        val restDays = com.danilkinkin.buckwheat.util.countDays(finishPeriodDate, getCurrentDateUseCase()).coerceAtLeast(0)
-        val skippedDays = com.danilkinkin.buckwheat.util.countDays(
-            Date(min(getCurrentDateUseCase().time, finishPeriodDate.time)),
-            lastChangeDailyBudgetDate
+        val restDays = daysLeft(finishPeriodDate).coerceAtLeast(0)
+        val skippedDays = daysLeftInclusive(
+            lastChangeDailyBudgetDate.toLocalDate(),
+            Date(min(getCurrentDateUseCase().time, finishPeriodDate.time)).toLocalDate(),
         ).coerceAtLeast(0) - 1
 
         var restBudget = budget - spent
@@ -195,7 +202,7 @@ class BudgetCalculator @Inject constructor(
         // Cap skippedDays at restDays to prevent negative daily budget when skippedDays > restDays
         val effectiveSkippedDays = minOf(skippedDays, restDays)
 
-        val nextDailyBudget = if (restDays == 0) {
+        val nextDailyBudget = if (restDays == 0L) {
             restBudget - spentFromDailyBudget
         } else if (excludeSkippedPart) {
             restBudget
@@ -244,17 +251,17 @@ class BudgetCalculator @Inject constructor(
             getLastChangeDailyBudgetDate().first() ?: getStartPeriodDate().first() ?: getCurrentDateUseCase() ?: getCurrentDateUseCase()
 
 
-        val restDays = com.danilkinkin.buckwheat.util.countDays(finishPeriodDate, getCurrentDateUseCase()).coerceAtLeast(0)
-        val skippedDays = com.danilkinkin.buckwheat.util.countDays(
-            Date(min(getCurrentDateUseCase().time, finishPeriodDate.time)),
-            lastChangeDailyBudgetDate
+        val restDays = daysLeft(finishPeriodDate).coerceAtLeast(0)
+        val skippedDays = daysLeftInclusive(
+            lastChangeDailyBudgetDate.toLocalDate(),
+            Date(min(getCurrentDateUseCase().time, finishPeriodDate.time)).toLocalDate(),
         ).coerceAtLeast(0) - 1
         val restBudget = budget - spent
 
         // Cap skippedDays at restDays to prevent negative saved when skippedDays > restDays
         val effectiveSkippedDays = minOf(skippedDays, restDays)
 
-        val howMuchSaved = if (restDays == 0) {
+        val howMuchSaved = if (restDays == 0L) {
             restBudget - spentFromDailyBudget
         } else {
             restBudget

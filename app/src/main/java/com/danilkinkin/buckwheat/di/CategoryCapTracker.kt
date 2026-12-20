@@ -30,7 +30,13 @@ class CategoryCapTracker @Inject constructor(
 ) {
     private val notificationMutex = Mutex()
 
-    suspend fun checkCategoryCapAlert(newTransaction: Transaction) {
+    suspend fun checkCategoryCapAlert(
+        newTransaction: Transaction,
+        notify: suspend (CategoryKey, Int, BigDecimal, BigDecimal, ExtendCurrency) -> Unit =
+            { key, bucket, progress, cap, currency ->
+                CategoryCapNotifier.notify(context, key, bucket, progress, cap, currency)
+            },
+    ) {
         notificationMutex.withLock {
             if (newTransaction.type != TransactionType.SPENT) return
             val prefs = context.budgetDataStore.data.first()
@@ -52,8 +58,10 @@ class CategoryCapTracker @Inject constructor(
 
             val currency = prefs[currencyStoreKey]?.let { ExtendCurrency.getInstance(it) }
                 ?: ExtendCurrency.none()
-            CategoryCapNotifier.notify(context, key, newlyReached, total, cap, currency)
+            // Record first, notify second: a crash between the two must never re-post the
+            // same crossing on the next check.
             settingsRepository.setCategoryCapNotified(notified + (categoryName to newlyReached))
+            notify(key, newlyReached, total, cap, currency)
         }
     }
 

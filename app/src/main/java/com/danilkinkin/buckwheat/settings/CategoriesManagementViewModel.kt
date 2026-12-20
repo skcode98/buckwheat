@@ -3,14 +3,21 @@ package com.danilkinkin.buckwheat.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import com.danilkinkin.buckwheat.data.dao.CategoryKeywordRuleDao
+import com.danilkinkin.buckwheat.data.dao.MerchantRuleDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
+import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
+import com.danilkinkin.buckwheat.di.CategoryMaintenanceResult
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -25,10 +32,28 @@ data class CategoryItem(
     val emoji: String = "",
 )
 
+// Rename confirmation payload: the affected-row counts are loaded before the dialog so
+// the user sees exactly what the rename-all will touch.
+data class CategoryRenameRequest(
+    val categoryId: Int,
+    val oldName: String,
+    val newName: String,
+    val emoji: String,
+    val usage: CategoryMaintenanceResult,
+)
+
+// Delete confirmation payload, same idea: counts are loaded before the dialog.
+data class CategoryDeleteRequest(
+    val item: CategoryItem,
+    val usage: CategoryMaintenanceResult,
+)
+
 @HiltViewModel
 class CategoriesManagementViewModel @Inject constructor(
     private val savedCategoryDao: SavedCategoryDao,
     private val spendsRepository: SpendsRepository,
+    private val merchantRuleDao: MerchantRuleDao,
+    private val categoryKeywordRuleDao: CategoryKeywordRuleDao,
 ) : ViewModel() {
     // Built-in categories always first, then saved custom ones, then transaction-only
     // categories that were deleted from the saved list.
@@ -38,6 +63,18 @@ class CategoriesManagementViewModel @Inject constructor(
     ) { transactionCategories, savedCategories ->
         mergeCategories(transactionCategories, savedCategories)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val merchantRules: StateFlow<List<MerchantRule>> = merchantRuleDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val keywordRules: StateFlow<List<CategoryKeywordRule>> = categoryKeywordRuleDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _pendingRename = MutableStateFlow<CategoryRenameRequest?>(null)
+    val pendingRename: StateFlow<CategoryRenameRequest?> = _pendingRename.asStateFlow()
+
+    private val _pendingDelete = MutableStateFlow<CategoryDeleteRequest?>(null)
+    val pendingDelete: StateFlow<CategoryDeleteRequest?> = _pendingDelete.asStateFlow()
 
     fun addCategory(name: String, emoji: String = "") {
         val trimmed = name.trim()
@@ -49,24 +86,124 @@ class CategoriesManagementViewModel @Inject constructor(
         }
     }
 
-    fun updateCategory(id: Int, name: String, emoji: String = "") {
+    // Rename is a rename-all: it previews the affected transactions/archived rows/rules
+    // and only runs after the user confirms.
+    fun requestRename(id: Int, name: String, emoji: String = "") {
         val trimmed = name.trim()
         if (trimmed.isBlank() || SpendCategory.fromStored(trimmed) != null) return
         viewModelScope.launch {
+            val saved = savedCategoryDao.getById(id) ?: return@launch
+            if (saved.name == trimmed && saved.emoji == emoji) return@launch
             val other = savedCategoryDao.getByName(trimmed)
-            // Don't rename onto an existing category's name
-            if (other == null || other.id == id) {
-                savedCategoryDao.update(
-                    SavedCategory(name = trimmed, emoji = emoji).also { it.id = id }
+            if (other != null && other.id != id) return@launch
+            _pendingRename.value = CategoryRenameRequest(
+                categoryId = id,
+                oldName = saved.name,
+                newName = trimmed,
+                emoji = emoji,
+                usage = spendsRepository.categoryUsage(saved.name),
+            )
+        }
+    }
+
+    fun confirmRename() {
+        val request = _pendingRename.value ?: return
+        _pendingRename.value = null
+        viewModelScope.launch {
+            spendsRepository.renameCategoryEverywhere(
+                request.categoryId,
+                request.newName,
+                request.emoji,
+            )
+        }
+    }
+
+    fun cancelRename() {
+        _pendingRename.value = null
+    }
+
+    fun requestDelete(item: CategoryItem) {
+        if (item.id == null) return
+        viewModelScope.launch {
+            _pendingDelete.value = CategoryDeleteRequest(
+                item = item,
+                usage = spendsRepository.categoryUsage(item.name),
+            )
+        }
+    }
+
+    fun cancelDelete() {
+        _pendingDelete.value = null
+    }
+
+    // History is kept: rows move to Other (or the picked target) and the category's
+    // merchant/keyword rules and cap are removed.
+    fun confirmDelete(rehomeTo: String = SpendCategory.OTHER.name) {
+        val request = _pendingDelete.value ?: return
+        _pendingDelete.value = null
+        val id = request.item.id ?: return
+        viewModelScope.launch {
+            spendsRepository.deleteCategoryEverywhere(id, rehomeTo)
+        }
+    }
+
+    // ---- keyword rules ----
+
+    fun addKeyword(
+        category: String,
+        keyword: String,
+        kind: CategoryKeywordKind = CategoryKeywordKind.INCLUDE,
+    ) {
+        val trimmed = keyword.trim().lowercase()
+        if (category.isBlank() || trimmed.isBlank()) return
+        viewModelScope.launch {
+            val existing = categoryKeywordRuleDao.getForCategory(category)
+            if (existing.any { it.keyword == trimmed && it.kind == kind.name }) return@launch
+            categoryKeywordRuleDao.insert(
+                CategoryKeywordRule(
+                    category = category,
+                    keyword = trimmed,
+                    kind = kind.name,
+                    position = (existing.maxOfOrNull { it.position } ?: -1) + 1,
+                    createdAt = System.currentTimeMillis(),
                 )
+            )
+        }
+    }
+
+    fun deleteKeyword(id: Long) {
+        viewModelScope.launch { categoryKeywordRuleDao.deleteById(id) }
+    }
+
+    fun toggleKeywordKind(rule: CategoryKeywordRule) {
+        val next = if (rule.kindType == CategoryKeywordKind.INCLUDE) {
+            CategoryKeywordKind.EXCLUDE
+        } else {
+            CategoryKeywordKind.INCLUDE
+        }
+        viewModelScope.launch { categoryKeywordRuleDao.updateKind(rule.id, next.name) }
+    }
+
+    // Moves one keyword rule one slot up/down and reindexes the whole category so equal
+    // legacy positions can never make the order ambiguous again.
+    fun moveKeyword(rule: CategoryKeywordRule, up: Boolean) {
+        viewModelScope.launch {
+            val rows = categoryKeywordRuleDao.getForCategory(rule.category).toMutableList()
+            val index = rows.indexOfFirst { it.id == rule.id }
+            val target = if (up) index - 1 else index + 1
+            if (index < 0 || target !in rows.indices) return@launch
+            val moved = rows.removeAt(index)
+            rows.add(target, moved)
+            rows.forEachIndexed { position, row ->
+                categoryKeywordRuleDao.updatePosition(row.id, position)
             }
         }
     }
 
-    fun deleteCategory(id: Int) {
-        viewModelScope.launch {
-            savedCategoryDao.deleteById(id)
-        }
+    // ---- merchant rules ----
+
+    fun deleteMerchantRule(id: Long) {
+        viewModelScope.launch { merchantRuleDao.deleteById(id) }
     }
 
     private fun mergeCategories(

@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryState
+import com.danilkinkin.buckwheat.data.db.RecoveringOpenHelperFactory
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,6 +17,8 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+    internal const val DATABASE_NAME = "buckwheat-db"
+
     // Fresh installs are created directly at the latest schema version, so no migration
     // runs and the default account would never be seeded (upgrades get it from
     // AutoMigration19to20). Seed "Cash" on create.
@@ -33,8 +38,18 @@ object AppModule {
     ): DatabaseModule = Room.databaseBuilder(
         app.applicationContext,
         DatabaseModule::class.java,
-        "buckwheat-db",
+        DATABASE_NAME,
     )
+        // A corrupted or unreadable file is renamed aside (never deleted) and a fresh DB
+        // is opened; the UI offers a backup restore. Missing/broken migrations still fail
+        // loudly so real bugs are not hidden.
+        .openHelperFactory(
+            RecoveringOpenHelperFactory(
+                delegateFactory = FrameworkSQLiteOpenHelperFactory(),
+                databaseFile = app.getDatabasePath(DATABASE_NAME),
+                onFailure = DatabaseRecoveryState::report,
+            )
+        )
         // No fallbackToDestructiveMigration: manual (4->16, 18->19) + auto (1->4, 7->8, 16->18)
         // migrations cover every version step, so a mismatch must fail loudly instead
         // of silently wiping user data.
@@ -49,6 +64,18 @@ object AppModule {
     @Singleton
     @Provides
     fun provideSavedTagDao(db: DatabaseModule) = db.savedTagDao()
+
+    @Singleton
+    @Provides
+    fun provideRuleDao(db: DatabaseModule) = db.ruleDao()
+
+    @Singleton
+    @Provides
+    fun provideMerchantRuleDao(db: DatabaseModule) = db.merchantRuleDao()
+
+    @Singleton
+    @Provides
+    fun provideCategoryKeywordRuleDao(db: DatabaseModule) = db.categoryKeywordRuleDao()
 
     @Singleton
     @Provides
@@ -81,6 +108,10 @@ object AppModule {
     @Singleton
     @Provides
     fun providePendingCaptureDao(db: DatabaseModule) = db.pendingCaptureDao()
+
+    @Singleton
+    @Provides
+    fun provideCaptureRejectionDao(db: DatabaseModule) = db.captureRejectionDao()
 
     @Singleton
     @Provides

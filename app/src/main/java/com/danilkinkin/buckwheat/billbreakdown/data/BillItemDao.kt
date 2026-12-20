@@ -48,6 +48,12 @@ interface BillItemDao {
     @Query("UPDATE bill_items SET category = :category WHERE id = :itemId")
     suspend fun setCategory(itemId: Long, category: String?)
 
+    @Query("UPDATE bill_items SET category = :newCategory WHERE category = :oldCategory")
+    suspend fun renameCategory(oldCategory: String, newCategory: String): Int
+
+    @Query("SELECT COUNT(*) FROM bill_items WHERE category = :category")
+    suspend fun countByCategory(category: String): Int
+
     @Query("SELECT * FROM bill_items WHERE bill_detail_id = :billId ORDER BY position")
     fun itemsFor(billId: Long): Flow<List<BillItem>>
 

@@ -73,6 +73,8 @@ class MoneyNotificationListenerService : NotificationListenerService() {
                 title = title,
                 texts = candidates,
                 detectedAtEpochMillis = posted.postTime.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                // Opaque platform key: only stored on metadata-only rejection rows.
+                notificationKey = posted.key,
             )
         }
     }

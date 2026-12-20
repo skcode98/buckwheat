@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,9 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplateState
+import com.danilkinkin.buckwheat.data.entities.resolvedNextPaymentDate
+import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
 import com.danilkinkin.buckwheat.parser.StatementParser
@@ -77,6 +81,8 @@ import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 const val RECURRING_PAYMENTS_SHEET = "recurringPayments"
 
@@ -105,6 +111,7 @@ fun RecurringPaymentsSheet(
     var amountText by remember { mutableStateOf(suggestedAmount?.toPlainString() ?: "") }
     var commentText by remember { mutableStateOf(suggestedComment ?: "") }
     var dayText by remember { mutableStateOf(suggestedDay?.toString() ?: "") }
+    var createCadence by remember { mutableStateOf<RecurringCadence>(RecurringCadence.Monthly) }
     var editingTemplate by remember { mutableStateOf<RecurringTemplate?>(null) }
     var editAmountText by remember { mutableStateOf("") }
     var editCommentText by remember { mutableStateOf("") }
@@ -112,12 +119,18 @@ fun RecurringPaymentsSheet(
 
     fun submitTemplate() {
         val amount = StatementParser.parseStatementAmount(amountText)?.abs()
-        val day = dayText.toIntOrNull()
+        // Day-of-month only matters for monthly; other cadences anchor on today.
+        val day = if (createCadence is RecurringCadence.Monthly) {
+            dayText.toIntOrNull()
+        } else {
+            LocalDate.now().dayOfMonth
+        }
         if (amount != null && day != null && commentText.isNotBlank()) {
-            viewModel.addTemplate(amount, commentText, day)
+            viewModel.addTemplate(amount, commentText, day, createCadence)
             amountText = ""
             commentText = ""
             dayText = ""
+            createCadence = RecurringCadence.Monthly
             showCreateForm = false
         }
     }
@@ -229,23 +242,45 @@ fun RecurringPaymentsSheet(
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                     )
                                     Text(
-                                        text = stringResource(
-                                            R.string.recurring_suggestion_occurrences,
-                                            suggestion.occurrences,
-                                        ) + " · " + stringResource(
-                                            R.string.recurring_suggestion_day,
-                                            suggestion.dayOfMonth,
-                                        ),
+                                        text = listOfNotNull(
+                                            stringResource(
+                                                R.string.recurring_suggestion_occurrences,
+                                                suggestion.occurrences,
+                                            ),
+                                            cadenceLabel(suggestion.cadence),
+                                            suggestion.dayOfMonth?.let {
+                                                stringResource(R.string.recurring_suggestion_day, it)
+                                            },
+                                        ).joinToString(" · "),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                    )
+                                    Text(
+                                        text = listOfNotNull(
+                                            stringResource(
+                                                R.string.recurring_monthly_cost,
+                                                numberFormat(context, suggestion.monthlyCost, currency),
+                                            ),
+                                            stringResource(R.string.recurring_suggestion_overdue)
+                                                .takeIf { suggestion.isOverdue },
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (suggestion.isOverdue) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                        },
                                     )
                                 }
                                 TextButton(
                                     onClick = {
                                         viewModel.addTemplate(
-                                            suggestion.amount,
-                                            suggestion.comment,
-                                            suggestion.dayOfMonth,
+                                            amount = suggestion.amount,
+                                            comment = suggestion.comment,
+                                            dayOfMonth = suggestion.dayOfMonth
+                                                ?: suggestion.nextDate.dayOfMonth,
+                                            cadence = suggestion.cadence,
+                                            anchorDate = suggestion.nextDate,
                                         )
                                     },
                                 ) {
@@ -366,15 +401,18 @@ fun RecurringPaymentsSheet(
                             amountText = amountText,
                             commentText = commentText,
                             dayText = dayText,
+                            cadence = createCadence,
                             onAmountChange = { amountText = it },
                             onCommentChange = { commentText = it },
                             onDayChange = { dayText = it.filter { c -> c.isDigit() }.take(2) },
+                            onCadenceChange = { createCadence = it },
                             onSubmit = { submitTemplate() },
                             onCancel = {
                                 showCreateForm = false
                                 amountText = ""
                                 commentText = ""
                                 dayText = ""
+                                createCadence = RecurringCadence.Monthly
                             },
                         )
                     }
@@ -459,6 +497,11 @@ private fun RecurringPaymentCard(
 ) {
     val context = LocalContext.current
     val alpha = if (template.enabled) 1f else 0.5f
+    val today = LocalDate.now()
+    val cadence = template.cadenceSpec
+    val nextDate = template.resolvedNextPaymentDate(today)
+    val overdue = nextDate.isBefore(today)
+    val monthlyCost = cadence.monthlyEquivalent(template.amount)
 
     Card(
         modifier = Modifier
@@ -508,10 +551,38 @@ private fun RecurringPaymentCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = nextChargeText(context, template.dayOfMonth),
+                    text = listOfNotNull(
+                        cadenceLabel(cadence),
+                        if (cadence !is RecurringCadence.Monthly) {
+                            stringResource(
+                                R.string.recurring_monthly_cost,
+                                numberFormat(context, monthlyCost, currency),
+                            )
+                        } else {
+                            null
+                        },
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = nextChargeText(context, nextDate, today),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (overdue) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    },
+                )
+                if (template.state == RecurringTemplateState.HIDDEN) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.recurring_state_hidden),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
 
             Spacer(Modifier.width(8.dp))
@@ -536,9 +607,11 @@ private fun CreatePaymentCard(
     amountText: String,
     commentText: String,
     dayText: String,
+    cadence: RecurringCadence,
     onAmountChange: (String) -> Unit,
     onCommentChange: (String) -> Unit,
     onDayChange: (String) -> Unit,
+    onCadenceChange: (RecurringCadence) -> Unit,
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -568,19 +641,23 @@ private fun CreatePaymentCard(
                         imeAction = ImeAction.Next,
                     ),
                 )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.large,
-                    value = dayText,
-                    onValueChange = onDayChange,
-                    modifier = Modifier.width(72.dp),
-                    placeholder = { Text(stringResource(R.string.recurring_day_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next,
-                    ),
-                )
+                if (cadence is RecurringCadence.Monthly) {
+                    OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
+                        value = dayText,
+                        onValueChange = onDayChange,
+                        modifier = Modifier.width(72.dp),
+                        placeholder = { Text(stringResource(R.string.recurring_day_hint)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next,
+                        ),
+                    )
+                }
             }
+            Spacer(Modifier.height(8.dp))
+            CadenceChipRow(cadence = cadence, onCadenceChange = onCadenceChange)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 shape = MaterialTheme.shapes.large,
@@ -609,21 +686,56 @@ private fun CreatePaymentCard(
     }
 }
 
-private fun nextChargeText(context: android.content.Context, dayOfMonth: Int): String {
-    val now = java.util.Calendar.getInstance()
-    val today = now.get(java.util.Calendar.DAY_OF_MONTH)
-    val target = dayOfMonth.coerceAtMost(now.getActualMaximum(java.util.Calendar.DAY_OF_MONTH))
+private fun nextChargeText(
+    context: android.content.Context,
+    nextDate: LocalDate,
+    today: LocalDate,
+): String {
+    val days = ChronoUnit.DAYS.between(today, nextDate)
 
     return when {
-        today == target -> context.getString(R.string.recurring_next_charge_today)
-        today < target -> context.getString(R.string.recurring_next_charge_days, target - today)
-        else -> {
-            val nextMonth = java.util.Calendar.getInstance().apply {
-                add(java.util.Calendar.MONTH, 1)
-            }
-            val maxNext = nextMonth.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
-            val nextTarget = dayOfMonth.coerceAtMost(maxNext)
-            context.getString(R.string.recurring_next_charge_days, nextTarget + (now.getActualMaximum(java.util.Calendar.DAY_OF_MONTH) - today))
+        days < 0 -> context.getString(R.string.recurring_next_charge_overdue, (-days).toInt())
+        days == 0L -> context.getString(R.string.recurring_next_charge_today)
+        days < 31 -> context.getString(R.string.recurring_next_charge_days, days.toInt())
+        else -> context.getString(R.string.recurring_next_charge_months, (days / 30).toInt())
+    }
+}
+
+@Composable
+private fun cadenceLabel(cadence: RecurringCadence): String = when (cadence) {
+    is RecurringCadence.Weekly -> stringResource(R.string.recurring_cadence_weekly)
+    is RecurringCadence.Monthly -> stringResource(R.string.recurring_cadence_monthly)
+    is RecurringCadence.Quarterly -> stringResource(R.string.recurring_cadence_quarterly)
+    is RecurringCadence.SemiAnnual -> stringResource(R.string.recurring_cadence_semi_annual)
+    is RecurringCadence.Annual -> stringResource(R.string.recurring_cadence_annual)
+    is RecurringCadence.Custom -> stringResource(R.string.recurring_cadence_custom, cadence.days)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CadenceChipRow(
+    cadence: RecurringCadence,
+    onCadenceChange: (RecurringCadence) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RecurringCadence.standard.forEach { option ->
+            FilterChip(
+                selected = option == cadence,
+                onClick = { onCadenceChange(option) },
+                label = {
+                    Text(
+                        text = cadenceLabel(option),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
         }
     }
 }

@@ -38,7 +38,6 @@ import com.danilkinkin.buckwheat.analytics.categoriesChart.CapProgressBar
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.entities.Account
-import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.featureCardShape
@@ -143,11 +142,13 @@ fun AccountDetailSheet(
                     }
                 }
 
-                if (account.type == AccountType.CARD && account.creditLimit.signum() > 0) {
-                    val cardBalance = balances[account.id] ?: BigDecimal.ZERO
-                    val available = account.creditLimit + cardBalance
-                    val used = (account.creditLimit - available).coerceAtLeast(BigDecimal.ZERO)
-                    val percent = (used / account.creditLimit * BigDecimal(100))
+                val cardState = AccountBalances.creditCardState(
+                    account,
+                    balances[account.id] ?: account.initialBalance,
+                )
+                if (cardState != null) {
+                    val percent = (cardState.utilisation ?: BigDecimal.ZERO)
+                        .multiply(BigDecimal(100))
                         .setScale(0, java.math.RoundingMode.HALF_UP)
                     Text(
                         text = stringResource(R.string.account_card_utilisation),
@@ -161,7 +162,7 @@ fun AccountDetailSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.account_card_available) + " " +
-                                available.setScale(2).toPlainString(),
+                                cardState.available.setScale(2).toPlainString(),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -177,20 +178,28 @@ fun AccountDetailSheet(
                         )
                     }
                     CapProgressBar(
-                        progress = used,
+                        progress = cardState.outstanding,
                         cap = account.creditLimit,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     )
                     Text(
                         text = stringResource(
                             R.string.account_card_used,
-                            used.setScale(2).toPlainString(),
+                            cardState.outstanding.setScale(2).toPlainString(),
                             account.creditLimit.setScale(2).toPlainString(),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
+                    if (cardState.overpaid) {
+                        Text(
+                            text = stringResource(R.string.account_card_overpaid),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
 
                 val monthIn = remember(accountRows) { AccountActivity.thisMonth(accountRows).filter { AccountActivity.effectFor(it, account.id, defaultAccountId) > BigDecimal.ZERO }.sumOf { AccountActivity.effectFor(it, account.id, defaultAccountId) } }

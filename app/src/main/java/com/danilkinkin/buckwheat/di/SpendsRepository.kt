@@ -12,6 +12,17 @@ import kotlinx.coroutines.flow.combine
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
 import com.danilkinkin.buckwheat.data.RestedBudgetDistributionMethod
+import com.danilkinkin.buckwheat.data.budget.BUDGET_TYPE_EXPENSE
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_CUSTOM
+import com.danilkinkin.buckwheat.data.budget.TRACK_TYPE_ALL
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetPeriodTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetTrackTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
+import com.danilkinkin.buckwheat.data.budget.normalizeAccountIds
 import com.danilkinkin.buckwheat.settings.nearestGoal
 import com.danilkinkin.buckwheat.data.normalizePeriodStart
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -27,11 +38,27 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
+import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.MerchantRule
+import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
+import com.danilkinkin.buckwheat.data.entities.RuleApplication
+import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
+import com.danilkinkin.buckwheat.data.categories.KeywordRuleCandidate
 import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
+import com.danilkinkin.buckwheat.data.categories.MerchantRuleCandidate
+import com.danilkinkin.buckwheat.data.categories.MerchantRuleResolver
+import com.danilkinkin.buckwheat.data.categories.SeedKeywordCategory
+import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.categories.offlineCategoryOrNull
+import com.danilkinkin.buckwheat.rules.RuleApplyResult
+import com.danilkinkin.buckwheat.rules.RuleEngine
+import com.danilkinkin.buckwheat.rules.RuleEvaluation
+import com.danilkinkin.buckwheat.rules.RuleJson
+import com.danilkinkin.buckwheat.rules.RuleTx
 import com.danilkinkin.buckwheat.errorForReport
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
 import com.danilkinkin.buckwheat.settingsDataStore
@@ -44,6 +71,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
+import org.json.JSONArray
+import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.YearMonth
@@ -68,6 +97,52 @@ val lastAutoExportedPeriodStartStoreKey = longPreferencesKey("lastAutoExportedPe
 // current day's crossing, reset when spending returns at or under the daily budget.
 val overspendNotifiedStoreKey = booleanPreferencesKey("overspendNotified")
 
+// Tombstones are purged after this window on app start (bills + receipt files included).
+const val SOFT_DELETE_RETENTION_DAYS = 30L
+
+// Automation audit rows are cheap but unbounded; keep only the newest ones.
+const val RULE_AUDIT_RETENTION = 500
+
+private const val PURGE_CHUNK_SIZE = 500
+
+// Merchant backfill can touch thousands of rows; stay under SQLite's bind limit.
+private const val CATEGORY_BACKFILL_CHUNK = 500
+
+// Exact-undo snapshot of the budget counters. Raw DataStore strings on purpose: undo
+// writes them back verbatim (no BigDecimal re-scaling, no date re-derivation).
+data class BudgetCounterSnapshot(
+    val spent: String? = null,
+    val spentFromDailyBudget: String? = null,
+    val dailyBudget: String? = null,
+    val overspendNotified: Boolean? = null,
+)
+
+// One soft-deleted row plus the counters captured before its removal.
+data class RemovedEntry(
+    val transaction: Transaction,
+    val counters: BudgetCounterSnapshot? = null,
+)
+
+// A bulk removal shares one counter snapshot (the batch was applied once).
+data class RemovedBatch(
+    val entries: List<RemovedEntry>,
+    val counters: BudgetCounterSnapshot? = null,
+)
+
+// What a category rename/delete touched, so the management sheet can confirm with real
+// numbers instead of a generic warning.
+data class CategoryMaintenanceResult(
+    val transactions: Int = 0,
+    val archived: Int = 0,
+    val merchantRules: Int = 0,
+    val keywordRules: Int = 0,
+    val billItems: Int = 0,
+    val automationRules: Int = 0,
+    val hadCap: Boolean = false,
+) {
+    val totalRows: Int get() = transactions + archived
+}
+
 // Fire the instant overspend notification only once per crossing: when spending was at or
 // under the daily budget before this transaction and went over with it, and we haven't
 // already notified for this crossing.
@@ -90,6 +165,7 @@ class SpendsRepository @Inject constructor(
     private val accountDao: AccountDao,
     private val db: DatabaseModule,
     private val billDetailDao: BillDetailDao,
+    private val budgetAlertTracker: BudgetAlertTracker,
 ) {
     fun getAllTransactions(): Flow<List<Transaction>> = transactionDao.getAll()
     fun getAllArchivedTransactions(): Flow<List<ArchivedTransaction>> = budgetPeriodDao.getAllArchived()
@@ -182,10 +258,10 @@ class SpendsRepository @Inject constructor(
         accountDao.unarchiveById(id)
     }
 
-    // A mistyped transfer must be removable: deleting the row restores both balances
-    // (balances are derived from rows, so no counter adjustments are needed).
+    // A mistyped transfer must be removable: the row becomes a tombstone (balances are
+    // derived from live rows, so no counter adjustments are needed) and is purged later.
     suspend fun deleteTransfer(uid: Int) {
-        transactionDao.deleteById(uid)
+        transactionDao.markDeletedById(uid, getCurrentDateUseCase().time)
     }
 
     // Move money between accounts as a single TRANSFER row (value is the amount leaving
@@ -396,6 +472,9 @@ class SpendsRepository @Inject constructor(
             it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
             it[startPeriodDateStoreKey] = startDate.time
             it[finishPeriodDateStoreKey] = Date(roundToDay(newFinishDate).time + DAY - 1000).time
+            // The plan's amounts are in the currency that was active when it was set; a later
+            // display-currency switch pauses it instead of silently reinterpreting the numbers.
+            it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
             it.remove(finishPeriodActualDateStoreKey)
 
             Log.d(
@@ -412,7 +491,7 @@ class SpendsRepository @Inject constructor(
         // must survive a budget change. Out-of-period rows survive archiveCurrentPeriod.
         transactionDao.getAllNow()
             .filter { it.isBudgetMarker }
-            .forEach { transactionDao.deleteById(it.uid) }
+            .forEach { transactionDao.deleteByIdHard(it.uid) }
         transactionDao.insert(
             Transaction(
                 TransactionType.INCOME,
@@ -429,6 +508,9 @@ class SpendsRepository @Inject constructor(
         // New period: reset per-category cap crossing bookkeeping so the 80%/100% alerts
         // can fire again against the fresh period's spend totals.
         categoryCapTracker.clearCategoryCapNotifiedNow()
+
+        // A new plan starts with a clean overall-budget alert ledger as well.
+        budgetAlertTracker.clearBudgetAlertNotified()
     }
 
     private suspend fun archiveCurrentPeriod(newPeriodStartDate: Date) {
@@ -463,6 +545,9 @@ class SpendsRepository @Inject constructor(
 
         val oldBudget = getBudget().firstOrNull() ?: BigDecimal.ZERO
         val currencyCode = currentCurrencyCode()
+        // Scope snapshot of the plan that is being archived. No writer sets these keys yet
+        // beyond the currency pause, so the defaults keep legacy behavior.
+        val scopePrefs = context.budgetDataStore.data.first()
 
         val totalSpent = spends.map { it.value }.fold(BigDecimal.ZERO) { acc, v -> acc + v }
 
@@ -474,6 +559,14 @@ class SpendsRepository @Inject constructor(
                 actualFinishDate = actualFinishDate?.takeIf { !it.after(cappedFinishDate) },
                 currencyCode = currencyCode,
                 totalSpent = totalSpent,
+                periodType = scopePrefs[budgetPeriodTypeStoreKey] ?: PERIOD_TYPE_CUSTOM,
+                trackType = scopePrefs[budgetTrackTypeStoreKey] ?: TRACK_TYPE_ALL,
+                budgetType = scopePrefs[budgetTypeStoreKey] ?: BUDGET_TYPE_EXPENSE,
+                accountIds = normalizeAccountIds(scopePrefs[budgetAccountIdsStoreKey].orEmpty()),
+                paused = isBudgetPaused(
+                    scopePrefs[budgetCurrencyStoreKey],
+                    scopePrefs[currencyStoreKey],
+                ),
             )
         )
 
@@ -489,6 +582,8 @@ class SpendsRepository @Inject constructor(
                     accountId = tx.accountId,
                     toAccountId = tx.toAccountId,
                     isBudgetMarker = tx.isBudgetMarker,
+                    categoryLocked = tx.categoryLocked,
+                    categorySource = tx.categorySource,
                 )
             }
         )
@@ -516,6 +611,7 @@ class SpendsRepository @Inject constructor(
                     getCurrentDateUseCase(),
                 ).time
             }
+            it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
             it.remove(finishPeriodActualDateStoreKey)
 
             Log.d(
@@ -537,6 +633,8 @@ class SpendsRepository @Inject constructor(
             }
 
         updateDailyBudget(whatBudgetForDay())
+        // The amount changed: drop announced levels the counters no longer justify.
+        budgetAlertTracker.resyncBudgetAlertNotified()
     }
 
     suspend fun finishBudget(finishDate: Date) {
@@ -655,9 +753,38 @@ class SpendsRepository @Inject constructor(
             it[spentStoreKey] = newSpent.toString()
             it[spentFromDailyBudgetStoreKey] = newSpentFromDailyBudget.toString()
         }
+
+        // Rebuilt counters may be lower than before: drop stale announced levels.
+        budgetAlertTracker.resyncBudgetAlertNotified()
     }
 
-    suspend fun addSpent(newTransaction: Transaction) {
+    // Automation rules run before any DataStore mutation: a BLOCK must never move
+    // the budget counters. The result tells the editor/capture UI why a save was
+    // refused; applied rule names feed the audit list.
+    suspend fun addSpent(newTransaction: Transaction): RuleApplyResult {
+        val evaluation = RuleEngine.evaluate(db.ruleDao().getActiveNow(), RuleTx.from(newTransaction))
+        if (evaluation.blocked) {
+            recordRuleApplications(evaluation, transactionUid = null)
+            return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
+        }
+        val transaction = evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
+        addSpentInternal(transaction)
+        newTransaction.uid = transaction.uid
+        if (transaction.uid != 0) recordRuleApplications(evaluation, transaction.uid)
+        return RuleApplyResult(appliedRuleNames = evaluation.applications.map { it.ruleName })
+    }
+
+    // A category that reaches the write path without provenance came from the editor or a
+    // user-facing dialog, so it is a user choice. Explicit sources (import, offline, AI,
+    // rules, backup) are never overwritten; a cleared category clears the source too.
+    // uid lives in the class body, so copy() drops it - carry it over explicitly.
+    private fun Transaction.withDefaultCategorySource(): Transaction {
+        val source = if (category.isNullOrBlank()) null else categorySource ?: CategorySource.USER
+        if (source == categorySource) return this
+        return copy(categorySource = source).also { it.uid = uid }
+    }
+
+    private suspend fun addSpentInternal(newTransaction: Transaction) {
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
@@ -756,6 +883,7 @@ class SpendsRepository @Inject constructor(
         }
 
         categoryCapTracker.checkCategoryCapAlert(newTransaction)
+        budgetAlertTracker.checkBudgetAlert()
 
         // Auto-assign a category (offline keywords, then the AI model) to records that have
         // none. Runs in the background on an application-scoped coroutine so the app never
@@ -831,19 +959,34 @@ class SpendsRepository @Inject constructor(
         if (filtered.isEmpty()) return 0
 
         // Persist the offline keyword category on any imported row that has none, so the
-        // assignment is saved with the data and never needs an AI reload later. Rows without
-        // a confident keyword match stay uncategorized (display falls back to OTHER).
+        // assignment is saved with the data and never needs an AI reload later. Persisted
+        // merchant/keyword rules (F10) resolve first; the historical majority vote and the
+        // built-in seed keywords remain the fallbacks. Rows without a confident match stay
+        // uncategorized (display falls back to OTHER).
         val learnedCategories = MerchantCategoryMemory.learn(existingTxs)
+        val ruleInputs = merchantRuleInputs()
         val categorized = filtered.map { transaction ->
             if (transaction.category.isNullOrBlank()) {
-                val learnedCategory = MerchantCategoryMemory.categoryFor(
-                    transaction.comment,
-                    learnedCategories,
+                val resolved = MerchantRuleResolver.resolveWithSource(
+                    comment = transaction.comment,
+                    merchantRules = ruleInputs.merchantRules,
+                    keywordRules = ruleInputs.keywordRules,
+                    seedCategories = ruleInputs.seedCategories,
                 )
+                val learnedCategory = resolved?.category
+                    ?: MerchantCategoryMemory.categoryFor(transaction.comment, learnedCategories)
                 when {
-                    learnedCategory != null -> transaction.copy(category = learnedCategory)
+                    learnedCategory != null -> transaction.copy(
+                        category = learnedCategory,
+                        categorySource = resolved?.source ?: CategorySource.LEARNED,
+                    )
                     else -> offlineCategoryOrNull(transaction.comment)
-                        ?.let { transaction.copy(category = it.name) }
+                        ?.let {
+                            transaction.copy(
+                                category = it.name,
+                                categorySource = CategorySource.OFFLINE,
+                            )
+                        }
                         ?: transaction
                 }
             } else {
@@ -876,14 +1019,18 @@ class SpendsRepository @Inject constructor(
         // Only SPENT rows go through addSpent() (it adjusts period counters). INCOME
         // and other rows insert directly — routing salary through addSpent inflated
         // the spent counter and shrank the session daily budget.
-        inPeriod.filter { it.type == TransactionType.SPENT }.forEach { addSpent(it) }
+        var blocked = 0
+        inPeriod.filter { it.type == TransactionType.SPENT }.forEach { tx ->
+            if (addSpent(tx).blocked) blocked++
+        }
         inPeriod.filter { it.type != TransactionType.SPENT }
             .forEach { transactionDao.insert(it) }
         archiveImported(outOfPeriod)
         // AI categories for the rows keywords couldn't place (both in-period and archived) are
         // assigned in the background — the import itself returns without waiting on the model.
         categoryAssignmentScheduler.schedule()
-        return categorized.size
+        // Blocked rows were reported through their audit entry, not inserted.
+        return categorized.size - blocked
     }
 
     // Rows that fall outside the active budget period are archived into month buckets
@@ -940,6 +1087,8 @@ class SpendsRepository @Inject constructor(
                         accountId = tx.accountId,
                         toAccountId = tx.toAccountId,
                         isBudgetMarker = tx.isBudgetMarker,
+                        categoryLocked = tx.categoryLocked,
+                        categorySource = tx.categorySource,
                     )
                 }
             )
@@ -955,7 +1104,39 @@ class SpendsRepository @Inject constructor(
         }
     }
 
-    suspend fun editSpent(oldTransaction: Transaction, newTransaction: Transaction) {
+    // Same BLOCK contract as addSpent: rules are evaluated before anything is
+    // removed, updated or reinserted.
+    suspend fun editSpent(oldTransaction: Transaction, newTransaction: Transaction): RuleApplyResult {
+        val evaluation = RuleEngine.evaluate(db.ruleDao().getActiveNow(), RuleTx.from(newTransaction))
+        if (evaluation.blocked) {
+            recordRuleApplications(evaluation, transactionUid = oldTransaction.uid)
+            return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
+        }
+        val transaction = evaluation.tx.applyTo(newTransaction)
+        // A category change that the rules did NOT make is the user's own choice: lock the
+        // row and learn the merchant. Rule-driven changes stay unlocked. The lock is carried
+        // through the reinsert because RuleTx.applyTo preserves unlisted fields.
+        val userChangedCategory = oldTransaction.category != transaction.category &&
+            newTransaction.category == transaction.category
+        val ruleChangedCategory = !userChangedCategory &&
+            oldTransaction.category != transaction.category
+        val locked = if (userChangedCategory) transaction.category != null else oldTransaction.categoryLocked
+        val source = when {
+            userChangedCategory -> CategorySource.USER
+            ruleChangedCategory -> CategorySource.RULE
+            else -> oldTransaction.categorySource
+        }.takeIf { !transaction.category.isNullOrBlank() }
+        editSpentInternal(
+            oldTransaction,
+            transaction.copy(categoryLocked = locked, categorySource = source),
+        )
+        newTransaction.uid = transaction.uid
+        if (transaction.uid != 0) recordRuleApplications(evaluation, transaction.uid)
+        if (userChangedCategory) learnFromUserCategory(transaction, transaction.category)
+        return RuleApplyResult(appliedRuleNames = evaluation.applications.map { it.ruleName })
+    }
+
+    private suspend fun editSpentInternal(oldTransaction: Transaction, newTransaction: Transaction) {
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
@@ -969,12 +1150,13 @@ class SpendsRepository @Inject constructor(
         if (oldOutside && newOutside) {
             val bill = billDetailDao.getByParentNow(oldTransaction.uid)
             db.withTransaction {
-                transactionDao.deleteById(oldTransaction.uid)
+                transactionDao.deleteByIdHard(oldTransaction.uid)
                 newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
                 bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
             }
             categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
+            budgetAlertTracker.resyncBudgetAlertNotified()
             return
         }
 
@@ -1002,7 +1184,7 @@ class SpendsRepository @Inject constructor(
             // it to the fresh uid afterwards (or drop it if the insert never happened).
             val bill = billDetailDao.getByParentNow(oldTransaction.uid)
             removeSpent(oldTransaction, silent = true)
-            addSpent(newTransaction)
+            addSpentInternal(newTransaction)
             if (bill != null) {
                 if (transactionDao.getById(newTransaction.uid) != null) {
                     billDetailDao.reparentById(bill.id, newTransaction.uid, Date())
@@ -1026,33 +1208,169 @@ class SpendsRepository @Inject constructor(
 
         val bill = billDetailDao.getByParentNow(oldTransaction.uid)
         db.withTransaction {
-            transactionDao.deleteById(oldTransaction.uid)
+            transactionDao.deleteByIdHard(oldTransaction.uid)
             newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
             bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
         }
         categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
         categoryCapTracker.checkCategoryCapAlert(newTransaction)
+        // The edit may have lowered the spend: drop stale levels first, then re-arm.
+        budgetAlertTracker.resyncBudgetAlertNotified()
+        budgetAlertTracker.checkBudgetAlert()
     }
 
-    suspend fun setSpentCategory(transaction: Transaction, category: String?) {
-        transactionDao.updateCategory(transaction.uid, category)
+    // ── F10 merchant/category learning ──────────────────────────────────────────────
+
+    private data class MerchantRuleInputs(
+        val merchantRules: List<MerchantRuleCandidate>,
+        val keywordRules: List<KeywordRuleCandidate>,
+        val seedCategories: List<SeedKeywordCategory>,
+    )
+
+    // Seed keyword identity: built-ins keep their enum keywords unless a saved category
+    // claims them through seed_name, in which case the saved (possibly renamed) name owns
+    // the keyword list. A rename therefore never loses classification.
+    private suspend fun merchantRuleInputs(): MerchantRuleInputs {
+        val merchantRules = db.merchantRuleDao().getAllNow().map {
+            MerchantRuleCandidate(it.pattern, it.category, it.lockedByUser, it.sourceType)
+        }
+        val keywordRules = db.categoryKeywordRuleDao().getAllNow().map {
+            KeywordRuleCandidate(
+                category = it.category,
+                keyword = it.keyword,
+                kind = CategoryKeywordKind.fromStored(it.kind),
+                position = it.position,
+            )
+        }
+        val saved = savedCategoryDao.getAllNow()
+        val seededNames = saved.mapNotNull { it.seedName.takeIf { seed -> seed.isNotBlank() } }.toSet()
+        val seedCategories = buildList {
+            SpendCategory.entries
+                .filter { it.keywords.isNotEmpty() && it.name !in seededNames }
+                .forEach { add(SeedKeywordCategory(it.name, it.keywords)) }
+            saved.forEach { category ->
+                val seed = SpendCategory.fromStored(category.seedName) ?: return@forEach
+                add(SeedKeywordCategory(category.name, seed.keywords))
+            }
+        }
+        return MerchantRuleInputs(merchantRules, keywordRules, seedCategories)
+    }
+
+    // Persist one merchant rule. Only an explicit user correction locks; AI/auto writes
+    // can refine an unlocked rule but never replace a locked one.
+    private suspend fun learnMerchantRule(
+        comment: String,
+        category: String?,
+        lockedByUser: Boolean,
+        source: MerchantRuleSource,
+    ): MerchantRule? {
+        val pattern = MerchantCategoryMemory.normalizeMerchant(comment)
+        if (pattern.length < MerchantRuleResolver.MIN_MERCHANT_PATTERN_LENGTH) return null
+        val dao = db.merchantRuleDao()
+        val existing = dao.getByPattern(pattern)
+        if (existing?.lockedByUser == true && !lockedByUser) return existing
+        val existingCandidate = existing?.let {
+            MerchantRuleCandidate(it.pattern, it.category, it.lockedByUser, it.sourceType)
+        }
+        val candidate = if (lockedByUser) {
+            MerchantRuleResolver.userRuleFor(comment, category)
+        } else {
+            MerchantRuleResolver.aiRuleFor(comment, category, existingCandidate)
+        } ?: return null
+        val now = System.currentTimeMillis()
+        val rule = MerchantRule(
+            pattern = candidate.pattern,
+            category = candidate.category,
+            lockedByUser = candidate.lockedByUser,
+            source = candidate.source.name,
+            hitCount = existing?.hitCount ?: 0,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+        )
+        dao.upsert(rule)
+        return rule
+    }
+
+    // Rewrites every unlocked row of the merchant (current + archived) to the rule's
+    // category. Locked rows are the user's explicit choice and stay untouched; backfilled
+    // rows themselves remain unlocked so a later correction can move them again.
+    private suspend fun backfillMerchant(pattern: String, category: String): Int {
+        if (pattern.isBlank()) return 0
+        return db.withTransaction {
+            val transactionUids = transactionDao.getUnlockedForBackfill()
+                .filter {
+                    MerchantCategoryMemory.normalizeMerchant(it.comment) == pattern &&
+                        it.category != category
+                }
+                .map { it.uid }
+            val archivedUids = budgetPeriodDao.getUnlockedForBackfill()
+                .filter {
+                    MerchantCategoryMemory.normalizeMerchant(it.comment) == pattern &&
+                        it.category != category
+                }
+                .map { it.uid }
+            var updated = 0
+            transactionUids.chunked(CATEGORY_BACKFILL_CHUNK).forEach {
+                updated += transactionDao.backfillCategory(it, category, CategorySource.LEARNED)
+            }
+            archivedUids.chunked(CATEGORY_BACKFILL_CHUNK).forEach {
+                updated += budgetPeriodDao.backfillCategory(it, category, CategorySource.LEARNED)
+            }
+            updated
+        }
+    }
+
+    // One user correction: lock the edited row, remember the merchant, backfill siblings.
+    // Returns how many other rows followed the new category.
+    private suspend fun learnFromUserCategory(transaction: Transaction, category: String?): Int {
+        val target = category?.trim()?.takeIf { it.isNotBlank() } ?: return 0
+        learnMerchantRule(transaction.comment, target, lockedByUser = true, source = MerchantRuleSource.USER)
+        val pattern = MerchantCategoryMemory.normalizeMerchant(transaction.comment)
+        return backfillMerchant(pattern, target)
+    }
+
+    // Capture confirm with an explicitly picked category is a user correction too.
+    suspend fun rememberMerchantCategory(comment: String, category: String?): Int {
+        val target = category?.trim()?.takeIf { it.isNotBlank() } ?: return 0
+        learnMerchantRule(comment, target, lockedByUser = true, source = MerchantRuleSource.USER)
+        return backfillMerchant(MerchantCategoryMemory.normalizeMerchant(comment), target)
+    }
+
+    // User explicitly picked a category for one row: lock it, persist the merchant rule
+    // and backfill other unlocked rows of the same merchant.
+    suspend fun setSpentCategory(transaction: Transaction, category: String?): Int {
+        val target = category?.trim()?.takeIf { it.isNotBlank() }
+        transactionDao.updateCategoryAndLock(
+            transaction.uid,
+            target,
+            target != null,
+            target?.let { CategorySource.USER },
+        )
         categoryCapTracker.resyncCategoryCapNotified(transaction)
-        categoryCapTracker.checkCategoryCapAlert(transaction.copy(category = category))
+        categoryCapTracker.checkCategoryCapAlert(transaction.copy(category = target))
+        budgetAlertTracker.resyncBudgetAlertNotified()
+        return if (target == null) 0 else learnFromUserCategory(transaction, target)
     }
 
-    suspend fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false) {
+    suspend fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false): RemovedEntry? {
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
-            ?.let { value -> Date(value) } ?: return
+            ?.let { value -> Date(value) } ?: return null
         val finishPeriodDate = prefs[finishPeriodDateStoreKey]
-            ?.let { value -> Date(value) } ?: return
+            ?.let { value -> Date(value) } ?: return null
+        val now = getCurrentDateUseCase()
 
-        // If transaction is outside current period, just delete from DB
+        // If transaction is outside current period, just tombstone it (no counters moved).
         if (transactionForRemove.date.before(startPeriodDate) || transactionForRemove.date.after(finishPeriodDate)) {
-            this.transactionDao.deleteById(transactionForRemove.uid)
+            val marked = transactionDao.markDeletedById(transactionForRemove.uid, now.time)
+            if (marked == 0) {
+                Log.w("SpendsRepository", "removeSpent: transaction not found (uid=${transactionForRemove.uid})")
+                return null
+            }
             categoryCapTracker.resyncCategoryCapNotified(transactionForRemove)
-            return
+            budgetAlertTracker.resyncBudgetAlertNotified()
+            return RemovedEntry(transactionForRemove)
         }
 
         val lastChangeDailyBudgetDate = prefs[lastChangeDailyBudgetDateStoreKey]
@@ -1064,8 +1382,8 @@ class SpendsRepository @Inject constructor(
         // transaction's date. Otherwise removing a previous-day spend before the fold
         // runs would drain `spent` and leave a stale value in `spentFromDailyBudget`.
         val foldRanToday = lastChangeDailyBudgetDate !== null
-                && isSameDay(lastChangeDailyBudgetDate, getCurrentDateUseCase())
-        val transactionIsToday = isSameDay(transactionForRemove.date, getCurrentDateUseCase())
+                && isSameDay(lastChangeDailyBudgetDate, now)
+        val transactionIsToday = isSameDay(transactionForRemove.date, now)
 
         var newSpentFromDailyBudget: BigDecimal? = null
         var newDailyBudget: BigDecimal? = null
@@ -1074,17 +1392,17 @@ class SpendsRepository @Inject constructor(
 
         // Calculate new values
         if (transactionIsToday || !foldRanToday) {
-            val spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: return
-            val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return
+            val spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: return null
+            val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return null
 
             newSpentFromDailyBudget = (spentFromDailyBudget - transactionForRemove.value)
                 .coerceAtLeast(BigDecimal.ZERO)
             newOverspendNotified = newSpentFromDailyBudget!! > dailyBudget
         } else {
-            val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return
-            val spent = prefs[spentStoreKey]?.toBigDecimal() ?: return
+            val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return null
+            val spent = prefs[spentStoreKey]?.toBigDecimal() ?: return null
 
-            val restDays = countDays(finishPeriodDate, getCurrentDateUseCase())
+            val restDays = countDays(finishPeriodDate, now)
                 .coerceAtLeast(1)
             val spreadDeltaSpentPerRestDays = transactionForRemove.value
                 .divide(
@@ -1102,7 +1420,7 @@ class SpendsRepository @Inject constructor(
                         + "dailyBudget: $dailyBudget "
                         + "spreadDeltaSpentPerRestDays: $spreadDeltaSpentPerRestDays "
                         + "spentDate: ${transactionForRemove.date} "
-                        + "getCurrentDateUseCase: ${getCurrentDateUseCase()} "
+                        + "getCurrentDateUseCase: $now "
                         + "countDays: $restDays "
                         + "]"
             )
@@ -1111,6 +1429,15 @@ class SpendsRepository @Inject constructor(
             newSpent = (spent - transactionForRemove.value)
                 .coerceAtLeast(BigDecimal.ZERO)
         }
+
+        // Snapshot the counters BEFORE the edit: undo writes these back verbatim, so a
+        // day rollover between delete and undo can no longer distort the fold.
+        val counterSnapshot = BudgetCounterSnapshot(
+            spent = prefs[spentStoreKey],
+            spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
+            dailyBudget = prefs[dailyBudgetStoreKey],
+            overspendNotified = prefs[overspendNotifiedStoreKey],
+        )
 
         // Update DataStore FIRST
         try {
@@ -1126,27 +1453,43 @@ class SpendsRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("SpendsRepository", "removeSpent DataStore update failed", e)
             context.errorForReport = e.stackTraceToString()
-            return // Don't delete transaction if DataStore failed
+            return null // Don't tombstone transaction if DataStore failed
         }
 
-        // Delete from DB AFTER successful DataStore update
-        val deletedRows = this.transactionDao.deleteById(transactionForRemove.uid)
-        if (deletedRows == 0) {
-            // Transaction already deleted or not found - log but continue
-            Log.w("SpendsRepository", "removeSpent: transaction not found in DB (uid=${transactionForRemove.uid})")
+        // Tombstone AFTER the successful DataStore update. The row keeps its uid and its
+        // bill_details link until the purge window ends, so undo is exact.
+        val marked = transactionDao.markDeletedById(transactionForRemove.uid, now.time)
+        if (marked == 0) {
+            Log.w("SpendsRepository", "removeSpent: transaction not found (uid=${transactionForRemove.uid})")
+            restoreCounters(counterSnapshot)
+            return null
         }
 
         categoryCapTracker.resyncCategoryCapNotified(transactionForRemove)
+        budgetAlertTracker.resyncBudgetAlertNotified()
+        return RemovedEntry(transactionForRemove, counterSnapshot)
+    }
+
+    // Restores a single removed row: same uid (bill link survives) and the verbatim
+    // counter snapshot. Nothing is re-derived from dates.
+    suspend fun undoRemove(entry: RemovedEntry) {
+        val restored = db.withTransaction { transactionDao.restoreById(entry.transaction.uid) }
+        if (restored == 0) {
+            Log.w("SpendsRepository", "undoRemove: transaction gone (uid=${entry.transaction.uid})")
+            return
+        }
+        entry.counters?.let { restoreCounters(it) }
+        categoryCapTracker.checkCategoryCapAlert(entry.transaction)
+        budgetAlertTracker.checkBudgetAlert()
     }
 
     // Bulk removal with the same counter rules as removeSpent, applied ONCE for the
-    // whole batch (aggregated deltas) and one transactional delete — a process
-    // death mid-batch can no longer leave a half-deleted selection behind.
-    suspend fun removeSpendsBulk(transactions: List<Transaction>) {
-        if (transactions.isEmpty()) return
+    // whole batch (aggregated deltas) and one transactional tombstone update.
+    suspend fun removeSpendsBulk(transactions: List<Transaction>): RemovedBatch? {
+        if (transactions.isEmpty()) return null
         val prefs = context.budgetDataStore.data.first()
-        val startPeriodDate = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return
-        val finishPeriodDate = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return
+        val startPeriodDate = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return null
+        val finishPeriodDate = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return null
 
         val today = getCurrentDateUseCase()
         val lastChangeDailyBudgetDate = prefs[lastChangeDailyBudgetDateStoreKey]
@@ -1159,6 +1502,18 @@ class SpendsRepository @Inject constructor(
         }
         val todayGroup = inPeriod.filter { isSameDay(it.date, today) || !foldRanToday }
         val previousGroup = inPeriod.filter { !(isSameDay(it.date, today) || !foldRanToday) }
+
+        // One snapshot for the whole batch; null when no counters move (all out of period).
+        val counterSnapshot = if (inPeriod.isEmpty()) {
+            null
+        } else {
+            BudgetCounterSnapshot(
+                spent = prefs[spentStoreKey],
+                spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
+                dailyBudget = prefs[dailyBudgetStoreKey],
+                overspendNotified = prefs[overspendNotifiedStoreKey],
+            )
+        }
 
         try {
             context.budgetDataStore.edit { store ->
@@ -1187,19 +1542,323 @@ class SpendsRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("SpendsRepository", "removeSpendsBulk DataStore update failed", e)
             context.errorForReport = e.stackTraceToString()
-            return
+            return null
         }
 
-        transactionDao.deleteByUids(transactions.map { it.uid })
+        val marked = transactionDao.markDeletedByUids(transactions.map { it.uid }, today.time)
+        if (marked == 0) {
+            counterSnapshot?.let { restoreCounters(it) }
+            Log.w("SpendsRepository", "removeSpendsBulk: no transactions marked")
+            return null
+        }
         transactions.forEach { categoryCapTracker.resyncCategoryCapNotified(it) }
+        budgetAlertTracker.resyncBudgetAlertNotified()
+        return RemovedBatch(
+            entries = transactions.map { RemovedEntry(it) },
+            counters = counterSnapshot,
+        )
     }
 
-    suspend fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?) {
-        if (transactions.isEmpty()) return
-        transactionDao.updateCategoryForUids(transactions.map { it.uid }, category)
+    // Restores a whole batch; counters go back only when every row was still present.
+    suspend fun undoRemove(batch: RemovedBatch) {
+        val restored = db.withTransaction {
+            batch.entries.count { transactionDao.restoreById(it.transaction.uid) > 0 }
+        }
+        if (restored == batch.entries.size) {
+            batch.counters?.let { restoreCounters(it) }
+        } else {
+            Log.w(
+                "SpendsRepository",
+                "undoRemove: restored $restored/${batch.entries.size} rows, counters left alone",
+            )
+        }
+        batch.entries.forEach { categoryCapTracker.checkCategoryCapAlert(it.transaction) }
+        budgetAlertTracker.checkBudgetAlert()
+    }
+
+    // Purges tombstones past the retention window, together with their bill rows and
+    // receipt files. Runs on app start (Application) and is safe to run concurrently:
+    // the Room transaction re-checks each uid and files are only deleted after commit.
+    suspend fun purgeDeletedTransactions(
+        now: Date = getCurrentDateUseCase(),
+        retentionDays: Long = SOFT_DELETE_RETENTION_DAYS,
+    ): Int {
+        val cutoff = now.time - retentionDays * DAY
+        val tombstones = transactionDao.getDeletedBefore(cutoff)
+        if (tombstones.isEmpty()) return 0
+
+        val receiptPaths = mutableListOf<String>()
+        val purged = db.withTransaction {
+            tombstones.forEach { tombstone ->
+                // Re-check inside the transaction: an undo may have restored it since the
+                // tombstone list was read, and a restored row keeps its bill.
+                if (transactionDao.getById(tombstone.uid)?.isDeleted != true) return@forEach
+                billDetailDao.getByParentNow(tombstone.uid)?.let { bill ->
+                    bill.receiptImagePath?.let { receiptPaths += it }
+                    billDetailDao.deleteById(bill.id)
+                }
+            }
+            // Chunked: a long accumulation of tombstones can exceed SQLite's bind limit.
+            var deleted = 0
+            tombstones.chunked(PURGE_CHUNK_SIZE).forEach { chunk ->
+                deleted += transactionDao.purgeByUids(chunk.map { it.uid })
+            }
+            deleted
+        }
+        // After the DB commit, so a rolled-back purge never loses a live receipt.
+        receiptPaths.forEach { path ->
+            runCatching { File(context.filesDir, path).delete() }
+        }
+        return purged
+    }
+
+    // Writes a captured counter snapshot back verbatim. Best-effort: the startup
+    // reconcileCounters() is the safety net if DataStore rejects the write.
+    private suspend fun restoreCounters(snapshot: BudgetCounterSnapshot) {
+        try {
+            context.budgetDataStore.edit { prefs ->
+                snapshot.spent?.let { prefs[spentStoreKey] = it }
+                snapshot.spentFromDailyBudget?.let { prefs[spentFromDailyBudgetStoreKey] = it }
+                snapshot.dailyBudget?.let { prefs[dailyBudgetStoreKey] = it }
+                snapshot.overspendNotified?.let { prefs[overspendNotifiedStoreKey] = it }
+            }
+        } catch (e: Exception) {
+            Log.e("SpendsRepository", "restoreCounters DataStore update failed", e)
+            context.errorForReport = e.stackTraceToString()
+        }
+    }
+
+    // One audit row per rule that ran. uid is null for a blocked row (nothing was
+    // saved); the signature is the final transaction state, which is what undo
+    // re-checks before restoring fields.
+    private suspend fun recordRuleApplications(evaluation: RuleEvaluation, transactionUid: Int?) {
+        if (evaluation.applications.isEmpty()) return
+        val appliedAt = getCurrentDateUseCase()
+        val signature = evaluation.tx.signature()
+        db.ruleDao().insertApplications(
+            evaluation.applications.map { draft ->
+                RuleApplication(
+                    ruleId = draft.ruleId,
+                    ruleName = draft.ruleName,
+                    transactionUid = transactionUid,
+                    transactionSignature = signature,
+                    fieldsModifiedJson = RuleJson.encodeChanges(draft.changes),
+                    blocked = draft.blocked,
+                    appliedAt = appliedAt,
+                )
+            },
+        )
+        db.ruleDao().pruneApplications(RULE_AUDIT_RETENTION)
+    }
+
+    // User bulk assignment: every edited row is locked, each distinct merchant gets a
+    // locked rule and its unlocked siblings are backfilled. Returns the backfilled count.
+    suspend fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?): Int {
+        if (transactions.isEmpty()) return 0
+        val target = category?.trim()?.takeIf { it.isNotBlank() }
+        db.withTransaction {
+            transactions.forEach {
+                transactionDao.updateCategoryAndLock(
+                    it.uid,
+                    target,
+                    target != null,
+                    target?.let { CategorySource.USER },
+                )
+            }
+        }
         transactions.forEach { tx ->
             categoryCapTracker.resyncCategoryCapNotified(tx)
-            categoryCapTracker.checkCategoryCapAlert(tx.copy(category = category))
+            categoryCapTracker.checkCategoryCapAlert(tx.copy(category = target))
         }
+        budgetAlertTracker.resyncBudgetAlertNotified()
+        if (target == null) return 0
+        var backfilled = 0
+        transactions
+            .filter { it.comment.isNotBlank() }
+            .groupBy { MerchantCategoryMemory.normalizeMerchant(it.comment) }
+            .forEach { (pattern, rows) ->
+                learnMerchantRule(
+                    rows.first().comment,
+                    target,
+                    lockedByUser = true,
+                    source = MerchantRuleSource.USER,
+                )
+                backfilled += backfillMerchant(pattern, target)
+            }
+        return backfilled
+    }
+
+    // ── Category rename-all / delete re-home ────────────────────────────────────────
+
+    // What a rename/delete would touch, for the confirmation dialog.
+    suspend fun categoryUsage(name: String): CategoryMaintenanceResult {
+        val capSet = parseCategoryCaps(context.settingsDataStore.data.first()[categoryCapsStoreKey])
+        return CategoryMaintenanceResult(
+            transactions = transactionDao.countByCategory(name),
+            archived = budgetPeriodDao.countByCategory(name),
+            merchantRules = db.merchantRuleDao().countByCategory(name),
+            keywordRules = db.categoryKeywordRuleDao().getForCategory(name).size,
+            billItems = db.billItemDao().countByCategory(name),
+            automationRules = countAutomationRulesForCategory(name),
+            hadCap = capSet.containsKey(name),
+        )
+    }
+
+    private suspend fun countAutomationRulesForCategory(name: String): Int =
+        db.ruleDao().getAllNow().count { rule ->
+            runCatching { JSONArray(rule.actionsJson) }.getOrNull()?.let { array ->
+                (0 until array.length()).any { index ->
+                    val row = array.optJSONObject(index) ?: return@any false
+                    row.optString("type") == "SET_CATEGORY" && row.optString("value") == name
+                }
+            } ?: false
+        }
+
+    // Keeps unknown action fields intact: only SET_CATEGORY values are rewritten.
+    private fun renameCategoryInActions(json: String?, oldName: String, newName: String): String? {
+        if (json.isNullOrBlank()) return json
+        val array = runCatching { JSONArray(json) }.getOrNull() ?: return json
+        var changed = false
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            if (row.optString("type") == "SET_CATEGORY" && row.optString("value") == oldName) {
+                row.put("value", newName)
+                changed = true
+            }
+        }
+        return if (changed) array.toString() else json
+    }
+
+    private suspend fun renameAutomationCategory(oldName: String, newName: String): Int {
+        var updated = 0
+        db.ruleDao().getAllNow().forEach { rule ->
+            val rewritten = renameCategoryInActions(rule.actionsJson, oldName, newName) ?: rule.actionsJson
+            if (rewritten != rule.actionsJson) {
+                db.ruleDao().update(rule.copy(actionsJson = rewritten, updatedAt = Date()))
+                updated++
+            }
+        }
+        return updated
+    }
+
+    // Atomic rename across every table that stores the free-form category string, plus
+    // the cap/notified keys in Settings. `seedName` is kept, so seed keywords keep
+    // resolving to the renamed category. Returns null for an unknown id, a built-in
+    // target name or a name collision.
+    suspend fun renameCategoryEverywhere(
+        categoryId: Int,
+        newName: String,
+        emoji: String = "",
+    ): CategoryMaintenanceResult? {
+        val saved = savedCategoryDao.getById(categoryId) ?: return null
+        val oldName = saved.name
+        val trimmed = newName.trim()
+        if (trimmed.isBlank() || SpendCategory.fromStored(trimmed) != null) return null
+        val other = savedCategoryDao.getByName(trimmed)
+        if (other != null && other.id != categoryId) return null
+
+        val result = db.withTransaction {
+            savedCategoryDao.update(
+                SavedCategory(name = trimmed, emoji = emoji, seedName = saved.seedName)
+                    .also { it.id = categoryId },
+            )
+            val transactions = transactionDao.renameCategory(oldName, trimmed)
+            val archived = budgetPeriodDao.renameCategory(oldName, trimmed)
+            val merchantRules = db.merchantRuleDao().renameCategory(
+                oldName,
+                trimmed,
+                System.currentTimeMillis(),
+            )
+            val keywordRules = db.categoryKeywordRuleDao().renameCategory(oldName, trimmed)
+            val billItems = db.billItemDao().renameCategory(oldName, trimmed)
+            val automationRules = renameAutomationCategory(oldName, trimmed)
+            CategoryMaintenanceResult(
+                transactions = transactions,
+                archived = archived,
+                merchantRules = merchantRules,
+                keywordRules = keywordRules,
+                billItems = billItems,
+                automationRules = automationRules,
+            )
+        }
+        val hadCap = renameCategoryPreferenceKeys(oldName, trimmed)
+        return result.copy(hadCap = hadCap)
+    }
+
+    // Delete keeps history by re-homing rows to Other (default), drops the category's
+    // merchant/keyword rules and its cap. Returns null for an unknown id.
+    suspend fun deleteCategoryEverywhere(
+        categoryId: Int,
+        rehomeTo: String = SpendCategory.OTHER.name,
+    ): CategoryMaintenanceResult? {
+        val saved = savedCategoryDao.getById(categoryId) ?: return null
+        val oldName = saved.name
+        val target = rehomeTo.trim().ifBlank { SpendCategory.OTHER.name }
+        if (target == oldName) return null
+
+        val result = db.withTransaction {
+            savedCategoryDao.deleteById(categoryId)
+            val transactions = transactionDao.renameCategory(oldName, target)
+            val archived = budgetPeriodDao.renameCategory(oldName, target)
+            val merchantRules = db.merchantRuleDao().getByCategory(oldName).size
+            db.merchantRuleDao().deleteByCategory(oldName)
+            val keywordRules = db.categoryKeywordRuleDao().getForCategory(oldName).size
+            db.categoryKeywordRuleDao().deleteByCategory(oldName)
+            val billItems = db.billItemDao().renameCategory(oldName, target)
+            val automationRules = renameAutomationCategory(oldName, target)
+            CategoryMaintenanceResult(
+                transactions = transactions,
+                archived = archived,
+                merchantRules = merchantRules,
+                keywordRules = keywordRules,
+                billItems = billItems,
+                automationRules = automationRules,
+            )
+        }
+        val hadCap = removeCategoryPreferenceKeys(oldName)
+        return result.copy(hadCap = hadCap)
+    }
+
+    private suspend fun renameCategoryPreferenceKeys(oldName: String, newName: String): Boolean {
+        var hadCap = false
+        context.settingsDataStore.edit { prefs ->
+            val caps = parseCategoryCaps(prefs[categoryCapsStoreKey]).toMutableMap()
+            hadCap = caps.containsKey(oldName)
+            caps.remove(oldName)?.let { caps[newName] = it }
+            if (caps.isEmpty()) {
+                prefs.remove(categoryCapsStoreKey)
+            } else {
+                prefs[categoryCapsStoreKey] = serializeCategoryCaps(caps)
+            }
+            val notified = parseCategoryCapNotified(prefs[categoryCapNotifiedStoreKey]).toMutableMap()
+            notified.remove(oldName)?.let { notified[newName] = it }
+            if (notified.isEmpty()) {
+                prefs.remove(categoryCapNotifiedStoreKey)
+            } else {
+                prefs[categoryCapNotifiedStoreKey] = serializeCategoryCapNotified(notified)
+            }
+        }
+        return hadCap
+    }
+
+    private suspend fun removeCategoryPreferenceKeys(oldName: String): Boolean {
+        var hadCap = false
+        context.settingsDataStore.edit { prefs ->
+            val caps = parseCategoryCaps(prefs[categoryCapsStoreKey]).toMutableMap()
+            hadCap = caps.remove(oldName) != null
+            if (caps.isEmpty()) {
+                prefs.remove(categoryCapsStoreKey)
+            } else {
+                prefs[categoryCapsStoreKey] = serializeCategoryCaps(caps)
+            }
+            val notified = parseCategoryCapNotified(prefs[categoryCapNotifiedStoreKey]).toMutableMap()
+            notified.remove(oldName)
+            if (notified.isEmpty()) {
+                prefs.remove(categoryCapNotifiedStoreKey)
+            } else {
+                prefs[categoryCapNotifiedStoreKey] = serializeCategoryCapNotified(notified)
+            }
+        }
+        return hadCap
     }
 }

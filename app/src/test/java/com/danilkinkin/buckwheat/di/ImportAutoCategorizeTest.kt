@@ -2,8 +2,10 @@ package com.danilkinkin.buckwheat.di
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
 import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
@@ -26,11 +28,13 @@ class ImportAutoCategorizeTest {
     private val transactionDao = FakeTransactionDao()
 
     private lateinit var spendsRepository: SpendsRepository
+    private lateinit var categoryAssigner: CategoryAssigner
 
     @Before
     fun init() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = inMemoryDatabase(context)
+        categoryAssigner = CategoryAssigner(context, transactionDao, budgetPeriodDao, db)
         spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -38,12 +42,13 @@ class ImportAutoCategorizeTest {
             FakeSavedCategoryDao(),
             budgetPeriodDao,
             currentDateUseCase,
-            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao)),
+            CategoryAssignmentScheduler(categoryAssigner),
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
             db,
             db.billDetailDao(),
+            BudgetAlertTracker(context, SettingsRepository(context)),
         )
     }
 
@@ -66,6 +71,24 @@ class ImportAutoCategorizeTest {
     private fun spentRows() = transactionDao.spends.filter { it.type == TransactionType.SPENT }
 
     @Test
+    fun `assigner persists offline provenance for seed categories`() = runTest {
+        transactionDao.insert(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = BigDecimal(100),
+                date = currentDateUseCase.value,
+                comment = "lunch at the cafe",
+            )
+        )
+
+        categoryAssigner.assignToUncategorized()
+
+        val row = spentRows().single { it.comment == "lunch at the cafe" }
+        assertEquals("FOOD", row.category)
+        assertEquals(CategorySource.OFFLINE, row.categorySource)
+    }
+
+    @Test
     fun `import persists offline keyword categories`() = runTest {
         setBudget()
         spendsRepository.importTransactions(
@@ -76,6 +99,12 @@ class ImportAutoCategorizeTest {
         assertEquals(
             "TRANSPORT",
             spentRows().first { it.comment == "bus fare to the city" }.category,
+        )
+        // Provenance is persisted with the category: the offline classifier is not a
+        // user choice and must never feed merchant memory.
+        assertEquals(
+            CategorySource.OFFLINE,
+            spentRows().first { it.comment == "lunch at the cafe" }.categorySource,
         )
     }
 
@@ -113,6 +142,7 @@ class ImportAutoCategorizeTest {
         val archived = budgetPeriodDao.getAllArchivedNow()
         assertEquals(1, archived.size)
         assertEquals("TRANSPORT", archived.single().category)
+        assertEquals(CategorySource.OFFLINE, archived.single().categorySource)
     }
 
     @Test

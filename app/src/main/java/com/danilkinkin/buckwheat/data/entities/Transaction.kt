@@ -16,7 +16,7 @@ enum class TransactionType {
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("type", "date"), Index("account_id")]
+    indices = [Index("type", "date"), Index("account_id"), Index("deleted_at")]
 )
 data class Transaction(
     @ColumnInfo(name = "type")
@@ -31,9 +31,10 @@ data class Transaction(
     @ColumnInfo(name = "comment", defaultValue = "")
     val comment: String = "",
 
-    // Predefined spend category (SpendCategory.name) assigned by the AI classifier and shown
-    // in analytics only. Null until the classifier runs; display falls back to offline
-    // keyword matching (SpendCategorizer.categoryFor).
+    // Predefined spend category (SpendCategory.name) or a custom category, persisted by
+    // the offline/AI classifier or a user action and shown in analytics. Null until
+    // assigned; display falls back to offline keyword matching (SpendCategorizer.categoryFor).
+    // categorySource records who assigned it (see below).
     @ColumnInfo(name = "category")
     val category: String? = null,
 
@@ -55,6 +56,27 @@ data class Transaction(
     // their signature: INCOME + blank comment + null account.)
     @ColumnInfo(name = "budget_marker", defaultValue = "0")
     val isBudgetMarker: Boolean = false,
+
+    // Soft-delete tombstone. Removing an expense marks the row instead of deleting it so
+    // the undo action can restore the exact same uid (bill_details keeps its logical FK)
+    // and the purge job can clean up bills/receipts later. Every normal query filters
+    // these out; only restore/purge/bill-cleanup look at them.
+    @ColumnInfo(name = "is_deleted", defaultValue = "0")
+    val isDeleted: Boolean = false,
+
+    @ColumnInfo(name = "deleted_at")
+    val deletedAt: Date? = null,
+
+    // True only when the user set the category explicitly (editor save, bulk dialog,
+    // capture confirm). AI/keyword assignment leaves it false, and every auto-assignment
+    // path must skip locked rows. Backfilled merchant rows stay unlocked.
+    @ColumnInfo(name = "category_locked", defaultValue = "0")
+    val categoryLocked: Boolean = false,
+
+    // Provenance of `category` (F13). Only USER rows feed merchant memory; null means
+    // unknown/legacy (rows written before the column existed).
+    @ColumnInfo(name = "category_source")
+    val categorySource: CategorySource? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }

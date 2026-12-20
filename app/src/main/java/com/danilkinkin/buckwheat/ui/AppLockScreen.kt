@@ -1,7 +1,6 @@
 package com.danilkinkin.buckwheat.ui
 
 import android.os.Build
-import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
@@ -28,7 +27,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -88,7 +86,7 @@ fun AppLockScreen(
                         ) {
                             viewModel.unlockWithBiometric()
                         } else {
-                            viewModel.disableBiometric()
+                            viewModel.disableBiometric(keyLost = true)
                         }
                     }
 
@@ -124,24 +122,15 @@ fun AppLockScreen(
 
     fun promptBiometric() {
         val iv = viewModel.biometricIv ?: run {
-            viewModel.disableBiometric()
+            viewModel.disableBiometric(keyLost = true)
             return
         }
         val cipher = AppLockBiometricKey.createDecryptCipher(iv)
         if (cipher == null) {
-            viewModel.disableBiometric()
+            viewModel.disableBiometric(keyLost = true)
             return
         }
         biometricPrompt?.authenticate(buildPromptInfo(), CryptoObject(cipher))
-    }
-
-    // Never let the recents/overview task snapshot leak spend content while the lock is up.
-    val activity = context as? FragmentActivity
-    DisposableEffect(Unit) {
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -242,6 +231,15 @@ fun AppLockScreen(
                 TextButton(onClick = { viewModel.hideBiometricButton() }) {
                     Text(stringResource(R.string.app_lock_biometric_prompt_cancel))
                 }
+            }
+            if (viewModel.biometricKeyLost) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.app_lock_biometric_key_lost),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

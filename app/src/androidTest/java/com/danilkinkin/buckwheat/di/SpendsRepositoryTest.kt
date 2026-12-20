@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
 import com.danilkinkin.buckwheat.MainActivity
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
 import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -49,7 +50,7 @@ class SpendsRepositoryTest {
             budgetPeriodDao = db.budgetPeriodDao(),
             getCurrentDateUseCase = currentDateUseCase,
             categoryAssignmentScheduler = CategoryAssignmentScheduler(
-                CategoryAssigner(appContext, transactionDao, db.budgetPeriodDao())
+                CategoryAssigner(appContext, transactionDao, db.budgetPeriodDao(), db)
             ),
             categoryCapTracker = CategoryCapTracker(
                 appContext,
@@ -58,6 +59,9 @@ class SpendsRepositoryTest {
             ),
             budgetCalculator = BudgetCalculator(appContext, currentDateUseCase),
             accountDao = db.accountDao(),
+            db = db,
+            billDetailDao = db.billDetailDao(),
+            budgetAlertTracker = BudgetAlertTracker(appContext, SettingsRepository(appContext)),
         )
     }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.EmptyState
+import com.danilkinkin.buckwheat.base.emptyStateIconGradient
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 
 @Composable
@@ -23,6 +24,7 @@ fun NoSpends(modifier: Modifier = Modifier) {
         EmptyState(
             modifier = Modifier.padding(horizontal = 32.dp),
             icon = painterResource(R.drawable.ic_analytics),
+            iconBackground = emptyStateIconGradient(),
             headline = stringResource(R.string.history_empty_headline),
             description = stringResource(R.string.history_empty_desc),
         )

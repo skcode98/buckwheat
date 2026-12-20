@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.data.categories
 
+import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import org.junit.Assert.assertEquals
@@ -18,12 +20,15 @@ class MerchantCategoryMemoryTest {
         amount: String,
         comment: String,
         category: String? = null,
+        // A persisted category in these tests is the user's unless a test says otherwise.
+        source: CategorySource? = if (category != null) CategorySource.USER else null,
     ): Transaction = Transaction(
         type = TransactionType.SPENT,
         value = BigDecimal(amount),
         date = Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant()),
         comment = comment,
         category = category,
+        categorySource = source,
     )
 
     private val day: LocalDate = LocalDate.of(2026, 8, 9)
@@ -62,6 +67,53 @@ class MerchantCategoryMemoryTest {
     fun uncategorizedHistoryIsNotLearned() {
         val history = listOf(tx(day, "10", "Mart"))
         assertTrue(MerchantCategoryMemory.learn(history).isEmpty())
+    }
+
+    @Test
+    fun nonUserCategoriesAreNeverLearned() {
+        val history = listOf(
+            tx(day.minusDays(3), "10", "Starbucks", category = "FOOD", source = CategorySource.AI),
+            tx(day.minusDays(2), "11", "Starbucks", category = "OTHER", source = CategorySource.OFFLINE),
+            tx(day.minusDays(1), "12", "Starbucks", category = "BILLS", source = CategorySource.LEARNED),
+            tx(day, "13", "Starbucks", category = "TRAVEL", source = CategorySource.RULE),
+            tx(day, "14", "Starbucks", category = "HEALTH", source = null),
+        )
+
+        assertTrue(MerchantCategoryMemory.learn(history).isEmpty())
+    }
+
+    @Test
+    fun userCategoriesStillLearnAndOutrankNonUserRows() {
+        val history = listOf(
+            tx(day.minusDays(3), "10", "Starbucks", category = "FOOD", source = CategorySource.AI),
+            tx(day.minusDays(2), "11", "Starbucks", category = "FOOD", source = CategorySource.AI),
+            tx(day.minusDays(1), "12", "Starbucks", category = "OTHER", source = CategorySource.USER),
+        )
+
+        val learned = MerchantCategoryMemory.learn(history)
+
+        // Only the single user row counts, so its category wins despite the AI majority.
+        assertEquals("OTHER", MerchantCategoryMemory.categoryFor("Starbucks", learned))
+    }
+
+    @Test
+    fun lockedMerchantRuleBeatsLearnedMajority() {
+        val learned = mapOf("starbucks" to "OTHER")
+        val rules = listOf(
+            MerchantRuleCandidate("starbucks", "FOOD", lockedByUser = true, source = MerchantRuleSource.USER),
+        )
+
+        assertEquals("FOOD", MerchantCategoryMemory.categoryFor("Starbucks", learned, rules))
+    }
+
+    @Test
+    fun learnedMajorityStillAppliesWithoutARule() {
+        val learned = mapOf("starbucks" to "OTHER")
+
+        assertEquals(
+            "OTHER",
+            MerchantCategoryMemory.categoryFor("Starbucks", learned, emptyList()),
+        )
     }
 
     @Test

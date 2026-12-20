@@ -1,0 +1,183 @@
+package com.danilkinkin.buckwheat.backup
+
+import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
+import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
+import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.entities.SavedCategory
+import com.danilkinkin.buckwheat.data.entities.SavedTag
+import com.danilkinkin.buckwheat.data.entities.SavingsGoal
+import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionType
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.math.BigDecimal
+import java.util.Date
+
+class BackupSanitizerTest {
+
+    private fun secretData() = BackupData(
+        version = 1,
+        exportedAt = 0,
+        transactions = listOf(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = BigDecimal("10.00"),
+                date = Date(0),
+                comment = "secret-comment",
+                category = "FOOD",
+                accountId = 1,
+            ).also { it.uid = 1 }
+        ),
+        budgetPeriods = listOf(
+            BudgetPeriod(
+                budget = BigDecimal("100.00"),
+                startDate = Date(0),
+                finishDate = Date(1),
+                actualFinishDate = null,
+                currencyCode = "INR",
+                totalSpent = BigDecimal("10.00"),
+            ).also { it.id = 1 }
+        ),
+        archivedTransactions = listOf(
+            ArchivedTransaction(
+                periodId = 1,
+                type = TransactionType.SPENT,
+                value = BigDecimal("5.00"),
+                date = Date(0),
+                comment = "secret-archived",
+                category = "FOOD",
+            ).also { it.uid = 2 }
+        ),
+        savedTags = listOf(SavedTag("secret-tag").also { it.id = 1 }),
+        savedCategories = listOf(SavedCategory("secret-category", "🍔").also { it.id = 2 }),
+        recurringTemplates = listOf(
+            RecurringTemplate(BigDecimal("5.00"), "secret-recurring", 1, true, 1)
+        ),
+        savingsGoals = listOf(
+            SavingsGoal(
+                name = "secret-goal",
+                targetAmount = BigDecimal("100.00"),
+                currentAmount = BigDecimal.ZERO,
+                deadline = null,
+                createdAt = Date(0),
+                completed = false,
+                id = 1,
+            )
+        ),
+        budgetPreferences = mapOf(
+            "budget" to BackupValue.Str("100.00"),
+        ),
+        settingsPreferences = mapOf(
+            "profileName" to BackupValue.Str("secret-profile"),
+            "currency" to BackupValue.Str("INR"),
+            "debug" to BackupValue.Bool(true),
+        ),
+        accounts = listOf(
+            Account(
+                name = "secret-account",
+                type = AccountType.BANK,
+                last4Digits = "4242",
+            ).also { it.id = 1 }
+        ),
+        billDetails = listOf(
+            BillDetail(
+                parentTransactionId = 1,
+                merchantName = "secret-merchant",
+                billDate = Date(0),
+                receiptImagePath = "secret/receipt.jpg",
+            )
+        ),
+        billItems = listOf(
+            BillItem(
+                billDetailId = 1,
+                itemName = "secret-item",
+                unitPrice = BigDecimal.ONE,
+                lineTotal = BigDecimal.ONE,
+            )
+        ),
+    )
+
+    private fun export(data: BackupData, mode: BackupMode): String =
+        // The production export path sanitizes before serializing (BackupRepository);
+        // this helper mirrors it so the tests exercise the sanitizer, not raw data.
+        BackupSanitizer.sanitize(data, mode).toJsonString(schemaVersion = 26, mode = mode)
+
+    @Test
+    fun fullModeKeepsEverything() {
+        val json = export(secretData(), BackupMode.FULL)
+
+        assertTrue(json.contains("secret-comment"))
+        assertTrue(json.contains("secret-merchant"))
+        assertTrue(json.contains("4242"))
+        assertTrue(json.contains("secret-profile"))
+    }
+
+    @Test
+    fun maskedModeHidesFreeTextAndSecrets() {
+        val json = export(secretData(), BackupMode.MASKED)
+
+        listOf(
+            "secret-comment",
+            "secret-archived",
+            "secret-tag",
+            "secret-recurring",
+            "secret-goal",
+            "secret-account",
+            "4242",
+            "secret-merchant",
+            "secret-item",
+            "secret/receipt.jpg",
+            "secret-profile",
+        ).forEach { secret ->
+            assertFalse("leaked: $secret", json.contains(secret))
+        }
+        // Categories are functional and stay.
+        assertTrue(json.contains("FOOD"))
+
+        val root = org.json.JSONObject(json)
+        val settings = root.getJSONObject("settingsPreferences")
+        assertFalse(settings.has("profileName"))
+        assertTrue(settings.has("currency"))
+        assertTrue(settings.has("debug"))
+        // Money-shaped preferences are not trusted redaction targets.
+        assertFalse(root.getJSONObject("budgetPreferences").has("budget"))
+    }
+
+    @Test
+    fun provenanceIsNotSensitiveAndSurvivesMasking() {
+        val data = secretData().let { original ->
+            original.copy(
+                transactions = original.transactions.map {
+                    it.copy(categorySource = CategorySource.AI)
+                },
+                archivedTransactions = original.archivedTransactions.map {
+                    it.copy(categorySource = CategorySource.LEARNED)
+                },
+            )
+        }
+
+        val json = export(data, BackupMode.MASKED)
+
+        // Provenance says how a category was produced, not who the user is: it stays.
+        assertTrue(json.contains("\"categorySource\":\"AI\""))
+        assertTrue(json.contains("\"categorySource\":\"LEARNED\""))
+    }
+
+    @Test
+    fun anonymousModeUsesPlaceholders() {
+        val json = export(secretData(), BackupMode.ANONYMOUS)
+
+        assertFalse(json.contains("secret-category"))
+        assertFalse(json.contains("FOOD"))
+        assertTrue(json.contains("Category 1"))
+        assertTrue(json.contains("Tag 1"))
+        assertTrue(json.contains("Account 1"))
+        assertTrue(json.contains("Goal 1"))
+    }
+}

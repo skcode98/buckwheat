@@ -9,30 +9,66 @@ import com.danilkinkin.buckwheat.keyboard.extractJsonContent
 import com.danilkinkin.buckwheat.keyboard.extractModelContent
 import org.json.JSONObject
 import java.math.BigDecimal
-import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
 private const val CATEGORY_BATCH_SIZE = 60
 
-// Whole-word keyword match so a short keyword like "eat" never matches "great". Built once
-// and immutable so it is safe to share across threads.
-private val categoryPatterns: Map<SpendCategory, Pattern> = SpendCategory.entries
-    .filter { it.keywords.isNotEmpty() }
-    .associateWith { category ->
-        Pattern.compile(
-            "\\b(${category.keywords.joinToString("|") { Pattern.quote(it) }})\\b",
-            Pattern.CASE_INSENSITIVE,
+// One ordered keyword group (F10): a category matches when at least one INCLUDE keyword
+// hits with word boundaries and no EXCLUDE keyword hits. Groups are tried by position
+// (then category name), so the first matching group wins. Multi-word keywords work
+// naturally because the whole keyword is quoted.
+data class KeywordGroup(
+    val category: String,
+    val includes: List<String> = emptyList(),
+    val excludes: List<String> = emptyList(),
+    val position: Int = 0,
+)
+
+// Whole-word keyword match so a short keyword like "eat" never matches "great". Compiled
+// patterns are cached: the cache is thread-safe and the patterns are immutable.
+private val keywordPatterns = ConcurrentHashMap<String, Pattern>()
+
+private fun wordPattern(keyword: String): Pattern? {
+    val trimmed = keyword.trim()
+    if (trimmed.isEmpty()) return null
+    return keywordPatterns.getOrPut(trimmed) {
+        Pattern.compile("\\b(${Pattern.quote(trimmed)})\\b", Pattern.CASE_INSENSITIVE)
+    }
+}
+
+private fun String.matchesWord(comment: String): Boolean =
+    wordPattern(this)?.matcher(comment)?.find() == true
+
+// Ordered include/exclude matching shared by the seed classifier, the persisted keyword
+// rules and the merchant rule resolver. Pure apart from the pattern cache.
+fun matchOrderedKeywords(comment: String, groups: List<KeywordGroup>): String? {
+    if (comment.isBlank() || groups.isEmpty()) return null
+    return groups
+        .sortedWith(compareBy({ it.position }, { it.category }))
+        .firstOrNull { group ->
+            group.includes.any { it.matchesWord(comment) } &&
+                group.excludes.none { it.matchesWord(comment) }
+        }
+        ?.category
+}
+
+// Built-in seed keywords in enum order: the historical "first enum match wins" rule.
+private val seedKeywordGroups: List<KeywordGroup> = SpendCategory.entries
+    .mapIndexed { index, category ->
+        KeywordGroup(
+            category = category.name,
+            includes = category.keywords,
+            position = index,
         )
     }
+    .filter { it.includes.isNotEmpty() }
 
 // Deterministic offline fallback used when a transaction has no persisted (AI) category.
 // First category in enum order whose keyword matches the comment wins; otherwise OTHER.
-fun offlineClassify(comment: String): SpendCategory {
-    val lower = comment.lowercase(Locale.getDefault())
-    return SpendCategory.entries.firstOrNull { category ->
-        categoryPatterns[category]?.matcher(lower)?.find() == true
-    } ?: SpendCategory.OTHER
-}
+fun offlineClassify(comment: String): SpendCategory =
+    SpendCategory.fromStored(matchOrderedKeywords(comment, seedKeywordGroups))
+        ?: SpendCategory.OTHER
 
 // The offline keyword category to PERSIST on a transaction, or null when there is no
 // confident keyword match (offlineClassify would return OTHER). Unlike offlineClassify this

@@ -6,13 +6,14 @@ import com.danilkinkin.buckwheat.data.categories.categoryBatteryFraction
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.ui.CategoryPalette
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
 
-// Number of distinct hues used by the widget palette. Must stay in sync with
-// analytics.categoriesChart.baseColors so custom categories get the same hue as the app.
-const val CATEGORY_WIDGET_PALETTE_SIZE = 7
+// Number of distinct hues used by the widget palette. Derived from CategoryPalette so custom
+// categories get the same hue as the app.
+val CATEGORY_WIDGET_PALETTE_SIZE = CategoryPalette.lightColors.size
 
 // One category in the widget list: the aggregated period spend for a category key plus the
 // cap configured for it, or null when the category has no (positive) cap. Pure so it is

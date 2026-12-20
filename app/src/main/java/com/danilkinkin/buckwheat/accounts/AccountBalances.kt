@@ -2,11 +2,13 @@ package com.danilkinkin.buckwheat.accounts
 
 import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
 import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 // Pure balance math for multi-account support (Item 2). Lifetime balance per account:
 // initial balance + every INCOME − every SPENT across current and archived transactions,
@@ -149,5 +151,97 @@ object AccountBalances {
             }
         }
         return balances
+    }
+
+    // ── Credit cards ────────────────────────────────────────────────────────────────
+    // Outstanding debt and remaining headroom of a card. A negative balance is money
+    // owed, so outstanding = max(0, -balance); a positive (overpaid) balance carries no
+    // debt and raises available above the limit instead of being clamped. utilisation is
+    // outstanding / limit, or null when no limit is set (never divide by zero).
+    data class CreditCardState(
+        val outstanding: BigDecimal,
+        val available: BigDecimal,
+        val utilisation: BigDecimal?,
+        val overpaid: Boolean,
+    )
+
+    fun creditCardState(balance: BigDecimal, creditLimit: BigDecimal): CreditCardState {
+        val outstanding = balance.negate().max(BigDecimal.ZERO)
+        val utilisation = if (creditLimit.signum() > 0) {
+            outstanding.divide(creditLimit, 4, RoundingMode.HALF_EVEN)
+        } else {
+            null
+        }
+        return CreditCardState(
+            outstanding = outstanding,
+            available = creditLimit.add(balance),
+            utilisation = utilisation,
+            overpaid = balance.signum() > 0,
+        )
+    }
+
+    // Card state for an account, or null when it is not a credit card with a limit.
+    // CARD is the codebase's credit type (only CARD accounts carry a credit limit).
+    fun creditCardState(account: Account, balance: BigDecimal): CreditCardState? =
+        if (account.type == AccountType.CARD && account.creditLimit.signum() > 0) {
+            creditCardState(balance, account.creditLimit)
+        } else {
+            null
+        }
+
+    // ── Net worth ───────────────────────────────────────────────────────────────────
+    // Assets and liabilities of one currency. liabilities is the positive magnitude of
+    // negative balances, so net = assets - liabilities = the plain sum of balances.
+    data class CurrencyBalance(
+        val currencyCode: String,
+        val assets: BigDecimal,
+        val liabilities: BigDecimal,
+    ) {
+        val net: BigDecimal get() = assets.subtract(liabilities)
+    }
+
+    // Net worth split by currency: accounts in the display currency (or with no currency)
+    // are summed in `converted`; every other currency stays in `excluded` with its own
+    // totals - no FX rate is ever guessed.
+    data class NetWorth(
+        val displayCurrency: String,
+        val converted: CurrencyBalance,
+        val excluded: List<CurrencyBalance>,
+    )
+
+    fun netWorth(
+        accounts: List<Account>,
+        balances: Map<Long, BigDecimal>,
+        displayCurrency: String,
+    ): NetWorth {
+        val display = displayCurrency.trim()
+        val assets = mutableMapOf<String, BigDecimal>()
+        val liabilities = mutableMapOf<String, BigDecimal>()
+        accounts.forEach { account ->
+            val balance = balances[account.id] ?: account.initialBalance
+            val currency = account.currencyCode.trim().ifEmpty { display }
+            if (balance.signum() >= 0) {
+                assets[currency] = (assets[currency] ?: BigDecimal.ZERO) + balance
+            } else {
+                liabilities[currency] = (liabilities[currency] ?: BigDecimal.ZERO) - balance
+            }
+        }
+        val currencies = (assets.keys + liabilities.keys).sorted()
+        val perCurrency = currencies.map { code ->
+            CurrencyBalance(
+                currencyCode = code,
+                assets = assets[code] ?: BigDecimal.ZERO,
+                liabilities = liabilities[code] ?: BigDecimal.ZERO,
+            )
+        }
+        return NetWorth(
+            displayCurrency = display,
+            converted = perCurrency.firstOrNull { it.currencyCode == display }
+                ?: CurrencyBalance(display, BigDecimal.ZERO, BigDecimal.ZERO),
+            // Zero-balance foreign accounts have nothing to convert: keep the note clean.
+            excluded = perCurrency.filter {
+                it.currencyCode != display && it.net.signum() != 0
+            },
+        )
     }
 }

@@ -19,6 +19,7 @@ import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
 import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.agent.chart.ChartSeries
 import com.danilkinkin.buckwheat.agent.chart.ChartSpec
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
@@ -533,12 +534,16 @@ class ChatViewModel @Inject constructor(
             val scaled = valid.amount.setScale(2, RoundingMode.HALF_UP)
             val txDate = Date.from(valid.date.atStartOfDay(ZoneId.systemDefault()).toInstant())
             val comment = draft.comment.trim()
+            val category = draft.category.takeIf { !draft.isIncome && it.isNotBlank() }
             val tx = Transaction(
                 type = if (draft.isIncome) TransactionType.INCOME else TransactionType.SPENT,
                 value = scaled,
                 date = txDate,
                 comment = comment,
-                category = draft.category.takeIf { !draft.isIncome && it.isNotBlank() },
+                category = category,
+                // The draft category is a model suggestion the user accepted; a later
+                // manual edit goes through the user path and relocks the row.
+                categorySource = category?.let { CategorySource.AI },
             )
             val insertedUid = transactionDao.insertConfirmed(tx).toInt()
             undoableUidState.value = insertedUid
@@ -560,7 +565,7 @@ class ChatViewModel @Inject constructor(
         val uid = undoableUidState.value ?: return
         if (!undoableUidState.compareAndSet(uid, null)) return
         viewModelScope.launch(Dispatchers.IO) {
-            transactionDao.deleteById(uid)
+            transactionDao.deleteByIdHard(uid)
         }
     }
 

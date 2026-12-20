@@ -65,6 +65,7 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
@@ -1319,11 +1320,19 @@ private fun RecurringForecastCard(
                                 maxLines = 1,
                             )
                         }
+                        if (forecast.template.cadence !is RecurringCadence.Monthly) {
+                            Text(
+                                text = recurringCadenceLabel(forecast.template.cadence),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "${numberFormat(context, forecast.template.amount, currency)}/mo",
+                            text = "${numberFormat(context, forecast.template.monthlyEquivalent, currency)}/mo",
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                         )
@@ -1340,6 +1349,16 @@ private fun RecurringForecastCard(
             }
         }
     }
+}
+
+@Composable
+private fun recurringCadenceLabel(cadence: RecurringCadence): String = when (cadence) {
+    is RecurringCadence.Weekly -> stringResource(R.string.recurring_cadence_weekly)
+    is RecurringCadence.Monthly -> stringResource(R.string.recurring_cadence_monthly)
+    is RecurringCadence.Quarterly -> stringResource(R.string.recurring_cadence_quarterly)
+    is RecurringCadence.SemiAnnual -> stringResource(R.string.recurring_cadence_semi_annual)
+    is RecurringCadence.Annual -> stringResource(R.string.recurring_cadence_annual)
+    is RecurringCadence.Custom -> stringResource(R.string.recurring_cadence_custom, cadence.days)
 }
 
 @Composable

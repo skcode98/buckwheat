@@ -9,9 +9,13 @@ import com.danilkinkin.buckwheat.data.dao.AgentArtifactDao
 import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
 import com.danilkinkin.buckwheat.data.dao.AgentMessageDao
 import com.danilkinkin.buckwheat.data.dao.BalanceSnapshotDao
+import com.danilkinkin.buckwheat.data.dao.CaptureRejectionDao
+import com.danilkinkin.buckwheat.data.dao.CategoryKeywordRuleDao
+import com.danilkinkin.buckwheat.data.dao.MerchantRuleDao
 import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
+import com.danilkinkin.buckwheat.data.dao.RuleDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
 import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
@@ -25,14 +29,23 @@ import com.danilkinkin.buckwheat.data.entities.AgentArtifact
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
+import com.danilkinkin.buckwheat.data.entities.CaptureRejection
+import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
+import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.entities.RuleApplication
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.SavedTag
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionRule
+
+// Database schema version used by the backup header (schemaVersion).
+// Keep in sync with @Database(version = ...) below.
+const val DB_VERSION = 32
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -398,9 +411,242 @@ val Migration24to25: Migration = object : Migration(24, 25) {
     }
 }
 
+// Capture evidence cluster (v25 → v26): lifecycle/tombstone columns on pending captures
+// (F2 hybrid dedup + F3 evidence lifecycle + F15 review) and the metadata-only rejection
+// inbox (F3). No raw notification text is stored anywhere: fingerprint is one-way.
+val Migration25to26: Migration = object : Migration(25, 26) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE `pending_captures` ADD COLUMN `reference` TEXT")
+        database.execSQL("ALTER TABLE `pending_captures` ADD COLUMN `fingerprint` TEXT")
+        database.execSQL(
+            "ALTER TABLE `pending_captures` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'PENDING'"
+        )
+        database.execSQL("ALTER TABLE `pending_captures` ADD COLUMN `merge_score` REAL")
+        database.execSQL("ALTER TABLE `pending_captures` ADD COLUMN `linked_transaction_id` INTEGER")
+        database.execSQL("ALTER TABLE `pending_captures` ADD COLUMN `resolved_at` INTEGER")
+        database.execSQL(
+            "ALTER TABLE `pending_captures` ADD COLUMN `repost_count` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pending_captures_status_detected_at` " +
+                "ON `pending_captures` (`status`, `detected_at`)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pending_captures_reference` " +
+                "ON `pending_captures` (`reference`)"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `capture_rejections` (" +
+                "`package_name` TEXT NOT NULL, " +
+                "`reason` TEXT NOT NULL, " +
+                "`detected_at` INTEGER NOT NULL, " +
+                "`notification_key` TEXT, " +
+                "`resolved_at` INTEGER, " +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_capture_rejections_detected_at` " +
+                "ON `capture_rejections` (`detected_at`)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_capture_rejections_package_name` " +
+                "ON `capture_rejections` (`package_name`)"
+        )
+    }
+}
+
+// Soft delete (v26 → v27): tombstone columns on the active transactions table so a
+// removal can be undone exactly (same uid, bill link intact) and purged later. Archived
+// rows are immutable history and keep their hard-delete lifecycle. The deleted_at index
+// serves the purge query; is_deleted alone is low cardinality and stays unindexed.
+val Migration26to27: Migration = object : Migration(26, 27) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "ALTER TABLE `transactions` ADD COLUMN `is_deleted` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL("ALTER TABLE `transactions` ADD COLUMN `deleted_at` INTEGER")
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_transactions_deleted_at` " +
+                "ON `transactions`(`deleted_at`)"
+        )
+    }
+}
+
+// Rules engine (v27 → v28): user-defined automation rules and their audit trail.
+// Pure CREATE TABLE/INDEX, no data rewrite. rule_applications.rule_id is a logical
+// reference (no FK) so deleting a rule keeps the automation history.
+val Migration27to28: Migration = object : Migration(27, 28) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `rules` (" +
+                "`name` TEXT NOT NULL, " +
+                "`description` TEXT NOT NULL DEFAULT '', " +
+                "`priority` INTEGER NOT NULL DEFAULT 100, " +
+                "`is_active` INTEGER NOT NULL DEFAULT 1, " +
+                "`is_template` INTEGER NOT NULL DEFAULT 0, " +
+                "`conditions_json` TEXT NOT NULL, " +
+                "`actions_json` TEXT NOT NULL, " +
+                "`created_at` INTEGER NOT NULL, " +
+                "`updated_at` INTEGER NOT NULL, " +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_rules_priority_is_active` " +
+                "ON `rules` (`priority`, `is_active`)"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `rule_applications` (" +
+                "`rule_id` INTEGER NOT NULL, " +
+                "`rule_name` TEXT NOT NULL, " +
+                "`transaction_uid` INTEGER, " +
+                "`transaction_signature` TEXT NOT NULL, " +
+                "`fields_modified_json` TEXT NOT NULL, " +
+                "`blocked` INTEGER NOT NULL DEFAULT 0, " +
+                "`applied_at` INTEGER NOT NULL, " +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_rule_applications_rule_id` " +
+                "ON `rule_applications` (`rule_id`)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_rule_applications_transaction_uid` " +
+                "ON `rule_applications` (`transaction_uid`)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_rule_applications_applied_at` " +
+                "ON `rule_applications` (`applied_at`)"
+        )
+    }
+}
+
+// Merchant/category learning (v28 → v29): durable merchant -> category rules, ordered
+// include/exclude keyword rules per category, an explicit category lock on current and
+// archived spends, and the built-in seed identity on saved categories. Pure
+// CREATE/ALTER with defaults, no data rewrite: every existing row stays valid and
+// unlocked, so the first user correction is what starts the learning.
+val Migration28to29: Migration = object : Migration(28, 29) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "ALTER TABLE `transactions` ADD COLUMN `category_locked` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL(
+            "ALTER TABLE `archived_transactions` ADD COLUMN `category_locked` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL(
+            "ALTER TABLE `saved_categories` ADD COLUMN `seed_name` TEXT NOT NULL DEFAULT ''"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `merchant_rules` (" +
+                "`pattern` TEXT NOT NULL, " +
+                "`category` TEXT NOT NULL, " +
+                "`locked_by_user` INTEGER NOT NULL DEFAULT 0, " +
+                "`source` TEXT NOT NULL DEFAULT 'USER', " +
+                "`hit_count` INTEGER NOT NULL DEFAULT 0, " +
+                "`created_at` INTEGER NOT NULL, " +
+                "`updated_at` INTEGER NOT NULL, " +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_merchant_rules_pattern` " +
+                "ON `merchant_rules` (`pattern`)"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `category_keyword_rules` (" +
+                "`category` TEXT NOT NULL, " +
+                "`keyword` TEXT NOT NULL, " +
+                "`kind` TEXT NOT NULL DEFAULT 'INCLUDE', " +
+                "`position` INTEGER NOT NULL DEFAULT 0, " +
+                "`created_at` INTEGER NOT NULL, " +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_category_keyword_rules_category_position` " +
+                "ON `category_keyword_rules` (`category`, `position`)"
+        )
+    }
+}
+
+// Recurring/subscription lifecycle (v29 → v30, F12): cadence, anchor/next/last dates,
+// lifecycle state/source, optional mandate key and category on recurring templates.
+// Every added column is defaulted (monthly/active/manual), so existing rows behave
+// exactly as before; next_payment_date stays NULL and is derived lazily from
+// day_of_month, which avoids a date-math backfill inside SQL.
+val Migration29to30: Migration = object : Migration(29, 30) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "ALTER TABLE `recurring_templates` ADD COLUMN `cadence` TEXT NOT NULL DEFAULT 'MONTHLY'"
+        )
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `anchor_date` INTEGER")
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `next_payment_date` INTEGER")
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `last_paid_date` INTEGER")
+        database.execSQL(
+            "ALTER TABLE `recurring_templates` ADD COLUMN `state` TEXT NOT NULL DEFAULT 'ACTIVE'"
+        )
+        database.execSQL(
+            "ALTER TABLE `recurring_templates` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'MANUAL'"
+        )
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `mandate_key` TEXT")
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `category` TEXT")
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_recurring_templates_state_next_payment_date` " +
+                "ON `recurring_templates` (`state`, `next_payment_date`)"
+        )
+    }
+}
+
+// Category provenance (v30 → v31, F13): who assigned the persisted category. Nullable
+// with no default on purpose - a legacy row has unknown provenance and must not be
+// mistaken for a user choice. Rows the user explicitly locked are the one thing we do
+// know: they were set by the user, so they are tagged USER and keep feeding merchant
+// memory after the upgrade.
+val Migration30to31: Migration = object : Migration(30, 31) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE `transactions` ADD COLUMN `category_source` TEXT")
+        database.execSQL("ALTER TABLE `archived_transactions` ADD COLUMN `category_source` TEXT")
+        database.execSQL(
+            "UPDATE `transactions` SET `category_source` = 'USER' " +
+                "WHERE `category_locked` = 1 AND `category` IS NOT NULL AND `category` != ''"
+        )
+        database.execSQL(
+            "UPDATE `archived_transactions` SET `category_source` = 'USER' " +
+                "WHERE `category_locked` = 1 AND `category` IS NOT NULL AND `category` != ''"
+        )
+    }
+}
+
+// Budget plan scope (v31 → v32, F11 phase 2): the active period's period preset,
+// track/expense type, account filter and paused flag are archived with the period.
+// Every column is defaulted, so existing rows keep today's behavior: custom range,
+// all transactions, expense budget, all accounts, not paused. The start-date index
+// backs period lookup/pruning.
+val Migration31to32: Migration = object : Migration(31, 32) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "ALTER TABLE `budget_periods` ADD COLUMN `period_type` TEXT NOT NULL DEFAULT 'CUSTOM'"
+        )
+        database.execSQL(
+            "ALTER TABLE `budget_periods` ADD COLUMN `track_type` TEXT NOT NULL DEFAULT 'ALL'"
+        )
+        database.execSQL(
+            "ALTER TABLE `budget_periods` ADD COLUMN `budget_type` TEXT NOT NULL DEFAULT 'EXPENSE'"
+        )
+        database.execSQL(
+            "ALTER TABLE `budget_periods` ADD COLUMN `account_ids` TEXT NOT NULL DEFAULT ''"
+        )
+        database.execSQL(
+            "ALTER TABLE `budget_periods` ADD COLUMN `paused` INTEGER NOT NULL DEFAULT 0"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_budget_periods_start_date` " +
+                "ON `budget_periods` (`start_date`)"
+        )
+    }
+}
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class],
-    version = 25,
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, CaptureRejection::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
+    version = 32,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -418,6 +664,12 @@ abstract class DatabaseModule : RoomDatabase() {
 
     abstract fun savedTagDao(): SavedTagDao
 
+    abstract fun ruleDao(): RuleDao
+
+    abstract fun merchantRuleDao(): MerchantRuleDao
+
+    abstract fun categoryKeywordRuleDao(): CategoryKeywordRuleDao
+
     abstract fun savedCategoryDao(): SavedCategoryDao
 
     abstract fun budgetPeriodDao(): BudgetPeriodDao
@@ -434,6 +686,8 @@ abstract class DatabaseModule : RoomDatabase() {
 
     abstract fun pendingCaptureDao(): PendingCaptureDao
 
+    abstract fun captureRejectionDao(): CaptureRejectionDao
+
     abstract fun accountDao(): AccountDao
 
     abstract fun billDetailDao(): BillDetailDao
@@ -448,7 +702,8 @@ abstract class DatabaseModule : RoomDatabase() {
             AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13,
             AutoMigration13to14, AutoMigration14to15, AutoMigration15to16, AutoMigration18to19,
             AutoMigration19to20, AutoMigration20to21, AutoMigration21to22, AutoMigration22to23,
-            Migration23to24, Migration24to25
+            Migration23to24, Migration24to25, Migration25to26, Migration26to27, Migration27to28,
+            Migration28to29, Migration29to30, Migration30to31, Migration31to32
         )
     }
 }

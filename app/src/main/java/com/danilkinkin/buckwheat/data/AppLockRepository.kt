@@ -22,6 +22,7 @@ val appLockFailedAttemptsStoreKey = intPreferencesKey("appLockFailedAttempts")
 val appLockLockoutUntilStoreKey = longPreferencesKey("appLockLockoutUntil")
 val appLockBiometricIvStoreKey = stringPreferencesKey("appLockBiometricIv")
 val appLockBiometricSecretStoreKey = stringPreferencesKey("appLockBiometricSecret")
+val appLockBiometricKeyLostStoreKey = booleanPreferencesKey("appLockBiometricKeyLost")
 val appLockSmartTimeoutEnabledStoreKey = booleanPreferencesKey("appLockSmartTimeoutEnabled")
 val appLockSmartTimeoutSecondsStoreKey = intPreferencesKey("appLockSmartTimeoutSeconds")
 val appLockLastBackgroundTimeStoreKey = longPreferencesKey("appLockLastBackgroundTime")
@@ -70,6 +71,10 @@ class AppLockRepository @Inject constructor(
     suspend fun getBiometricSecret(): String? =
         dataStore.data.first()[appLockBiometricSecretStoreKey]
 
+    /** True when biometric unlock was disabled because its keystore key is gone. */
+    suspend fun isBiometricKeyLost(): Boolean =
+        dataStore.data.first()[appLockBiometricKeyLostStoreKey] ?: false
+
     // --- Suspend writes ---
 
     suspend fun setPinHash(hash: String?) {
@@ -79,6 +84,7 @@ class AppLockRepository @Inject constructor(
                 it.remove(appLockBiometricEnabledStoreKey)
                 it.remove(appLockBiometricIvStoreKey)
                 it.remove(appLockBiometricSecretStoreKey)
+                it.remove(appLockBiometricKeyLostStoreKey)
             } else {
                 it[appLockPinHashStoreKey] = hash
             }
@@ -97,9 +103,21 @@ class AppLockRepository @Inject constructor(
     suspend fun setBiometricEnabled(enabled: Boolean) {
         dataStore.edit {
             it[appLockBiometricEnabledStoreKey] = enabled
+            // A fresh enrollment (or a manual opt-out) supersedes an earlier key-loss notice.
+            it.remove(appLockBiometricKeyLostStoreKey)
             if (!enabled) {
                 it.remove(appLockBiometricIvStoreKey)
                 it.remove(appLockBiometricSecretStoreKey)
+            }
+        }
+    }
+
+    suspend fun setBiometricKeyLost(lost: Boolean) {
+        dataStore.edit {
+            if (lost) {
+                it[appLockBiometricKeyLostStoreKey] = true
+            } else {
+                it.remove(appLockBiometricKeyLostStoreKey)
             }
         }
     }
@@ -161,6 +179,7 @@ class AppLockRepository @Inject constructor(
             it.remove(appLockBiometricEnabledStoreKey)
             it.remove(appLockBiometricIvStoreKey)
             it.remove(appLockBiometricSecretStoreKey)
+            it.remove(appLockBiometricKeyLostStoreKey)
             it.remove(appLockFailedAttemptsStoreKey)
             it.remove(appLockLockoutUntilStoreKey)
             it.remove(appLockSmartTimeoutEnabledStoreKey)

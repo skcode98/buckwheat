@@ -202,11 +202,16 @@ class PatternsViewModel @Inject constructor(
             .map { PatternCharge(it.date, it.value, it.comment) }
 
         val patternTemplates = templates.map {
+            val cadence = it.cadenceSpec
             PatternRecurringTemplate(
                 amount = it.amount,
                 comment = it.comment,
                 dayOfMonth = it.dayOfMonth,
-                enabled = it.enabled,
+                // A hidden template keeps its row but must not forecast money.
+                enabled = it.isEffectivelyActive,
+                cadence = cadence,
+                monthlyEquivalent = cadence.monthlyEquivalent(it.amount),
+                nextPaymentDate = it.nextPaymentDate?.toLocalDate(),
             )
         }
 

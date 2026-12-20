@@ -5,10 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.BudgetPausedBanner
 import com.danilkinkin.buckwheat.analytics.RestAndSpentBudgetCard
 import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -85,39 +84,5 @@ fun BudgetSummary(
             )
         }
         EditButton(onClick = { onEdit() })
-    }
-}
-
-@Composable
-private fun BudgetPausedBanner(
-    budgetCurrency: String,
-    currentCurrency: String,
-    onReapply: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.budget_paused_title),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(
-                    R.string.budget_paused_description,
-                    budgetCurrency,
-                    currentCurrency.ifBlank { "-" },
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(onClick = onReapply) {
-                Text(stringResource(R.string.budget_reapply, budgetCurrency))
-            }
-        }
     }
 }

@@ -59,7 +59,7 @@ object BudgetAlertNotifier {
                     context.getString(
                         R.string.budget_alert_near_text,
                         categoryCapPercent(progress, budget)
-                            .coerceAtMost(BUDGET_ALERT_REACHED_ID - 1),
+                            .coerceAtMost(BUDGET_ALERT_REACHED_ID),
                         numberFormat(context, budget, currency),
                     )
                 )

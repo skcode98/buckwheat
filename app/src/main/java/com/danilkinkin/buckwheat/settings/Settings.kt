@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +46,13 @@ import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.capture.CAPTURE_LOG_SHEET
 import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.capture.PendingCapturesViewModel
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.di.CAPTURE_RETENTION_DEFAULT_DAYS
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
@@ -74,6 +77,14 @@ fun Settings(
     val scope = rememberCoroutineScope()
     val pendingCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
+    val autoCaptureEnabled by remember { settingsRepo.isNotificationAutoCaptureEnabled() }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val captureRetentionDays by remember { settingsRepo.getCaptureRetentionDays() }
+        .collectAsStateWithLifecycle(initialValue = CAPTURE_RETENTION_DEFAULT_DAYS)
+    var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    LaunchedEffect(Unit) {
+        listenerEnabled = isNotificationListenerEnabled(context)
+    }
     val profileNameFlow = remember { settingsRepo.getProfileName() }
     val profileName by profileNameFlow.collectAsStateWithLifecycle(initialValue = "")
     var settingsQuery by rememberSaveable { mutableStateOf("") }
@@ -220,17 +231,46 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.categories_management_title))) {
                         OpenRow(R.drawable.ic_label, R.string.categories_management_title, CATEGORIES_MANAGEMENT_SHEET)
                     }
+                    if (showAll || visible(stringResource(R.string.rules_title))) {
+                        OpenRow(R.drawable.ic_autorenew, R.string.rules_title, RULES_MANAGEMENT_SHEET)
+                    }
                     if (showAll || visible(stringResource(R.string.recurring_payments_title))) {
                         OpenRow(R.drawable.ic_autorenew, R.string.recurring_payments_title, RECURRING_PAYMENTS_SHEET)
                     }
                 }
 
                 Group(R.string.settings_section_capture, R.string.settings_capture_desc, R.drawable.ic_widgets) { showAll ->
+                    if (showAll || visible(stringResource(R.string.capture_source_title))) {
+                        CaptureSourceCard(
+                            listenerEnabled = listenerEnabled,
+                            autoCaptureEnabled = autoCaptureEnabled,
+                            pendingCount = pendingCaptureCount,
+                            onConnect = { openNotificationListenerSettings(context) },
+                            onRecheck = { listenerEnabled = isNotificationListenerEnabled(context) },
+                            onInspect = { appViewModel.openSheet(PathState(CAPTURE_LOG_SHEET)) },
+                            onDisconnect = {
+                                scope.launch { settingsRepo.switchNotificationAutoCaptureEnabled(false) }
+                            },
+                        )
+                    }
                     if (showAll || visible(stringResource(R.string.notification_auto_capture_title))) {
-                        NotificationAutoCaptureSetting()
+                        NotificationAutoCaptureSetting(
+                            onOpenLog = { appViewModel.openSheet(PathState(CAPTURE_LOG_SHEET)) },
+                        )
                     }
                     if (showAll || visible(stringResource(R.string.pending_captures_title))) {
                         TextRow(icon = painterResource(R.drawable.ic_notifications), text = stringResource(R.string.pending_captures_title), endCaption = pendingCaptureCount.takeIf { it > 0 }?.toString(), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(PENDING_CAPTURES_SHEET)) }, endIcon = painterResource(R.drawable.ic_arrow_right))
+                    }
+                    if (showAll || visible(stringResource(R.string.capture_retention_title))) {
+                        CaptureRetentionSetting(
+                            retentionDays = captureRetentionDays,
+                            onRetentionChange = { days ->
+                                scope.launch {
+                                    settingsRepo.setCaptureRetentionDays(days)
+                                    pendingCapturesViewModel.pruneByRetention(days)
+                                }
+                            },
+                        )
                     }
                 }
 

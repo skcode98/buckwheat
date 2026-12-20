@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import androidx.room.*
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import java.math.BigDecimal
 import java.util.Date
 
@@ -63,9 +64,50 @@ interface BudgetPeriodDao {
     @Query("DELETE FROM budget_periods WHERE id = :id")
     suspend fun deleteById(id: Int)
 
-    @Query("UPDATE archived_transactions SET category = :category WHERE uid = :uid")
-    suspend fun updateCategory(uid: Int, category: String?)
+    @Query("UPDATE archived_transactions SET category = :category, category_source = :source WHERE uid = :uid")
+    suspend fun updateCategory(uid: Int, category: String?, source: CategorySource?)
+
+    @Query(
+        "UPDATE archived_transactions SET category = :category, category_locked = :locked, " +
+            "category_source = :source WHERE uid = :uid",
+    )
+    suspend fun updateCategoryAndLock(
+        uid: Int,
+        category: String?,
+        locked: Boolean,
+        source: CategorySource?,
+    ): Int
+
+    @Query("SELECT * FROM archived_transactions WHERE category_locked = 0")
+    suspend fun getUnlockedForBackfill(): List<ArchivedTransaction>
+
+    @Query(
+        "UPDATE archived_transactions SET category = :category, category_source = :source " +
+            "WHERE uid IN (:uids) AND category_locked = 0",
+    )
+    suspend fun backfillCategory(uids: List<Int>, category: String, source: CategorySource?): Int
+
+    @Query("UPDATE archived_transactions SET category = :newCategory WHERE category = :oldCategory")
+    suspend fun renameCategory(oldCategory: String, newCategory: String): Int
+
+    @Query("SELECT COUNT(*) FROM archived_transactions WHERE category = :category")
+    suspend fun countByCategory(category: String): Int
 
     @Insert
     suspend fun insertArchivedTransactions(transactions: List<ArchivedTransaction>)
+
+    // Scope snapshot of a past period (F11 phase 2). Kept separate from the budget/date
+    // editors so editing a plan never touches the archived spend totals.
+    @Query(
+        "UPDATE budget_periods SET period_type = :periodType, track_type = :trackType, " +
+            "budget_type = :budgetType, account_ids = :accountIds, paused = :paused WHERE id = :id",
+    )
+    suspend fun updateScope(
+        id: Int,
+        periodType: String,
+        trackType: String,
+        budgetType: String,
+        accountIds: String,
+        paused: Boolean,
+    )
 }

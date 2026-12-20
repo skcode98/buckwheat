@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.di
 
 import androidx.room.TypeConverter
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import java.math.BigDecimal
 import java.util.*
 
@@ -16,4 +17,12 @@ class RoomConverters {
 
     @TypeConverter
     fun stringToBigDecimal(input: String): BigDecimal = input.toBigDecimalOrNull() ?: BigDecimal.ZERO
+
+    // Category provenance (F13). The stored name is the enum name; an unknown value from
+    // a newer schema reads as null ("unknown") instead of failing the whole row.
+    @TypeConverter
+    fun categorySourceToString(input: CategorySource?): String? = input?.name
+
+    @TypeConverter
+    fun stringToCategorySource(input: String?): CategorySource? = CategorySource.fromStored(input)
 }

@@ -26,9 +26,10 @@ data class ArchivedTransaction(
     @ColumnInfo(name = "value") val value: BigDecimal,
     @ColumnInfo(name = "date") val date: Date,
     @ColumnInfo(name = "comment") val comment: String,
-    // Predefined spend category (SpendCategory.name) assigned by the offline/AI classifier and
-    // shown in analytics for archived periods. Null until categorized; display falls back to
-    // offline keyword matching (SpendCategorizer.categoryFor).
+    // Predefined spend category (SpendCategory.name) or a custom category assigned by the
+    // offline/AI classifier or a user action, shown in analytics for archived periods. Null
+    // until categorized; display falls back to offline keyword matching
+    // (SpendCategorizer.categoryFor). categorySource is preserved on archive.
     @ColumnInfo(name = "category") val category: String? = null,
     // Owning account (accounts.id), preserved from the original transaction on archive.
     // Null on rows archived before multi-account support (default account applies).
@@ -37,6 +38,10 @@ data class ArchivedTransaction(
     @ColumnInfo(name = "to_account_id") val toAccountId: Long? = null,
     // Budget-marker flag preserved from the original transaction (see Transaction).
     @ColumnInfo(name = "budget_marker", defaultValue = "0") val isBudgetMarker: Boolean = false,
+    // Category lock preserved from the original transaction (see Transaction).
+    @ColumnInfo(name = "category_locked", defaultValue = "0") val categoryLocked: Boolean = false,
+    // Category provenance preserved from the original transaction (see Transaction).
+    @ColumnInfo(name = "category_source") val categorySource: CategorySource? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -51,4 +56,6 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         accountId = this.accountId,
         toAccountId = this.toAccountId,
         isBudgetMarker = this.isBudgetMarker,
+        categoryLocked = this.categoryLocked,
+        categorySource = this.categorySource,
     ).also { it.uid = this.uid }

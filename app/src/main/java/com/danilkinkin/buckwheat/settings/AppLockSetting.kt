@@ -84,6 +84,7 @@ fun AppLockSetting(
     val repository = viewModel.repository
     var hasPin by remember { mutableStateOf(false) }
     var biometricEnabled by remember { mutableStateOf(false) }
+    var biometricKeyLost by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<AppLockDialog?>(null) }
 
     var smartTimeoutEnabled by remember { mutableStateOf(true) }
@@ -92,6 +93,7 @@ fun AppLockSetting(
     LaunchedEffect(Unit) {
         hasPin = repository.getPinHash() != null
         biometricEnabled = repository.isBiometricEnabled().first()
+        biometricKeyLost = repository.isBiometricKeyLost()
         smartTimeoutEnabled = repository.getSmartTimeoutEnabled().first()
         smartTimeoutSeconds = repository.getSmartTimeoutSeconds().first()
     }
@@ -197,6 +199,7 @@ fun AppLockSetting(
                                                     repository.setBiometricSecret(pair.first, pair.second)
                                                     repository.setBiometricEnabled(true)
                                                     biometricEnabled = true
+                                                    biometricKeyLost = false
                                                 } else {
                                                     biometricEnabled = false
                                                 }
@@ -223,6 +226,15 @@ fun AppLockSetting(
                     },
                     enabled = canUseBiometric,
                 )
+        }
+
+        if (biometricKeyLost) {
+            Text(
+                text = stringResource(R.string.app_lock_biometric_key_lost),
+                style = M3Theme.typography.bodyMedium,
+                color = M3Theme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         // Smart timeout config

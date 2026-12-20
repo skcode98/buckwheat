@@ -46,6 +46,9 @@ import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.ScreenshotImportSheet
 import com.danilkinkin.buckwheat.statementimport.STATEMENT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.StatementImportSheet
+import com.danilkinkin.buckwheat.capture.CAPTURE_LOG_SHEET
+import com.danilkinkin.buckwheat.capture.CaptureListFilter
+import com.danilkinkin.buckwheat.capture.CaptureLogSheet
 import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.capture.PendingCapturesSheet
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
@@ -71,6 +74,7 @@ fun BottomSheets(
     val coroutineScope = rememberCoroutineScope()
 
     val requireSetBudget by spendsViewModel.requireSetBudget.collectAsStateWithLifecycle()
+    val requireReapplyBudget by spendsViewModel.requireReapplyBudget.collectAsStateWithLifecycle()
     val periodFinished by spendsViewModel.periodFinished.collectAsStateWithLifecycle()
 
     BottomSheetWrapper(
@@ -78,9 +82,10 @@ fun BottomSheets(
         cancelable = !requireSetBudget && !periodFinished,
     ) { state ->
         Wallet(
-            forceChange = periodFinished || requireSetBudget,
+            forceChange = periodFinished || requireSetBudget || requireReapplyBudget,
             activityResultRegistryOwner = activityResultRegistryOwner,
             onClose = {
+                spendsViewModel.cancelReapplyBudget()
                 coroutineScope.launch {
                     state.hide()
                 }
@@ -345,6 +350,12 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = RULES_MANAGEMENT_SHEET,
+    ) {
+        RulesManagementSheet()
+    }
+
+    BottomSheetWrapper(
         name = CATEGORY_SELECTOR_SHEET,
     ) { state ->
         CategorySelectorSheet(
@@ -441,8 +452,18 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = PENDING_CAPTURES_SHEET,
+    ) { state ->
+        PendingCapturesSheet(
+            initialFilter = CaptureListFilter.entries
+                .firstOrNull { it.name == state.args["filter"] }
+                ?: CaptureListFilter.OPEN,
+        )
+    }
+
+    BottomSheetWrapper(
+        name = CAPTURE_LOG_SHEET,
     ) {
-        PendingCapturesSheet()
+        CaptureLogSheet()
     }
 
     BottomSheetWrapper(

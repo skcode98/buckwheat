@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
@@ -24,7 +25,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.di.notificationAutoCaptureEnabledStoreKey
 
-private fun isNotificationListenerEnabled(context: android.content.Context): Boolean {
+internal fun isNotificationListenerEnabled(context: Context): Boolean {
     val enabled = Settings.Secure.getString(
         context.contentResolver,
         "enabled_notification_listeners",
@@ -34,15 +35,26 @@ private fun isNotificationListenerEnabled(context: android.content.Context): Boo
     }
 }
 
+internal fun openNotificationListenerSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
 /**
  * Central control for notification auto-capture. One toggle (written by
  * [NotificationToggleSetting]) gates everything: the listener checks it before
  * extracting any notification text, and the ingestor re-checks it before parsing.
  * No SMS permission is requested — Google Play restricts RECEIVE_SMS, so bank
  * alerts are captured from notifications only (no Play declaration risk).
+ *
+ * [onOpenLog] links the capture log; the source card in Settings hosts the same entry.
  */
 @Composable
-fun NotificationAutoCaptureSetting() {
+fun NotificationAutoCaptureSetting(onOpenLog: (() -> Unit)? = null) {
     val context = LocalContext.current
     var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
 
@@ -82,17 +94,17 @@ fun NotificationAutoCaptureSetting() {
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+            if (onOpenLog != null) {
+                TextRow(
+                    icon = painterResource(R.drawable.ic_arrow_right),
+                    text = stringResource(R.string.notification_auto_capture_open_log),
+                    modifier = Modifier.clickable { onOpenLog?.invoke() },
+                )
+            }
             TextRow(
                 icon = painterResource(R.drawable.ic_arrow_right),
                 text = stringResource(R.string.notification_auto_capture_open_system),
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
-                },
+                modifier = Modifier.clickable { openNotificationListenerSettings(context) },
             )
         },
     )

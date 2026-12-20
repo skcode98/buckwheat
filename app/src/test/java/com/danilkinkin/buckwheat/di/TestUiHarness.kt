@@ -9,6 +9,7 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillImageStore
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
 import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.settings.RecurringPaymentsViewModel
@@ -46,13 +47,14 @@ fun buildTestUiHarness(): TestUiHarness {
         budgetPeriodDao = budgetPeriodDao,
         getCurrentDateUseCase = currentDateUseCase,
         categoryAssignmentScheduler = CategoryAssignmentScheduler(
-            CategoryAssigner(context, transactionDao, budgetPeriodDao)
+            CategoryAssigner(context, transactionDao, budgetPeriodDao, sqlDb)
         ),
         categoryCapTracker = CategoryCapTracker(context, settingsRepository, transactionDao),
         budgetCalculator = BudgetCalculator(context, currentDateUseCase),
         accountDao = FakeAccountDao(),
         db = sqlDb,
         billDetailDao = sqlDb.billDetailDao(),
+        budgetAlertTracker = BudgetAlertTracker(context, settingsRepository),
     )
     return TestUiHarness(
         spendsViewModel = SpendsViewModel(

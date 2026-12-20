@@ -107,6 +107,16 @@ fun Keyboard(
     val currentRawSpent by editorViewModel.rawSpentValue.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle(ExtendCurrency.none())
     val maxFractionDigits = currency.maxFractionDigits()
+
+    // A rule with a BLOCK action refused the save; the repository never wrote the
+    // row, so just explain it and let the user adjust the entry.
+    val ruleBlockedBy by spendsViewModel.ruleBlockedBy.collectAsStateWithLifecycle()
+    LaunchedEffect(ruleBlockedBy) {
+        ruleBlockedBy?.let { ruleName ->
+            appViewModel.showSnackbar(context.getString(R.string.rules_blocked_message, ruleName))
+            spendsViewModel.consumeRuleBlocked()
+        }
+    }
     var debugProgress by remember { mutableStateOf(0) }
 
     // Optional calculator mode: the default keypad stays untouched, the toggle only
@@ -148,7 +158,9 @@ fun Keyboard(
                         category = editorViewModel.currentCategory.value,
                         accountId = editorViewModel.currentAccountId.value,
                     )
-                )
+                ) { result ->
+                    if (!result.blocked) editorViewModel.resetEditingSpent()
+                }
             }
         } else {
             records.forEach { record ->
@@ -161,11 +173,14 @@ fun Keyboard(
                         category = editorViewModel.currentCategory.value,
                         accountId = editorViewModel.currentAccountId.value,
                     )
-                )
+                ) { result ->
+                    if (!result.blocked) {
+                        appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
+                        editorViewModel.resetEditingSpent()
+                    }
+                }
             }
-            appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
         }
-        editorViewModel.resetEditingSpent()
     }
 
     val skipVoiceRecord: () -> Unit = {
@@ -898,7 +913,9 @@ fun Keyboard(
                                                      accountId = editorViewModel.currentAccountId.value
                                                  )
 
-                                             spendsViewModel.editSpent(edited, newVersionOfSpent)
+                                             spendsViewModel.editSpent(edited, newVersionOfSpent) { result ->
+                                                 if (!result.blocked) editorViewModel.resetEditingSpent()
+                                             }
                                          } else {
                                             spendsViewModel.addSpent(
                                                 Transaction(
@@ -910,11 +927,13 @@ fun Keyboard(
                                                     category = editorViewModel.currentCategory.value,
                                                     accountId = editorViewModel.currentAccountId.value
                                                 )
-                                            )
-                                            appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
+                                            ) { result ->
+                                                if (!result.blocked) {
+                                                    appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
+                                                    editorViewModel.resetEditingSpent()
+                                                }
+                                            }
                                         }
-
-                                        editorViewModel.resetEditingSpent()
                                     }
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }

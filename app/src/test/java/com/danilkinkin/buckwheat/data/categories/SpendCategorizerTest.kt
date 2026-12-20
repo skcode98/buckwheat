@@ -240,4 +240,48 @@ class SpendCategorizerTest {
         assertEquals(emptyMap<Int, SpendCategory>(), parseCategoryResponse("""{"0":123}"""))
         assertEquals(emptyMap<Int, SpendCategory>(), parseCategoryResponse("not a reply at all"))
     }
+
+    // ---- F10 ordered keyword groups ----
+
+    @Test
+    fun `ordered groups honour include exclude and position`() {
+        val groups = listOf(
+            KeywordGroup(category = "FOOD", includes = listOf("market"), excludes = listOf("electronics"), position = 0),
+            KeywordGroup(category = "SHOPPING", includes = listOf("market"), position = 1),
+        )
+
+        assertEquals("FOOD", matchOrderedKeywords("vegetable market", groups))
+        assertEquals("SHOPPING", matchOrderedKeywords("market electronics", groups))
+        assertNull(matchOrderedKeywords("no keywords here", groups))
+    }
+
+    @Test
+    fun `ordered groups require an include match`() {
+        val groups = listOf(KeywordGroup(category = "FOOD", excludes = listOf("pizza"), position = 0))
+
+        assertNull(matchOrderedKeywords("pizza", groups))
+    }
+
+    @Test
+    fun `keyword matching is whole-word and case-insensitive`() {
+        val groups = listOf(KeywordGroup(category = "FOOD", includes = listOf("tea"), position = 0))
+
+        assertEquals("FOOD", matchOrderedKeywords("TEA time", groups))
+        assertNull(matchOrderedKeywords("great deal", groups))
+        assertNull(matchOrderedKeywords("steam engine", groups))
+    }
+
+    @Test
+    fun `multi word keywords match as a phrase`() {
+        val groups = listOf(KeywordGroup(category = "BILLS", includes = listOf("phone bill"), position = 0))
+
+        assertEquals("BILLS", matchOrderedKeywords("monthly phone bill", groups))
+        assertNull(matchOrderedKeywords("phone case", groups))
+    }
+
+    @Test
+    fun `empty groups and blank comments never match`() {
+        assertNull(matchOrderedKeywords("", listOf(KeywordGroup("FOOD", includes = listOf("tea")))))
+        assertNull(matchOrderedKeywords("tea", emptyList()))
+    }
 }

@@ -53,7 +53,7 @@ class AgentDaoTest {
         val confirmed = dao.insertConfirmed(draft).toInt()
         val duplicate = dao.insertConfirmed(draft.copy()).toInt()
         assertTrue(confirmed != duplicate)
-        assertEquals(1, dao.deleteById(confirmed))
+        assertEquals(1, dao.deleteByIdHard(confirmed))
         assertEquals(duplicate, dao.getAllNow().single().uid)
     }
 

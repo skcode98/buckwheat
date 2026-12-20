@@ -230,4 +230,215 @@ class DatabaseMigrationTest {
             close()
         }
     }
+
+    @Test
+    fun version25To32AddsSoftDeleteColumnsAndPreservesTransactions() {
+        helper.createDatabase(testDb, 25).apply {
+            execSQL(
+                "INSERT INTO transactions (type, value, date, comment) " +
+                    "VALUES ('SPENT', '42.00', 1700000000000, 'kept')",
+            )
+            close()
+        }
+
+        // Starts at 25 (the newest committed schema) and validates against the current
+        // schema: only the current version is exported, so intermediate JSONs may not exist.
+        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query(
+                "SELECT value, comment, is_deleted, deleted_at FROM transactions",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.count)
+                assertEquals("42.00", cursor.getString(0))
+                assertEquals("kept", cursor.getString(1))
+                assertEquals(0, cursor.getInt(2))
+                assertTrue(cursor.isNull(3))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun version25To32AddsRuleTablesAndKeepsTransactions() {
+        helper.createDatabase(testDb, 25).apply {
+            execSQL(
+                "INSERT INTO transactions (type, value, date, comment) " +
+                    "VALUES ('SPENT', '12.00', 1700000000000, 'kept')",
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT COUNT(*) FROM rules").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            query("SELECT COUNT(*) FROM rule_applications").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            query("SELECT value, comment FROM transactions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("12.00", cursor.getString(0))
+                assertEquals("kept", cursor.getString(1))
+            }
+            // Column defaults are what the engine relies on for fresh rows.
+            execSQL(
+                "INSERT INTO rules (name, conditions_json, actions_json, created_at, updated_at) " +
+                    "VALUES ('Rent', '[]', '[]', 1, 1)",
+            )
+            query("SELECT name, priority, is_active, is_template FROM rules").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Rent", cursor.getString(0))
+                assertEquals(100, cursor.getInt(1))
+                assertEquals(1, cursor.getInt(2))
+                assertEquals(0, cursor.getInt(3))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun version25To32AddsMerchantLearningAndKeepsTransactions() {
+        // Starts at 25 (the newest committed schema) so the whole chain through the
+        // current version runs and the final schema is validated. Retargeted from 29
+        // when F12 moved DB_VERSION to 30, then to 31 when F13 added category provenance:
+        // only the current schema is exported, so older intermediate JSONs don't exist.
+        helper.createDatabase(testDb, 25).apply {
+            execSQL(
+                "INSERT INTO transactions (type, value, date, comment) " +
+                    "VALUES ('SPENT', '10.00', 1, 'Starbucks')",
+            )
+            execSQL(
+                "INSERT INTO budget_periods (budget, start_date, finish_date, currency_code, total_spent) " +
+                    "VALUES ('0', 1, 2, '', '0')",
+            )
+            execSQL(
+                "INSERT INTO archived_transactions (period_id, type, value, date, comment) " +
+                    "VALUES (1, 'SPENT', '5.00', 1, 'coffee')",
+            )
+            execSQL("INSERT INTO saved_categories (name) VALUES ('coffee')")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT comment, category_locked, category_source FROM transactions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Starbucks", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
+                // Legacy rows have unknown provenance, never a fake user choice.
+                assertTrue(cursor.isNull(2))
+            }
+            query(
+                "SELECT comment, category_locked, category_source FROM archived_transactions",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("coffee", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
+                assertTrue(cursor.isNull(2))
+            }
+            query("SELECT name, seed_name FROM saved_categories").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("coffee", cursor.getString(0))
+                assertEquals("", cursor.getString(1))
+            }
+            query("SELECT COUNT(*) FROM merchant_rules").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            query("SELECT COUNT(*) FROM category_keyword_rules").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            // The unique pattern index and the column defaults are what the DAO relies on.
+            execSQL(
+                "INSERT INTO merchant_rules " +
+                    "(pattern, category, locked_by_user, source, hit_count, created_at, updated_at) " +
+                    "VALUES ('starbucks', 'FOOD', 1, 'USER', 0, 1, 1)",
+            )
+            query("SELECT pattern, category, locked_by_user, source FROM merchant_rules").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("starbucks", cursor.getString(0))
+                assertEquals("FOOD", cursor.getString(1))
+                assertEquals(1, cursor.getInt(2))
+                assertEquals("USER", cursor.getString(3))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun version25To32AddsRecurringLifecycleColumnsAndKeepsTemplates() {
+        helper.createDatabase(testDb, 25).apply {
+            execSQL(
+                "INSERT INTO recurring_templates (amount, comment, day_of_month, enabled) " +
+                    "VALUES ('499.00', 'Gym', 5, 1)",
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query(
+                "SELECT amount, comment, day_of_month, enabled, cadence, anchor_date, " +
+                    "next_payment_date, last_paid_date, state, source, mandate_key, category " +
+                    "FROM recurring_templates",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.count)
+                assertEquals("499.00", cursor.getString(0))
+                assertEquals("Gym", cursor.getString(1))
+                assertEquals(5, cursor.getInt(2))
+                assertEquals(1, cursor.getInt(3))
+                // Legacy rows stay monthly, active and manual; dates remain null until
+                // the lazy derivation runs.
+                assertEquals("MONTHLY", cursor.getString(4))
+                assertTrue(cursor.isNull(5))
+                assertTrue(cursor.isNull(6))
+                assertTrue(cursor.isNull(7))
+                assertEquals("ACTIVE", cursor.getString(8))
+                assertEquals("MANUAL", cursor.getString(9))
+                assertTrue(cursor.isNull(10))
+                assertTrue(cursor.isNull(11))
+            }
+            // The (state, next_payment_date) index is still part of the current schema.
+            query("PRAGMA index_list('recurring_templates')").use { cursor ->
+                val names = mutableListOf<String>()
+                while (cursor.moveToNext()) names += cursor.getString(1)
+                assertTrue(names.contains("index_recurring_templates_state_next_payment_date"))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun version25To32DefaultsBudgetPeriodScope() {
+        helper.createDatabase(testDb, 25).apply {
+            execSQL(
+                "INSERT INTO budget_periods " +
+                    "(budget, start_date, finish_date, actual_finish_date, currency_code, total_spent, is_imported) " +
+                    "VALUES ('1000.00', 1, 2, NULL, 'INR', '500.00', 0)",
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query(
+                "SELECT period_type, track_type, budget_type, account_ids, paused FROM budget_periods",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.count)
+                assertEquals("CUSTOM", cursor.getString(0))
+                assertEquals("ALL", cursor.getString(1))
+                assertEquals("EXPENSE", cursor.getString(2))
+                assertEquals("", cursor.getString(3))
+                assertEquals(0, cursor.getInt(4))
+            }
+            query("PRAGMA index_list('budget_periods')").use { cursor ->
+                val names = mutableListOf<String>()
+                while (cursor.moveToNext()) names += cursor.getString(1)
+                assertTrue(names.contains("index_budget_periods_start_date"))
+            }
+            close()
+        }
+    }
 }

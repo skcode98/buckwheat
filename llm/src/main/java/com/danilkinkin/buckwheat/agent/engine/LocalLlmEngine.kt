@@ -195,6 +195,9 @@ class LocalLlmEngine @Inject constructor(
         // thinking is off unless a caller asks for it.
         enableThinking: Boolean = false,
         temperature: Double = 0.3,
+        // Factual answers use a tighter nucleus (10-20) so the model repeats the
+        // computed facts instead of sampling alternatives; classify keeps the default.
+        topK: Int = 40,
         expectedModelId: String? = (state.value as? EngineState.Ready)?.modelId,
     ): Flow<GenerationChunk> = flow {
         val safeQuestion = question.take(MAX_QUESTION_CHARS)
@@ -204,7 +207,7 @@ class LocalLlmEngine @Inject constructor(
             val conversation = eng.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(safeSystem),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature),
+                    samplerConfig = SamplerConfig(topK = topK, topP = 0.95, temperature = temperature),
                     maxOutputToken = maxOutputTokens,
                     thinkingConfig = ThinkingConfig(
                         enableThinking = enableThinking,

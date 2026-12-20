@@ -12,11 +12,14 @@ import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
+import com.danilkinkin.buckwheat.data.entities.isDueForReminder
+import com.danilkinkin.buckwheat.data.entities.resolvedNextPaymentDate
 import com.danilkinkin.buckwheat.di.currencyStoreKey
 import com.danilkinkin.buckwheat.di.recurringAlertHourStoreKey
 import com.danilkinkin.buckwheat.di.recurringAlertMinuteStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.roundToDay
+import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +28,9 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
 
-// Daily alert listing recurring payments due today. Uses the same one-shot setWindow + re-arm
-// pattern as the daily budget reminder, and reads the recurring templates from Room.
+// Daily alert listing recurring payments that are due or overdue. Uses the same
+// one-shot setWindow + re-arm pattern as the daily budget reminder, and reads the
+// recurring templates from Room.
 @AndroidEntryPoint
 class RecurringPaymentAlertReceiver : BroadcastReceiver() {
     @Inject
@@ -60,11 +64,20 @@ class RecurringPaymentAlertReceiver : BroadcastReceiver() {
 
     private suspend fun postDuePaymentAlert(context: Context) {
         val today = roundToDay(Calendar.getInstance().time)
-        val dayOfMonth = Calendar.getInstance().apply { time = today }
-            .get(Calendar.DAY_OF_MONTH)
-        val dueTemplates = recurringDao.getDueOnDay(dayOfMonth)
+        val todayDate = today.toLocalDate()
+        // Due AND overdue: a missed cycle must keep reminding until it is recorded or
+        // the template is hidden. Legacy rows without a stored date keep the exact
+        // day-of-month behaviour.
+        val dueTemplates = recurringDao.getAllNow()
+            .filter { it.isEffectivelyActive }
+            .filter { it.isDueForReminder(todayDate) }
+            .sortedBy { it.resolvedNextPaymentDate(todayDate) }
             .let { filterAlreadyRecorded(it, transactionDao.getAllNow(), today) }
         if (dueTemplates.isEmpty()) return
+
+        val anyOverdue = dueTemplates.any {
+            it.nextPaymentDate?.toLocalDate()?.isBefore(todayDate) == true
+        }
 
         val currency = context.budgetDataStore.data.first()[currencyStoreKey]
             ?.let { ExtendCurrency.getInstance(it) }
@@ -80,15 +93,17 @@ class RecurringPaymentAlertReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val title = context.getString(
+            if (anyOverdue) R.string.recurring_due_notification_title_overdue
+            else R.string.recurring_due_notification_title
+        )
+        val body = buildRecurringDueText(context, dueTemplates, currency, todayDate)
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle(context.getString(R.string.recurring_due_notification_title))
-            .setContentText(buildRecurringDueText(context, dueTemplates, currency))
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    buildRecurringDueText(context, dueTemplates, currency)
-                )
-            )
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

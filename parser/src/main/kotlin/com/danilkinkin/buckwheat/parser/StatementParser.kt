@@ -22,6 +22,10 @@ data class ParsedStatementRow(
 data class StatementParseResult(
     val rows: List<ParsedStatementRow>,
     val skipped: Int,
+    // Last balance the statement reports (closing balance), when the source carries
+    // one: a balance column's final value or an explicit "closing balance" line.
+    // Null when the file has none. Optional so existing callers stay source-compatible.
+    val closingBalance: BigDecimal? = null,
 )
 
 // Which source-table columns feed each app field. -1 = column not mapped. Detected
@@ -35,6 +39,8 @@ data class ColumnMapping(
     val debitIndex: Int = -1,
     val creditIndex: Int = -1,
     val typeIndex: Int = -1,
+    // Running-balance column: only read for the closing balance, never for rows.
+    val balanceIndex: Int = -1,
 ) {
     val isUsable: Boolean
         get() = dateIndex >= 0 && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)
@@ -117,18 +123,34 @@ object StatementParser {
     fun parseTextLines(lines: List<String>): StatementParseResult {
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
+        var closingBalance: BigDecimal? = null
         for (rawLine in lines) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             val lower = line.lowercase(Locale.ROOT)
             val dateMatch = DATE_TOKEN_REGEXES.firstNotNullOfOrNull { it.find(line) }
-            if (dateMatch == null) continue
+            if (dateMatch == null) {
+                // Balance footers usually carry no date: read them before the date gate.
+                if (CLOSING_BALANCE_MARKERS.any { it in lower }) {
+                    AMOUNT_TOKEN_REGEX.findAll(line)
+                        .mapNotNull { parseStatementAmount(it.value) }
+                        .lastOrNull()
+                        ?.let { closingBalance = it }
+                }
+                continue
+            }
             val date = parseStatementDate(dateMatch.value)
             if (date == null) {
                 skipped++
                 continue
             }
             if (BALANCE_LINE_MARKERS.any { it in lower }) {
+                if (CLOSING_BALANCE_MARKERS.any { it in lower }) {
+                    AMOUNT_TOKEN_REGEX.findAll(line)
+                        .mapNotNull { parseStatementAmount(it.value) }
+                        .lastOrNull()
+                        ?.let { closingBalance = it }
+                }
                 skipped++
                 continue
             }
@@ -171,7 +193,7 @@ object StatementParser {
                 amount = firstAmount.abs().setScale(2, RoundingMode.HALF_EVEN),
             )
         }
-        return StatementParseResult(rows, skipped)
+        return StatementParseResult(rows, skipped, closingBalance)
     }
 
     fun parseTable(table: List<List<String>>): StatementParseResult =
@@ -192,6 +214,7 @@ object StatementParser {
         val headerRow = table[mapping.headerRowIndex]
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
+        var closingBalance: BigDecimal? = null
         for (row in table.subList(mapping.headerRowIndex + 1, table.size)) {
             if (row.all { it.isBlank() }) continue
             // Repeated header rows (multi-month concatenated exports) are not data rows.
@@ -199,6 +222,14 @@ object StatementParser {
                 row.indices.all { normalizeHeader(row[it]) == normalizeHeader(headerRow[it]) }
             ) {
                 continue
+            }
+
+            // The running-balance column's last parseable cell is the closing balance.
+            // Read it before the date gate: footer rows ("Closing Balance,,,5000") often
+            // carry no date but do carry the balance.
+            if (mapping.balanceIndex >= 0) {
+                parseStatementAmount(cell(row, mapping.balanceIndex))
+                    ?.let { closingBalance = it }
             }
 
             val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904) ?: run {
@@ -229,7 +260,7 @@ object StatementParser {
                 amount = routed.second.setScale(2, RoundingMode.HALF_EVEN),
             )
         }
-        return StatementParseResult(rows, skipped)
+        return StatementParseResult(rows, skipped, closingBalance)
     }
 
     // Auto-detect the column layout from the most header-like row in the first rows of
@@ -285,6 +316,7 @@ object StatementParser {
         var debitIndex = -1
         var creditIndex = -1
         var typeIndex = -1
+        var balanceIndex = -1
 
         normalized.forEachIndexed { index, name ->
             if (name.isEmpty()) return@forEachIndexed
@@ -293,6 +325,8 @@ object StatementParser {
                 creditIndex < 0 && (name.contains("credit") || name.contains("deposit")) -> creditIndex = index
                 name == "dr" || name == "dramount" -> if (debitIndex < 0) debitIndex = index
                 name == "cr" || name == "cramount" -> if (creditIndex < 0) creditIndex = index
+                // Before the amount branch: "Balance Amount" is a balance, not a row amount.
+                balanceIndex < 0 && name.contains("balance") -> balanceIndex = index
                 name.contains("date") -> {
                     // Prefer a transaction/posting date over value date (ICICI has both).
                     val preference = when {
@@ -321,6 +355,7 @@ object StatementParser {
             debitIndex = debitIndex,
             creditIndex = creditIndex,
             typeIndex = typeIndex,
+            balanceIndex = balanceIndex,
         )
     }
 
@@ -341,6 +376,10 @@ object StatementParser {
     private val INCOME_WORD_REGEX = Regex("""(?i)\b(credited|received|deposited|refund)\b""")
     private val BALANCE_LINE_MARKERS = listOf(
         "opening balance", "closing balance", "balance b/f", "brought forward", "carried forward",
+    )
+    // Of those, only the ones that report the balance at the END of the statement.
+    private val CLOSING_BALANCE_MARKERS = listOf(
+        "closing balance", "closing bal", "balance c/f", "carried forward",
     )
 
     // Returns (direction, positive amount) or null for zero/unparseable rows.

@@ -41,7 +41,7 @@ import com.danilkinkin.buckwheat.editor.dateTimeEdit.TimePickerDialog
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.combineColors
 import java.time.LocalTime
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
@@ -73,12 +73,15 @@ fun NotificationToggleSetting(
     var showTimePicker by remember { mutableStateOf(false) }
     val hasTime = hourKey != null && minuteKey != null
 
+    // Observe the store instead of reading once: the capture source card can flip the same
+    // key (Disconnect), and the switch must reflect that without leaving the sheet.
     LaunchedEffect(Unit) {
-        val prefs = context.settingsDataStore.data.first()
-        enabled = prefs[enabledKey] ?: false
-        if (hasTime) {
-            hour = prefs[hourKey!!] ?: defaultHour
-            minute = prefs[minuteKey!!] ?: defaultMinute
+        context.settingsDataStore.data.collect { prefs ->
+            enabled = prefs[enabledKey] ?: false
+            if (hasTime) {
+                hour = prefs[hourKey!!] ?: defaultHour
+                minute = prefs[minuteKey!!] ?: defaultMinute
+            }
         }
     }
 

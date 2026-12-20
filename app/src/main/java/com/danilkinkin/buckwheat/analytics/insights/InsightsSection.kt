@@ -26,14 +26,27 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.EmptyState
+import com.danilkinkin.buckwheat.base.emptyStateIconGradient
 
 // The offline insights card for the analytics sheet: rules-based findings with a
 // dismiss action per row. Dismissals are remembered for the period only.
 @Composable
 fun InsightsSection(inputs: InsightInputs?, modifier: Modifier = Modifier) {
-    val insights = remember(inputs) { inputs?.let { InsightRules.evaluate(it) }.orEmpty() }
-    if (insights.isEmpty()) return
-    val period = inputs?.periodStart?.toString().orEmpty()
+    val currentInputs = inputs ?: return
+    val insights = remember(currentInputs) { InsightRules.evaluate(currentInputs) }
+    if (insights.isEmpty()) {
+        EmptyState(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            icon = painterResource(R.drawable.ic_equalizer),
+            iconBackground = emptyStateIconGradient(),
+            description = stringResource(R.string.insights_empty),
+        )
+        return
+    }
+    val period = currentInputs.periodStart.toString()
     val context = LocalContext.current
     val dismissals = remember(context) { InsightDismissals(context.applicationContext) }
     var revision by remember { mutableIntStateOf(0) }

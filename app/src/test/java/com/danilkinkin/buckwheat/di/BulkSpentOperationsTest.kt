@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
 import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
+import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.settingsDataStore
@@ -46,12 +48,13 @@ class BulkSpentOperationsTest {
             FakeSavedCategoryDao(),
             budgetPeriodDao,
             currentDateUseCase,
-            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao)),
+            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao, db)),
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
             db,
             db.billDetailDao(),
+            BudgetAlertTracker(context, SettingsRepository(context)),
         )
     }
 
@@ -84,10 +87,15 @@ class BulkSpentOperationsTest {
         val rows = transactionDao.spends.associate { it.comment to it.category }
         assertEquals("Food", rows["tx1"])
         assertNull(rows["tx2"])
+        assertEquals(
+            CategorySource.USER,
+            transactionDao.spends.first { it.comment == "tx1" }.categorySource,
+        )
+        assertNull(transactionDao.spends.first { it.comment == "tx2" }.categorySource)
     }
 
     @Test
-    fun `sequential bulk remove empties rows and restores spent counters`() = runTest {
+    fun `bulk remove tombstones rows and undo restores them exactly`() = runTest {
         setBudget()
         val first = spend(1, 100)
         val second = spend(2, 200)
@@ -96,15 +104,26 @@ class BulkSpentOperationsTest {
         // setBudget also writes a SET_DAILY_BUDGET marker row; only our spends count here.
         assertEquals(2, transactionDao.spends.count { it.comment in setOf("tx1", "tx2") })
 
-        // Mirrors SpendsViewModel.removeSpentBulk's sequential loop.
-        listOf(first, second).forEach { spendsRepository.removeSpent(it, silent = true) }
+        val batch = spendsRepository.removeSpendsBulk(listOf(first, second))!!
 
-        assertEquals(0, transactionDao.spends.count { it.comment in setOf("tx1", "tx2") })
+        // Rows stay as tombstones (same uid, hidden from every normal query) until purge.
+        assertEquals(2, transactionDao.spends.count { it.comment in setOf("tx1", "tx2") && it.isDeleted })
+        assertEquals(0, transactionDao.getAllNow().count { it.comment in setOf("tx1", "tx2") })
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.budgetDataStore.data.first()
         assertEquals(
             0,
             BigDecimal.ZERO.compareTo(prefs[spentFromDailyBudgetStoreKey]!!.toBigDecimal()),
+        )
+
+        spendsRepository.undoRemove(batch)
+
+        assertEquals(2, transactionDao.getAllNow().count { it.comment in setOf("tx1", "tx2") })
+        assertEquals(0, transactionDao.spends.count { it.isDeleted })
+        val restored = context.budgetDataStore.data.first()
+        assertEquals(
+            0,
+            BigDecimal(300).compareTo(restored[spentFromDailyBudgetStoreKey]!!.toBigDecimal()),
         )
     }
 }

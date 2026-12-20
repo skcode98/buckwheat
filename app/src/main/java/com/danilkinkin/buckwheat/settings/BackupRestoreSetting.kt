@@ -8,12 +8,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -31,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.backup.BackupCrypto
+import com.danilkinkin.buckwheat.backup.BackupMode
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
@@ -55,6 +62,7 @@ fun BackupRestoreSetting(
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var exportPassword by remember { mutableStateOf("") }
     var pendingPassword by remember { mutableStateOf("") }
+    var exportMode by remember { mutableStateOf(BackupMode.FULL) }
 
     val launchRestore = restoreBackupFlow(
         appViewModel = appViewModel,
@@ -73,10 +81,11 @@ fun BackupRestoreSetting(
 
         // Export + encryption (PBKDF2) can take seconds on slow devices; keep all of it
         // (and the write) off the main thread to avoid ANR.
+        val mode = exportMode
         coroutineScope.launch(Dispatchers.IO) {
             isExporting = true
             try {
-                val json = backupRestoreViewModel.exportBackup()
+                val json = backupRestoreViewModel.exportBackup(mode)
                 val output = context.contentResolver.openOutputStream(uri)
                 if (output == null) {
                     appViewModel.showSnackbar(snackBarBackupFailed)
@@ -129,15 +138,45 @@ fun BackupRestoreSetting(
             },
             title = { Text(stringResource(R.string.backup_encrypt_title)) },
             text = {
-                OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    value = exportPassword,
-                    onValueChange = { exportPassword = it },
-                    label = { Text(stringResource(R.string.backup_password_hint)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                )
+                Column {
+                    Text(
+                        text = stringResource(R.string.backup_contents_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    BackupMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { exportMode = mode },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = exportMode == mode,
+                                onClick = { exportMode = mode },
+                            )
+                            Text(mode.label())
+                        }
+                    }
+                    Text(
+                        text = exportMode.description(),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        value = exportPassword,
+                        onValueChange = { exportPassword = it },
+                        label = { Text(stringResource(R.string.backup_password_hint)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.backup_checksum_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -166,3 +205,21 @@ fun BackupRestoreSetting(
         )
     }
 }
+
+@Composable
+private fun BackupMode.label(): String = stringResource(
+    when (this) {
+        BackupMode.FULL -> R.string.backup_mode_full
+        BackupMode.MASKED -> R.string.backup_mode_masked
+        BackupMode.ANONYMOUS -> R.string.backup_mode_anonymous
+    }
+)
+
+@Composable
+private fun BackupMode.description(): String = stringResource(
+    when (this) {
+        BackupMode.FULL -> R.string.backup_mode_full_desc
+        BackupMode.MASKED -> R.string.backup_mode_masked_desc
+        BackupMode.ANONYMOUS -> R.string.backup_mode_anonymous_desc
+    }
+)

@@ -80,6 +80,7 @@ fun AccountsSheet(
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
+    val currency by viewModel.currency.collectAsStateWithLifecycle()
 
     var editingId by remember { mutableStateOf<Long?>(null) }
     var nameText by remember { mutableStateOf("") }
@@ -173,6 +174,76 @@ fun AccountsSheet(
                             .padding(vertical = 24.dp),
                     )
                 }
+                if (allAccounts.isNotEmpty()) {
+                    // Assets - liabilities in the display currency. Other currencies are
+                    // listed as-is: no FX rate is invented.
+                    val netWorth = remember(allAccounts, balances, currency) {
+                        AccountBalances.netWorth(allAccounts, balances, currency.value.orEmpty())
+                    }
+                    Card(
+                        colors = featureCardColors(),
+                        shape = featureCardShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.net_worth_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = formatBalance(netWorth.converted.net, netWorth.displayCurrency),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (netWorth.converted.net.signum() < 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.net_worth_assets),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = formatBalance(netWorth.converted.assets, netWorth.displayCurrency),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.net_worth_liabilities),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = formatBalance(netWorth.converted.liabilities, netWorth.displayCurrency),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                            netWorth.excluded.forEach { foreign ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.net_worth_excluded_currency,
+                                        formatBalance(foreign.net, foreign.currencyCode),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
                 accounts.forEach { account ->
                     val accent = AccountColors.colorForAccount(account)
                     val accountType = stringResource(accountTypeLabel(account.type))
@@ -253,6 +324,23 @@ fun AccountsSheet(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 3.dp),
                                 )
+                                AccountBalances.creditCardState(
+                                    account,
+                                    balances[account.id] ?: account.initialBalance,
+                                )?.let { cardState ->
+                                    Text(
+                                        text = stringResource(
+                                            R.string.account_card_available_of,
+                                            formatBalance(cardState.available, account.currencyCode),
+                                            formatBalance(account.creditLimit, account.currencyCode),
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
                             }
                             Text(
                                 text = formatBalance(balances[account.id], account.currencyCode),

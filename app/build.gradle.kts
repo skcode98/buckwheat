@@ -58,8 +58,12 @@ android {
     }
 
     sourceSets {
-        // MigrationTestHelper reads the exported Room schemas from test assets.
-        getByName("test").assets.srcDir("$projectDir/schemas")
+        // MigrationTestHelper (Robolectric unit tests) reads the exported Room schemas
+        // from the assets packaged into the local-test APK; unit-test source-set assets
+        // never reach that APK. app/schemas is the canonical Room export, so the debug
+        // variant ships it directly (debug builds only; release never does). The older
+        // duplicated copies under src/debug/assets are superseded by it.
+        getByName("debug").assets.setSrcDirs(listOf("$projectDir/schemas"))
     }
 
     buildTypes {

@@ -18,17 +18,23 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.BudgetLevelBadge
+import com.danilkinkin.buckwheat.analytics.BudgetStatusBadge
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.budget.budgetLevel
+import com.danilkinkin.buckwheat.data.budget.daysLeftInclusive
+import com.danilkinkin.buckwheat.data.budget.recommendedDailySpend
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
+import com.danilkinkin.buckwheat.util.toLocalDate
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -140,6 +146,9 @@ private fun PastPeriodCard(
     } else {
         BigDecimal.ZERO
     }
+    val level = budgetLevel(period.totalSpent, period.budget)
+    val totalDays = daysLeftInclusive(period.startDate.toLocalDate(), period.finishDate.toLocalDate())
+        .coerceAtLeast(1)
     val indicatorColor = when {
         restPercent < BigDecimal.ZERO -> MaterialTheme.colorScheme.error
         restPercent < BigDecimal(20) -> MaterialTheme.colorScheme.tertiary
@@ -167,6 +176,15 @@ private fun PastPeriodCard(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
+                if (period.paused) {
+                    BudgetStatusBadge(
+                        text = stringResource(R.string.budget_paused_badge),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                } else {
+                    BudgetLevelBadge(level)
+                }
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier.size(32.dp),
@@ -250,6 +268,21 @@ private fun PastPeriodCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = indicatorColor,
                 )
+                if (period.budget > BigDecimal.ZERO) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.recommended_daily_spend,
+                            numberFormat(
+                                context,
+                                recommendedDailySpend(period.budget, totalDays),
+                                currency = currency,
+                            ),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    )
+                }
             }
         }
     }

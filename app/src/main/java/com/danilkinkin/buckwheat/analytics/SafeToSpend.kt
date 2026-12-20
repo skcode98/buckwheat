@@ -1,10 +1,10 @@
 package com.danilkinkin.buckwheat.analytics
 
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.util.toLocalDate
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.max
 
@@ -46,14 +46,19 @@ object SafeToSpend {
         )
     }
 
+    // Next due date for a template: an explicit lifecycle date wins (an overdue one is
+    // due now), otherwise the next occurrence of day_of_month/anchor from today.
     fun nextDueDate(template: RecurringTemplate, today: LocalDate): LocalDate {
-        val thisMonth = YearMonth.from(today)
-        val candidate = thisMonth.atDay(minOf(template.dayOfMonth, thisMonth.lengthOfMonth()))
-        if (candidate >= today) return candidate
-        val nextMonth = thisMonth.plusMonths(1)
-        return nextMonth.atDay(minOf(template.dayOfMonth, nextMonth.lengthOfMonth()))
+        template.nextPaymentDate?.toLocalDate()?.let { stored ->
+            return if (stored.isBefore(today)) today else stored
+        }
+        val anchor = template.anchorDate?.toLocalDate()
+            ?: today.withDayOfMonth(minOf(template.dayOfMonth, today.lengthOfMonth()))
+        return template.cadenceSpec.dueOnOrAfter(anchor, today)
     }
 
+    // Sums every occurrence inside the horizon, not just one per template: a weekly
+    // subscription can be due twice in seven days.
     fun upcomingRecurringTotal(
         templates: List<RecurringTemplate>,
         today: LocalDate,
@@ -61,11 +66,20 @@ object SafeToSpend {
     ): BigDecimal {
         val horizon = today.plusDays(horizonDays)
         return templates
-            .filter { it.enabled }
-            .filter { template ->
-                val due = nextDueDate(template, today)
-                !due.isBefore(today) && !due.isAfter(horizon)
+            .filter { it.isEffectivelyActive }
+            .fold(BigDecimal.ZERO) { acc, template ->
+                val anchor = template.anchorDate?.toLocalDate()
+                    ?: template.nextPaymentDate?.toLocalDate()
+                    ?: today.withDayOfMonth(minOf(template.dayOfMonth, today.lengthOfMonth()))
+                var due = nextDueDate(template, today)
+                var total = acc
+                var guard = 0
+                while (!due.isAfter(horizon) && guard < 64) {
+                    total += template.amount
+                    due = template.cadenceSpec.nextOccurrence(anchor, due)
+                    guard++
+                }
+                total
             }
-            .fold(BigDecimal.ZERO) { acc, template -> acc + template.amount }
     }
 }

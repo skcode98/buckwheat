@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -29,6 +30,10 @@ class AccountsViewModel @Inject constructor(
 
     val balanceSnapshots = spendsRepository.getBalanceSnapshots()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Display currency, used to group net worth (foreign accounts are listed, not converted).
+    val currency = spendsRepository.getCurrency()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ExtendCurrency.none())
 
     fun saveBalanceSnapshot(accountId: Long, balance: BigDecimal, date: java.util.Date, note: String) {
         viewModelScope.launch {

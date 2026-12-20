@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.patterns
 
+import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -48,12 +49,16 @@ data class PatternCharge(
 )
 
 // A recurring template as the pattern engine sees it — mirrors the Room entity fields
-// relevant for forecasting.
+// relevant for forecasting. monthlyEquivalent normalizes every cadence to a month so
+// weekly/quarterly/yearly plans compare and project on the same scale.
 data class PatternRecurringTemplate(
     val amount: BigDecimal,
     val comment: String,
     val dayOfMonth: Int,
     val enabled: Boolean,
+    val cadence: RecurringCadence = RecurringCadence.Monthly,
+    val monthlyEquivalent: BigDecimal = amount,
+    val nextPaymentDate: LocalDate? = null,
 )
 
 // The flexible month window the user picks on the page: any count 1..availableMonths, or "All".

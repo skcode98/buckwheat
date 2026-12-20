@@ -83,10 +83,10 @@ class FakeTransactionDao : TransactionDao {
         return before - spends.size
     }
 
-    override suspend fun updateCategory(uid: Int, category: String?) {
+    override suspend fun updateCategory(uid: Int, category: String?, source: com.danilkinkin.buckwheat.data.entities.CategorySource?) {
         val index = spends.indexOfFirst { it.uid == uid }
         if (index >= 0) {
-            spends[index] = spends[index].copy(category = category)
+            spends[index] = spends[index].copy(category = category, categorySource = source)
         }
     }
 

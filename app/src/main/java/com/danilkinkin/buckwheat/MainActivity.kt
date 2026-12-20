@@ -8,19 +8,31 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -36,8 +48,12 @@ import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.db.DatabaseOpenFailure
+import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryInfo
+import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryState
 import com.danilkinkin.buckwheat.home.MainScreen
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
+import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.AppLockScreen
 import com.danilkinkin.buckwheat.ui.Appearance
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -185,6 +201,19 @@ class MainActivity : FragmentActivity() {
             val localContext = LocalContext.current
             val activityResultRegistryOwner = LocalActivityResultRegistryOwner.current
 
+            // Recents/overview snapshots must never show balances. While an app lock is
+            // configured the whole activity is secure, not only the lock screen; the flag is
+            // dropped again when the lock is removed.
+            val appLockConfigured = appLockViewModel.hasPin && appLockViewModel.appLockEnabled
+            DisposableEffect(appLockConfigured) {
+                if (appLockConfigured) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                onDispose { }
+            }
+
             LaunchedEffect(Unit) {
                 syncTheme(localContext)
                 syncOverrideLocale(localContext)
@@ -220,6 +249,18 @@ class MainActivity : FragmentActivity() {
                                     MainScreen(activityResultRegistryOwner)
                                 }
 
+                                if (!appLockViewModel.isLocked) {
+                                    val recoveryInfo by DatabaseRecoveryState.info.collectAsState()
+                                    recoveryInfo?.let { info ->
+                                        DatabaseRecoveryDialog(
+                                            info = info,
+                                            appViewModel = appViewModel,
+                                            activityResultRegistryOwner = activityResultRegistryOwner,
+                                            onDismiss = { DatabaseRecoveryState.dismiss() },
+                                        )
+                                    }
+                                }
+
                                 LaunchedEffect(Unit) {
                                     // App rendered and splash screen can be hidden
                                     isDone.value = true
@@ -231,4 +272,56 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+}
+
+// Explains a database open failure and points at the JSON backup restore. The unreadable
+// file is already preserved on disk by the time this shows, so "start fresh" is safe and
+// "restore backup" is the intended way back to the old data.
+@Composable
+private fun DatabaseRecoveryDialog(
+    info: DatabaseRecoveryInfo,
+    appViewModel: AppViewModel,
+    activityResultRegistryOwner: ActivityResultRegistryOwner?,
+    onDismiss: () -> Unit,
+) {
+    val launchRestore = restoreBackupFlow(
+        onRestoreSuccess = onDismiss,
+        appViewModel = appViewModel,
+        activityResultRegistryOwner = activityResultRegistryOwner,
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.database_recovery_title)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(
+                        if (info.failure == DatabaseOpenFailure.KEY_UNAVAILABLE) {
+                            R.string.database_recovery_key_unavailable
+                        } else {
+                            R.string.database_recovery_message
+                        }
+                    )
+                )
+                info.unreadableFile?.let { path ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.database_recovery_kept, path),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = launchRestore) {
+                Text(stringResource(R.string.database_recovery_restore))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.database_recovery_start_fresh))
+            }
+        },
+    )
 }

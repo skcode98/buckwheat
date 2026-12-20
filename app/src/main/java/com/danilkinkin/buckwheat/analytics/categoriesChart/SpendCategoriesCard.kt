@@ -38,11 +38,9 @@ import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.combineColors
-import com.danilkinkin.buckwheat.util.harmonize
-import com.danilkinkin.buckwheat.util.harmonizeWithColor
-import com.danilkinkin.buckwheat.util.toPalette
 import java.math.BigDecimal
 import java.util.Date
 
@@ -61,29 +59,14 @@ fun SpendCategoriesCard(
     onCategoryClick: ((CategoryKey) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val isNightMode = isNightMode()
+    val darkTheme = isNightMode()
     val title = stringResource(R.string.categories_title)
     val refining = stringResource(R.string.categories_refining)
 
-    val colors = baseColors.map {
-        toPalette(
-            color = harmonizeWithColor(
-                designColor = it,
-                sourceColor = MaterialTheme.colorScheme.primary,
-            ),
-        )
-    }
-    val restColor = toPalette(
-        color = harmonize(
-            designColor = Color(0xFF222222),
-            sourceColor = MaterialTheme.colorScheme.primary,
-        ),
-    ).copy(
-        main = if (isNightMode) Color(0xFFF0F0F0) else Color(0xFF222222),
-        onSurface = if (isNightMode) Color(0xFF1A1A1A) else Color(0xFFF4F4F4),
-    )
+    val colors = CategoryPalette.colors(darkTheme).map { categoryColorPalette(it, darkTheme) }
+    val restColor = categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
 
-    val categories by remember(spends, categoryEmojis) {
+    val categories by remember(spends, categoryEmojis, colors, restColor) {
         mutableStateOf(
             categoryTotals(spends)
                 .map { (key, total) ->

@@ -51,13 +51,12 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
-import com.danilkinkin.buckwheat.analytics.categoriesChart.baseColors
+import com.danilkinkin.buckwheat.analytics.categoriesChart.categoryColorPalette
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.categories.CATEGORY_CAP_NEAR_PERCENT
+import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
-import com.danilkinkin.buckwheat.util.harmonizeWithColor
 import com.danilkinkin.buckwheat.util.numberFormat
-import com.danilkinkin.buckwheat.util.toPaletteWithTheme
 import com.danilkinkin.buckwheat.widget.CanvasText
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import com.danilkinkin.buckwheat.widget.toColorProvider
@@ -144,16 +143,13 @@ fun CategoryWidgetContent() {
     }.getOrDefault(CategoryWidgetDesign.BATTERY)
     val isCompact = widgetDesign == CategoryWidgetDesign.COMPACT
 
-    val primaryColor = GlanceTheme.colors.primary.getColor(context)
     val contentColor = GlanceTheme.colors.onSurface.getColor(context)
     val secondaryColor = GlanceTheme.colors.onSurfaceVariant.getColor(context)
     val backgroundColor = GlanceTheme.colors.background.getColor(context)
     val isNight = (context.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    val paletteColors = baseColors.map { base ->
-        toPaletteWithTheme(harmonizeWithColor(base, primaryColor), isNight)
-    }
-    val restColor = toPaletteWithTheme(harmonizeWithColor(Color(0xFF222222), primaryColor), isNight)
+    val paletteColors = CategoryPalette.colors(isNight).map { categoryColorPalette(it, isNight) }
+    val restColor = categoryColorPalette(CategoryPalette.neutral(isNight), isNight)
 
     val visiblePills = visibleCategoryPills(pills, size)
 
@@ -239,7 +235,6 @@ fun CategoryWidgetContent() {
                         restColor = restColor,
                         isCompact = isCompact,
                         currency = currency,
-                        primaryColor = primaryColor,
                         secondaryColor = secondaryColor,
                     )
                 }
@@ -262,7 +257,6 @@ private fun CategoryPill(
     restColor: HarmonizedColorPalette,
     isCompact: Boolean,
     currency: ExtendCurrency,
-    primaryColor: Color,
     secondaryColor: Color,
 ) {
     val baseColor = if (pill.isSpecial) {
