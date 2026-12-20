@@ -416,8 +416,27 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = ACCOUNTS_SHEET,
-    ) {
-        AccountsSheet()
+    ) { state ->
+        AccountsSheet(initialEditId = state.args["editAccountId"] as? Long)
+    }
+
+    BottomSheetWrapper(
+        name = ACCOUNT_DETAIL_SHEET,
+    ) { state ->
+        val scope = rememberCoroutineScope()
+        val appViewModel: AppViewModel = hiltViewModel()
+        AccountDetailSheet(
+            accountId = state.args["accountId"] as? Long,
+            onClose = { scope.launch { state.hide() } },
+            onEdit = { account ->
+                scope.launch {
+                    state.hide()
+                    appViewModel.openSheet(
+                        PathState(ACCOUNTS_SHEET, mapOf("editAccountId" to account.id)),
+                    )
+                }
+            },
+        )
     }
 
     BottomSheetWrapper(

@@ -2,16 +2,14 @@ package com.danilkinkin.buckwheat.editor.account
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,10 +27,11 @@ import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 
-// Account picker for the editor (Item 2): a horizontally scrollable chip row under the
-// category selector. Preselects the last-used account (else the pinned default, else
-// the first account) as soon as accounts load, so commits always store an explicit
-// account. Tapping a chip also remembers it as last-used for the next spend.
+// Account picker for the editor (Item 2): a horizontally scrollable row of tiny
+// cylindrical chips (color icon + short name) under the category selector. Preselects
+// the last-used account (else the pinned default, else the first account) as soon as
+// accounts load, so commits always store an explicit account. Tapping a chip also
+// remembers it as last-used for the next spend.
 @Composable
 fun AccountSelector(
     editorViewModel: EditorViewModel = hiltViewModel(),
@@ -41,7 +39,6 @@ fun AccountSelector(
 ) {
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
-    val balances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
     val lastUsedId by spendsViewModel.lastUsedAccountId.collectAsStateWithLifecycle()
     val selectedId by editorViewModel.currentAccountId.collectAsStateWithLifecycle()
 
@@ -73,64 +70,66 @@ fun AccountSelector(
     if (accounts.size <= 1 || !multiAccountEnabled) return
 
     Box(
-        modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
     ) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             accounts.forEachIndexed { index, account ->
-                if (index > 0) Spacer(Modifier.width(8.dp))
+                if (index > 0) Spacer(Modifier.width(6.dp))
                 val isSelected = account.id == effectiveId
-                val accountColor = AccountColors.colorForId(account.id)
-                FilterChip(
-                    selected = isSelected,
+                val accountColor = AccountColors.colorForAccount(account)
+                Surface(
                     onClick = {
                         editorViewModel.currentAccountId.value = account.id
                         spendsViewModel.setLastUsedAccountId(account.id)
                     },
-                    leadingIcon = {
-                        Surface(
-                            color = accountColor.copy(alpha = 0.16f),
-                            shape = CircleShape,
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(AccountColors.iconForType(account.type)),
-                                    contentDescription = null,
-                                    tint = accountColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
+                    shape = RoundedCornerShape(percent = 50),
+                    color = if (isSelected) {
+                        accountColor.copy(alpha = 0.22f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     },
-                    label = {
-                        Column {
-                            Text(
-                                text = account.name,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                modifier = Modifier.widthIn(max = 160.dp),
-                            )
-                            Text(
-                                text = (balances[account.id] ?: account.initialBalance)
-                                    .setScale(0, java.math.RoundingMode.HALF_UP)
-                                    .toPlainString(),
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    contentColor = if (isSelected) {
+                        accountColor
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.padding(
-                        end = if (index == accounts.lastIndex) 0.dp else 8.dp,
-                    ),
-                )
+                    modifier = Modifier.height(22.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(AccountColors.iconForAccount(account)),
+                            contentDescription = null,
+                            tint = accountColor,
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = shortAccountName(account.name),
+                            softWrap = false,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+// Chips stay tiny: cap the visible name and ellipsize the rest.
+private fun shortAccountName(name: String): String {
+    val trimmed = name.trim()
+    return if (trimmed.length > SHORT_NAME_MAX) {
+        trimmed.take(SHORT_NAME_MAX).trimEnd() + "\u2026"
+    } else {
+        trimmed
+    }
+}
+
+private const val SHORT_NAME_MAX = 8

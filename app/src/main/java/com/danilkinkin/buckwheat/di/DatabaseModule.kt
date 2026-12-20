@@ -8,6 +8,7 @@ import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.AgentArtifactDao
 import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
 import com.danilkinkin.buckwheat.data.dao.AgentMessageDao
+import com.danilkinkin.buckwheat.data.dao.BalanceSnapshotDao
 import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
@@ -23,6 +24,7 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AgentArtifact
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
+import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
@@ -366,9 +368,39 @@ val Migration23to24: Migration = object : Migration(23, 24) {
     }
 }
 
+// Accounts upgrade (v24 → v25): balance checkpoints + the look/credit fields.
+// One migration for all three account slices (A checkpoint, C credit limit, D icon/color)
+// so the expensive migration-test loop runs once.
+val Migration24to25: Migration = object : Migration(24, 25) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `balance_snapshots` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`account_id` INTEGER NOT NULL, " +
+                "`balance` TEXT NOT NULL, " +
+                "`snapshot_date` INTEGER NOT NULL, " +
+                "`note` TEXT NOT NULL, " +
+                "`created_at` INTEGER NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_balance_snapshots_account_id` " +
+                "ON `balance_snapshots` (`account_id`)"
+        )
+        database.execSQL(
+            "ALTER TABLE `accounts` ADD COLUMN `credit_limit` TEXT NOT NULL DEFAULT '0'"
+        )
+        database.execSQL(
+            "ALTER TABLE `accounts` ADD COLUMN `icon` TEXT NOT NULL DEFAULT ''"
+        )
+        database.execSQL(
+            "ALTER TABLE `accounts` ADD COLUMN `color` INTEGER NOT NULL DEFAULT -1"
+        )
+    }
+}
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class, BillDetail::class, BillItem::class],
-    version = 24,
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class],
+    version = 25,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -408,13 +440,15 @@ abstract class DatabaseModule : RoomDatabase() {
 
     abstract fun billItemDao(): BillItemDao
 
+    abstract fun balanceSnapshotDao(): BalanceSnapshotDao
+
     companion object {
         val MANUAL_MIGRATIONS = arrayOf<Migration>(
             AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9,
             AutoMigration9to10, AutoMigration10to11, AutoMigration11to12, AutoMigration12to13,
             AutoMigration13to14, AutoMigration14to15, AutoMigration15to16, AutoMigration18to19,
             AutoMigration19to20, AutoMigration20to21, AutoMigration21to22, AutoMigration22to23,
-            Migration23to24
+            Migration23to24, Migration24to25
         )
     }
 }

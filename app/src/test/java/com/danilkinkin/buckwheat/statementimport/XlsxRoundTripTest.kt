@@ -50,7 +50,7 @@ class XlsxRoundTripTest {
         // to plain numbers by the fixture, exercising the serial-date path end to end.
         assertEquals(2, result.rows.size)
         assertEquals("COFFEE SHOP", result.rows[0].comment)
-        assertEquals(com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT, result.rows[0].type)
+        assertEquals(com.danilkinkin.buckwheat.parser.MoneyDirection.SPENT, result.rows[0].type)
         assertEquals(0, BigDecimal("250.00").compareTo(result.rows[0].amount))
         assertEquals("SALARY", result.rows[1].comment)
     }

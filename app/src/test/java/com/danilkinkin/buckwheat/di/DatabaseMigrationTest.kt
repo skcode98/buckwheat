@@ -59,7 +59,7 @@ class DatabaseMigrationTest {
 
     @Test
     fun everySchemaStepMigratesAndValidates() {
-        for (version in 1 until 24) {
+        for (version in 1 until 25) {
             val name = context.getDatabasePath("step-$version").absolutePath
             helper.createDatabase(name, version).close()
             helper.runMigrationsAndValidate(
@@ -188,6 +188,44 @@ class DatabaseMigrationTest {
             query("SELECT value FROM transactions").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("99.50", cursor.getString(0))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun version24To25AddsBalanceSnapshotsAndAccountLookFields() {
+        helper.createDatabase(testDb, 24).apply {
+            execSQL(
+                "INSERT INTO accounts (name, type, currency_code, last4_digits, initial_balance, archived, is_default, created_at) " +
+                    "VALUES ('Cash', 'CASH', '', '', '120.00', 0, 1, 1700000000000)",
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 25, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT COUNT(*) FROM balance_snapshots").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            query(
+                "SELECT name, initial_balance, credit_limit, icon, color FROM accounts",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Cash", cursor.getString(0))
+                assertEquals("120.00", cursor.getString(1))
+                assertEquals("0", cursor.getString(2))
+                assertEquals("", cursor.getString(3))
+                assertEquals(-1, cursor.getInt(4))
+            }
+            execSQL(
+                "INSERT INTO balance_snapshots (account_id, balance, snapshot_date, note, created_at) " +
+                    "VALUES (1, '100.00', 1700000000000, 'checked bank', 1700000000000)",
+            )
+            query("SELECT account_id, balance FROM balance_snapshots").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals("100.00", cursor.getString(1))
             }
             close()
         }

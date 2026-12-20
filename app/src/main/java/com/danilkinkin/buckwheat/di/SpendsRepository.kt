@@ -25,6 +25,7 @@ import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
@@ -107,8 +108,26 @@ class SpendsRepository @Inject constructor(
         accountDao.getAllIncludingArchived(),
         transactionDao.getAll(),
         budgetPeriodDao.getAllArchived(),
-    ) { accounts, transactions, archived ->
-        AccountBalances.calculate(accounts, transactions, archived)
+        db.balanceSnapshotDao().getAll(),
+    ) { accounts, transactions, archived, snapshots ->
+        AccountBalances.calculate(accounts, transactions, archived, snapshots)
+    }
+
+    // Balance checkpoints: user-confirmed real balances per account (see BalanceSnapshot).
+    // The latest one supersedes older history; nothing else in the app changes.
+    fun getBalanceSnapshots(): Flow<List<BalanceSnapshot>> = db.balanceSnapshotDao().getAll()
+
+    suspend fun saveBalanceSnapshot(
+        accountId: Long,
+        balance: BigDecimal,
+        date: Date = getCurrentDateUseCase(),
+        note: String = "",
+    ): Long = db.balanceSnapshotDao().insert(
+        BalanceSnapshot(accountId = accountId, balance = balance, date = date, note = note.trim())
+    )
+
+    suspend fun deleteBalanceSnapshot(id: Long) {
+        db.balanceSnapshotDao().deleteById(id)
     }
 
     suspend fun getDefaultAccountId(): Long? =
@@ -127,6 +146,9 @@ class SpendsRepository @Inject constructor(
         currencyCode: String = "",
         initialBalance: BigDecimal = BigDecimal.ZERO,
         last4Digits: String = "",
+        creditLimit: BigDecimal = BigDecimal.ZERO,
+        icon: String = "",
+        color: Int = -1,
     ): Long = accountDao.insert(
         Account(
             name = name.trim(),
@@ -134,6 +156,9 @@ class SpendsRepository @Inject constructor(
             currencyCode = currencyCode.trim(),
             initialBalance = initialBalance,
             last4Digits = last4Digits.trim(),
+            creditLimit = creditLimit,
+            icon = icon,
+            color = color,
         )
     )
 

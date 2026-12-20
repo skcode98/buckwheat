@@ -33,6 +33,19 @@ data class Account(
     @ColumnInfo(name = "initial_balance")
     val initialBalance: BigDecimal = BigDecimal.ZERO,
 
+    // Credit limit for CARD accounts (zero = not set). Only card accounts show
+    // utilisation; other types ignore it.
+    @ColumnInfo(name = "credit_limit", defaultValue = "0")
+    val creditLimit: BigDecimal = BigDecimal.ZERO,
+
+    // User-chosen look: icon name from the curated set (blank = derived from type) and a
+    // palette index (-1 = derived from the account id, the historical behaviour).
+    @ColumnInfo(name = "icon", defaultValue = "")
+    val icon: String = "",
+
+    @ColumnInfo(name = "color", defaultValue = "-1")
+    val color: Int = -1,
+
     @ColumnInfo(name = "archived")
     val archived: Boolean = false,
 

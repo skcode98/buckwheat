@@ -27,9 +27,24 @@ class AccountsViewModel @Inject constructor(
     val balances = spendsRepository.getAccountBalances()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    fun create(name: String, type: AccountType, currencyCode: String, initialBalance: BigDecimal, last4Digits: String = "") {
+    val balanceSnapshots = spendsRepository.getBalanceSnapshots()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun saveBalanceSnapshot(accountId: Long, balance: BigDecimal, date: java.util.Date, note: String) {
         viewModelScope.launch {
-            spendsRepository.createAccount(name, type, currencyCode, initialBalance, last4Digits)
+            spendsRepository.saveBalanceSnapshot(accountId, balance, date, note)
+        }
+    }
+
+    fun deleteBalanceSnapshot(id: Long) {
+        viewModelScope.launch {
+            spendsRepository.deleteBalanceSnapshot(id)
+        }
+    }
+
+    fun create(name: String, type: AccountType, currencyCode: String, initialBalance: BigDecimal, last4Digits: String = "", creditLimit: BigDecimal = BigDecimal.ZERO, icon: String = "", color: Int = -1) {
+        viewModelScope.launch {
+            spendsRepository.createAccount(name, type, currencyCode, initialBalance, last4Digits, creditLimit, icon, color)
         }
     }
 
@@ -63,9 +78,13 @@ class AccountsViewModel @Inject constructor(
         }
     }
 
+    // All current rows, shared by the transfers audit list and the account detail sheet.
+    val allTransactions = spendsRepository.getAllTransactions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Recent transfers for audit/delete (transfers deliberately stay out of the
     // main History totals, so the Accounts sheet is where they are managed).
-    val transfers = spendsRepository.getAllTransactions()
+    val transfers = allTransactions
         .map { txs ->
             txs.filter { it.type == TransactionType.TRANSFER }
                 .sortedByDescending { it.date }

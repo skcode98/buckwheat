@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_current_balance">Current balance</string>
+    <string name="account_balance_hint">Set this to your real balance - the difference is saved as the account\'s starting balance.</string>
+    <string name="account_checkpoints">Balance checkpoints</string>
+    <string name="account_checkpoints_empty">No checkpoints - the balance is computed from the full history.</string>
+    <string name="account_reconcile">Reconcile balance</string>
+    <string name="account_reconcile_hint">Computed balance:</string>
+    <string name="account_real_balance">Real balance</string>
+    <string name="account_checkpoint_note">Note (optional)</string>
+    <string name="account_checkpoint_as_of">As of %1$s</string>
+    <string name="account_detail_edit">Edit</string>
+    <string name="account_detail_back">Back</string>
+    <string name="account_detail_this_month">This month</string>
+    <string name="account_detail_in">In</string>
+    <string name="account_detail_out">Out</string>
+    <string name="account_detail_net">Net</string>
+    <string name="account_detail_trend">Last 6 months</string>
+    <string name="account_detail_recent">Recent transactions</string>
+    <string name="account_detail_empty">No transactions for this account yet</string>
+    <string name="account_credit_limit">Credit limit</string>
+    <string name="account_credit_limit_hint">For card accounts. Utilisation shows in the account details.</string>
+    <string name="account_card_utilisation">Card utilisation</string>
+    <string name="account_card_available">Available</string>
+    <string name="account_card_used">Used %1$s of %2$s</string>
+    <string name="account_look">Look</string>
+</resources>

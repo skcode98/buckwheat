@@ -4,6 +4,7 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.dao.AccountMoneyTotal
+import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import org.junit.Assert.assertEquals
@@ -34,10 +35,11 @@ class AccountBalancesTest {
         accountId: Long? = null,
         toAccountId: Long? = null,
         isBudgetMarker: Boolean = false,
+        date: Date = Date(1_700_000_000_000L),
     ): Transaction = Transaction(
         type = type,
         value = BigDecimal(value),
-        date = Date(1_700_000_000_000L),
+        date = date,
         accountId = accountId,
         toAccountId = toAccountId,
         isBudgetMarker = isBudgetMarker,
@@ -59,6 +61,17 @@ class AccountBalancesTest {
     private fun assertAmount(expected: String, actual: BigDecimal?) {
         assertEquals(0, BigDecimal(expected).compareTo(actual ?: BigDecimal.ZERO))
     }
+
+    private fun snapshot(
+        accountId: Long,
+        balance: String,
+        date: Date = Date(1_700_000_000_000L),
+        id: Long = 0,
+    ): BalanceSnapshot = BalanceSnapshot(
+        accountId = accountId,
+        balance = BigDecimal(balance),
+        date = date,
+    ).also { it.id = id }
 
     @Test
     fun balanceIsInitialPlusIncomeMinusSpent() {
@@ -263,5 +276,127 @@ class AccountBalancesTest {
 
         assertEquals(expected.keys, actual.keys)
         expected.forEach { (id, amount) -> assertAmount(amount.toPlainString(), actual[id]) }
+    }
+
+    @Test
+    fun initialForTargetBalanceMakesBalanceExactlyTheTarget() {
+        // Real case: default cash = -4520 after years of spends, user types 0.
+        assertEquals(
+            BigDecimal("4520"),
+            AccountBalances.initialForTargetBalance(
+                targetBalance = BigDecimal("0"),
+                currentBalance = BigDecimal("-4520"),
+                currentInitial = BigDecimal("0"),
+            ),
+        )
+        // With an existing opening balance: target 1000, current 500, initial 200 -> 700.
+        assertEquals(
+            BigDecimal("700"),
+            AccountBalances.initialForTargetBalance(
+                targetBalance = BigDecimal("1000"),
+                currentBalance = BigDecimal("500"),
+                currentInitial = BigDecimal("200"),
+            ),
+        )
+    }
+
+    @Test
+    fun initialForTargetBalanceIsNoOpWhenTargetIsCurrent() {
+        assertEquals(
+            BigDecimal("200"),
+            AccountBalances.initialForTargetBalance(
+                targetBalance = BigDecimal("500"),
+                currentBalance = BigDecimal("500"),
+                currentInitial = BigDecimal("200"),
+            ),
+        )
+    }
+
+    @Test
+    fun snapshotSupersedesInitialBalanceAndOlderHistory() {
+        val cash = account(1, "100")
+        val snapshotDate = Date(1_700_000_000_000L)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(cash),
+            transactions = listOf(
+                tx(TransactionType.SPENT, "30", accountId = 1, date = Date(snapshotDate.time - 1000)),
+                tx(TransactionType.SPENT, "10", accountId = 1, date = Date(snapshotDate.time + 1000)),
+            ),
+            snapshots = listOf(snapshot(1, "0", date = snapshotDate)),
+        )
+
+        // Old spend is absorbed by the checkpoint; only the later one counts.
+        assertAmount("-10", balances[1])
+    }
+
+    @Test
+    fun latestSnapshotWins() {
+        val cash = account(1, "100")
+        val older = Date(1_700_000_000_000L)
+        val newer = Date(1_700_000_100_000L)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(cash),
+            transactions = emptyList(),
+            snapshots = listOf(
+                snapshot(1, "40", date = older, id = 1),
+                snapshot(1, "70", date = newer, id = 2),
+            ),
+        )
+
+        assertAmount("70", balances[1])
+    }
+
+    @Test
+    fun transactionExactlyAtSnapshotDateIsAbsorbed() {
+        val cash = account(1, "0")
+        val date = Date(1_700_000_000_000L)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(cash),
+            transactions = listOf(tx(TransactionType.SPENT, "25", accountId = 1, date = date)),
+            snapshots = listOf(snapshot(1, "25", date = date)),
+        )
+
+        // The snapshot was taken while that spend was already visible: no double count.
+        assertAmount("25", balances[1])
+    }
+
+    @Test
+    fun archivedMovementsBeforeSnapshotAreAbsorbed() {
+        val cash = account(1, "0")
+        val snapshotDate = Date(1_700_000_000_000L)
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(cash),
+            transactions = emptyList(),
+            archivedTransactions = listOf(
+                archivedTx(TransactionType.SPENT, "80", accountId = 1),
+                archivedTx(TransactionType.INCOME, "50", accountId = 1),
+            ),
+            snapshots = listOf(snapshot(1, "-30", date = Date(snapshotDate.time + 1))),
+        )
+
+        // Both archived rows predate the checkpoint: balance is exactly the snapshot.
+        assertAmount("-30", balances[1])
+    }
+
+    @Test
+    fun snapshotOnlyAffectsItsOwnAccount() {
+        val cash = account(1, "100")
+        val bank = account(2, "500")
+
+        val balances = AccountBalances.calculate(
+            accounts = listOf(cash, bank),
+            transactions = listOf(
+                tx(TransactionType.SPENT, "30", accountId = 1),
+                tx(TransactionType.SPENT, "30", accountId = 2),
+            ),
+            snapshots = listOf(snapshot(1, "0", date = Date(1_700_000_100_000L))),
+        )
+
+        assertAmount("0", balances[1])
+        assertAmount("470", balances[2])
     }
 }

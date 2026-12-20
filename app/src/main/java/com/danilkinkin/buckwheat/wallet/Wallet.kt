@@ -177,17 +177,17 @@ fun Wallet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
-                            color = AccountColors.colorForId(activeAccount.id).copy(alpha = 0.16f),
+                            color = AccountColors.colorForAccount(activeAccount).copy(alpha = 0.16f),
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.size(44.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     painter = painterResource(
-                                        AccountColors.iconForType(activeAccount.type),
+                                        AccountColors.iconForAccount(activeAccount),
                                     ),
                                     contentDescription = null,
-                                    tint = AccountColors.colorForId(activeAccount.id),
+                                    tint = AccountColors.colorForAccount(activeAccount),
                                 )
                             }
                         }
@@ -238,7 +238,7 @@ fun Wallet(
                                     },
                                     leadingContent = {
                                         Surface(
-                                            color = AccountColors.colorForId(account.id)
+                                            color = AccountColors.colorForAccount(account)
                                                 .copy(alpha = 0.16f),
                                             shape = MaterialTheme.shapes.medium,
                                             modifier = Modifier.size(40.dp),
@@ -246,10 +246,10 @@ fun Wallet(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     painter = painterResource(
-                                                        AccountColors.iconForType(account.type),
+                                                        AccountColors.iconForAccount(account),
                                                     ),
                                                     contentDescription = null,
-                                                    tint = AccountColors.colorForId(account.id),
+                                                    tint = AccountColors.colorForAccount(account),
                                                 )
                                             }
                                         }

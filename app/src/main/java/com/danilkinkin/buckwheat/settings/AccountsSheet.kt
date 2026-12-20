@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,10 +50,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -63,12 +70,15 @@ const val ACCOUNTS_SHEET = "accounts"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsSheet(
+    initialEditId: Long? = null,
     viewModel: AccountsViewModel = hiltViewModel(),
+    appViewModel: AppViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
+    val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
 
     var editingId by remember { mutableStateOf<Long?>(null) }
@@ -76,6 +86,9 @@ fun AccountsSheet(
     var type by remember { mutableStateOf(AccountType.CASH) }
     var currencyText by remember { mutableStateOf("") }
     var balanceText by remember { mutableStateOf("") }
+    var creditLimitText by remember { mutableStateOf("") }
+    var iconName by remember { mutableStateOf("") }
+    var colorIndex by remember { mutableStateOf(-1) }
     var last4Text by remember { mutableStateOf("") }
     var showTransfer by remember { mutableStateOf(false) }
     var transferFromId by remember { mutableStateOf<Long?>(null) }
@@ -85,6 +98,12 @@ fun AccountsSheet(
     var transferDeleteTarget by remember { mutableStateOf<Transaction?>(null) }
     var showTransferConfirm by remember { mutableStateOf(false) }
     var showForm by remember { mutableStateOf(false) }
+    var reconcileTarget by remember { mutableStateOf<Account?>(null) }
+    var reconcileBalanceText by remember { mutableStateOf("") }
+    var reconcileNoteText by remember { mutableStateOf("") }
+    var reconcileDate by remember { mutableStateOf(java.util.Date()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mediumDateFormat = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
 
     fun resetForm() {
         editingId = null
@@ -94,6 +113,9 @@ fun AccountsSheet(
         currencyText = ""
         last4Text = ""
         balanceText = ""
+        creditLimitText = ""
+        iconName = ""
+        colorIndex = -1
     }
 
     fun startEdit(account: Account) {
@@ -103,10 +125,26 @@ fun AccountsSheet(
         type = account.type
         currencyText = account.currencyCode
         last4Text = account.last4Digits
-        balanceText = account.initialBalance.toPlainString()
+        balanceText = (balances[account.id] ?: account.initialBalance).toPlainString()
+        creditLimitText = if (account.creditLimit.signum() == 0) "" else account.creditLimit.toPlainString()
+        iconName = account.icon
+        colorIndex = account.color
+    }
+
+    // Opened from the account detail sheet with "editAccountId": start editing once the
+    // account list has loaded, exactly as if the card had been tapped.
+    var consumedInitialEdit by remember { mutableStateOf(false) }
+    LaunchedEffect(initialEditId, allAccounts) {
+        if (!consumedInitialEdit && initialEditId != null) {
+            allAccounts.firstOrNull { it.id == initialEditId }?.let {
+                startEdit(it)
+                consumedInitialEdit = true
+            }
+        }
     }
 
     val parsedBalance = StatementParser.parseStatementAmount(balanceText)
+    val parsedCreditLimit = StatementParser.parseStatementAmount(creditLimitText)
     val last4Valid = last4Text.isBlank() || last4Text.trim().matches(Regex("""\d{4}"""))
     val canSave = nameText.isNotBlank() &&
         (balanceText.isBlank() || parsedBalance != null) && last4Valid
@@ -136,7 +174,7 @@ fun AccountsSheet(
                     )
                 }
                 accounts.forEach { account ->
-                    val accent = AccountColors.colorForId(account.id)
+                    val accent = AccountColors.colorForAccount(account)
                     val accountType = stringResource(accountTypeLabel(account.type))
                     val accountDescription = if (account.last4Digits.isBlank()) {
                         accountType
@@ -148,7 +186,11 @@ fun AccountsSheet(
                         )
                     }
                     Card(
-                        onClick = { startEdit(account) },
+                        onClick = {
+                            appViewModel.openSheet(
+                                PathState(ACCOUNT_DETAIL_SHEET, mapOf("accountId" to account.id)),
+                            )
+                        },
                         colors = featureCardColors(),
                         shape = featureCardShape,
                         modifier = Modifier
@@ -167,7 +209,7 @@ fun AccountsSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        painter = painterResource(AccountColors.iconForType(account.type)),
+                                        painter = painterResource(AccountColors.iconForAccount(account)),
                                         contentDescription = null,
                                         tint = accent,
                                         modifier = Modifier.size(23.dp),
@@ -216,6 +258,11 @@ fun AccountsSheet(
                                 text = formatBalance(balances[account.id], account.currencyCode),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
+                                color = if ((balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                             )
                             Spacer(Modifier.width(8.dp))
                             Icon(
@@ -369,6 +416,69 @@ fun AccountsSheet(
                     }
                 }
 
+                Text(
+                    text = stringResource(R.string.account_look),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AccountColors.iconNames.forEach { name ->
+                        val selected = iconName == name
+                        Surface(
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(40.dp)
+                                .clickable { iconName = if (selected) "" else name },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(AccountColors.iconAt(name) ?: R.drawable.ic_label),
+                                    contentDescription = null,
+                                    tint = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(modifier = Modifier.padding(top = 8.dp)) {
+                    repeat(AccountColors.paletteSize) { index ->
+                        val selected = colorIndex == index
+                        val circleShape = CircleShape
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(32.dp)
+                                .clip(circleShape)
+                                .background(AccountColors.colorAt(index))
+                                .clickable { colorIndex = if (selected) -1 else index }
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, circleShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = currencyText,
                     onValueChange = { currencyText = it },
@@ -393,10 +503,36 @@ fun AccountsSheet(
                     shape = MaterialTheme.shapes.large,
                     singleLine = true,
                 )
+                if (type == AccountType.CARD) {
+                    OutlinedTextField(
+                        value = creditLimitText,
+                        onValueChange = { creditLimitText = it },
+                        label = { Text(stringResource(R.string.account_credit_limit)) },
+                        supportingText = { Text(stringResource(R.string.account_credit_limit_hint)) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        shape = MaterialTheme.shapes.large,
+                        singleLine = true,
+                    )
+                }
                 OutlinedTextField(
                     value = balanceText,
                     onValueChange = { balanceText = it },
-                    label = { Text(stringResource(R.string.account_initial_balance)) },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (editingId == null) {
+                                    R.string.account_initial_balance
+                                } else {
+                                    R.string.account_current_balance
+                                },
+                            ),
+                        )
+                    },
+                    supportingText = {
+                        if (editingId != null) Text(stringResource(R.string.account_balance_hint))
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
@@ -404,19 +540,93 @@ fun AccountsSheet(
                     singleLine = true,
                 )
 
+                // Balance checkpoints: a confirmed real balance supersedes older history.
+                val checkpointAccount = editingId?.let { id -> allAccounts.firstOrNull { it.id == id } }
+                if (checkpointAccount != null) {
+                    val accountSnapshots = balanceSnapshots.filter { it.accountId == checkpointAccount.id }
+                    Text(
+                        text = stringResource(R.string.account_checkpoints),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                    accountSnapshots.forEach { snapshot ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = mediumDateFormat.format(snapshot.date) +
+                                        " · " + snapshot.balance.setScale(2).toPlainString(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                if (snapshot.note.isNotBlank()) {
+                                    Text(
+                                        text = snapshot.note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { viewModel.deleteBalanceSnapshot(snapshot.id) }) {
+                                Text(
+                                    stringResource(R.string.screenshot_import_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                    if (accountSnapshots.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.account_checkpoints_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            reconcileTarget = checkpointAccount
+                            reconcileBalanceText = (balances[checkpointAccount.id]
+                                ?: checkpointAccount.initialBalance).toPlainString()
+                            reconcileNoteText = ""
+                            reconcileDate = java.util.Date()
+                        },
+                    ) {
+                        Text(stringResource(R.string.account_reconcile))
+                    }
+                }
+
                 Row(
                     modifier = Modifier.padding(top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
                         onClick = {
-                            val initial = parsedBalance ?: BigDecimal.ZERO
                             val currentId = editingId
+
                             if (currentId == null) {
-                                viewModel.create(nameText, type, currencyText, initial, last4Text)
+                                viewModel.create(
+                                    nameText, type, currencyText,
+                                    parsedBalance ?: BigDecimal.ZERO, last4Text,
+                                    creditLimit = parsedCreditLimit ?: BigDecimal.ZERO,
+                                    icon = iconName,
+                                    color = colorIndex,
+                                )
                             } else {
                                 val existing = allAccounts.firstOrNull { it.id == currentId }
                                 if (existing != null) {
+                                    // The field shows the CURRENT balance while editing; store
+                                    // the opening balance that produces exactly that number.
+                                    val initial = parsedBalance?.let { target ->
+                                        AccountBalances.initialForTargetBalance(
+                                            targetBalance = target,
+                                            currentBalance = balances[existing.id]
+                                                ?: existing.initialBalance,
+                                            currentInitial = existing.initialBalance,
+                                        )
+                                    } ?: existing.initialBalance
                                     viewModel.update(
                                         existing.copy(
                                             name = nameText.trim(),
@@ -424,6 +634,9 @@ fun AccountsSheet(
                                             currencyCode = currencyText.trim(),
                                             last4Digits = last4Text.trim(),
                                             initialBalance = initial,
+                                            creditLimit = parsedCreditLimit ?: existing.creditLimit,
+                                            icon = iconName,
+                                            color = colorIndex,
                                         ).also { it.id = existing.id },
                                     )
                                 }
@@ -549,6 +762,86 @@ fun AccountsSheet(
     }
     }
 
+    reconcileTarget?.let { account ->
+        AlertDialog(
+            onDismissRequest = { reconcileTarget = null },
+            title = { Text(stringResource(R.string.account_reconcile)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.account_reconcile_hint) + " " +
+                            (balances[account.id] ?: account.initialBalance).toPlainString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = reconcileBalanceText,
+                        onValueChange = { reconcileBalanceText = it },
+                        label = { Text(stringResource(R.string.account_real_balance)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                    OutlinedTextField(
+                        value = reconcileNoteText,
+                        onValueChange = { reconcileNoteText = it },
+                        label = { Text(stringResource(R.string.account_checkpoint_note)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.account_checkpoint_as_of,
+                            mediumDateFormat.format(reconcileDate),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable {
+                                val calendar = java.util.Calendar.getInstance()
+                                calendar.time = reconcileDate
+                                android.app.DatePickerDialog(
+                                    context,
+                                    { _, year, month, day ->
+                                        val picked = java.util.Calendar.getInstance()
+                                        // A picked day means the balance at the END of it, so
+                                        // every movement of that day is absorbed.
+                                        picked.set(year, month, day, 23, 59, 59)
+                                        reconcileDate = picked.time
+                                    },
+                                    calendar.get(java.util.Calendar.YEAR),
+                                    calendar.get(java.util.Calendar.MONTH),
+                                    calendar.get(java.util.Calendar.DAY_OF_MONTH),
+                                ).show()
+                            }
+                            .padding(top = 12.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = StatementParser.parseStatementAmount(reconcileBalanceText) != null,
+                    onClick = {
+                        val parsed = StatementParser.parseStatementAmount(reconcileBalanceText)
+                            ?: return@TextButton
+                        viewModel.saveBalanceSnapshot(
+                            account.id, parsed, reconcileDate, reconcileNoteText,
+                        )
+                        reconcileTarget = null
+                    },
+                ) {
+                    Text(stringResource(R.string.account_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reconcileTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     archiveTarget?.let { account ->
         AlertDialog(
             onDismissRequest = { archiveTarget = null },
@@ -644,7 +937,7 @@ fun AccountsSheet(
 }
 
 @StringRes
-private fun accountTypeLabel(type: AccountType): Int = when (type) {
+internal fun accountTypeLabel(type: AccountType): Int = when (type) {
     AccountType.CASH -> R.string.account_type_cash
     AccountType.BANK -> R.string.account_type_bank
     AccountType.CARD -> R.string.account_type_card
@@ -652,7 +945,7 @@ private fun accountTypeLabel(type: AccountType): Int = when (type) {
     AccountType.OTHER -> R.string.account_type_other
 }
 
-private fun formatBalance(balance: BigDecimal?, currencyCode: String): String {
+internal fun formatBalance(balance: BigDecimal?, currencyCode: String): String {
     val amount = (balance ?: BigDecimal.ZERO).toPlainString()
     return if (currencyCode.isBlank()) amount else "$amount $currencyCode"
 }
