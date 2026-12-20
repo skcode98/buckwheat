@@ -13,6 +13,12 @@ data class ParsedCapture(
     // Last-4 digits of the debited/credited account or card when the text masks it
     // ("a/c XX1234", "card ending 5678"); used to auto-match the user's account.
     val accountHintDigits: String? = null,
+    // Bank/UPI reference (UPI path digits, keyed RRN/UTR, or a bare 12-digit UPI ref).
+    // Consumed by dedup; never a full account number.
+    val reference: String? = null,
+    // 0..1 heuristic for ordering/review only. Captures always need explicit confirmation,
+    // so this must never be used to auto-post.
+    val confidence: Double = 0.0,
 )
 
 /**
@@ -60,6 +66,39 @@ object MoneyNotificationParser {
         "collect request", "payment request", "request received",
         "request to pay", "request to collect",
     )
+
+    // Future/scheduled money: nothing moved yet. Rejected before any amount is picked.
+    private val futureCues = listOf(
+        "will be debited", "would be debited", "is scheduled", "scheduled for",
+        "due on", "payment due", "reminder", "upcoming",
+    )
+
+    // Mandate/autopay SETUP notices carry amounts and debit words but move no money.
+    // A real mandate debit says "debited", not "registered/created".
+    private val mandateSetupCues = listOf(
+        "mandate registered", "mandate created", "mandate set up", "e-mandate",
+        "si registered", "autopay set up", "autopay created",
+    )
+
+    // Statement/bill summaries are not transactions. A completed verb + amount wins
+    // (some banks append the last transaction to a statement alert).
+    private val statementCues = listOf(
+        "total amount due", "minimum due", "statement generated", "e-statement",
+        "bill generated", "outstanding of",
+    )
+
+    // Marketing/promo text may quote an amount. Same completed-verb exception.
+    private val promoCues = listOf(
+        "offer", "cashback up to", "win ", "apply now", "limited period",
+        "congratulations", "t&c",
+    )
+
+    private val completedVerbRegex =
+        Regex("""\b(debited|credited|paid|sent|received|spent|withdrawn|deposited)\b""")
+
+    private fun hasCompletedVerbAndAmount(combined: String): Boolean =
+        completedVerbRegex.containsMatchIn(combined.lowercase(Locale.ROOT)) &&
+            markedAmountRegex.containsMatchIn(combined)
 
     // Strong verbs decide the direction. Checked in order: debited/spent beats credited
     // only when both appear and the debited amount is closer (handled by distance below).
@@ -113,6 +152,8 @@ object MoneyNotificationParser {
         title: String,
         text: String,
         detectedAtEpochMillis: Long,
+        // The :app source policy decides this; default keeps pure-JVM tests self-contained.
+        knownSource: Boolean = false,
     ): ParsedCapture? {
         val combined = "$title $text"
         val lower = combined.lowercase(Locale.ROOT)
@@ -121,6 +162,12 @@ object MoneyNotificationParser {
         if (failedCues.any { it in lower }) return null
         if (requestCues.any { it in lower }) return null
         if (fullCardNumberRegex.containsMatchIn(combined)) return null
+        if (futureCues.any { it in lower }) return null
+        if (mandateSetupCues.any { it in lower }) return null
+        // Statement/promo text is rejected unless it also reports a completed movement.
+        val completedMovement = hasCompletedVerbAndAmount(combined)
+        if (!completedMovement && statementCues.any { it in lower }) return null
+        if (!completedMovement && promoCues.any { it in lower }) return null
 
         val spentIdx = spentCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
         val incomeIdx = incomeCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
@@ -134,12 +181,17 @@ object MoneyNotificationParser {
         if (hit.value <= BigDecimal.ZERO) return null
         if (hit.value > MAX_AMOUNT) return null
 
-        // Direction: explicit sign wins; a reversal is income even when the alert
-        // mentions the original debit; otherwise the cue nearest the amount decides.
+        // Direction: explicit sign wins; an explicit reversal phrase is income even when
+        // the alert mentions the original debit; otherwise the cue nearest the amount
+        // decides (a stray "refund initiated" line loses to a nearer completed debit).
+        val strongReversal = Regex(
+            """\b(?:has been|was|is)\s+reversed\b|\breversed to\b|\breversal of\b|\bcredited back\b""",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(combined)
         val type = when {
             hit.sign == "-" || hit.sign == "−" -> MoneyDirection.SPENT
             hit.sign == "+" -> MoneyDirection.INCOME
-            "revers" in lower -> MoneyDirection.INCOME
+            strongReversal -> MoneyDirection.INCOME
             spentIdx.isEmpty() -> MoneyDirection.INCOME
             incomeIdx.isEmpty() -> MoneyDirection.SPENT
             else -> {
@@ -150,16 +202,37 @@ object MoneyNotificationParser {
         }
 
         val merchant = extractMerchant(title, text, type, packageName)
+        val accountHint = extractAccountHint(combined)
+        val reference = extractReference(combined)
         val minuteBucket = detectedAtEpochMillis / 60_000L
-        val dedupKey = "$packageName|${hit.value.toPlainString()}|${merchant.lowercase(Locale.ROOT)}|$minuteBucket"
+        val dedupMerchant = canonicalMerchantForDedup(merchant)
+        val dedupKey = "$packageName|${hit.value.toPlainString()}|$dedupMerchant|$minuteBucket"
         return ParsedCapture(
             amount = hit.value,
             type = type,
             merchant = merchant,
             currencyCode = hit.currencyCode,
             dedupKey = dedupKey,
-            accountHintDigits = extractAccountHint(combined),
+            accountHintDigits = accountHint,
+            reference = reference,
+            confidence = confidence(knownSource, reference, accountHint, merchant),
         )
+    }
+
+    // Confidence only annotates/orders; every capture still needs explicit confirmation.
+    private fun confidence(
+        knownSource: Boolean,
+        reference: String?,
+        accountHint: String?,
+        merchant: String,
+    ): Double {
+        var score = 0.45
+        if (knownSource) score += 0.25
+        if (reference != null) score += 0.15
+        if (accountHint != null) score += 0.10
+        if (merchant.isNotBlank() && merchant != "Payment") score += 0.05
+        if (!knownSource && reference == null && accountHint == null) score -= 0.15
+        return score.coerceIn(0.0, 1.0)
     }
 
     private val MAX_AMOUNT = BigDecimal("999999999999")
@@ -249,6 +322,62 @@ object MoneyNotificationParser {
         return null
     }
 
+    // Reference order: UPI path digits -> keyed RRN/UTR/ref -> bare 12-digit only when
+    // the text actually mentions UPI (a 12-digit run elsewhere may be an account number).
+    private val upiPathReferenceRegex =
+        Regex("""\bupi/(?:p2m|p2a|cr|dr)/(\d{6,})/""", RegexOption.IGNORE_CASE)
+    private val keyedReferenceRegex = Regex(
+        """\b(?:upi ref|ref no|rrn|utr|txn id|imps ref)\b[^A-Za-z0-9]{0,6}([A-Za-z0-9]{6,})""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val bareUpiReferenceRegex = Regex("""(?<!\d)(\d{12})(?!\d)""")
+
+    private fun extractReference(combined: String): String? {
+        upiPathReferenceRegex.find(combined)?.let { return it.groupValues[1] }
+        keyedReferenceRegex.find(combined)?.let { return it.groupValues[1] }
+        if ("upi" in combined.lowercase(Locale.ROOT)) {
+            bareUpiReferenceRegex.find(combined)?.let { return it.groupValues[1] }
+        }
+        return null
+    }
+
+    // A VPA is a UPI address: local part @ handle. Only the local part is merchant-ish.
+    private val vpaRegex =
+        Regex("""\b([a-z0-9][a-z0-9._-]{1,63})@([a-z][a-z0-9]{1,30})\b""", RegexOption.IGNORE_CASE)
+    private val vpaNoiseTokens = setOf(
+        "paytmqr", "gpay", "phonepe", "bharatpe", "qr", "merchant", "upi",
+    )
+
+    private fun extractVpa(text: String): String? =
+        vpaRegex.find(text)?.value?.lowercase(Locale.ROOT)
+
+    private fun merchantFromVpa(vpa: String): String? {
+        val local = vpa.substringBefore('@')
+        if (local.all { it.isDigit() }) return null
+        val tokens = local.split('.', '_', '-')
+            .filter { it.isNotBlank() && it !in vpaNoiseTokens }
+        if (tokens.isEmpty()) return null
+        return tokens.joinToString(" ") { token ->
+            token.replaceFirstChar { it.titlecase(Locale.ROOT) }
+        }.take(40)
+    }
+
+    // Brand aliases shared by dedup and merchant display later; exact-token replacement
+    // keeps unrelated names ("grocer") untouched.
+    private val merchantAliases = mapOf(
+        "instamart" to "swiggy",
+        "grofers" to "blinkit",
+        "one97" to "paytm",
+    )
+
+    private fun canonicalMerchantForDedup(merchant: String): String {
+        var lower = merchant.lowercase(Locale.ROOT).trim()
+        for ((from, to) in merchantAliases) {
+            lower = lower.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+        }
+        return lower
+    }
+
     private fun extractMerchant(
         title: String,
         text: String,
@@ -297,16 +426,33 @@ object MoneyNotificationParser {
                 // of it ("to RAHUL SHARMA debited from a/c ..." -> "RAHUL SHARMA").
                 .replace(Regex("""\s+(debited|credited|spent|paid|sent)\b.*$""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""\s+from\s+(a/c|your|account|acct)\b.*$""", RegexOption.IGNORE_CASE), "")
+                .let { s ->
+                    val cut = Regex("""\s+(?:upi|ref|rrn|utr|txn)\b""", RegexOption.IGNORE_CASE)
+                        .find(s)?.range?.first
+                    if (cut != null) s.substring(0, cut) else s
+                }
+                .replace(
+                    Regex(
+                        """\s+(?:pvt\.?\s*ltd|private\s+limited|ltd|limited)\.?$""",
+                        RegexOption.IGNORE_CASE,
+                    ),
+                    "",
+                )
                 .trim()
                 .trimEnd('-', ' ')
-            // Reject masked-account junk captured as "merchant" ("a/c XX9999", "your account").
+            // Reject masked-account junk ("a/c XX9999", "your account"), all-digit tokens
+            // and date-like tokens ("12/01/2026") captured as a merchant.
             val lowered = cleaned.lowercase(Locale.ROOT)
             val junkPrefixes = listOf("a/c", "account", "acct", "card", "your ", "the ", "xx", "**")
+            val dateLike = Regex("""\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b""").containsMatchIn(cleaned)
             if (cleaned.length >= 2 && junkPrefixes.none { p -> lowered.startsWith(p) } &&
-                cleaned.any { it.isLetter() }
+                cleaned.any { it.isLetter() } && !dateLike
             ) {
                 return cleaned.take(40)
             }
+        }
+        extractVpa(source)?.let { vpa ->
+            merchantFromVpa(vpa)?.let { return it }
         }
         val fallback = title.trim().substringBefore('.').trim()
         val genericTitles = setOf("bank alert", "payment alert", "notification", "alert", "upi", "sms", "message")

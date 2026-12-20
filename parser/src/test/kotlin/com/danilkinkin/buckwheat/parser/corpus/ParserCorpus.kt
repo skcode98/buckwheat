@@ -14,6 +14,9 @@ data class ExpectedCapture(
     val merchant: String? = null,
     val currency: String? = null,
     val accountHint: String? = null,
+    val reference: String? = null,
+    val noReference: Boolean = false,
+    val confidence: Double? = null,
 )
 
 data class NotificationCase(
@@ -22,6 +25,7 @@ data class NotificationCase(
     val title: String,
     val text: String,
     val at: Long = 1_700_000_000_000L,
+    val knownSource: Boolean = false,
     val expected: ExpectedCapture?,
 )
 
@@ -181,6 +185,111 @@ object NotificationCorpus {
                 amount = "45.00", type = MoneyDirection.SPENT, currency = "EUR",
             ),
         ),
+        // F4: statement/promo wording must not hide a completed movement (negative controls).
+        NotificationCase(
+            name = "statement wording with completed debit still captures",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Statement generated. Rs.500.00 debited from a/c XX1234.",
+            expected = ExpectedCapture(
+                amount = "500.00", type = MoneyDirection.SPENT, accountHint = "1234",
+            ),
+        ),
+        NotificationCase(
+            name = "promo wording with completed debit still captures",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Offer: Rs.500.00 debited from a/c XX1234 for SWIGGY order",
+            expected = ExpectedCapture(
+                amount = "500.00", type = MoneyDirection.SPENT, accountHint = "1234",
+            ),
+        ),
+        // F4: refund override.
+        NotificationCase(
+            name = "refund credit is income",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Refund of Rs.500.00 credited to your a/c XX1234",
+            expected = ExpectedCapture(
+                amount = "500.00", type = MoneyDirection.INCOME, accountHint = "1234",
+            ),
+        ),
+        NotificationCase(
+            name = "stray refund mention does not flip a completed debit",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.500.00 debited from a/c XX1234. Refund initiated for a different order.",
+            expected = ExpectedCapture(
+                amount = "500.00", type = MoneyDirection.SPENT, accountHint = "1234",
+            ),
+        ),
+        // F4: reference extraction order.
+        NotificationCase(
+            name = "upi path reference beats keyed reference",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.500.00 debited from a/c XX1234. UPI/P2M/123456789012/MERCHANT. RRN 987654321099",
+            expected = ExpectedCapture(reference = "123456789012"),
+        ),
+        NotificationCase(
+            name = "keyed upi reference",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.500.00 debited from a/c XX1234. UPI Ref 456789012345",
+            expected = ExpectedCapture(reference = "456789012345"),
+        ),
+        NotificationCase(
+            name = "bare twelve digit reference only when upi is mentioned",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.500.00 debited via UPI. Txn 111122223333.",
+            expected = ExpectedCapture(reference = "111122223333"),
+        ),
+        NotificationCase(
+            name = "bare twelve digit without upi is not a reference",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.500.00 debited. Txn 111122223333.",
+            expected = ExpectedCapture(noReference = true),
+        ),
+        // F4: VPA merchant derivation and cleanup.
+        NotificationCase(
+            name = "merchant derived from vpa when no merchant pattern matches",
+            pkg = "com.example.wallet",
+            title = "Wallet",
+            text = "Rs.100.00 debited for order. swiggy.stores@axb",
+            expected = ExpectedCapture(merchant = "Swiggy Stores"),
+        ),
+        NotificationCase(
+            name = "all digit vpa local part is rejected",
+            pkg = "com.example.wallet",
+            title = "Bank Alert",
+            text = "Rs.100.00 debited. 123456789@paytm",
+            expected = ExpectedCapture(merchant = "wallet"),
+        ),
+        NotificationCase(
+            name = "merchant legal suffix stripped",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.100.00 spent at ACME STORES PVT LTD",
+            expected = ExpectedCapture(merchant = "ACME STORES"),
+        ),
+        // F4: confidence bands. Annotation only; never auto-posts.
+        NotificationCase(
+            name = "confidence high for known source with reference and hint",
+            pkg = "com.hdfcbank",
+            title = "HDFC Bank",
+            text = "Rs.500.00 debited from a/c XX1234. UPI Ref 456789012345",
+            knownSource = true,
+            expected = ExpectedCapture(confidence = 1.0),
+        ),
+        NotificationCase(
+            name = "confidence low for unknown source without reference or hint",
+            pkg = "com.example.wallet",
+            title = "Bank Alert",
+            text = "Rs.100.00 debited",
+            expected = ExpectedCapture(confidence = 0.35),
+        ),
     )
 
     /** Messages that must never become a capture. */
@@ -219,6 +328,43 @@ object NotificationCorpus {
             name = "full card number is never captured",
             pkg = "com.example.wallet", title = "Wallet",
             text = "Rs.100.00 spent at STORE using card 4111-1111-1111-1111",
+            expected = null,
+        ),
+        // F4 exclusion classes: each has a negative control above.
+        NotificationCase(
+            name = "future debit is rejected",
+            pkg = "com.hdfcbank", title = "HDFC Bank",
+            text = "Rs.500.00 will be debited from your a/c XX1234 on 20-12-26",
+            expected = null,
+        ),
+        NotificationCase(
+            name = "scheduled payment is rejected",
+            pkg = "com.hdfcbank", title = "HDFC Bank",
+            text = "Payment of Rs.500.00 is scheduled for tomorrow",
+            expected = null,
+        ),
+        NotificationCase(
+            name = "mandate setup is rejected",
+            pkg = "com.hdfcbank", title = "HDFC Bank",
+            text = "e-mandate created for Rs.500.00",
+            expected = null,
+        ),
+        NotificationCase(
+            name = "statement total due is rejected",
+            pkg = "com.hdfcbank", title = "HDFC Bank",
+            text = "Your total amount due is Rs.5,000.00",
+            expected = null,
+        ),
+        NotificationCase(
+            name = "promo cashback is rejected",
+            pkg = "com.hdfcbank", title = "HDFC Bank",
+            text = "Congratulations! Win cashback up to Rs.500.00",
+            expected = null,
+        ),
+        NotificationCase(
+            name = "card offer is rejected",
+            pkg = "com.hdfcbank", title = "HDFC Bank",
+            text = "Offer of Rs.500.00 on your card",
             expected = null,
         ),
     )

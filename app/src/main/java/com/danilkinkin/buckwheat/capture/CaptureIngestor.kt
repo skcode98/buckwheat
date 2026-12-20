@@ -33,14 +33,38 @@ class CaptureIngestor @Inject constructor(
         title: String,
         text: String,
         detectedAtEpochMillis: Long,
+    ): Boolean = ingest(context, packageName, title, listOf(text), detectedAtEpochMillis)
+
+    /**
+     * Candidate-based ingest: each text slot is parsed and the highest-confidence result
+     * wins (a promotional bigText must not beat the real amount in text). Raw candidates
+     * stay in memory.
+     *
+     * @return true when a new pending capture was stored (duplicate alerts return false).
+     */
+    suspend fun ingest(
+        context: Context,
+        packageName: String,
+        title: String,
+        texts: List<String>,
+        detectedAtEpochMillis: Long,
     ): Boolean {
         if (!settingsRepository.isNotificationAutoCaptureEnabled().first()) return false
-        val parsed = MoneyNotificationParser.parse(
-            packageName = packageName,
-            title = title,
-            text = text,
-            detectedAtEpochMillis = detectedAtEpochMillis,
-        ) ?: return false
+        val knownSource = CaptureSourcePolicy.isKnownFinanceSource(packageName)
+        val parsed = texts.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .mapNotNull { candidate ->
+                MoneyNotificationParser.parse(
+                    packageName = packageName,
+                    title = title,
+                    text = candidate,
+                    detectedAtEpochMillis = detectedAtEpochMillis,
+                    knownSource = knownSource,
+                )
+            }
+            .maxByOrNull { it.confidence } ?: return false
 
         // Semantic dedup: same amount+type+merchant in a tight window is the same bank alert reposted
         // (listener reconnect / summary+text duplicate / minute-bucket edge). Raw text is not stored.

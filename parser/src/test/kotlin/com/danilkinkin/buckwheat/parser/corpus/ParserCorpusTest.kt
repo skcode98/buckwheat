@@ -24,6 +24,7 @@ class ParserCorpusTest {
                 title = case.title,
                 text = case.text,
                 detectedAtEpochMillis = case.at,
+                knownSource = case.knownSource,
             )
             val expected = case.expected
             if (expected == null) {
@@ -57,6 +58,19 @@ class ParserCorpusTest {
             expected.accountHint?.let {
                 if (it != parsed.accountHintDigits) {
                     failures += "${case.name}: account hint expected $it, got ${parsed.accountHintDigits}"
+                }
+            }
+            expected.reference?.let {
+                if (it != parsed.reference) {
+                    failures += "${case.name}: reference expected $it, got ${parsed.reference}"
+                }
+            }
+            if (expected.noReference && parsed.reference != null) {
+                failures += "${case.name}: expected no reference, got ${parsed.reference}"
+            }
+            expected.confidence?.let {
+                if (kotlin.math.abs(it - parsed.confidence) > 1e-9) {
+                    failures += "${case.name}: confidence expected $it, got ${parsed.confidence}"
                 }
             }
         }

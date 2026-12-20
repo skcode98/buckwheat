@@ -49,21 +49,29 @@ class MoneyNotificationListenerService : NotificationListenerService() {
             val notification: Notification = posted.notification ?: return@launch
             val extras = notification.extras ?: return@launch
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-            val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-                ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-                ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-                .orEmpty()
-            if (title.isBlank() && text.isBlank()) return@launch
+            // Collect every text slot, including EXTRA_INFO_TEXT, instead of a fixed
+            // priority chain: some banks put the amount only in bigText/infoText.
+            val candidates = listOf(
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_BIG_TEXT,
+                Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_INFO_TEXT,
+            )
+                .mapNotNull { extras.getCharSequence(it)?.toString()?.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            if (title.isBlank() && candidates.isEmpty()) return@launch
 
-            // Only related (money) notifications go any further.
-            val probe = "$title $text".lowercase(Locale.ROOT)
+            // Related check happens AFTER candidate collection so an infoText-only
+            // amount is not dropped. The parser stays authoritative.
+            val probe = (title + " " + candidates.joinToString(" ")).lowercase(Locale.ROOT)
             if (MONEY_CUES.none { it in probe }) return@launch
 
             captureIngestor.ingest(
                 context = applicationContext,
                 packageName = posted.packageName,
                 title = title,
-                text = text,
+                texts = candidates,
                 detectedAtEpochMillis = posted.postTime.takeIf { it > 0L } ?: System.currentTimeMillis(),
             )
         }
