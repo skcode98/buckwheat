@@ -1166,7 +1166,7 @@ private fun PendingDeleteCard(
 @Composable
 private fun PendingDraftCard(
     draft: PendingTransactionDraft,
-    error: String? = null,
+    error: DraftValidationError? = null,
     onChange: (PendingTransactionDraft) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
@@ -1192,7 +1192,9 @@ private fun PendingDraftCard(
                 )
                 FilterChip(
                     selected = draft.isIncome,
-                    onClick = { onChange(draft.copy(isIncome = true)) },
+                    // Income rows never carry a spend category: clear it when switching
+                    // so the hidden chip row cannot leave a stale value behind.
+                    onClick = { onChange(draft.copy(isIncome = true, category = "")) },
                     label = { Text(stringResource(R.string.local_ai_draft_income)) },
                 )
             }
@@ -1223,21 +1225,42 @@ private fun PendingDraftCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
-            ) {
-                SpendCategory.entries.forEach { category ->
-                    FilterChip(
-                        selected = draft.category == category.name,
-                        onClick = { onChange(draft.copy(category = category.name)) },
-                        label = { Text(stringResource(category.labelRes)) },
-                    )
+            if (draft.isIncome) {
+                Text(
+                    text = stringResource(R.string.local_ai_draft_income_no_category),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                ) {
+                    SpendCategory.entries.forEach { category ->
+                        FilterChip(
+                            selected = draft.category == category.name,
+                            onClick = { onChange(draft.copy(category = category.name)) },
+                            label = { Text(stringResource(category.labelRes)) },
+                        )
+                    }
                 }
             }
             if (error != null) {
                 Text(
-                    text = error,
+                    text = stringResource(
+                        when (error) {
+                            DraftValidationError.AMOUNT_INVALID -> R.string.local_ai_draft_error_amount
+                            DraftValidationError.AMOUNT_TOO_LARGE -> R.string.local_ai_draft_error_amount_limit
+                            DraftValidationError.DATE_INVALID -> R.string.local_ai_draft_error_date
+                            DraftValidationError.CATEGORY_NOT_ALLOWED_FOR_INCOME ->
+                                R.string.local_ai_draft_error_income_category
+                            DraftValidationError.CATEGORY_UNKNOWN ->
+                                R.string.local_ai_draft_error_unknown_category
+                            DraftValidationError.COMMENT_TOO_LONG ->
+                                R.string.local_ai_draft_error_comment
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 8.dp),

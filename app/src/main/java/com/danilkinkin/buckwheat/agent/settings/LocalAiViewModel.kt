@@ -61,6 +61,9 @@ data class LocalAiUiState(
     val installedModelIds: Set<String> = emptySet(),
     val installedBytes: Long = 0,
     val engineState: EngineState = EngineState.Idle,
+    // Actual backend of the loaded engine (Ready only): CPU here while the preference
+    // is GPU means the GPU load failed and the engine fell back.
+    val effectiveBackend: AgentBackend? = null,
     val deviceSupported: Boolean = true,
     val download: DownloadUiState = DownloadUiState.Idle,
 )
@@ -129,6 +132,7 @@ class LocalAiViewModel @Inject constructor(
             wifiOnly = values[3] as Boolean,
             acceptedLicenses = values[4] as Set<String>,
             engineState = values[5] as EngineState,
+            effectiveBackend = (values[5] as? EngineState.Ready)?.backend,
             installedModelIds = (values[6] as InstalledInfo).modelIds,
             installedBytes = (values[6] as InstalledInfo).bytes,
             deviceSupported = deviceSupported,

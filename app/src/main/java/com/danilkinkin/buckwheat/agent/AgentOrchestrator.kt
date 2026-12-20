@@ -44,6 +44,14 @@ sealed interface AgentEvent {
 // Structured prompt cap: shrinks arrays (largest first), then drops longest
 // fields, so output is always valid JSON within budget (plus `_truncated` flag).
 internal object PromptFactCap {
+    // Grounding totals the model must always see. If one is dropped the model either
+    // refuses ("fact missing") or states a number NumberGuard cannot verify. Protection
+    // applies to top-level fact keys.
+    private val PROTECTED_KEYS = setOf(
+        "totalSpent", "totalIncome", "budget", "remaining", "spent",
+        "totalBalance", "projectedTotal", "dailyBudget",
+    )
+
     fun capped(facts: org.json.JSONObject, maxChars: Int): String {
         val budget = maxChars.coerceAtLeast(64)
         val raw = facts.toString()
@@ -58,8 +66,13 @@ internal object PromptFactCap {
         copy.put("_truncated", true)
         val out = copy.toString()
         if (out.length <= budget) return out
-        // Last resort: keep only the flag. Valid JSON beats a broken cut.
-        return org.json.JSONObject().put("_truncated", true).toString()
+        // Last resort: keep the flag and every protected total. Valid JSON beats a
+        // broken cut, and grounding totals are worth a few bytes over budget.
+        val fallback = org.json.JSONObject().put("_truncated", true)
+        PROTECTED_KEYS.forEach { key ->
+            if (copy.has(key)) fallback.put(key, copy.opt(key))
+        }
+        return fallback.toString()
     }
 
     private fun dropLongestField(obj: org.json.JSONObject): Boolean {
@@ -68,7 +81,7 @@ internal object PromptFactCap {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (key == "_truncated") continue
+            if (key == "_truncated" || key in PROTECTED_KEYS) continue
             val len = obj.opt(key).toString().length
             if (len > worstLen) { worstLen = len; worstKey = key }
         }
@@ -83,22 +96,27 @@ internal object PromptFactCap {
     private fun shrinkLargestArray(root: org.json.JSONObject): Boolean {
         var bestPath: List<Any>? = null
         var bestSize = 0
-        fun walk(node: Any?, path: List<Any>) {
+        fun walk(node: Any?, path: List<Any>, protectedBranch: Boolean) {
             when (node) {
                 is org.json.JSONArray -> {
-                    if (node.length() > bestSize) { bestSize = node.length(); bestPath = path }
-                    for (i in 0 until node.length()) walk(node.opt(i), path + i)
+                    if (!protectedBranch && node.length() > bestSize) {
+                        bestSize = node.length()
+                        bestPath = path
+                    }
+                    for (i in 0 until node.length()) walk(node.opt(i), path + i, protectedBranch)
                 }
                 is org.json.JSONObject -> {
                     val keys = node.keys()
                     while (keys.hasNext()) {
                         val k = keys.next()
-                        walk(node.opt(k), path + k)
+                        // A protected top-level fact keeps its whole subtree intact.
+                        val protect = protectedBranch || (path.isEmpty() && k in PROTECTED_KEYS)
+                        walk(node.opt(k), path + k, protect)
                     }
                 }
             }
         }
-        walk(root, emptyList())
+        walk(root, emptyList(), false)
         val path = bestPath ?: return false
         if (bestSize <= 0) return false
         return rebuildWithoutLast(root, path)

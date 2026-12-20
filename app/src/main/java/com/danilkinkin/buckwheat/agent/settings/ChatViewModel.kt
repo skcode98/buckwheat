@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -144,9 +145,16 @@ class ChatViewModel @Inject constructor(
     private val pendingDraftState = MutableStateFlow<PendingTransactionDraft?>(null)
     val pendingDraft: StateFlow<PendingTransactionDraft?> = pendingDraftState
 
-    // Shown inside the draft card when confirm is tapped with invalid fields.
-    private val draftErrorState = MutableStateFlow<String?>(null)
-    val draftError: StateFlow<String?> = draftErrorState
+    // Shown inside the draft card when confirm is tapped with invalid fields. A typed
+    // error (not prose) so the screen owns localization.
+    private val draftErrorState = MutableStateFlow<DraftValidationError?>(null)
+    val draftError: StateFlow<DraftValidationError?> = draftErrorState
+
+    // Built-in + saved + already-used category names, for validating a draft category
+    // against real app data (the chip row only knows the built-in enum).
+    private val knownCategoryNames: StateFlow<Set<String>> = spendsRepository.getAllCategories()
+        .map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     private val pendingDeleteState = MutableStateFlow<PendingDeleteDraft?>(null)
     val pendingDelete: StateFlow<PendingDeleteDraft?> = pendingDeleteState
@@ -319,7 +327,7 @@ class ChatViewModel @Inject constructor(
                         amount = draft.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
                         comment = draft.comment,
                         date = draftDate(text).toString(),
-                        category = draft.category?.name ?: "OTHER",
+                        category = if (draft.isIncome) "" else draft.category?.name ?: "OTHER",
                         isIncome = draft.isIncome,
                     )
                     messageDao.insert(
@@ -513,28 +521,24 @@ class ChatViewModel @Inject constructor(
     fun confirmDraft() {
         val draft = pendingDraftState.value ?: return
         if (draft.conversationId != selectedId.value) return
-        val amount = IntentRouter.parseMoneyAmount(draft.amount)
-        if (amount == null || amount <= BigDecimal.ZERO) {
-            draftErrorState.value = "Enter a valid amount greater than zero."
+        val validated = DraftValidation.validate(draft, knownCategoryNames.value)
+        if (validated is DraftValidationResult.Invalid) {
+            draftErrorState.value = validated.error
             return
         }
-        val date = runCatching { LocalDate.parse(draft.date.trim()) }.getOrNull()
-        if (date == null) {
-            draftErrorState.value = "Invalid date — use yyyy-MM-dd."
-            return
-        }
+        val valid = validated as DraftValidationResult.Valid
         if (!pendingDraftState.compareAndSet(draft, null)) return
         draftErrorState.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            val scaled = amount.setScale(2, RoundingMode.HALF_UP)
-            val txDate = Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
+            val scaled = valid.amount.setScale(2, RoundingMode.HALF_UP)
+            val txDate = Date.from(valid.date.atStartOfDay(ZoneId.systemDefault()).toInstant())
             val comment = draft.comment.trim()
             val tx = Transaction(
                 type = if (draft.isIncome) TransactionType.INCOME else TransactionType.SPENT,
                 value = scaled,
                 date = txDate,
                 comment = comment,
-                category = draft.category.takeIf { it.isNotBlank() },
+                category = draft.category.takeIf { !draft.isIncome && it.isNotBlank() },
             )
             val insertedUid = transactionDao.insertConfirmed(tx).toInt()
             undoableUidState.value = insertedUid
@@ -544,7 +548,7 @@ class ChatViewModel @Inject constructor(
                     AgentMessage(
                         conversationId = convId,
                         role = AgentMessageRole.ASSISTANT,
-                        content = "Added ${moneyStr(scaled)} $comment on $date.",
+                        content = "Added ${moneyStr(scaled)} $comment on ${valid.date}.",
                         status = AgentMessageStatus.DONE,
                     )
                 )

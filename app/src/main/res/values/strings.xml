@@ -795,6 +795,7 @@
   <string name="local_ai_backend_auto">Auto (CPU)</string>
   <string name="local_ai_backend_cpu">CPU</string>
   <string name="local_ai_backend_gpu">GPU</string>
+  <string name="local_ai_backend_gpu_fallback">GPU unavailable, using CPU</string>
   <string name="local_ai_wifi_only_title">Download on Wi-Fi only</string>
   <string name="local_ai_wifi_only_description">Model downloads are around 500 MB. They wait for an unmetered Wi-Fi connection when this is on.</string>
   <string name="local_ai_storage">Stored on this device: %1$s</string>
@@ -832,6 +833,13 @@
   <string name="local_ai_draft_date">Date (YYYY-MM-DD)</string>
   <string name="local_ai_draft_confirm">Add</string>
   <string name="local_ai_draft_cancel">Cancel</string>
+  <string name="local_ai_draft_income_no_category">Income transactions have no category.</string>
+  <string name="local_ai_draft_error_amount">Enter a valid amount greater than zero.</string>
+  <string name="local_ai_draft_error_amount_limit">Amount is too large.</string>
+  <string name="local_ai_draft_error_date">Invalid date — use yyyy-MM-dd.</string>
+  <string name="local_ai_draft_error_income_category">Income cannot have a spend category. Switch to Expense or clear it.</string>
+  <string name="local_ai_draft_error_unknown_category">Unknown category.</string>
+  <string name="local_ai_draft_error_comment">Description is too long.</string>
   <string name="local_ai_added">Transaction added.</string>
   <string name="local_ai_undo">Undo</string>
   <string name="local_ai_insights_title">Insights for you</string>

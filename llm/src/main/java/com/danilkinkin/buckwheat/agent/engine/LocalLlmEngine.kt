@@ -107,7 +107,11 @@ class LocalLlmEngine @Inject constructor(
 
         val alreadyLoaded = synchronized(stateLock) {
             engine != null && loadedModelId == model.id &&
-                loadedContextCap == contextCap && loadedBackend == backendPreference
+                loadedContextCap == contextCap &&
+                // A GPU preference already served by a CPU fallback stays loaded:
+                // retrying the failed GPU path on every message would stall chat.
+                (loadedBackend == backendPreference ||
+                    (backendPreference == AgentBackend.GPU && loadedBackend == AgentBackend.CPU))
         }
         if (alreadyLoaded) return _state.value
 
@@ -126,34 +130,49 @@ class LocalLlmEngine @Inject constructor(
                 "cacheDir=${cacheDir.absolutePath} ready=$cacheReady " +
                     "exists=${cacheDir.exists()} writable=${cacheDir.canWrite()}",
             )
-            val config = EngineConfig(
-                modelPath = modelStore.fileFor(model).absolutePath,
-                backend = backendPreference.toBackend(),
-                // Cap the runtime context (plan §5: 2048 by default, 4096 only when the
-                // user enables bigger-context mode on a larger device) even for models
-                // that advertise more: the chat trims history to the last 6 turns, and a
-                // smaller KV cache keeps memory/latency safe on 6 GB devices.
-                maxNumTokens = contextCap,
-                cacheDir = cacheDir.absolutePath,
-            )
-            val newEngine = Engine(config)
-            try {
-                newEngine.initialize()
-            } catch (e: Throwable) {
-                runCatching { newEngine.close() }
+            fun buildEngine(backend: AgentBackend): Engine {
+                val config = EngineConfig(
+                    modelPath = modelStore.fileFor(model).absolutePath,
+                    backend = backend.toBackend(),
+                    // Cap the runtime context (plan §5: 2048 by default, 4096 only when the
+                    // user enables bigger-context mode on a larger device) even for models
+                    // that advertise more: the chat trims history to the last 6 turns, and a
+                    // smaller KV cache keeps memory/latency safe on 6 GB devices.
+                    maxNumTokens = contextCap,
+                    cacheDir = cacheDir.absolutePath,
+                )
+                val newEngine = Engine(config)
+                try {
+                    newEngine.initialize()
+                } catch (e: Throwable) {
+                    runCatching { newEngine.close() }
+                    throw e
+                }
+                return newEngine
+            }
+            // GPU is an explicit opt-in and its init/JNI failures are recoverable by
+            // loading the same model on CPU. A GPU *driver crash* kills the process and
+            // cannot be caught here.
+            val (newEngine, actualBackend) = try {
+                buildEngine(backendPreference) to backendPreference
+            } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: Throwable) {
+                if (backendPreference != AgentBackend.GPU) throw e
+                Log.w(TAG, "GPU load failed for ${model.id}; retrying on CPU", e)
+                buildEngine(AgentBackend.CPU) to AgentBackend.CPU
             }
 
             synchronized(stateLock) {
                 engine = newEngine
                 loadedModelId = model.id
                 loadedContextCap = contextCap
-                loadedBackend = backendPreference
+                loadedBackend = actualBackend
             }
             EngineState.Ready(
                 modelId = model.id,
                 loadMillis = System.currentTimeMillis() - started,
-                backend = backendPreference,
+                backend = actualBackend,
             ).also { _state.value = it }
         } catch (e: kotlinx.coroutines.CancellationException) {
             unloadLocked()

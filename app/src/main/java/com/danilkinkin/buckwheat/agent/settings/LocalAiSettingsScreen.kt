@@ -310,6 +310,19 @@ fun LocalAiSettingsSheet(
                     )
                 }
             }
+            // The engine reports the backend it actually loaded: GPU asked but CPU
+            // loaded means the GPU init failed and the CPU retry succeeded.
+            if (state.backend == AgentBackend.GPU && state.effectiveBackend == AgentBackend.CPU) {
+                Text(
+                    text = stringResource(R.string.local_ai_backend_gpu_fallback),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        horizontal = LocalAppearance.current.spacing.gutter,
+                        vertical = 4.dp,
+                    ),
+                )
+            }
 
             SwitchRow(
                 title = stringResource(R.string.local_ai_wifi_only_title),
