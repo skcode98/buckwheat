@@ -907,6 +907,16 @@
   <string name="search_amount_max">Max amount</string>
   <string name="editor_key_backspace">Backspace</string>
   <string name="editor_key_apply">Confirm amount</string>
+  <string name="editor_key_calculator">Calculator</string>
+  <string name="editor_key_equals">Equals</string>
+  <string name="editor_key_clear">Clear</string>
+  <string name="editor_calc_result">Result</string>
+  <string name="editor_calc_error_invalid">Invalid expression</string>
+  <string name="editor_calc_error_division_by_zero">Can\'t divide by zero</string>
+  <string name="editor_calc_error_negative">Result can\'t be negative</string>
+  <string name="editor_calc_error_too_large">Amount is too large</string>
+  <string name="editor_calc_error_too_long">Expression is too long</string>
+  <string name="editor_calc_error_too_deep">Too many brackets</string>
   <string name="local_ai_deleted">Deleted last spend.</string>
   <string name="local_ai_draft_expense">Expense</string>
   <string name="local_ai_draft_income">Income</string>

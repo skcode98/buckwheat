@@ -23,6 +23,7 @@ import com.danilkinkin.buckwheat.keyboard.KeyboardAction
 import com.danilkinkin.buckwheat.keyboard.rememberAppKeyboard
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.util.combineColors
+import com.danilkinkin.buckwheat.util.maxFractionDigits
 import com.danilkinkin.buckwheat.util.visualTransformationAsCurrency
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -34,6 +35,7 @@ fun EditableTextWithLabel(
     onChangeValue: (value: String) -> Unit = {},
     contentPaddingValues: PaddingValues = PaddingValues(start = 36.dp, end = 36.dp),
     focusRequester: FocusRequester = remember { FocusRequester() },
+    maxFractionDigits: Int = (currency ?: ExtendCurrency.none()).maxFractionDigits(),
 ) {
     val context = LocalContext.current
 
@@ -65,6 +67,7 @@ fun EditableTextWithLabel(
                         context,
                         currency = currency ?: ExtendCurrency.none(),
                         hintColor = color.copy(alpha = 0.2f),
+                        maxFractionDigits = maxFractionDigits,
                     ),
                     currency = currency,
                     focusRequester = focusRequester,

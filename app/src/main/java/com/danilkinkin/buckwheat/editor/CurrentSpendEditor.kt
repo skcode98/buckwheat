@@ -41,6 +41,7 @@ fun CurrentSpendEditor(
     val focusManager = LocalFocusManager.current
 
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle(ExtendCurrency.none())
+    val maxFractionDigits = currency.maxFractionDigits()
     val mode by editorViewModel.mode.collectAsStateWithLifecycle(EditMode.ADD)
 
     var spentValue by remember { mutableStateOf("0") }
@@ -136,8 +137,8 @@ fun CurrentSpendEditor(
                 EditableTextWithLabel(
                     value = spentValue,
                     onChangeValue = {
-                        val fixed = fixedNumberString(it)
-                        val converted = tryConvertStringToNumber(fixed)
+                        val fixed = fixedNumberString(it, maxFractionDigits)
+                        val converted = tryConvertStringToNumber(fixed, maxFractionDigits)
 
                         editorViewModel.rawSpentValue.value = fixed
                         editorViewModel.modifyEditingSpent(converted.join().toBigDecimal())
@@ -150,6 +151,7 @@ fun CurrentSpendEditor(
                     },
                     currency = currency,
                     focusRequester = focusRequester,
+                    maxFractionDigits = maxFractionDigits,
                 )
 
                 DisposableEffect(requestFocus) {

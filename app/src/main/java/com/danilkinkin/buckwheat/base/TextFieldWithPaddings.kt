@@ -232,15 +232,20 @@ fun TextFieldWithPaddings(
             BasicTextField(
                 value = textFieldValue,
                 onValueChange = { newTextFieldValueState ->
-                    textFieldValueState = newTextFieldValueState
+                    // The amount field is append-only: keep the cursor at the end
+                    // even when the user taps inside the text.
+                    val newValue = newTextFieldValueState.copy(
+                        selection = TextRange(newTextFieldValueState.text.length)
+                    )
+                    textFieldValueState = newValue
 
                     val stringChangedSinceLastInvocation =
-                        lastTextValue != newTextFieldValueState.text
+                        lastTextValue != newValue.text
                     val positionChangedSinceLastInvocation =
-                        lastCursorPosition != newTextFieldValueState.selection.start
+                        lastCursorPosition != newValue.selection.start
 
-                    lastTextValue = newTextFieldValueState.text
-                    lastCursorPosition = newTextFieldValueState.selection.start
+                    lastTextValue = newValue.text
+                    lastCursorPosition = newValue.selection.start
 
                     if (stringChangedSinceLastInvocation || positionChangedSinceLastInvocation) {
                         requestScrollToCursor = true

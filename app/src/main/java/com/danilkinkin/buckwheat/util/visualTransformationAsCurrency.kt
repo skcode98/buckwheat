@@ -13,7 +13,25 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.tooling.preview.Preview
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import java.math.BigDecimal
+import java.util.Currency
 import kotlin.math.min
+
+private const val DEFAULT_FRACTION_DIGITS = 2
+private const val MAX_FRACTION_DIGITS = 4
+
+// Fraction digits an amount in this currency can have: the ISO currency's own
+// precision for currencies from the list (JPY 0, USD 2, KWD 3, CLF 4), 2 for
+// custom/unknown currencies.
+fun ExtendCurrency.maxFractionDigits(): Int {
+    if (type !== ExtendCurrency.Type.FROM_LIST) return DEFAULT_FRACTION_DIGITS
+    val code = value ?: return DEFAULT_FRACTION_DIGITS
+    return try {
+        val digits = Currency.getInstance(code).defaultFractionDigits
+        if (digits < 0) DEFAULT_FRACTION_DIGITS else digits.coerceAtMost(MAX_FRACTION_DIGITS)
+    } catch (e: Exception) {
+        DEFAULT_FRACTION_DIGITS
+    }
+}
 
 fun getAnnotatedString(
     value: String,
@@ -60,9 +78,16 @@ private fun visualTransformationAsCurrency(
     input: AnnotatedString,
     currency: ExtendCurrency,
     hintColor: Color,
+    maxFractionDigits: Int = currency.maxFractionDigits(),
 ): TransformedText {
     val floatDivider = getFloatDivider()
-    val fixed = tryConvertStringToNumber(input.text)
+    val fixed = tryConvertStringToNumber(input.text, maxFractionDigits)
+
+    val rawNumber = fixed.second
+    val hasDot = rawNumber.contains(".")
+    val whole = rawNumber.substringBefore(".")
+    val fraction = rawNumber.substringAfter(".", "")
+
     val currSymbol = numberFormat(
         context,
         BigDecimal.ZERO,
@@ -70,30 +95,21 @@ private fun visualTransformationAsCurrency(
         maximumFractionDigits = 0,
         minimumFractionDigits = 0,
     ).filter { it != '0' }.trim()
-    var output = numberFormat(
+
+    val groupedWhole = if (whole.isEmpty()) "" else numberFormat(
         context,
-        input.text.ifEmpty { "0" }.toBigDecimal(),
+        BigDecimal(whole),
         currency,
-        maximumFractionDigits = 2,
-        minimumFractionDigits = 1,
-        applyRoundValues = false,
+        maximumFractionDigits = 0,
+        minimumFractionDigits = 0,
     ).replace(currSymbol, "").trim()
 
-    val forceShowAfterDot = input.text.contains(".0")
-    val before = output.substringBefore("${floatDivider}0")
-    val after = if (forceShowAfterDot) {
-        output.substringAfter(floatDivider, "")
-    } else {
-        output.substringAfter("${floatDivider}0", "")
-    }
-
-    val divider = if (fixed.third.isNotEmpty() || forceShowAfterDot) {
-        "$floatDivider${fixed.third}"
-    } else {
+    val output = if (input.text.isEmpty()) {
         ""
+    } else {
+        fixed.first + groupedWhole +
+            (if (hasDot) floatDivider else "") + fraction + fixed.third
     }
-
-    output = if (input.text.isEmpty()) "" else before + divider + after
 
     val offsetTranslator = object : OffsetMapping {
         override fun originalToTransformed(offset: Int): Int {
@@ -109,41 +125,41 @@ private fun visualTransformationAsCurrency(
         }
     }
 
-    return if (input.text.isEmpty()) {
-        TransformedText(
+    if (input.text.isEmpty()) {
+        return TransformedText(
             getAnnotatedString(
                 output,
                 listOf(),
                 listOf(),
-            ),
-            offsetTranslator,
-        )
-    } else {
-        TransformedText(
-            getAnnotatedString(
-                output,
-                listOf(
-                    Pair(
-                        before.length + (if (fixed.third.isNotEmpty()) 1 else 0),
-                        before.length + (if (fixed.third.isNotEmpty()) 2 else 0),
-                    ),
-                ),
-                listOf(
-                    SpanStyle(color = hintColor),
-                ),
             ),
             offsetTranslator,
         )
     }
+
+    val hintParts = mutableListOf<Pair<Int, Int>>()
+    if (fixed.first.isNotEmpty()) hintParts.add(Pair(0, fixed.first.length))
+    if (fixed.third.isNotEmpty()) {
+        hintParts.add(Pair(output.length - fixed.third.length, output.length))
+    }
+
+    return TransformedText(
+        getAnnotatedString(
+            output,
+            hintParts,
+            hintColor,
+        ),
+        offsetTranslator,
+    )
 }
 
 fun visualTransformationAsCurrency(
     context: Context,
     currency: ExtendCurrency,
     hintColor: Color,
+    maxFractionDigits: Int = currency.maxFractionDigits(),
 ): ((input: AnnotatedString) -> TransformedText) {
     return {
-        visualTransformationAsCurrency(context, it, currency, hintColor)
+        visualTransformationAsCurrency(context, it, currency, hintColor, maxFractionDigits)
     }
 }
 
@@ -158,7 +174,11 @@ fun isNumber(char: Char): Boolean {
 fun Triple<String, String, String>.join(third: Boolean = true): String =
     this.first + this.second + if (third) this.third else ""
 
-fun fixedNumberString(input: String): String {
+fun fixedNumberString(
+    input: String,
+    maxFractionDigits: Int = DEFAULT_FRACTION_DIGITS,
+): String {
+    val fractionLimit = maxFractionDigits.coerceAtLeast(0)
     val dotExist = input.contains(".")
     val before = input.substringBefore(".")
     val after = input.substringAfter(".", "")
@@ -166,7 +186,8 @@ fun fixedNumberString(input: String): String {
     var addZero = false
     var beforeFiltered = before
         .replace("\\D".toRegex(), "")
-        .trimStart { addZero = addZero || it == '0'; it == '0'}
+        .trimStart { addZero = addZero || it == '0'; it == '0' }
+        .take(AmountLimits.MAX_WHOLE_DIGITS)
 
     if (addZero) beforeFiltered = "0$beforeFiltered"
     addZero = false
@@ -177,27 +198,39 @@ fun fixedNumberString(input: String): String {
 
     if (addZero && afterFiltered.isEmpty()) afterFiltered = "${afterFiltered}0"
 
-    if (afterFiltered.length > 2) afterFiltered = afterFiltered.dropLast(afterFiltered.length - 2)
+    if (afterFiltered.length > fractionLimit) {
+        afterFiltered = afterFiltered.dropLast(afterFiltered.length - fractionLimit)
+    }
 
     if (beforeFiltered.isEmpty() && afterFiltered.isEmpty()) return ""
+
+    if (fractionLimit == 0) return beforeFiltered
 
     if (afterFiltered.isEmpty() && !dotExist) return beforeFiltered
 
     return "$beforeFiltered.$afterFiltered"
 }
 
-fun tryConvertStringToNumber(input: String): Triple<String, String, String> {
+fun tryConvertStringToNumber(
+    input: String,
+    maxFractionDigits: Int = DEFAULT_FRACTION_DIGITS,
+): Triple<String, String, String> {
+    val fractionLimit = maxFractionDigits.coerceAtLeast(0)
     val afterDot = input.dropWhile { it != '.' }
     val beforeDot = input.substring(0, input.length - afterDot.length)
 
-    val start = beforeDot.filter { isNumber(it) }.dropWhile { it == '0' }
+    val start = beforeDot
+        .filter { isNumber(it) }
+        .dropWhile { it == '0' }
+        .take(AmountLimits.MAX_WHOLE_DIGITS)
     val hintStart = if (start.isEmpty()) "0" else ""
     val end = afterDot.filter { isNumber(it) }
+    val fraction = end.substring(0, min(fractionLimit, end.length))
     var hintEnd = ""
-    if (end.isEmpty() && input.lastOrNull() == '.') {
+    if (fractionLimit > 0 && end.isEmpty() && input.lastOrNull() == '.') {
         hintEnd = "0"
     }
-    val middle = if (end.isNotEmpty() || (input.lastOrNull() == '.')) {
+    val middle = if (fractionLimit > 0 && (fraction.isNotEmpty() || input.lastOrNull() == '.')) {
         "."
     } else {
         ""
@@ -205,7 +238,7 @@ fun tryConvertStringToNumber(input: String): Triple<String, String, String> {
 
     return Triple(
         hintStart,
-        "$start$middle${end.substring(0, min(2, end.length))}",
+        "$start$middle$fraction",
         hintEnd,
     )
 }

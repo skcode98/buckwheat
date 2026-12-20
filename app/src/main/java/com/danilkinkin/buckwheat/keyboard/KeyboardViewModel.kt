@@ -18,7 +18,7 @@ class KeyboardViewModel @Inject constructor(
 ) : ViewModel() {
     var state: TextFieldValue? = null
     var editCommandDispatcher: ((List<EditCommand>) -> Unit)? = null
-    var manualDispatcher: ((action: KeyboardAction, value: Int?) -> Unit)? = { _, _ -> }
+    var manualDispatcher: ((action: KeyboardAction, value: String?) -> Unit)? = { _, _ -> }
     var textFiledIsFocus: Boolean = false
 
     var editorInfo: EditorInfo? = null
@@ -38,19 +38,27 @@ class KeyboardViewModel @Inject constructor(
         }
     }
 
-    fun executeAction(action: KeyboardAction, value: Int? = null) {
+    fun executeAction(action: KeyboardAction, value: String? = null) {
         if (manualDispatcher !== null) {
             manualDispatcher!!(action, value)
         }
 
         if (editCommandDispatcher === null) return
 
-        if (action === KeyboardAction.PUT_NUMBER) {
-            inputConnection?.commitText(value.toString(), value.toString().length)
-        } else if (action === KeyboardAction.REMOVE_LAST) {
-            inputConnection?.deleteSurroundingText(1, 0)
-        } else if (action === KeyboardAction.SET_DOT) {
-            inputConnection?.commitText(".", 1)
+        when (action) {
+            KeyboardAction.PUT_NUMBER -> value?.let {
+                inputConnection?.commitText(it, it.length)
+            }
+
+            KeyboardAction.REMOVE_LAST -> inputConnection?.deleteSurroundingText(1, 0)
+
+            KeyboardAction.SET_DOT -> inputConnection?.commitText(".", 1)
+
+            // Calculator actions only edit the expression shown in the keypad's
+            // calculator mode; they never reach the focused text field.
+            KeyboardAction.PUT_OPERATOR,
+            KeyboardAction.CLEAR_EXPRESSION,
+            KeyboardAction.COMMIT_EXPRESSION -> Unit
         }
     }
 

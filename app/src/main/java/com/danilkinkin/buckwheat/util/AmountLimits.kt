@@ -8,6 +8,9 @@ import java.math.BigDecimal
 object AmountLimits {
     val MAX_MONEY: BigDecimal = BigDecimal("999999999999")
 
+    // Whole-digit cap for typed amounts: MAX_MONEY has exactly this many digits.
+    const val MAX_WHOLE_DIGITS: Int = 12
+
     fun isPlausible(amount: BigDecimal?): Boolean =
         amount != null && amount > BigDecimal.ZERO && amount <= MAX_MONEY
 }

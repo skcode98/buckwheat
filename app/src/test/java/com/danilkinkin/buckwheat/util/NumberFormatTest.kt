@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.util
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.R
@@ -10,6 +12,8 @@ import com.danilkinkin.buckwheat.settingsDataStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,5 +187,84 @@ class NumberFormatTest {
             "> " + expectedShorthand(BigDecimal("-100"), R.string.trillion_numerical_shorthand),
             numberFormat(context, BigDecimal("-150000000000000"), currency, trimDecimalPlaces = true),
         )
+    }
+
+    @Test
+    fun maxFractionDigitsFollowsCurrency() {
+        assertEquals(0, ExtendCurrency.getInstance("JPY").maxFractionDigits())
+        assertEquals(2, ExtendCurrency.getInstance("USD").maxFractionDigits())
+        assertEquals(3, ExtendCurrency.getInstance("KWD").maxFractionDigits())
+        assertEquals(2, ExtendCurrency.getInstance("CUSTOM").maxFractionDigits())
+        assertEquals(2, ExtendCurrency.none().maxFractionDigits())
+    }
+
+    @Test
+    fun tryConvertKeepsTwoFractionDigitsByDefault() {
+        assertEquals(Triple("", "12.34", ""), tryConvertStringToNumber("12.3456"))
+    }
+
+    @Test
+    fun tryConvertUsesCurrencyFractionDigits() {
+        assertEquals(Triple("", "12.345", ""), tryConvertStringToNumber("12.3456", 3))
+        assertEquals(Triple("", "12", ""), tryConvertStringToNumber("12.3456", 0))
+        assertEquals(
+            "12",
+            tryConvertStringToNumber("12.345", ExtendCurrency.getInstance("JPY").maxFractionDigits()).second,
+        )
+        assertEquals(
+            "12.345",
+            tryConvertStringToNumber("12.3456", ExtendCurrency.getInstance("KWD").maxFractionDigits()).second,
+        )
+    }
+
+    @Test
+    fun tryConvertDropsLeadingZeros() {
+        assertEquals(Triple("", "12.5", ""), tryConvertStringToNumber("00012.5"))
+    }
+
+    @Test
+    fun tryConvertCapsWholePartAtTwelveDigits() {
+        assertEquals("123456789012", tryConvertStringToNumber("1234567890123").second)
+    }
+
+    @Test
+    fun tryConvertKeepsFirstDotOnly() {
+        assertEquals(Triple("", "1.23", ""), tryConvertStringToNumber("1.2.3"))
+    }
+
+    @Test
+    fun tryConvertKeepsTrailingDotHint() {
+        assertEquals(Triple("", "1.", "0"), tryConvertStringToNumber("1."))
+        assertEquals(Triple("", "1", ""), tryConvertStringToNumber("1.", 0))
+    }
+
+    @Test
+    fun fixedNumberStringUsesCurrencyFractionDigits() {
+        assertEquals("12.34", fixedNumberString("12.3456"))
+        assertEquals("12.345", fixedNumberString("12.3456", 3))
+        assertEquals("12", fixedNumberString("12.3456", 0))
+    }
+
+    @Test
+    fun fixedNumberStringCapsWholePartAtTwelveDigits() {
+        assertEquals("123456789012", fixedNumberString("1234567890123"))
+    }
+
+    @Test
+    fun fixedNumberStringKeepsFirstDotOnly() {
+        assertEquals("12.34", fixedNumberString("12.34.56"))
+    }
+
+    @Test
+    fun visualTransformationUsesCurrencyFractionDigits() {
+        val divider = getFloatDivider()
+
+        val kwd = visualTransformationAsCurrency(context, ExtendCurrency.getInstance("KWD"), Color.Green)
+        assertEquals("0${divider}123", kwd(AnnotatedString("0.1234")).text.text)
+
+        val jpy = visualTransformationAsCurrency(context, ExtendCurrency.getInstance("JPY"), Color.Green)
+        val jpyText = jpy(AnnotatedString("12.5")).text.text
+        assertTrue(jpyText.isNotEmpty())
+        assertFalse(jpyText.contains(divider))
     }
 }

@@ -37,6 +37,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -44,7 +47,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
+import com.danilkinkin.buckwheat.base.AnimatedNumber
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -60,6 +65,7 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorButton
 import com.danilkinkin.buckwheat.util.getFloatDivider
 import com.danilkinkin.buckwheat.util.join
+import com.danilkinkin.buckwheat.util.maxFractionDigits
 import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.tryConvertStringToNumber
@@ -71,7 +77,14 @@ import kotlinx.coroutines.launch
 
 val BUTTON_GAP = 6.dp
 
-enum class KeyboardAction { PUT_NUMBER, SET_DOT, REMOVE_LAST }
+enum class KeyboardAction {
+    PUT_NUMBER,
+    SET_DOT,
+    REMOVE_LAST,
+    PUT_OPERATOR,
+    CLEAR_EXPRESSION,
+    COMMIT_EXPRESSION,
+}
 
 private data class VoicePending(
     val amount: BigDecimal,
@@ -92,7 +105,15 @@ fun Keyboard(
     val coroutineScope = rememberCoroutineScope()
     val mode by editorViewModel.mode.collectAsStateWithLifecycle()
     val currentRawSpent by editorViewModel.rawSpentValue.collectAsStateWithLifecycle()
+    val currency by spendsViewModel.currency.collectAsStateWithLifecycle(ExtendCurrency.none())
+    val maxFractionDigits = currency.maxFractionDigits()
     var debugProgress by remember { mutableStateOf(0) }
+
+    // Optional calculator mode: the default keypad stays untouched, the toggle only
+    // swaps digit input to a local expression that is evaluated live and committed
+    // through the normal rawSpentValue path on "=".
+    var calculatorMode by remember { mutableStateOf(false) }
+    var expression by remember { mutableStateOf("") }
 
     var isListening by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
@@ -166,6 +187,8 @@ fun Keyboard(
     val strVoiceInput = stringResource(R.string.voice_input)
     val strVoiceListening = stringResource(R.string.voice_listening)
     val strVoiceProcessing = stringResource(R.string.voice_processing)
+    val strCalculator = stringResource(R.string.editor_key_calculator)
+    val strResult = stringResource(R.string.editor_calc_result)
 
     val activeRecognizer = remember { object { var recognizer: SpeechRecognizer? = null } }
 
@@ -330,11 +353,16 @@ fun Keyboard(
 
         when (action) {
             KeyboardAction.PUT_NUMBER -> {
-                newValue += value
+                newValue += value.orEmpty()
             }
 
             KeyboardAction.SET_DOT -> {
-                newValue += "."
+                // The dot key is a no-op once the amount already has a divider.
+                if (newValue.contains(".")) {
+                    isMutate = false
+                } else {
+                    newValue += "."
+                }
             }
 
             KeyboardAction.REMOVE_LAST -> {
@@ -348,16 +376,72 @@ fun Keyboard(
                     }
                 }
             }
+
+            else -> isMutate = false
         }
 
         if (isMutate) {
             editorViewModel.rawSpentValue.value =
-                tryConvertStringToNumber(newValue).join(third = false)
+                tryConvertStringToNumber(newValue, maxFractionDigits).join(third = false)
 
             if (editorViewModel.stage.value === EditStage.IDLE) editorViewModel.startCreatingSpent()
             editorViewModel.modifyEditingSpent(editorViewModel.rawSpentValue.value?.toBigDecimal() ?: BigDecimal.ZERO)
         } else if (newValue == "") {
             editorViewModel.rawSpentValue.value = newValue
+        }
+    }
+
+    val decimalDivider = remember { getFloatDivider().first() }
+    val expressionResult = remember(expression, maxFractionDigits, decimalDivider) {
+        if (expression.isEmpty()) {
+            null
+        } else {
+            AmountExpression.evaluate(expression, maxFractionDigits, decimalDivider)
+        }
+    }
+
+    fun appendExpression(token: String) {
+        if (expression.length + token.length > AmountExpression.MAX_LENGTH) return
+        expression += token
+    }
+
+    fun appendExpressionDot() {
+        val currentNumber = expression.takeLastWhile { it.isDigit() || it == '.' }
+        if (currentNumber.contains('.')) return
+        appendExpression(if (currentNumber.isEmpty()) "0." else ".")
+    }
+
+    fun commitExpression() {
+        val result = AmountExpression.evaluate(expression, maxFractionDigits, decimalDivider)
+        if (result !is AmountExpressionResult.Success) return
+
+        val value = result.value
+        editorViewModel.rawSpentValue.value =
+            tryConvertStringToNumber(value.toPlainString(), maxFractionDigits).join(third = false)
+        if (editorViewModel.stage.value === EditStage.IDLE) editorViewModel.startCreatingSpent()
+        editorViewModel.modifyEditingSpent(value)
+
+        calculatorMode = false
+        expression = ""
+    }
+
+    fun onKey(action: KeyboardAction, value: String? = null) {
+        if (!calculatorMode) {
+            dispatch(action, value)
+            return
+        }
+
+        when (action) {
+            KeyboardAction.PUT_NUMBER,
+            KeyboardAction.PUT_OPERATOR -> appendExpression(value.orEmpty())
+
+            KeyboardAction.SET_DOT -> appendExpressionDot()
+
+            KeyboardAction.REMOVE_LAST -> expression = expression.dropLast(1)
+
+            KeyboardAction.CLEAR_EXPRESSION -> expression = ""
+
+            KeyboardAction.COMMIT_EXPRESSION -> commitExpression()
         }
     }
 
@@ -470,6 +554,32 @@ fun Keyboard(
                     .padding(start = 8.dp)
                     .size(40.dp)
                     .clip(CircleShape)
+                    .background(
+                        if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
+                        else colorButton
+                    )
+                    .semantics {
+                        contentDescription = strCalculator
+                    }
+                    .clickable {
+                        calculatorMode = !calculatorMode
+                        expression = ""
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "=",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (calculatorMode) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
                     .background(colorButton)
                     .clickable {
                         val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
@@ -489,6 +599,85 @@ fun Keyboard(
                 )
             }
         }
+        if (calculatorMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = expression.ifEmpty { "0" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1F),
+                )
+                when (val result = expressionResult) {
+                    is AmountExpressionResult.Success -> {
+                        Text(
+                            text = "=",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                        Box(
+                            modifier = Modifier.semantics {
+                                contentDescription = strResult
+                            }
+                        ) {
+                            AnimatedNumber(
+                                value = result.value.stripTrailingZeros().toPlainString(),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        }
+                    }
+
+                    is AmountExpressionResult.Failure -> Text(
+                        text = stringResource(result.reason.messageRes()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+
+                    null -> Unit
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1F)
+            ) {
+                val operators = listOf("(", ")", "%", "C", "/", "*", "-", "+", "=")
+                operators.forEach { operator ->
+                    KeyboardButton(
+                        modifier = Modifier
+                            .weight(1F)
+                            .padding(BUTTON_GAP),
+                        type = when (operator) {
+                            "=" -> KeyboardButtonType.PRIMARY
+                            "C" -> KeyboardButtonType.SECONDARY
+                            else -> KeyboardButtonType.TERTIARY
+                        },
+                        text = operator,
+                        contentDescription = when (operator) {
+                            "=" -> stringResource(R.string.editor_key_equals)
+                            "C" -> stringResource(R.string.editor_key_clear)
+                            else -> null
+                        },
+                        onClick = {
+                            when (operator) {
+                                "=" -> onKey(KeyboardAction.COMMIT_EXPRESSION)
+                                "C" -> onKey(KeyboardAction.CLEAR_EXPRESSION)
+                                else -> onKey(KeyboardAction.PUT_OPERATOR, operator)
+                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                    )
+                }
+            }
+        }
         Row(
             Modifier
                 .fillMaxSize()
@@ -502,7 +691,7 @@ fun Keyboard(
                     type = KeyboardButtonType.DEFAULT,
                     text = i.toString(),
                     onClick = {
-                        dispatch(KeyboardAction.PUT_NUMBER, i)
+                        onKey(KeyboardAction.PUT_NUMBER, i.toString())
                         debugProgress = 0
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
@@ -516,17 +705,19 @@ fun Keyboard(
                 icon = painterResource(R.drawable.ic_backspace),
                 contentDescription = stringResource(R.string.editor_key_backspace),
                 onClick = {
-                    dispatch(KeyboardAction.REMOVE_LAST, null)
+                    onKey(KeyboardAction.REMOVE_LAST, null)
                     debugProgress = 0
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 },
                 onLongClick = {
                     debugProgress = 0
-                    if (mode === EditMode.ADD) {
+                    if (calculatorMode) {
+                        expression = ""
+                    } else if (mode === EditMode.ADD) {
                         editorViewModel.resetEditingSpent()
                     } else {
                         editorViewModel.rawSpentValue.value =
-                            tryConvertStringToNumber("0").join(third = false)
+                            tryConvertStringToNumber("0", maxFractionDigits).join(third = false)
 
                         if (editorViewModel.stage.value === EditStage.IDLE) editorViewModel.startCreatingSpent()
                         editorViewModel.modifyEditingSpent(editorViewModel.rawSpentValue.value?.toBigDecimal() ?: BigDecimal.ZERO)
@@ -558,7 +749,7 @@ fun Keyboard(
                             type = KeyboardButtonType.DEFAULT,
                             text = i.toString(),
                             onClick = {
-                                dispatch(KeyboardAction.PUT_NUMBER, i)
+                                onKey(KeyboardAction.PUT_NUMBER, i.toString())
                                 debugProgress = 0
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
@@ -578,7 +769,7 @@ fun Keyboard(
                             type = KeyboardButtonType.DEFAULT,
                             text = i.toString(),
                             onClick = {
-                                dispatch(KeyboardAction.PUT_NUMBER, i)
+                                onKey(KeyboardAction.PUT_NUMBER, i.toString())
                                 debugProgress = 0
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
@@ -597,7 +788,7 @@ fun Keyboard(
                         type = KeyboardButtonType.DEFAULT,
                         text = "0",
                         onClick = {
-                            dispatch(KeyboardAction.PUT_NUMBER, 0)
+                            onKey(KeyboardAction.PUT_NUMBER, "0")
                             debugProgress += 1
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         },
@@ -609,7 +800,7 @@ fun Keyboard(
                         type = KeyboardButtonType.DEFAULT,
                         text = getFloatDivider(),
                         onClick = {
-                            dispatch(KeyboardAction.SET_DOT, null)
+                            onKey(KeyboardAction.SET_DOT, null)
                             debugProgress = if (debugProgress == 8) -1 else 0
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
@@ -621,7 +812,7 @@ fun Keyboard(
                     .fillMaxSize()
                     .weight(1F)
             ) {
-                val fixedSpent = tryConvertStringToNumber(currentRawSpent).join(third = false)
+                val fixedSpent = tryConvertStringToNumber(currentRawSpent, maxFractionDigits).join(third = false)
 
                 AnimatedContent(
                     label = "Delete or Apply",
@@ -866,6 +1057,17 @@ internal fun AssistantShortcut(compact: Boolean = false, onClick: () -> Unit) {
             Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
+}
+
+private fun AmountExpressionError.messageRes(): Int = when (this) {
+    AmountExpressionError.EMPTY,
+    AmountExpressionError.INVALID -> R.string.editor_calc_error_invalid
+
+    AmountExpressionError.DIVISION_BY_ZERO -> R.string.editor_calc_error_division_by_zero
+    AmountExpressionError.NEGATIVE -> R.string.editor_calc_error_negative
+    AmountExpressionError.TOO_LARGE -> R.string.editor_calc_error_too_large
+    AmountExpressionError.TOO_LONG -> R.string.editor_calc_error_too_long
+    AmountExpressionError.TOO_DEEP -> R.string.editor_calc_error_too_deep
 }
 
 @Preview
