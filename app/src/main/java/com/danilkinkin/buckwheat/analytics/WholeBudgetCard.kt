@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.budget.BudgetLevel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.util.*
 import java.math.BigDecimal
@@ -43,6 +44,8 @@ fun WholeBudgetCard(
     actualFinishDate: Date? = null,
     colors: CardColors = CardDefaults.cardColors(),
     bigVariant: Boolean = true,
+    level: BudgetLevel = BudgetLevel.OK,
+    paused: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(vertical = 16.dp, horizontal = 24.dp),
 ) {
     val context = LocalContext.current
@@ -177,8 +180,55 @@ fun WholeBudgetCard(
                     }
                 },
             )
+            if (paused || level != BudgetLevel.OK) {
+                Spacer(modifier = Modifier.height(8.dp))
+                // One chip at a time: paused is the dominant state, otherwise show the level.
+                if (paused) {
+                    BudgetStatusChip(
+                        text = stringResource(R.string.budget_paused_badge),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                } else {
+                    when (level) {
+                        BudgetLevel.WARNING -> BudgetStatusChip(
+                            text = stringResource(R.string.budget_level_warning),
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+
+                        BudgetLevel.OVER -> BudgetStatusChip(
+                            text = stringResource(R.string.budget_level_over),
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+
+                        BudgetLevel.OK -> Unit
+                    }
+                }
+            }
         }
     )
+}
+
+@Composable
+private fun BudgetStatusChip(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable

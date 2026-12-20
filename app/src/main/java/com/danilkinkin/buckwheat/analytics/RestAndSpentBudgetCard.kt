@@ -24,6 +24,8 @@ import com.danilkinkin.buckwheat.base.WavyShape
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.daysLeftInclusive
+import com.danilkinkin.buckwheat.data.budget.recommendedDailySpend
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
@@ -33,6 +35,7 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.*
 
 @Composable
@@ -48,6 +51,14 @@ fun RestAndSpentBudgetCard(
 
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
     val restBudget by spendsViewModel.howMuchBudgetRest().collectAsStateWithLifecycle()
+    val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
+
+    val recommendedDaily = remember(restBudget, finishPeriodDate) {
+        val daysLeft = finishPeriodDate
+            ?.let { daysLeftInclusive(LocalDate.now(), it.toLocalDate()) }
+            ?: 0L
+        recommendedDailySpend(restBudget, daysLeft)
+    }
 
     val percent = remember(restBudget, wholeBudget) {
         if (wholeBudget.signum() == 0) BigDecimal.ZERO
@@ -204,6 +215,17 @@ fun RestAndSpentBudgetCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontSize = if (bigVariant) MaterialTheme.typography.labelMedium.fontSize else MaterialTheme.typography.labelSmall.fontSize,
                             )
+                            if (wholeBudget > BigDecimal.ZERO && recommendedDaily > BigDecimal.ZERO) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(
+                                        R.string.recommended_daily_spend,
+                                        numberFormat(context, recommendedDaily, currency),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textColor.copy(alpha = 0.6f),
+                                )
+                            }
                         }
                     }
                 }

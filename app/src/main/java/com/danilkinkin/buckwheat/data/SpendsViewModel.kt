@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
+import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -103,6 +106,10 @@ class SpendsViewModel @Inject constructor(
 
     val currency: StateFlow<ExtendCurrency> = spendsRepository.getCurrency()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ExtendCurrency.none())
+    // Currency the active budget was saved in; blank on legacy installs (never paused).
+    val budgetCurrency: StateFlow<String> = context.budgetDataStore.data
+        .map { it[budgetCurrencyStoreKey].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
     val accounts: StateFlow<List<com.danilkinkin.buckwheat.data.entities.Account>> =
         spendsRepository.getAccounts()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

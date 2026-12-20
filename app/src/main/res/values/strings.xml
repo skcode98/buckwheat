@@ -358,6 +358,20 @@
   <string name="whole_budget">Starting budget</string>
   <string name="rest_budget">Left</string>
   <string name="rest_budget_percent">%1$s%% of budget</string>
+  <string name="recommended_daily_spend">Recommended daily: %1$s</string>
+  <string name="budget_level_warning">Budget nearly spent</string>
+  <string name="budget_level_over">Over budget</string>
+  <string name="budget_paused_badge">Paused</string>
+  <string name="budget_paused_title">Budget paused</string>
+  <string name="budget_paused_description">This budget was set in %1$s but your currency is now %2$s. Amounts are not converted automatically.</string>
+  <string name="budget_reapply">Re-apply budget in %1$s</string>
+  <string name="budget_alerts_channel_name">Budget alerts</string>
+  <string name="budget_alerts_channel_description" formatted="false">Notifications when period spending reaches 80% or 100% of the budget</string>
+  <string name="budget_alerts_setting_title">Warn when the budget is almost spent</string>
+  <string name="budget_alert_near_title">Budget almost spent</string>
+  <string name="budget_alert_near_text">%1$d%% of your %2$s budget is used</string>
+  <string name="budget_alert_reached_title">Budget used up</string>
+  <string name="budget_alert_reached_text">You\'ve spent %1$s of your %2$s budget</string>
   <string name="min_spent">Minimum spend</string>
   <string name="max_spent">Maximum spending</string>
   <string name="count_spends">Total spending</string>

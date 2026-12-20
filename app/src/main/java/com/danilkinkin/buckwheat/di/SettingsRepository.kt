@@ -12,6 +12,8 @@ import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_HOUR
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_MINUTE
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
+import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_NEAR_ID
+import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_REACHED_ID
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.SecurePreferences
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetDesign
@@ -59,6 +61,8 @@ val spendDigestMinuteStoreKey = intPreferencesKey("spendDigestMinute")
 val goalMilestonesNotifiedStoreKey = stringPreferencesKey("goalMilestonesNotified")
 val categoryCapsStoreKey = stringPreferencesKey("categoryCaps")
 val categoryCapNotifiedStoreKey = stringPreferencesKey("categoryCapNotified")
+val budgetAlertNotifiedStoreKey = stringPreferencesKey("budgetAlertNotified")
+val budgetAlertsEnabledStoreKey = booleanPreferencesKey("budgetAlertsEnabled")
 val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
 val profileNameStoreKey = stringPreferencesKey("profileName")
 // Multi-account is opt-in (default off = single-account mode). Turning it off only
@@ -126,6 +130,28 @@ fun parseCategoryCapNotified(raw: String?): Map<String, Int> {
         val bucket = parts[1].trim().substringBefore('@').toIntOrNull() ?: return@mapNotNull null
         if (name.isBlank() || bucket <= 0) return@mapNotNull null
         name to bucket
+    }.toMap()
+}
+
+// Overall-budget alert ledger, serialized as "80@periodStartEpochDay;100@periodStartEpochDay".
+// The period key makes the alerts once-per-period: entries from an older period are pruned
+// when the current one is checked, which re-arms both thresholds for the new period.
+fun serializeBudgetAlertNotified(notified: Map<Int, Long>): String =
+    notified.entries
+        .filter { it.value >= 0 }
+        .sortedBy { it.key }
+        .joinToString(";") { "${it.key}@${it.value}" }
+
+fun parseBudgetAlertNotified(raw: String?): Map<Int, Long> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return raw.split(';').mapNotNull { entry ->
+        val parts = entry.split('@', limit = 2)
+        if (parts.size != 2) return@mapNotNull null
+        val alertId = parts[0].trim().toIntOrNull() ?: return@mapNotNull null
+        val periodKey = parts[1].trim().toLongOrNull() ?: return@mapNotNull null
+        if (alertId != BUDGET_ALERT_NEAR_ID && alertId != BUDGET_ALERT_REACHED_ID) return@mapNotNull null
+        if (periodKey < 0) return@mapNotNull null
+        alertId to periodKey
     }.toMap()
 }
 
@@ -521,6 +547,31 @@ class SettingsRepository @Inject constructor(
             } else {
                 it[categoryCapNotifiedStoreKey] = serialized
             }
+        }
+    }
+
+    fun isBudgetAlertsEnabled(): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[budgetAlertsEnabledStoreKey] ?: false }
+
+    suspend fun getBudgetAlertNotified(): Map<Int, Long> {
+        val raw = context.settingsDataStore.data.first()[budgetAlertNotifiedStoreKey]
+        return parseBudgetAlertNotified(raw)
+    }
+
+    suspend fun setBudgetAlertNotified(notified: Map<Int, Long>) {
+        val serialized = serializeBudgetAlertNotified(notified)
+        context.settingsDataStore.edit {
+            if (serialized.isEmpty()) {
+                it.remove(budgetAlertNotifiedStoreKey)
+            } else {
+                it[budgetAlertNotifiedStoreKey] = serialized
+            }
+        }
+    }
+
+    suspend fun clearBudgetAlertNotified() {
+        context.settingsDataStore.edit {
+            it.remove(budgetAlertNotifiedStoreKey)
         }
     }
 

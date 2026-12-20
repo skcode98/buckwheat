@@ -85,6 +85,9 @@ fun Wallet(
         (budgetCache - spent - spentFromDailyBudget)
 
     val openConfirmFinishBudgetDialog = remember { mutableStateOf(false) }
+    // Set by the paused-budget banner: the next constructor confirmation re-applies the
+    // budget (and its currency) instead of merely changing the amount.
+    var reapplyRequested by remember { mutableStateOf(false) }
 
     val navigationBarHeight = LocalWindowInsets.current.calculateBottomPadding()
         .coerceAtLeast(16.dp)
@@ -120,7 +123,10 @@ fun Wallet(
             ) {
                 if (!forceChange && isEdit) {
                     IconButton(
-                        onClick = { isEdit = false },
+                        onClick = {
+                            isEdit = false
+                            reapplyRequested = false
+                        },
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
@@ -321,7 +327,7 @@ fun Wallet(
                 ) { targetIsEdit ->
                     if (targetIsEdit) {
                         BudgetConstructor(
-                            forceChange = forceChange,
+                            forceChange = forceChange || reapplyRequested,
                             onChange = { newBudget, startDate, finishDate ->
                                 budgetCache = newBudget
                                 startDateToValue.value = startDate
@@ -333,7 +339,12 @@ fun Wallet(
                             onEdit = {
                                 isEdit = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
+                            },
+                            onReapply = {
+                                reapplyRequested = true
+                                isEdit = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
                         )
                     }
                 }
@@ -450,7 +461,7 @@ fun Wallet(
                                     val newStartDate = startDateToValue.value
                                         ?.takeIf { it.time > 0L }
 
-                                    if (currentSpends?.isNotEmpty() == true && !forceChange) {
+                                    if (currentSpends?.isNotEmpty() == true && !forceChange && !reapplyRequested) {
                                         spendsViewModel.changeBudget(
                                             budgetCache,
                                             currentDateToValue,
@@ -466,6 +477,7 @@ fun Wallet(
                                     }
                                 }
 
+                                reapplyRequested = false
                                 onClose()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             },
@@ -478,7 +490,7 @@ fun Wallet(
                             )
                         ) {
                             Text(
-                                text = if (spends?.isNotEmpty() == true && !forceChange) {
+                                text = if (spends?.isNotEmpty() == true && !forceChange && !reapplyRequested) {
                                     stringResource(R.string.change_budget)
                                 } else {
                                     stringResource(R.string.apply)

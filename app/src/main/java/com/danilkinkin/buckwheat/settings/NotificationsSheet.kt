@@ -39,6 +39,7 @@ fun NotificationsSheet() {
                 RecurringPaymentAlertSetting()
                 SpendDigestSetting()
                 OverspendNotificationSetting()
+                BudgetAlertSetting()
                 OnTrackAlertSetting()
                 PeriodFinishSetting()
                 AutoExportSetting()

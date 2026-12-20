@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import com.danilkinkin.buckwheat.notifications.DailyBudgetReminderReceiver
+import com.danilkinkin.buckwheat.notifications.BudgetAlertNotifier
 import com.danilkinkin.buckwheat.notifications.CategoryCapNotifier
 import com.danilkinkin.buckwheat.notifications.GoalProgressNotifier
 import com.danilkinkin.buckwheat.notifications.OnTrackAlertReceiver
@@ -163,6 +164,15 @@ class Application : Application(), Configuration.Provider {
                 description = getString(R.string.category_caps_channel_description)
             }
             notificationManager.createNotificationChannel(categoryCapChannel)
+
+            val budgetAlertChannel = NotificationChannel(
+                BudgetAlertNotifier.CHANNEL_ID,
+                getString(R.string.budget_alerts_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.budget_alerts_channel_description)
+            }
+            notificationManager.createNotificationChannel(budgetAlertChannel)
 
             val spendDigestChannel = NotificationChannel(
                 SpendDigestReceiver.CHANNEL_ID,
