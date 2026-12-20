@@ -16,6 +16,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * Tabular (fixed-width) figures keep money values from jittering while digits change.
+ * Existing font features are preserved and repeated calls are no-ops.
+ */
+val TextStyle.tabularFigures: TextStyle
+    get() = if (fontFeatureSettings?.contains("tnum") == true) {
+        this
+    } else {
+        copy(fontFeatureSettings = listOfNotNull(fontFeatureSettings, "tnum").joinToString(", "))
+    }
+
 fun typography(
     context: Context,
     font: AppFont = AppFont.MANROPE,
@@ -53,12 +64,12 @@ fun typography(
         titleLarge = style(650, 22, 28, numbers = true),
         titleMedium = style(600, 16, 24, numbers = true),
         titleSmall = style(600, 14, 20),
-        bodyLarge = style(500, 16, 24),
-        bodyMedium = style(500, 14, 20),
-        bodySmall = style(500, 12, 16),
-        labelLarge = style(600, 14, 20),
-        labelMedium = style(600, 12, 16),
-        labelSmall = style(500, 11, 16),
+        bodyLarge = style(500, 16, 24).tabularFigures,
+        bodyMedium = style(500, 14, 20).tabularFigures,
+        bodySmall = style(500, 12, 16).tabularFigures,
+        labelLarge = style(600, 14, 20).tabularFigures,
+        labelMedium = style(600, 12, 16).tabularFigures,
+        labelSmall = style(500, 11, 16).tabularFigures,
     )
 }
 

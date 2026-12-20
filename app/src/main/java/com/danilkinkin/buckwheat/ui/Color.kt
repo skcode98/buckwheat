@@ -14,6 +14,10 @@ val colorBad = Color(0xFFC70909)
 val colorMin = Color(0xFF185ED6)
 val colorMax = Color(0xFFDD1414)
 
+// Semantic aliases for amounts rendered in both directions (income vs expense).
+val colorIncome = colorGood
+val colorExpense = colorBad
+
 
 val colorBackground
     @Composable
