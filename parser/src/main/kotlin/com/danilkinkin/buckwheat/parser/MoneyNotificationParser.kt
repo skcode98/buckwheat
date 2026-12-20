@@ -147,39 +147,72 @@ object MoneyNotificationParser {
         val currencyCode: String?,
     )
 
-    fun parse(
+    /**
+     * Classifies a notification into a typed [CaptureOutcome]. Rejections keep only a
+     * [RejectionReason]; the text itself never leaves this function.
+     *
+     * [enforceKnownSource] is opt-in: the :app source policy already gates packages
+     * before parsing, so leaving it off keeps [parse] behaviour unchanged.
+     */
+    fun classify(
         packageName: String,
         title: String,
         text: String,
         detectedAtEpochMillis: Long,
         // The :app source policy decides this; default keeps pure-JVM tests self-contained.
         knownSource: Boolean = false,
-    ): ParsedCapture? {
+        enforceKnownSource: Boolean = false,
+    ): CaptureOutcome {
+        if (enforceKnownSource && !knownSource) {
+            return CaptureOutcome.Rejected(RejectionReason.UNKNOWN_SOURCE)
+        }
+
         val combined = "$title $text"
         val lower = combined.lowercase(Locale.ROOT)
-        if (otpCues.any { it in lower }) return null
-        if (sensitiveCues.any { it in lower }) return null
-        if (failedCues.any { it in lower }) return null
-        if (requestCues.any { it in lower }) return null
-        if (fullCardNumberRegex.containsMatchIn(combined)) return null
-        if (futureCues.any { it in lower }) return null
-        if (mandateSetupCues.any { it in lower }) return null
+        if (otpCues.any { it in lower }) return CaptureOutcome.Rejected(RejectionReason.OTP_OR_SECRET)
+        if (sensitiveCues.any { it in lower }) return CaptureOutcome.Rejected(RejectionReason.OTP_OR_SECRET)
+        if (failedCues.any { it in lower }) return CaptureOutcome.Rejected(RejectionReason.FAILED)
+        if (requestCues.any { it in lower }) return CaptureOutcome.Rejected(RejectionReason.REQUEST)
+        if (fullCardNumberRegex.containsMatchIn(combined)) {
+            return CaptureOutcome.Rejected(RejectionReason.OTP_OR_SECRET)
+        }
+        if (futureCues.any { it in lower }) return CaptureOutcome.Rejected(RejectionReason.FUTURE)
+        if (mandateSetupCues.any { it in lower }) return CaptureOutcome.Rejected(RejectionReason.MANDATE)
         // Statement/promo text is rejected unless it also reports a completed movement.
         val completedMovement = hasCompletedVerbAndAmount(combined)
-        if (!completedMovement && statementCues.any { it in lower }) return null
-        if (!completedMovement && promoCues.any { it in lower }) return null
+        if (!completedMovement && statementCues.any { it in lower }) {
+            return CaptureOutcome.Rejected(RejectionReason.STATEMENT)
+        }
+        if (!completedMovement && promoCues.any { it in lower }) {
+            return CaptureOutcome.Rejected(RejectionReason.PROMO)
+        }
 
         val spentIdx = spentCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
         val incomeIdx = incomeCues.mapNotNull { cue -> lower.indexOf(cue).takeIf { it >= 0 } }
         if (spentIdx.isEmpty() && incomeIdx.isEmpty()) {
             // An explicit sign on a currency amount ("-€45.00", "+$10") is itself a cue.
             val signed = Regex("""[+\-−]\s*$currencyPrefix""", RegexOption.IGNORE_CASE)
-            if (!signed.containsMatchIn(combined)) return null
+            if (!signed.containsMatchIn(combined)) {
+                val balanceOnly = balanceCues.any { it in lower } &&
+                    markedAmountRegex.containsMatchIn(combined)
+                return CaptureOutcome.Rejected(
+                    if (balanceOnly) RejectionReason.BALANCE_ONLY else RejectionReason.NO_DIRECTION,
+                )
+            }
         }
 
-        val hit = pickAmount(combined, spentIdx + incomeIdx) ?: return null
-        if (hit.value <= BigDecimal.ZERO) return null
-        if (hit.value > MAX_AMOUNT) return null
+        // Every marked amount being a balance means the alert carries no transaction.
+        val hit = pickAmount(combined, spentIdx + incomeIdx)
+            ?: return CaptureOutcome.Rejected(
+                if (markedAmountRegex.containsMatchIn(combined)) {
+                    RejectionReason.BALANCE_ONLY
+                } else {
+                    RejectionReason.NO_AMOUNT
+                },
+            )
+        if (hit.value <= BigDecimal.ZERO || hit.value > MAX_AMOUNT) {
+            return CaptureOutcome.Rejected(RejectionReason.NO_AMOUNT)
+        }
 
         // Direction: explicit sign wins; an explicit reversal phrase is income even when
         // the alert mentions the original debit; otherwise the cue nearest the amount
@@ -207,17 +240,30 @@ object MoneyNotificationParser {
         val minuteBucket = detectedAtEpochMillis / 60_000L
         val dedupMerchant = canonicalMerchantForDedup(merchant)
         val dedupKey = "$packageName|${hit.value.toPlainString()}|$dedupMerchant|$minuteBucket"
-        return ParsedCapture(
-            amount = hit.value,
-            type = type,
-            merchant = merchant,
-            currencyCode = hit.currencyCode,
-            dedupKey = dedupKey,
-            accountHintDigits = accountHint,
-            reference = reference,
-            confidence = confidence(knownSource, reference, accountHint, merchant),
+        return CaptureOutcome.Parsed(
+            ParsedCapture(
+                amount = hit.value,
+                type = type,
+                merchant = merchant,
+                currencyCode = hit.currencyCode,
+                dedupKey = dedupKey,
+                accountHintDigits = accountHint,
+                reference = reference,
+                confidence = confidence(knownSource, reference, accountHint, merchant),
+            ),
         )
     }
+
+    /** Compatibility wrapper: the capture when [classify] accepts it, otherwise null. */
+    fun parse(
+        packageName: String,
+        title: String,
+        text: String,
+        detectedAtEpochMillis: Long,
+        knownSource: Boolean = false,
+    ): ParsedCapture? =
+        (classify(packageName, title, text, detectedAtEpochMillis, knownSource) as? CaptureOutcome.Parsed)
+            ?.capture
 
     // Confidence only annotates/orders; every capture still needs explicit confirmation.
     private fun confidence(
