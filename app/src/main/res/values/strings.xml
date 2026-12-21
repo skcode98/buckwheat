@@ -120,6 +120,15 @@
   <string name="settings_profile_name">Name</string>
   <string name="settings_profile_name_desc">Shown in your app only. Stored on device.</string>
   <string name="settings_profile_name_hint">Your name (optional)</string>
+  <string name="settings_profile_edit">Edit profile</string>
+  <string name="settings_profile_picture">Picture</string>
+  <string name="settings_profile_background">Background color</string>
+  <string name="settings_profile_save">Save</string>
+  <string name="settings_profile_save_failed">Could not save your profile. Try again.</string>
+  <string name="settings_profile_avatar_initials_cd">Initials</string>
+  <string name="settings_profile_avatar_cd">Avatar %1$d</string>
+  <string name="settings_profile_theme_color_cd">Theme background</string>
+  <string name="settings_profile_color_cd">Background color %1$d</string>
   <string name="ai_intelligence_title">AI Intelligence</string>
   <string name="ai_intelligence_description">Master switch for all AI features. When off, offline parsing and keyword classification are used instead.</string>
   <string name="notifications_title">Notifications</string>

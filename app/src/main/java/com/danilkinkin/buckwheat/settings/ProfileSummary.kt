@@ -1,81 +1,116 @@
 package com.danilkinkin.buckwheat.settings
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
-import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.ProfileAvatar
+import com.danilkinkin.buckwheat.data.ProfileSettings
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.featureCardShape
 
+/**
+ * The profile card on the Settings page. It previews exactly what the editor changes
+ * (picture, colour, name) and opens the editor sheet.
+ */
 @Composable
-internal fun ProfileSummary(name: String, onSave: (String) -> Unit) {
-    var draft by rememberSaveable { mutableStateOf<String?>(null) }
+internal fun ProfileSummary(
+    profile: ProfileSettings,
+    onEdit: () -> Unit,
+) {
+    val spacing = LocalAppearance.current.spacing
+    val editLabel = stringResource(R.string.settings_profile_edit)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = featureCardShape,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.gutter),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+            modifier = Modifier
+                .clickable(role = Role.Button, onClickLabel = editLabel, onClick = onEdit)
+                .padding(
+                    start = spacing.gutter,
+                    end = spacing.gap,
+                    top = spacing.rowPadding,
+                    bottom = spacing.rowPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
-            ProfileAvatar(name = name, size = 48.dp)
-            Column(Modifier.weight(1f)) {
+            ProfileAvatar(
+                name = profile.name,
+                avatarId = profile.avatarId,
+                backgroundColor = profile.backgroundColor,
+                size = 56.dp,
+                initialsStyle = MaterialTheme.typography.titleLarge,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    text = name.ifBlank { stringResource(R.string.settings_profile_title) },
+                    text = profile.name.ifBlank { stringResource(R.string.settings_profile_title) },
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = stringResource(R.string.profile_on_device),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ProfilePrivacyChip()
             }
-            IconButton(onClick = { draft = name }) {
-                Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit))
-            }
+            Icon(
+                painter = painterResource(R.drawable.ic_edit),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp).testTag(PROFILE_EDIT_ICON_TAG),
+            )
         }
     }
-    if (draft != null) {
-        ImeAwareAlertDialog(
-            onDismissRequest = { draft = null },
-            title = { Text(stringResource(R.string.settings_profile_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(
-                        value = draft.orEmpty(),
-                        onValueChange = { draft = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        label = { Text(stringResource(R.string.settings_profile_name)) },
-                        supportingText = { Text(stringResource(R.string.settings_profile_name_desc)) },
-                        placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    onSave(draft.orEmpty())
-                    draft = null
-                }) { Text(stringResource(R.string.apply)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { draft = null }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
+}
+
+/** Test hook: the trailing pencil is the only node whose bounds prove the name left room. */
+internal const val PROFILE_EDIT_ICON_TAG = "profileEditIcon"
+
+/** The one promise the profile makes: it never leaves this device. */
+@Composable
+internal fun ProfilePrivacyChip(modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lock),
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = stringResource(R.string.profile_on_device),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
     }
 }

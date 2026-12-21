@@ -45,6 +45,7 @@ import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.capture.CAPTURE_LOG_SHEET
 import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
@@ -86,8 +87,8 @@ fun Settings(
     LaunchedEffect(Unit) {
         listenerEnabled = isNotificationListenerEnabled(context)
     }
-    val profileNameFlow = remember { settingsRepo.getProfileName() }
-    val profileName by profileNameFlow.collectAsStateWithLifecycle(initialValue = "")
+    val profileFlow = remember { settingsRepo.getProfile() }
+    val profile by profileFlow.collectAsStateWithLifecycle(initialValue = ProfileSettings())
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     fun visible(vararg titles: String): Boolean =
         settingsQuery.isBlank() || titles.any { it.contains(settingsQuery.trim(), ignoreCase = true) }
@@ -159,8 +160,17 @@ fun Settings(
 
                 // Profile details stay local to this device.
                 if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
-                    ProfileSummary(profileName) { name ->
-                        scope.launch { settingsRepo.setProfileName(name) }
+                    ProfileSummary(profile) {
+                        appViewModel.openSheet(
+                            PathState(
+                                SETTINGS_PROFILE_SHEET,
+                                args = mapOf(
+                                    "name" to profile.name,
+                                    "avatarId" to profile.avatarId,
+                                    "color" to profile.backgroundColor,
+                                ),
+                            ),
+                        )
                     }
                 }
 

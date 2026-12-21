@@ -12,6 +12,7 @@ import com.danilkinkin.buckwheat.capture.CaptureSalt
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_HOUR
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_MINUTE
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
+import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_NEAR_ID
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_REACHED_ID
@@ -66,6 +67,8 @@ val budgetAlertNotifiedStoreKey = stringPreferencesKey("budgetAlertNotified")
 val budgetAlertsEnabledStoreKey = booleanPreferencesKey("budgetAlertsEnabled")
 val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
 val profileNameStoreKey = stringPreferencesKey("profileName")
+val profileAvatarStoreKey = intPreferencesKey("profileAvatar")
+val profileColorStoreKey = intPreferencesKey("profileColor")
 // Multi-account is opt-in (default off = single-account mode). Turning it off only
 // hides account UI — account rows and transaction account ids are preserved.
 val multiAccountEnabledStoreKey = booleanPreferencesKey("multiAccountEnabled")
@@ -344,6 +347,23 @@ class SettingsRepository @Inject constructor(
         context.settingsDataStore.edit {
             val trimmed = name.trim()
             if (trimmed.isBlank()) it.remove(profileNameStoreKey) else it[profileNameStoreKey] = trimmed
+        }
+    }
+
+    fun getProfile(): Flow<ProfileSettings> = context.settingsDataStore.data.map {
+        ProfileSettings(
+            name = it[profileNameStoreKey].orEmpty(),
+            avatarId = it[profileAvatarStoreKey] ?: 0,
+            backgroundColor = it[profileColorStoreKey] ?: 0,
+        )
+    }
+
+    suspend fun setProfile(profile: ProfileSettings) {
+        context.settingsDataStore.edit {
+            val trimmed = profile.name.trim()
+            if (trimmed.isBlank()) it.remove(profileNameStoreKey) else it[profileNameStoreKey] = trimmed
+            if (profile.avatarId == 0) it.remove(profileAvatarStoreKey) else it[profileAvatarStoreKey] = profile.avatarId
+            if (profile.backgroundColor == 0) it.remove(profileColorStoreKey) else it[profileColorStoreKey] = profile.backgroundColor
         }
     }
 

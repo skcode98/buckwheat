@@ -6,9 +6,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.datastore.preferences.core.edit
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.profileBackgroundColors
+import com.danilkinkin.buckwheat.data.ProfileSettings
+import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.keyboard.AssistantShortcut
+import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -22,25 +29,58 @@ import org.robolectric.annotation.Config
 class CompactControlsTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun label(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+    private fun label(id: Int, vararg args: Any) =
+        RuntimeEnvironment.getApplication().getString(id, *args)
 
     @Test
-    fun profileOnlySavesAfterConfirmation() {
-        val saves = mutableListOf<String>()
+    fun profileCardShowsTheEditorChoicesAndOpensTheSheet() {
+        var edits = 0
         compose.setContent {
-            BuckwheatTheme { ProfileSummary("Sam") { saves.add(it) } }
+            BuckwheatTheme {
+                ProfileSummary(
+                    ProfileSettings(
+                        name = "Sam",
+                        avatarId = 2,
+                        backgroundColor = profileBackgroundColors[1],
+                    ),
+                    onEdit = { edits++ },
+                )
+            }
         }
-        compose.onNodeWithText("Sam").assertIsDisplayed()
-        compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        compose.onNodeWithContentDescription(label(R.string.edit)).performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement("Discard")
-        compose.onNodeWithText(label(R.string.cancel)).performClick()
-        assertEquals(emptyList<String>(), saves)
-        compose.onNodeWithContentDescription(label(R.string.edit)).performClick()
-        compose.onNode(hasSetTextAction()).assertTextContains("Sam").performTextReplacement("Alex")
-        compose.onNodeWithText(label(R.string.apply)).performClick()
-        compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        assertEquals(listOf("Alex"), saves)
+        compose.onNodeWithText("Sam").assertIsDisplayed().performClick()
+        compose.onNodeWithText(label(R.string.profile_on_device)).assertIsDisplayed()
+        assertEquals(1, edits)
+    }
+
+    @Test
+    fun profileEditorSavesNamePictureAndColorTogether() {
+        val context = RuntimeEnvironment.getApplication()
+        runBlocking { context.settingsDataStore.edit { it.clear() } }
+        var closed = false
+        compose.setContent {
+            BuckwheatTheme {
+                ProfileEditorSheet(
+                    initial = ProfileSettings(name = "Sam"),
+                    onClose = { closed = true },
+                )
+            }
+        }
+        compose.onNode(hasSetTextAction()).assertTextContains("Sam")
+            .performTextReplacement("Alex")
+        compose.onNodeWithContentDescription(label(R.string.settings_profile_color_cd, 1))
+            .performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(label(R.string.settings_profile_color_cd, 1))
+            .assertIsSelected()
+        compose.onNodeWithContentDescription(label(R.string.settings_profile_avatar_cd, 1))
+            .performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.settings_profile_save)).performClick()
+        compose.waitUntil(5_000) { closed }
+        val stored = runBlocking { SettingsRepository(context).getProfile().first() }
+        assertEquals("Alex", stored.name)
+        assertEquals(1, stored.avatarId)
+        assertEquals(profileBackgroundColors[1], stored.backgroundColor)
     }
 
     @Test

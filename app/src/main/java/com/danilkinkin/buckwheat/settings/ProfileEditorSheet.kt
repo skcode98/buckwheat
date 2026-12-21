@@ -1,0 +1,291 @@
+package com.danilkinkin.buckwheat.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.danilkinkin.buckwheat.LocalWindowInsets
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.ProfileAvatar
+import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.base.profileAvatarGlyphs
+import com.danilkinkin.buckwheat.base.profileBackgroundColors
+import com.danilkinkin.buckwheat.base.profileInk
+import com.danilkinkin.buckwheat.data.ProfileSettings
+import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.ui.LocalAppearance
+import java.io.IOException
+import kotlinx.coroutines.launch
+
+const val SETTINGS_PROFILE_SHEET = "settings.profile"
+
+/**
+ * Edit profile: name, picture and background colour as a draft. Save writes all three
+ * in one DataStore edit; cancelling or swiping the sheet keeps the stored profile.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProfileEditorSheet(
+    initial: ProfileSettings,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val repository = remember { SettingsRepository(context) }
+    val scope = rememberCoroutineScope()
+    val spacing = LocalAppearance.current.spacing
+    var name by rememberSaveable { mutableStateOf(initial.name) }
+    var avatarId by rememberSaveable { mutableIntStateOf(initial.avatarId) }
+    var color by rememberSaveable { mutableIntStateOf(initial.backgroundColor) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    fun save() {
+        if (saving) return
+        saving = true
+        failed = false
+        scope.launch {
+            try {
+                repository.setProfile(
+                    ProfileSettings(
+                        name = name,
+                        avatarId = avatarId,
+                        backgroundColor = color,
+                    ),
+                )
+                onClose()
+            } catch (_: IOException) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    Surface(Modifier.padding(top = LocalBottomSheetScrollState.current.topPadding)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = LocalWindowInsets.current.calculateBottomPadding()),
+        ) {
+            SheetHeading(stringResource(R.string.settings_profile_edit))
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = spacing.gutter),
+                verticalArrangement = Arrangement.spacedBy(spacing.gap),
+            ) {
+                ProfilePreview(name = name, avatarId = avatarId, color = color)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    label = { Text(stringResource(R.string.settings_profile_name)) },
+                    supportingText = { Text(stringResource(R.string.settings_profile_name_desc)) },
+                    placeholder = { Text(stringResource(R.string.settings_profile_name_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+
+                SectionLabel(stringResource(R.string.settings_profile_picture))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.gap),
+                    verticalArrangement = Arrangement.spacedBy(spacing.gap),
+                ) {
+                    profileAvatarGlyphs.indices.forEach { index ->
+                        Choice(
+                            selected = avatarId == index,
+                            label = if (index == 0) {
+                                stringResource(R.string.settings_profile_avatar_initials_cd)
+                            } else {
+                                stringResource(R.string.settings_profile_avatar_cd, index)
+                            },
+                            onClick = { avatarId = index },
+                        ) {
+                            ProfileAvatar(
+                                name = name,
+                                avatarId = index,
+                                backgroundColor = color,
+                                size = TILE,
+                                initialsStyle = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                    }
+                }
+
+                SectionLabel(stringResource(R.string.settings_profile_background))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.gap),
+                    verticalArrangement = Arrangement.spacedBy(spacing.gap),
+                ) {
+                    profileBackgroundColors.forEachIndexed { index, swatch ->
+                        Choice(
+                            selected = color == swatch,
+                            label = if (swatch == 0) {
+                                stringResource(R.string.settings_profile_theme_color_cd)
+                            } else {
+                                stringResource(R.string.settings_profile_color_cd, index)
+                            },
+                            onClick = { color = swatch },
+                        ) {
+                            ColorSwatch(color = swatch, selected = color == swatch)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (failed) {
+                Text(
+                    text = stringResource(R.string.settings_profile_save_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = spacing.gutter, vertical = 8.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onClose, enabled = !saving) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Button(
+                    onClick = ::save,
+                    enabled = !saving,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_profile_save))
+                }
+            }
+        }
+    }
+}
+
+/** The avatar live preview with the name and the privacy promise the card repeats. */
+@Composable
+private fun ProfilePreview(name: String, avatarId: Int, color: Int) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ProfileAvatar(
+            name = name,
+            avatarId = avatarId,
+            backgroundColor = color,
+            size = 80.dp,
+            initialsStyle = MaterialTheme.typography.headlineLarge,
+        )
+        Text(
+            text = name.ifBlank { stringResource(R.string.settings_profile_title) },
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+        )
+        ProfilePrivacyChip()
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth().semantics { heading() },
+    )
+}
+
+/** A round option with a primary ring when it is the current pick. */
+@Composable
+private fun Choice(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .border(RING, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(RING + 2.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ColorSwatch(color: Int, selected: Boolean) {
+    val swatch = if (color == 0) MaterialTheme.colorScheme.primaryContainer else Color(color)
+    val ink = if (color == 0) MaterialTheme.colorScheme.onPrimaryContainer else profileInk(swatch)
+    Box(
+        modifier = Modifier.size(TILE).background(swatch, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** Every option, picture or colour, is a full 48dp target inside its ring. */
+private val TILE = 48.dp
+private val RING = 2.dp

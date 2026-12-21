@@ -13,6 +13,7 @@ import com.danilkinkin.buckwheat.base.BottomSheetWrapper
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.editor.category.CATEGORY_SELECTOR_SHEET
@@ -300,6 +301,21 @@ fun BottomSheets(
             onClose = {
                 coroutineScope.launch { state.hide() }
             }
+        )
+    }
+
+    BottomSheetWrapper(
+        name = SETTINGS_PROFILE_SHEET,
+    ) { state ->
+        ProfileEditorSheet(
+            initial = ProfileSettings(
+                name = state.args["name"] as? String ?: "",
+                avatarId = state.args["avatarId"] as? Int ?: 0,
+                backgroundColor = state.args["color"] as? Int ?: 0,
+            ),
+            onClose = {
+                coroutineScope.launch { state.hide() }
+            },
         )
     }
 

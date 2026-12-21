@@ -18,6 +18,7 @@ import com.danilkinkin.buckwheat.agent.settings.ChatHeader
 import com.danilkinkin.buckwheat.agent.settings.MessageBubble
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.base.TextRow
+import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -94,7 +95,7 @@ class CompactLayoutTest {
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SheetHeading(stringResource(R.string.settings_title))
-                        ProfileSummary(name) {}
+                        ProfileSummary(ProfileSettings(name = name)) {}
                         TextRow(
                             text = stringResource(R.string.theme_label),
                             icon = painterResource(R.drawable.ic_settings),
@@ -110,8 +111,10 @@ class CompactLayoutTest {
                 }
             }
         }
-        val nameBounds = compose.onNodeWithText(name).assertIsDisplayed().getUnclippedBoundsInRoot()
-        val edit = compose.onNode(hasClickAction()).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val nameBounds = compose.onNodeWithText(name, useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        val edit = compose.onNodeWithTag(PROFILE_EDIT_ICON_TAG, useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(nameBounds.right < edit.left)
         preview("profile")
     }
