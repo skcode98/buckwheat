@@ -5,4 +5,6 @@
     <string name="leftover_log_days">%1$d days logged</string>
     <string name="leftover_log_spent">Spent %1$s</string>
     <string name="leftover_log_empty">No days in this period yet</string>
+    <string name="leftover_log_average">Avg %1$s / day</string>
+    <string name="leftover_log_days_with_leftover">%1$d with leftover</string>
 </resources>
