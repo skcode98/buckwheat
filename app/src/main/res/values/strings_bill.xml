@@ -70,6 +70,7 @@
     <string name="bill_items_from">From</string>
     <string name="bill_items_to">To</string>
     <string name="bill_items_verified_only">Verified only</string>
+    <string name="bill_clear_date">Clear date</string>
     <string name="bill_items_details_quantity">Quantity</string>
     <string name="bill_items_parent_missing">Expense no longer available</string>
     <string name="bill_analytics_title">Bill item analytics</string>

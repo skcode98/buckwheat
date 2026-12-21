@@ -1,7 +1,6 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,7 +25,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,7 +34,6 @@ import com.danilkinkin.buckwheat.billbreakdown.BillAnalyticsData
 import com.danilkinkin.buckwheat.billbreakdown.BillAnalyticsViewModel
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
-import com.danilkinkin.buckwheat.base.SheetHeading
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -58,7 +56,7 @@ fun BillAnalyticsSheet(
             .padding(top = LocalBottomSheetScrollState.current.topPadding),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -67,45 +65,48 @@ fun BillAnalyticsSheet(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onClose) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = null)
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.bill_close),
+                )
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        BillFilterRow {
             DateFilterChip(
                 label = stringResource(R.string.bill_items_from),
                 value = range.start,
-                context = LocalContext.current,
                 onPick = { picked -> viewModel.setRange(picked, range.end) },
                 onClear = { viewModel.setRange(null, range.end) },
             )
             DateFilterChip(
                 label = stringResource(R.string.bill_items_to),
                 value = range.end,
-                context = LocalContext.current,
                 onPick = { picked -> viewModel.setRange(range.start, picked) },
                 onClear = { viewModel.setRange(range.start, null) },
             )
-            FilterChip(
+            BillVerifiedFilterChip(
                 selected = verifiedOnly,
-                onClick = { viewModel.setVerifiedOnly(!verifiedOnly) },
-                label = { Text(stringResource(R.string.bill_items_verified_only)) },
+                onToggle = { viewModel.setVerifiedOnly(!verifiedOnly) },
             )
         }
 
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        val analytics = data ?: return@Column
+        val analytics = data
+        if (analytics == null) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            return@Column
+        }
         if (analytics.isEmpty) {
             EmptyState(
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
                 icon = painterResource(R.drawable.ic_receipt),
                 description = stringResource(R.string.bill_analytics_empty),
                 actionLabel = stringResource(R.string.bill_items_clear_filters),
@@ -175,7 +176,12 @@ fun BillAnalyticsSheet(
 
 @Composable
 private fun SummaryCard(data: BillAnalyticsData) {
-    Card(shape = RoundedCornerShape(20.dp)) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
                 text = stringResource(R.string.bill_analytics_total),
@@ -187,18 +193,21 @@ private fun SummaryCard(data: BillAnalyticsData) {
                 style = MaterialTheme.typography.headlineSmall,
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Caption(
                     label = stringResource(R.string.bill_analytics_items),
                     value = data.summary.itemCount.toString(),
+                    modifier = Modifier.weight(1f),
                 )
                 Caption(
                     label = stringResource(R.string.bill_analytics_receipts),
                     value = data.summary.receiptCount.toString(),
+                    modifier = Modifier.weight(1f),
                 )
                 Caption(
                     label = stringResource(R.string.bill_analytics_verified),
                     value = data.summary.verifiedCount.toString(),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -206,8 +215,8 @@ private fun SummaryCard(data: BillAnalyticsData) {
 }
 
 @Composable
-private fun Caption(label: String, value: String) {
-    Column {
+private fun Caption(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(value, style = MaterialTheme.typography.titleMedium)
         Text(
             label,
@@ -221,8 +230,9 @@ private fun Caption(label: String, value: String) {
 private fun SectionTitle(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
     )
 }
 
@@ -237,7 +247,7 @@ private fun LabeledAmountRow(label: String, caption: String, amount: BigDecimal)
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(amount.money(), style = MaterialTheme.typography.bodyMedium)
+        Text(amount.money(), style = MaterialTheme.typography.titleSmall)
     }
 }
 

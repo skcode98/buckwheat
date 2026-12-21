@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -44,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +83,6 @@ fun BillItemSearchSheet(
     viewModel: BillHistoryViewModel = hiltViewModel(),
     editorViewModel: EditorViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
     val topPadding = LocalBottomSheetScrollState.current.topPadding
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
@@ -168,17 +167,13 @@ fun BillItemSearchSheet(
             value = filters.query,
             onValueChange = viewModel::setQuery,
             singleLine = true,
+            shape = MaterialTheme.shapes.large,
             placeholder = { Text(stringResource(R.string.bill_items_search_hint)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        BillFilterRow {
             MerchantFilterChip(
                 merchants = merchants,
                 selected = filters.merchant,
@@ -187,21 +182,18 @@ fun BillItemSearchSheet(
             DateFilterChip(
                 label = stringResource(R.string.bill_items_from),
                 value = filters.start,
-                context = context,
                 onPick = { viewModel.setDateRange(it, filters.end) },
                 onClear = { viewModel.setDateRange(null, filters.end) },
             )
             DateFilterChip(
                 label = stringResource(R.string.bill_items_to),
                 value = filters.end,
-                context = context,
                 onPick = { viewModel.setDateRange(filters.start, it) },
                 onClear = { viewModel.setDateRange(filters.start, null) },
             )
-            FilterChip(
+            BillVerifiedFilterChip(
                 selected = filters.verifiedOnly,
-                onClick = { viewModel.setVerifiedOnly(!filters.verifiedOnly) },
-                label = { Text(stringResource(R.string.bill_items_verified_only)) },
+                onToggle = { viewModel.setVerifiedOnly(!filters.verifiedOnly) },
             )
         }
 
@@ -304,10 +296,27 @@ private fun MerchantFilterChip(
     Box {
         AssistChip(
             onClick = { expanded = true },
+            shape = MaterialTheme.shapes.small,
             label = {
-                Text(selected.ifBlank { stringResource(R.string.bill_items_all_merchants) })
+                Text(
+                    text = selected.ifBlank { stringResource(R.string.bill_items_all_merchants) },
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null) },
+            trailingIcon = {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_down),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                trailingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
