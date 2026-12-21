@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.analytics.findPreviousPeriod
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
@@ -14,14 +15,18 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.GetCurrentDateUseCase
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.util.NamedAmount
 import com.danilkinkin.buckwheat.util.countDays
+import com.danilkinkin.buckwheat.util.mergeNamedAmounts
 import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -56,6 +61,11 @@ class AiInsightViewModel @Inject constructor(
     // Null = the current period. A completed period id re-scopes every card in the report.
     private val _selectedPeriodId = MutableStateFlow<Int?>(null)
     val selectedPeriodId: StateFlow<Int?> = _selectedPeriodId
+
+    // Completed periods for the month selector (newest first), independent of report state
+    // so the selector stays usable while a report is loading or failed.
+    val periods: StateFlow<List<BudgetPeriod>> = spendsRepository.getAllBudgetPeriods()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var generateJob: Job? = null
 
@@ -128,25 +138,47 @@ class AiInsightViewModel @Inject constructor(
     }
 
     private suspend fun buildCurrentOverviewData(periods: List<BudgetPeriod>): MonthOverviewData {
-        val today = getCurrentDateUseCase().toLocalDate()
-        val startPeriodDate = spendsRepository.getStartPeriodDate().first()
-        val finishPeriodDate = spendsRepository.getFinishPeriodActualDate().first()
+        val now = getCurrentDateUseCase()
+        val today = now.toLocalDate()
+        val startDate = spendsRepository.getStartPeriodDate().first()
+        val finishDate = spendsRepository.getFinishPeriodActualDate().first()
             ?: spendsRepository.getFinishPeriodDate().first()
-            ?: getCurrentDateUseCase()
-        val spent = spendsRepository.getPeriodSpent().first()
-        val spends = spendsRepository.getAllSpends().first()
-        val transactions = spendsRepository.getAllTransactions().first()
+            ?: now
+        val accountIds = spendsRepository.getBudgetAccountIds().first()
+        val defaultAccountId = if (parseAccountIds(accountIds).isNotEmpty()) {
+            spendsRepository.getDefaultAccountId()
+        } else {
+            null
+        }
+        // One window for every section: the active period's dates and account scope. The
+        // transactions table also holds rows of earlier periods and out-of-period imports.
+        val spends = scopeToPeriod(
+            transactions = spendsRepository.getSpendsInRange(startDate, finishDate).first()
+                .filter { !it.isBudgetMarker },
+            start = startDate,
+            finish = finishDate,
+            accountIds = accountIds,
+            defaultAccountId = defaultAccountId,
+        )
+        val transactions = scopeToPeriod(
+            transactions = spendsRepository.getTransactionsInRange(startDate, finishDate).first(),
+            start = startDate,
+            finish = finishDate,
+            accountIds = accountIds,
+            defaultAccountId = defaultAccountId,
+        )
+        val spent = spends.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
         val dailyBudget = spendsRepository.getDailyBudget().first()
-        val previousPeriodTotal = findPreviousPeriod(periods, startPeriodDate)?.totalSpent
+        val previousPeriodTotal = findPreviousPeriod(periods, startDate, finishDate)?.totalSpent
         val biggest = spends.maxByOrNull { it.value }
-        val currencyCode = spendsRepository.getCurrency().first().value ?: ""
+        val currency = spendsRepository.getCurrency().first()
 
         val summary = SpendInsightSummary(
-            currencyCode = currencyCode,
+            currencyCode = currency.value.orEmpty(),
             budget = spendsRepository.getBudget().first(),
             spent = spent,
-            startDate = startPeriodDate.toLocalDate(),
-            endDate = finishPeriodDate.toLocalDate(),
+            startDate = startDate.toLocalDate(),
+            endDate = finishDate.toLocalDate(),
             today = today,
             transactionCount = spends.size,
             categories = categoryInsights(spends, spent),
@@ -154,8 +186,8 @@ class AiInsightViewModel @Inject constructor(
             biggestSpendComment = biggest?.comment,
             overspendDays = overspendDayCount(
                 spends = spends.map { WindowSpend(it.date, it.value, it.category) },
-                start = startPeriodDate.toLocalDate(),
-                finish = finishPeriodDate.toLocalDate(),
+                start = startDate.toLocalDate(),
+                finish = finishDate.toLocalDate(),
                 today = today,
                 dailyBudget = dailyBudget,
             ),
@@ -168,9 +200,10 @@ class AiInsightViewModel @Inject constructor(
             spends = spends,
             transactions = transactions,
             periods = periods,
-            startDate = startPeriodDate,
-            finishDate = finishPeriodDate,
-            currency = ExtendCurrency.getInstance(currencyCode.takeIf { it.isNotBlank() }),
+            startDate = startDate,
+            finishDate = finishDate,
+            currency = currency,
+            periodType = null,
         )
     }
 
@@ -180,13 +213,26 @@ class AiInsightViewModel @Inject constructor(
         period: BudgetPeriod,
         periods: List<BudgetPeriod>,
     ): MonthOverviewData {
-        val archived = archivedForPeriod(period)
-        val transactions = archived.map { it.toTransaction() }
+        val startDate = period.startDate
+        val finishDate = period.actualFinishDate ?: period.finishDate
+        val accountIds = period.accountIds
+        val defaultAccountId = if (parseAccountIds(accountIds).isNotEmpty()) {
+            spendsRepository.getDefaultAccountId()
+        } else {
+            null
+        }
+        // Same scoping rules as the current period: only this period's rows, its dates and
+        // its account scope, so every card describes the selected month.
+        val transactions = scopeToPeriod(
+            transactions = archivedForPeriod(period).map { it.toTransaction() },
+            start = startDate,
+            finish = finishDate,
+            accountIds = accountIds,
+            defaultAccountId = defaultAccountId,
+        )
         val spends = transactions.filter {
             it.type == TransactionType.SPENT && !it.isBudgetMarker
         }
-        val startDate = period.startDate
-        val finishDate = period.actualFinishDate ?: period.finishDate
         val start = startDate.toLocalDate()
         val end = finishDate.toLocalDate()
         val spent = spends.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
@@ -197,9 +243,10 @@ class AiInsightViewModel @Inject constructor(
             BigDecimal.ZERO
         }
         val biggest = spends.maxByOrNull { it.value }
+        val currencyCode = period.currencyCode
 
         val summary = SpendInsightSummary(
-            currencyCode = period.currencyCode,
+            currencyCode = currencyCode,
             budget = period.budget,
             spent = spent,
             startDate = start,
@@ -216,7 +263,12 @@ class AiInsightViewModel @Inject constructor(
                 today = end,
                 dailyBudget = dailyBudget,
             ),
-            previousPeriodTotal = findPreviousPeriod(periods, startDate)?.totalSpent,
+            previousPeriodTotal = findPreviousPeriod(
+                periods,
+                startDate,
+                finishDate,
+                period.periodType,
+            )?.totalSpent,
             dailyBudget = dailyBudget,
         )
 
@@ -227,7 +279,8 @@ class AiInsightViewModel @Inject constructor(
             periods = periods,
             startDate = startDate,
             finishDate = finishDate,
-            currency = ExtendCurrency.getInstance(period.currencyCode.takeIf { it.isNotBlank() }),
+            currency = ExtendCurrency.getInstance(currencyCode.takeIf { it.isNotBlank() }),
+            periodType = period.periodType,
         )
     }
 
@@ -238,20 +291,28 @@ class AiInsightViewModel @Inject constructor(
     private fun categoryInsights(
         spends: List<Transaction>,
         spent: BigDecimal,
-    ): List<CategorySpendInsight> = categoryTotals(spends).map { (key, amount) ->
-        CategorySpendInsight(
-            name = when (key) {
-                is CategoryKey.BuiltIn -> key.category.name
-                is CategoryKey.Custom -> key.name
-            },
-            amount = amount,
-            percent = if (spent > BigDecimal.ZERO) {
-                amount.multiply(BigDecimal(100))
-                    .divide(spent, 0, RoundingMode.HALF_EVEN)
-                    .toInt()
-            } else {
-                0
-            },
-        )
+    ): List<CategorySpendInsight> {
+        val named = categoryTotals(spends).map { (key, amount) ->
+            NamedAmount(
+                name = when (key) {
+                    is CategoryKey.BuiltIn -> context.getString(key.category.labelRes)
+                    is CategoryKey.Custom -> key.name
+                },
+                amount = amount,
+            )
+        }
+        return mergeNamedAmounts(named).map { merged ->
+            CategorySpendInsight(
+                name = merged.name,
+                amount = merged.amount,
+                percent = if (spent > BigDecimal.ZERO) {
+                    merged.amount.multiply(BigDecimal(100))
+                        .divide(spent, 0, RoundingMode.HALF_EVEN)
+                        .toInt()
+                } else {
+                    0
+                },
+            )
+        }
     }
 }

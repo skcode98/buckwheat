@@ -15,4 +15,7 @@ data class MonthOverviewData(
     val startDate: Date,
     val finishDate: Date,
     val currency: ExtendCurrency,
+    // Preset of the selected period when known (archived periods keep a snapshot), used to
+    // pick a like-for-like previous period. Null for the active period.
+    val periodType: String? = null,
 )

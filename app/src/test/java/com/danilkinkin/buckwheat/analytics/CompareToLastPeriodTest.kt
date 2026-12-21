@@ -294,4 +294,60 @@ class CompareToLastPeriodTest {
         assertEquals(BigDecimal("50"), comparison.delta)
         assertNull(comparison.percentChange)
     }
+
+    private fun periodOf(
+        startDaysAgo: Long,
+        lengthDays: Int,
+        id: Int,
+        type: String = "MONTHLY",
+    ): BudgetPeriod = BudgetPeriod(
+        budget = BigDecimal("1000"),
+        startDate = daysAgo(startDaysAgo),
+        finishDate = daysAgo(startDaysAgo - lengthDays + 1),
+        actualFinishDate = null,
+        currencyCode = "USD",
+        totalSpent = BigDecimal.ZERO,
+        periodType = type,
+    ).also { it.id = id }
+
+    @Test
+    fun findPreviousPeriodPrefersSameLengthOverNearest() {
+        val currentStart = daysAgo(5)
+        val currentFinish = daysAgo(-24) // 30-day current period
+
+        val shortAndRecent = periodOf(startDaysAgo = 20, lengthDays = 14, id = 1, type = "CUSTOM")
+        val sameLengthOlder = periodOf(startDaysAgo = 40, lengthDays = 30, id = 2, type = "MONTHLY")
+
+        val result = findPreviousPeriod(
+            listOf(shortAndRecent, sameLengthOlder),
+            currentStart,
+            currentFinish,
+            "MONTHLY",
+        )
+
+        assertSame(sameLengthOlder, result)
+    }
+
+    @Test
+    fun findPreviousPeriodPrefersSameTypeWhenLengthMatches() {
+        val currentStart = daysAgo(5)
+        val currentFinish = daysAgo(-24)
+
+        val custom = periodOf(startDaysAgo = 40, lengthDays = 30, id = 1, type = "CUSTOM")
+        val monthly = periodOf(startDaysAgo = 40, lengthDays = 30, id = 2, type = "MONTHLY")
+
+        val result = findPreviousPeriod(listOf(custom, monthly), currentStart, currentFinish, "MONTHLY")
+
+        assertSame(monthly, result)
+    }
+
+    @Test
+    fun findPreviousPeriodFallsBackToNearestWhenNoComparable() {
+        val currentStart = daysAgo(5)
+        val currentFinish = daysAgo(-24)
+
+        val short = periodOf(startDaysAgo = 20, lengthDays = 14, id = 1, type = "CUSTOM")
+
+        assertSame(short, findPreviousPeriod(listOf(short), currentStart, currentFinish, "MONTHLY"))
+    }
 }

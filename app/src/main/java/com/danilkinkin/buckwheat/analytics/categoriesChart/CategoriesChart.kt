@@ -34,6 +34,7 @@ import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.combineColors
+import com.danilkinkin.buckwheat.util.normalizeAggregateLabel
 import com.danilkinkin.buckwheat.util.toPaletteWithTheme
 import java.math.BigDecimal
 import java.util.Date
@@ -78,6 +79,48 @@ internal fun groupDonutSlices(
     )
 }
 
+// Groups spends into one tag bucket per identity (trimmed, case-insensitive) summing the
+// amounts and keeping the first spelling, then folds the overflowing tail into the neutral
+// rest bucket. Each spend lands in exactly one bucket, so the rows (rest included) always
+// add up to the card total - no double counting. Pure so it is unit-testable.
+internal fun groupTagUsages(
+    spends: List<Transaction>,
+    withoutTagLabel: String,
+    restLabel: String,
+    maxDisplay: Int,
+): List<TagUsage> {
+    val untaggedIdentity = normalizeAggregateLabel(withoutTagLabel)
+    val grouped = linkedMapOf<String, TagUsage>()
+    spends.forEach { spend ->
+        val label = spend.comment.trim().ifEmpty { withoutTagLabel }
+        val identity = normalizeAggregateLabel(label)
+        val existing = grouped[identity]
+        grouped[identity] = if (existing == null) {
+            TagUsage(
+                name = label,
+                amount = spend.value,
+                isSpecial = identity == untaggedIdentity,
+            )
+        } else {
+            existing.copy(amount = existing.amount + spend.value)
+        }
+    }
+
+    val sorted = grouped.values.sortedByDescending { it.amount }
+    // The untagged bucket stays neutral and is moved to the end before the overflow fold.
+    val ordered = if (sorted.size > maxDisplay) {
+        sorted.filterNot { it.isSpecial } + sorted.filter { it.isSpecial }
+    } else {
+        sorted
+    }
+    if (ordered.size <= maxDisplay) return ordered
+    return ordered.take(maxDisplay) + TagUsage(
+        name = restLabel,
+        amount = ordered.drop(maxDisplay).fold(BigDecimal.ZERO) { acc, tag -> acc + tag.amount },
+        isSpecial = true,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoriesChartCard(
@@ -97,46 +140,11 @@ fun CategoriesChartCard(
     val maxDisplay = colors.size
 
     val tags = remember(spends, labelWithoutTag, labelRest, maxDisplay, colors, restColor) {
-        // Convert to TagUsage, group by tag and sum amounts
-        val grouped = spends
-            .map { it.copy(comment = it.comment.ifEmpty { labelWithoutTag }) }
-            .groupBy { it.comment.trim() }
-            .map { tag ->
-                TagUsage(
-                    tag.key,
-                    tag.value.map { it.value }.reduce { acc, next -> acc + next },
-                    isSpecial = tag.key == labelWithoutTag,
-                )
-            }
-            .sortedByDescending { it.amount }
-
-        // Fixed palette order: the untagged bucket stays neutral and does not consume a hue.
         var colorIndex = 0
-        grouped.forEach { tagUsage ->
-            tagUsage.color = if (tagUsage.isSpecial) {
-                restColor
-            } else {
-                colors[colorIndex++ % colors.size]
-            }
-        }
-
-        // Move without tag to the end if the chips overflow, then fold the tail into one rest chip.
-        val ordered = if (grouped.size > maxDisplay) {
-            grouped.filterNot { it.isSpecial } + grouped.filter { it.isSpecial }
-        } else {
-            grouped
-        }
-        if (ordered.size > maxDisplay) {
-            ordered.take(maxDisplay) + TagUsage(
-                name = labelRest,
-                amount = ordered
-                    .drop(maxDisplay)
-                    .fold(BigDecimal.ZERO) { acc, tagUsage -> acc + tagUsage.amount },
-                color = restColor,
-                isSpecial = true,
+        groupTagUsages(spends, labelWithoutTag, labelRest, maxDisplay).map { tag ->
+            tag.copy(
+                color = if (tag.isSpecial) restColor else colors[colorIndex++ % colors.size],
             )
-        } else {
-            ordered
         }
     }
 

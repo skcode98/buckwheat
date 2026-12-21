@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.settings
 
 import com.danilkinkin.buckwheat.base.SheetHeading
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +38,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ai.AiInsightUiState
 import com.danilkinkin.buckwheat.ai.AiInsightViewModel
 import com.danilkinkin.buckwheat.ai.SpendInsightSummary
+import com.danilkinkin.buckwheat.ai.selectableReportPeriods
 import com.danilkinkin.buckwheat.analytics.SpendsCalendar
 import com.danilkinkin.buckwheat.analytics.SpendsTrendCard
 import com.danilkinkin.buckwheat.analytics.SpendsWeekdayCard
@@ -44,6 +49,7 @@ import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
@@ -69,6 +75,7 @@ fun AiInsightSheet(
     val state by aiInsightViewModel.state.collectAsStateWithLifecycle()
     val currentState = state
     val selectedPeriodId by aiInsightViewModel.selectedPeriodId.collectAsStateWithLifecycle()
+    val periods by aiInsightViewModel.periods.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -114,6 +121,12 @@ fun AiInsightSheet(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                MonthSelector(
+                    periods = periods,
+                    selectedPeriodId = selectedPeriodId,
+                    onSelect = aiInsightViewModel::selectPeriod,
+                )
+                Spacer(Modifier.height(8.dp))
                 when (currentState) {
                     AiInsightUiState.Idle, AiInsightUiState.Loading -> {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -139,6 +152,51 @@ fun AiInsightSheet(
     }
 }
 
+// Compact month switcher at the top of the report. It drives the same selectedPeriodId path
+// as Analytics: choosing a month invalidates the report and regenerates it. Chips scroll
+// horizontally, so the row stays usable on a 320dp screen.
+@Composable
+private fun MonthSelector(
+    periods: List<BudgetPeriod>,
+    selectedPeriodId: Int?,
+    onSelect: (Int?) -> Unit,
+) {
+    val selectable = remember(periods) { selectableReportPeriods(periods) }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            FilterChip(
+                selected = selectedPeriodId == null,
+                onClick = { onSelect(null) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.analytics_period_current),
+                        maxLines = 1,
+                    )
+                },
+            )
+        }
+        items(selectable, key = { it.id }) { period ->
+            FilterChip(
+                selected = selectedPeriodId == period.id,
+                onClick = { onSelect(period.id) },
+                label = {
+                    Text(
+                        text = prettyDate(
+                            date = period.startDate,
+                            pattern = "MMM yyyy",
+                            simplifyIfToday = false,
+                        ),
+                        maxLines = 1,
+                    )
+                },
+            )
+        }
+    }
+}
+
 // The at-a-glance month overview: budget status card, then the analytics chart "images" fed from
 // the period data, then the narrative (AI or offline) with a source badge.
 @Composable
@@ -157,6 +215,7 @@ private fun MonthReportBody(
             finishDate = data.finishDate,
             currency = data.currency,
             periods = data.periods,
+            periodType = data.periodType,
         )
         Spacer(Modifier.height(16.dp))
         SpendCategoriesCard(

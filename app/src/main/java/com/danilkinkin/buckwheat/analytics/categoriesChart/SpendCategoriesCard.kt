@@ -40,9 +40,44 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.util.NamedAmount
 import com.danilkinkin.buckwheat.util.combineColors
+import com.danilkinkin.buckwheat.util.mergeNamedAmounts
+import com.danilkinkin.buckwheat.util.normalizeAggregateLabel
 import java.math.BigDecimal
 import java.util.Date
+
+// One rendered category row: the representative key (kept for cap/click), its visible label
+// and the merged amount.
+internal data class CategoryAmount(
+    val key: CategoryKey,
+    val label: String,
+    val amount: BigDecimal,
+)
+
+// One row per visible label: category keys whose labels collide up to case/whitespace (a
+// custom category named like a built-in one) are merged so the chips never show the same
+// category twice. The first key of a label stays the click/cap target. Pure.
+internal fun mergeCategoryAmounts(
+    totals: List<Pair<CategoryKey, BigDecimal>>,
+    labelOf: (CategoryKey) -> String,
+): List<CategoryAmount> {
+    val keyByIdentity = linkedMapOf<String, CategoryKey>()
+    totals.forEach { (key, _) ->
+        val label = labelOf(key)
+        if (label.isNotBlank()) {
+            val identity = normalizeAggregateLabel(label)
+            if (keyByIdentity[identity] == null) keyByIdentity[identity] = key
+        }
+    }
+    return mergeNamedAmounts(
+        totals.map { (key, amount) -> NamedAmount(labelOf(key), amount) },
+    ).mapNotNull { merged ->
+        keyByIdentity[normalizeAggregateLabel(merged.name)]?.let { key ->
+            CategoryAmount(key, merged.name, merged.amount)
+        }
+    }
+}
 
 // Analytics breakdown of every record in the period across the predefined spend categories.
 // Records without a persisted (AI) category are classified offline by keyword, so the card
@@ -68,32 +103,34 @@ fun SpendCategoriesCard(
 
     val categories by remember(spends, categoryEmojis, colors, restColor) {
         mutableStateOf(
-            categoryTotals(spends)
-                .map { (key, total) ->
-                    val usage = when (key) {
-                        is CategoryKey.BuiltIn -> TagUsage(
-                            name = context.getString(key.category.labelRes),
-                            amount = total,
-                            color = if (key.category == SpendCategory.OTHER) {
-                                restColor
-                            } else {
-                                colors[key.category.ordinal % colors.size]
-                            },
-                            isSpecial = key.category == SpendCategory.OTHER,
-                            emoji = key.category.emoji,
-                        )
-                        is CategoryKey.Custom -> TagUsage(
-                            name = key.name,
-                            amount = total,
-                            color = colors[Math.floorMod(key.name.hashCode(), colors.size)],
-                            isSpecial = false,
-                            emoji = SpendCategory.emojiFor(key.name, categoryEmojis[key.name]),
-                        )
-                    }
-                    key to usage
+            mergeCategoryAmounts(categoryTotals(spends)) { key ->
+                when (key) {
+                    is CategoryKey.BuiltIn -> context.getString(key.category.labelRes)
+                    is CategoryKey.Custom -> key.name
                 }
-                .sortedBy { it.second.amount }
-                .reversed(),
+            }.map { (key, label, amount) ->
+                val usage = when (key) {
+                    is CategoryKey.BuiltIn -> TagUsage(
+                        name = label,
+                        amount = amount,
+                        color = if (key.category == SpendCategory.OTHER) {
+                            restColor
+                        } else {
+                            colors[key.category.ordinal % colors.size]
+                        },
+                        isSpecial = key.category == SpendCategory.OTHER,
+                        emoji = key.category.emoji,
+                    )
+                    is CategoryKey.Custom -> TagUsage(
+                        name = label,
+                        amount = amount,
+                        color = colors[Math.floorMod(key.name.hashCode(), colors.size)],
+                        isSpecial = false,
+                        emoji = SpendCategory.emojiFor(key.name, categoryEmojis[key.name]),
+                    )
+                }
+                key to usage
+            },
         )
     }
 

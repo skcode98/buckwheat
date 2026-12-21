@@ -30,6 +30,7 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.util.combineColors
+import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.roundToDay
 import com.danilkinkin.buckwheat.util.toDate
@@ -62,18 +63,30 @@ data class PeriodComparison(
 // keeps such contiguous/restarted periods comparable.
 fun effectiveFinishDate(period: BudgetPeriod): Date = period.actualFinishDate ?: period.finishDate
 
-// The most recent finished period that ended at or before the current one started, so the
-// comparison is always "same offset from the period start" rather than against the full
-// previous period. CSV-imported month buckets are excluded (mirrors
-// SpendsTrendCard.previousPeriodBefore), so the card never compares against archive artifacts.
-fun findPreviousPeriod(periods: List<BudgetPeriod>, currentStart: Date): BudgetPeriod? {
+// The completed period immediately before the current one, so a comparison is never against
+// all-time history or an unrelated period. When the current length (and type, if known) is
+// supplied, periods of the same length/type are preferred; otherwise the nearest finished
+// period wins. CSV-imported month buckets are excluded (mirrors
+// SpendsTrendCard.previousPeriodBefore), so callers never compare against archive artifacts.
+fun findPreviousPeriod(
+    periods: List<BudgetPeriod>,
+    currentStart: Date,
+    currentFinish: Date? = null,
+    currentType: String? = null,
+): BudgetPeriod? {
     val startDay = roundToDay(currentStart).toLocalDate()
-    return periods
-        .filter {
-            !it.isImported &&
-                !effectiveFinishDate(it).toLocalDate().isAfter(startDay)
-        }
-        .maxByOrNull { effectiveFinishDate(it) }
+    val candidates = periods.filter {
+        !it.isImported &&
+            !effectiveFinishDate(it).toLocalDate().isAfter(startDay)
+    }
+    if (candidates.isEmpty()) return null
+    val currentDays = currentFinish?.let { countDays(it, currentStart).coerceAtLeast(1) }
+    val comparable = candidates.filter { period ->
+        (currentType == null || period.periodType == currentType) &&
+            (currentDays == null ||
+                countDays(effectiveFinishDate(period), period.startDate) == currentDays)
+    }
+    return (comparable.ifEmpty { candidates }).maxByOrNull { effectiveFinishDate(it) }
 }
 
 // Sum of the previous period's spends that happened within the same number of elapsed days as

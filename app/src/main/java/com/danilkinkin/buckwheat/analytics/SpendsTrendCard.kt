@@ -70,6 +70,7 @@ fun SpendsTrendCard(
     finishDate: Date,
     currency: ExtendCurrency,
     periods: List<BudgetPeriod>,
+    periodType: String? = null,
 ) {
     val context = LocalContext.current
 
@@ -86,8 +87,8 @@ fun SpendsTrendCard(
             totalSpent.divide(BigDecimal(dailyTotals.size), 2, RoundingMode.HALF_EVEN)
         }
     }
-    val previousPeriod = remember(periods, startDate) {
-        previousPeriodBefore(periods, startDate)
+    val previousPeriod = remember(periods, startDate, finishDate, periodType) {
+        previousPeriodBefore(periods, startDate, finishDate, periodType)
     }
     var selectedDay by remember { mutableStateOf<Int?>(null) }
 
@@ -426,18 +427,14 @@ fun monthDayCounts(startDate: Date, finishDate: Date): List<Pair<YearMonth, Int>
 }
 
 // The most recently finished real budget period (not a CSV-imported month bucket)
-// that ended before the current period started.
+// that ended before the current period started. Prefers a period of the same length/type so
+// the comparison is like-for-like; see findPreviousPeriod.
 fun previousPeriodBefore(
     periods: List<BudgetPeriod>,
     currentStartDate: Date,
-): BudgetPeriod? =
-    periods
-        .asSequence()
-        .filter {
-            !it.isImported &&
-                !effectiveFinishDate(it).toLocalDate().isAfter(roundToDay(currentStartDate).toLocalDate())
-        }
-        .maxByOrNull { effectiveFinishDate(it) }
+    currentFinishDate: Date? = null,
+    currentType: String? = null,
+): BudgetPeriod? = findPreviousPeriod(periods, currentStartDate, currentFinishDate, currentType)
 
 @Preview
 @Composable

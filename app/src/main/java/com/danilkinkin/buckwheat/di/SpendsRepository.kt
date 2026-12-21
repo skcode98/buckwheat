@@ -405,6 +405,12 @@ class SpendsRepository @Inject constructor(
         } ?: ExtendCurrency.getInstance("INR")
     }
 
+    // Account scope of the active plan (empty = every account). Reports use it so their
+    // totals match the budget counters instead of mixing in out-of-scope rows.
+    fun getBudgetAccountIds() = context.budgetDataStore.data.map {
+        it[budgetAccountIdsStoreKey].orEmpty()
+    }
+
     fun getRestedBudgetDistributionMethod() = context.budgetDataStore.data.map { it ->
         it[restedBudgetDistributionMethodStoreKey]?.let { value ->
             runCatching {
