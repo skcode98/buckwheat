@@ -149,6 +149,14 @@ class AppLockViewModel @Inject constructor(
 
     private var verifyJob: Job? = null
 
+    /**
+     * Joins the in-flight PIN verification, if any. Tests await this instead of polling the
+     * persisted state while the launched coroutine is still writing.
+     */
+    suspend fun awaitVerification() {
+        verifyJob?.join()
+    }
+
     fun verifyPin() {
         // Rapid Done taps must not race the failed-attempt read-modify-write below.
         if (verifyJob?.isActive == true) return

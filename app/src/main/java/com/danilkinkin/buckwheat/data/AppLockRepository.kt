@@ -1,14 +1,12 @@
 package com.danilkinkin.buckwheat.data
 
-import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.danilkinkin.buckwheat.settingsDataStore
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,9 +27,8 @@ val appLockLastBackgroundTimeStoreKey = longPreferencesKey("appLockLastBackgroun
 
 @Singleton
 class AppLockRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val dataStore: DataStore<Preferences>,
 ) {
-    private val dataStore get() = context.settingsDataStore
 
     // --- Flows ---
 

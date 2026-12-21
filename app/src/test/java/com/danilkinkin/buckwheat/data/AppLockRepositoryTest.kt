@@ -27,7 +27,7 @@ class AppLockRepositoryTest {
     @Before
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
-        repo = AppLockRepository(context)
+        repo = AppLockRepository(context.settingsDataStore)
         runTest {
             context.settingsDataStore.edit { it.clear() }
         }

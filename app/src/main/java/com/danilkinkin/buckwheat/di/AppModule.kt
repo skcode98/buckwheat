@@ -1,12 +1,15 @@
 package com.danilkinkin.buckwheat.di
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryState
 import com.danilkinkin.buckwheat.data.db.RecoveringOpenHelperFactory
+import com.danilkinkin.buckwheat.settingsDataStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -30,6 +33,15 @@ object AppModule {
             )
         }
     }
+
+    // The app-wide settings store. In production this is the single process-level
+    // instance behind Context.settingsDataStore; injecting it keeps consumers like
+    // AppLockRepository testable with an isolated store.
+    @Singleton
+    @Provides
+    fun provideSettingsDataStore(
+        @ApplicationContext app: Context
+    ): DataStore<Preferences> = app.settingsDataStore
 
     @Singleton
     @Provides

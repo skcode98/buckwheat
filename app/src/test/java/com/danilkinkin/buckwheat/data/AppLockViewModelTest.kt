@@ -1,16 +1,25 @@
 package com.danilkinkin.buckwheat.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
-import com.danilkinkin.buckwheat.settingsDataStore
+import java.io.File
+import java.util.Collections
+import java.util.UUID
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.resetMain
@@ -34,6 +43,11 @@ import org.robolectric.annotation.Config
  * therefore drive the ViewModel with a real [Dispatchers.Unconfined] main dispatcher and wait for
  * observable state instead of relying on virtual time (the old `runTest` setup raced the DataStore
  * writes and deadlocked in teardown when resetting the main dispatcher).
+ *
+ * Each test owns an isolated DataStore file and scope. Sharing the process-level
+ * [com.danilkinkin.buckwheat.settingsDataStore] across Robolectric tests used to leave a second live
+ * DataStore for the same file, so a cancelled write surfaced as an uncaught IOException in the next
+ * test.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -41,15 +55,32 @@ import org.robolectric.annotation.Config
 class AppLockViewModelTest {
 
     private lateinit var context: Context
+    private lateinit var dataStoreFile: File
+    private lateinit var dataStoreScope: CoroutineScope
+    private lateinit var dataStore: DataStore<Preferences>
     private lateinit var repository: AppLockRepository
     private lateinit var viewModel: AppLockViewModel
+
+    // Exceptions from the DataStore write scope land here instead of the JVM-wide uncaught
+    // handler, where the next coroutine test would fail with UncaughtExceptionsBeforeTest.
+    private val dataStoreErrors: MutableList<Throwable> =
+        Collections.synchronizedList(mutableListOf())
 
     @Before
     fun setup() = runBlocking {
         Dispatchers.setMain(Dispatchers.Unconfined)
         context = ApplicationProvider.getApplicationContext()
-        repository = AppLockRepository(context)
-        context.settingsDataStore.edit { it.clear() }
+        dataStoreFile = File(
+            context.cacheDir,
+            "applock-settings-${UUID.randomUUID()}.preferences_pb",
+        )
+        dataStoreScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO +
+                CoroutineExceptionHandler { _, throwable -> dataStoreErrors += throwable },
+        )
+        dataStore = PreferenceDataStoreFactory.create(scope = dataStoreScope) { dataStoreFile }
+        repository = AppLockRepository(dataStore)
+        dataStore.edit { it.clear() }
         viewModel = AppLockViewModel(repository)
         // Wait for the initial refresh so every test starts from a known state.
         viewModel.awaitInitialized()
@@ -57,16 +88,23 @@ class AppLockViewModelTest {
 
     @After
     fun teardown() = runBlocking {
-        // Let finite DataStore writes finish before the store is cleared; cancelling
-        // them mid-edit leaves a .tmp file and an uncaught IOException for the next
-        // test in the same JVM. Long-lived jobs (lockout ticker, verify) are then
-        // cancelled with the scope.
-        viewModel.viewModelScope.coroutineContext[Job]?.children?.toList()?.forEach { child ->
-            withTimeoutOrNull(2_000) { child.join() }
-        }
+        // Stop the ViewModel first so no new writes start, then let its children finish.
         viewModel.viewModelScope.cancel()
-        context.settingsDataStore.edit { it.clear() }
+        withTimeoutOrNull(5_000) {
+            viewModel.viewModelScope.coroutineContext.job.children.toList().forEach { it.join() }
+        }
+        // A cancelled caller can leave its DataStore write running in the store's own scope.
+        // A no-op edit is acknowledged only after every earlier write finished, so the scope is
+        // never cancelled while a file rename is in flight.
+        if (withTimeoutOrNull(5_000) { dataStore.edit { } } == null) {
+            dataStoreErrors += AssertionError("DataStore writes did not drain before teardown")
+        }
+        withTimeoutOrNull(5_000) { dataStoreScope.coroutineContext.job.cancelAndJoin() }
+        dataStoreFile.delete()
         Dispatchers.resetMain()
+        // Report failures as this test's failure instead of leaking them into the next one.
+        val error = dataStoreErrors.firstOrNull()
+        if (error != null) throw AssertionError("DataStore coroutine failed", error)
     }
 
     private suspend fun awaitUntil(
@@ -205,10 +243,8 @@ class AppLockViewModelTest {
 
         viewModel.onPinChange("0000")
         viewModel.verifyPin()
+        viewModel.awaitVerification()
 
-        awaitUntil("failed attempts were not incremented") {
-            repository.getFailedAttempts() == 1 && viewModel.unlockError != null
-        }
         assertEquals(1, repository.getFailedAttempts())
         assertNotNull(viewModel.unlockError)
     }
