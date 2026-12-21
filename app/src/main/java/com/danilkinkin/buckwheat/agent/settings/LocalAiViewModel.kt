@@ -65,6 +65,9 @@ data class LocalAiUiState(
     // is GPU means the GPU load failed and the engine fell back.
     val effectiveBackend: AgentBackend? = null,
     val deviceSupported: Boolean = true,
+    // Suggested by DeviceSupport for this device's RAM; a badge only, never an auto-download
+    // and never an override of the user's explicit selection.
+    val recommendedModelId: String = ModelCatalog.default.id,
     val download: DownloadUiState = DownloadUiState.Idle,
 )
 
@@ -106,7 +109,10 @@ class LocalAiViewModel @Inject constructor(
         }
     }
 
-    private val deviceSupported: Boolean = DeviceSupport.check(context).supported
+    private val deviceCheck = DeviceSupport.check(context)
+    private val deviceSupported: Boolean = deviceCheck.supported
+    private val recommendedModelId: String =
+        DeviceSupport.recommendedModelId(deviceCheck.totalRamBytes)
 
     @Suppress("UNCHECKED_CAST")
     val uiState: StateFlow<LocalAiUiState> = combine(
@@ -136,11 +142,19 @@ class LocalAiViewModel @Inject constructor(
             installedModelIds = (values[6] as InstalledInfo).modelIds,
             installedBytes = (values[6] as InstalledInfo).bytes,
             deviceSupported = deviceSupported,
+            recommendedModelId = recommendedModelId,
             download = values[7] as DownloadUiState,
             bigContext = values[8] as Boolean,
             insightsEnabled = values[9] as Boolean,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalAiUiState(deviceSupported = deviceSupported))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        LocalAiUiState(
+            deviceSupported = deviceSupported,
+            recommendedModelId = recommendedModelId,
+        ),
+    )
 
     init {
         refreshInstalled()

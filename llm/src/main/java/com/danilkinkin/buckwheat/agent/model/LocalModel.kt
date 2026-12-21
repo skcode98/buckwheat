@@ -40,6 +40,60 @@ object ModelCatalog {
         supportsToolCalling = true,
     )
 
+    // Cashiro's model family, verified 2026-12-21 from the Hugging Face API and model card:
+    // immutable commit 60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b, LFS sha256
+    // c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e, size 1,597,922,856 B,
+    // Apache-2.0 (upstream Qwen/Qwen2.5-1.5B-Instruct card), 4096-token KV cache (the file name
+    // says ekv4096 and the card benchmarks it at 4096). The q8 variant is the one its card
+    // documents for LiteRT-LM (0.18.0+; this project is on 0.20.1).
+    val qwen25 = LocalModel(
+        id = "qwen2.5-1.5b-instruct",
+        displayName = "Qwen2.5 1.5B Instruct",
+        fileName = "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
+        downloadUrl =
+            "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/" +
+                "60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/" +
+                "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
+        sizeBytes = 1_597_922_856,
+        sha256 = "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e",
+        licenseName = "Apache 2.0",
+        licenseUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/blob/main/LICENSE",
+        requiresLicenseAcceptance = false,
+        // Model card peak RSS: 2216 MB on a Galaxy S25 Ultra, CPU, 4096 context.
+        peakMemoryBytes = 2_216_000_000,
+        contextTokens = 4096,
+        // Qwen2.5 supports tool calling, and its LiteRT card documents tools in this file's
+        // chat template (the known template issue covers a tools-only preface).
+        supportsToolCalling = true,
+    )
+
+    // Recommended on 8 GB devices. Verified 2026-12-21 from the Hugging Face API and model
+    // card: immutable commit b14a9e8a2b47554364a7b510fb7783590c83805e, LFS sha256
+    // 309897ee0d757f68bb9026c2a18c0379bbfad7d7c4161b556b484ed129d0ade3, size 1,441,677,312 B,
+    // LFM Open License v1.0 (custom terms, so acceptance is required), 2048-token KV cache
+    // (ekv2048; the card says prompt and thought included). Its card recommends an original
+    // mixed int4 file for CPU, which is this one; the int4 GPU variant is GPU-only.
+    val lfm3 = LocalModel(
+        id = "lfm3-1.7b",
+        displayName = "LFM3 1.7B",
+        fileName = "LFM3-1.7B_mixed_int4_ekv2048.litertlm",
+        downloadUrl =
+            "https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/resolve/" +
+                "b14a9e8a2b47554364a7b510fb7783590c83805e/" +
+                "LFM3-1.7B_mixed_int4_ekv2048.litertlm",
+        sizeBytes = 1_441_677_312,
+        sha256 = "309897ee0d757f68bb9026c2a18c0379bbfad7d7c4161b556b484ed129d0ade3",
+        licenseName = "LFM Open License v1.0",
+        licenseUrl =
+            "https://huggingface.co/litert-community/LFM3-1.7B-LiteRT/blob/main/LICENSE",
+        requiresLicenseAcceptance = true,
+        // Model card peak memory on a Pixel 8a: 1966-1971 MB, CPU, mixed int4, 2048 cache.
+        peakMemoryBytes = 1_971_000_000,
+        contextTokens = 2048,
+        // The card documents XML tool calls and a tool round trip for these files.
+        supportsToolCalling = true,
+    )
+
     // Alternative: slightly more coherent wording, but the weights are gated behind the Gemma
     // terms, so it needs a license acknowledgement before the download can start.
     val gemma = LocalModel(
@@ -65,7 +119,7 @@ object ModelCatalog {
         supportsToolCalling = false,
     )
 
-    val all: List<LocalModel> = listOf(qwen, gemma)
+    val all: List<LocalModel> = listOf(qwen, gemma, qwen25, lfm3)
 
     val default: LocalModel = qwen
 

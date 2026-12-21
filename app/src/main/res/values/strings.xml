@@ -846,6 +846,8 @@
   <string name="local_ai_model_downloaded">Downloaded</string>
   <string name="local_ai_model_downloading">Downloading… %1$s%%</string>
   <string name="local_ai_model_waiting">Waiting to start… connect to Wi-Fi, or turn off “Wi-Fi only” below to use mobile data</string>
+  <string name="local_ai_model_meta">%1$s · %2$s · %3$d context · %4$s</string>
+  <string name="local_ai_model_recommended">Recommended for this device</string>
   <string name="local_ai_chat_model_not_downloaded">AI model is not downloaded yet. Answers below are factual summaries. Download a model in Settings → On-device AI assistant to get AI-written answers.</string>
   <string name="local_ai_chat_model_loading">AI model is loading…</string>
   <string name="local_ai_chat_model_error">AI model could not be loaded (%1$s). Answers below are factual summaries generated on this device without AI narration.</string>
@@ -863,7 +865,7 @@
   <string name="local_ai_backend_gpu">GPU</string>
   <string name="local_ai_backend_gpu_fallback">GPU unavailable, using CPU</string>
   <string name="local_ai_wifi_only_title">Download on Wi-Fi only</string>
-  <string name="local_ai_wifi_only_description">Model downloads are around 500 MB. They wait for an unmetered Wi-Fi connection when this is on.</string>
+  <string name="local_ai_wifi_only_description">Model downloads can be over 1 GB. They wait for an unmetered Wi-Fi connection when this is on.</string>
   <string name="local_ai_storage">Stored on this device: %1$s</string>
   <string name="local_ai_open_chat">Open AI chat</string>
   <string name="local_ai_delete_all_chats">Delete all AI chats</string>

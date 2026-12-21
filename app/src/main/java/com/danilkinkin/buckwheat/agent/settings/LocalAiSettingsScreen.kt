@@ -157,10 +157,24 @@ fun LocalAiSettingsSheet(
                         Column(Modifier.weight(1f)) {
                             Text(model.displayName, style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "${formatBytes(model.sizeBytes)} · ${model.licenseName} · $statusText",
+                                text = stringResource(
+                                    R.string.local_ai_model_meta,
+                                    formatBytes(model.sizeBytes),
+                                    model.licenseName,
+                                    model.contextTokens,
+                                    statusText,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (state.deviceSupported && state.recommendedModelId == model.id) {
+                                Text(
+                                    text = stringResource(R.string.local_ai_model_recommended),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
                         }
                         when {
                             downloading -> TextButton(onClick = viewModel::cancelDownload) {
