@@ -77,6 +77,11 @@ import kotlinx.coroutines.launch
 
 val BUTTON_GAP = 6.dp
 
+// Utility-row controls are touch targets first: keep the circles at the 48dp
+// minimum instead of the old 40dp so the top of the keyboard is easier to hit.
+private val UTILITY_BUTTON_SIZE = 48.dp
+private val UTILITY_ICON_SIZE = 24.dp
+
 enum class KeyboardAction {
     PUT_NUMBER,
     SET_DOT,
@@ -475,7 +480,7 @@ fun Keyboard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(UTILITY_BUTTON_SIZE)
                     .clip(CircleShape)
                     .background(
                         if (isListening) MaterialTheme.colorScheme.primaryContainer
@@ -508,13 +513,13 @@ fun Keyboard(
                     contentDescription = strVoiceInput,
                     tint = if (isListening) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
             Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(40.dp)
+                    .size(UTILITY_BUTTON_SIZE)
                     .clip(CircleShape)
                     .background(colorButton)
                     .clickable {
@@ -538,7 +543,7 @@ fun Keyboard(
                     painter = painterResource(R.drawable.ic_widgets),
                     contentDescription = stringResource(R.string.bubble_setting_title),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -569,7 +574,7 @@ fun Keyboard(
             Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(40.dp)
+                    .size(UTILITY_BUTTON_SIZE)
                     .clip(CircleShape)
                     .background(
                         if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
@@ -595,7 +600,7 @@ fun Keyboard(
             Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(40.dp)
+                    .size(UTILITY_BUTTON_SIZE)
                     .clip(CircleShape)
                     .background(colorButton)
                     .clickable {
@@ -612,7 +617,7 @@ fun Keyboard(
                     painter = painterResource(R.drawable.ic_receipt),
                     contentDescription = stringResource(R.string.bill_sheet_title),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
         }
@@ -664,7 +669,9 @@ fun Keyboard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .weight(1F)
+                    // Taller than the digit rows: calculator operators were the
+                    // most compact keys on the keyboard.
+                    .weight(1.5F)
             ) {
                 val operators = listOf("(", ")", "%", "C", "/", "*", "-", "+", "=")
                 operators.forEach { operator ->

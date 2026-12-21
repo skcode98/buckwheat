@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -28,6 +29,11 @@ class FocusController {
         onBlur.value?.let { it() }
     }
 }
+
+// The amount is always a single line. Cap its band to one large line so it no
+// longer stretches over the whole weighted area of the editor; the cap is a max,
+// not a fixed height, so it still shrinks on short screens.
+private val AMOUNT_DISPLAY_MAX_HEIGHT = 104.dp
 
 @Composable
 fun CurrentSpendEditor(
@@ -135,6 +141,9 @@ fun CurrentSpendEditor(
         ) {
             if (!hide) {
                 EditableTextWithLabel(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = AMOUNT_DISPLAY_MAX_HEIGHT),
                     value = spentValue,
                     onChangeValue = {
                         val fixed = fixedNumberString(it, maxFractionDigits)
