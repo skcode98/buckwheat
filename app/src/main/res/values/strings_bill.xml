@@ -17,6 +17,8 @@
     <string name="bill_view_items">View items</string>
     <string name="bill_add_item">Add item</string>
     <string name="bill_item_name">Item</string>
+    <string name="bill_item_amount">Amount</string>
+    <string name="bill_invalid_amount">Enter a valid amount</string>
     <string name="bill_qty">Qty</string>
     <string name="bill_unit_price">Unit price</string>
     <string name="bill_line_total">Total</string>

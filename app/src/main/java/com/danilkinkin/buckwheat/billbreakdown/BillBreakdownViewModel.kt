@@ -13,6 +13,7 @@ import com.danilkinkin.buckwheat.billbreakdown.ocr.BillDraft
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillItemDraft
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillReceiptScanner
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillScanSource
+import com.danilkinkin.buckwheat.billbreakdown.ocr.withLineTotal
 import com.danilkinkin.buckwheat.billbreakdown.util.BillReconciliation
 import com.danilkinkin.buckwheat.billbreakdown.util.reconcile
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -143,6 +144,16 @@ class BillBreakdownViewModel @Inject constructor(
                 },
             )
         }
+
+    // Amount is the one editable money field in the item row. Unit price follows
+    // from it and the item quantity so the saved row stays internally consistent.
+    fun updateItemLineTotal(tempId: String, lineTotal: BigDecimal) = editDraft { draft ->
+        draft.copy(
+            items = draft.items.map { item ->
+                if (item.tempId == tempId) item.withLineTotal(lineTotal) else item
+            },
+        )
+    }
 
     fun addBlankItem() = editDraft { draft ->
         if (draft.items.size >= 50) draft

@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ocr
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Date
 import java.util.UUID
 
@@ -26,6 +27,17 @@ data class BillItemDraft(
     val suggestedCategory: String? = null,
     val confidenceScore: Double = 1.0,
     val aiAssisted: Boolean = false,
+)
+
+// Editing an item's amount keeps the stored unit price consistent with the
+// quantity, so the persisted row never carries a stale derived value. Pure.
+fun BillItemDraft.withLineTotal(lineTotal: BigDecimal): BillItemDraft = copy(
+    lineTotal = lineTotal,
+    unitPrice = if (quantity > BigDecimal.ZERO) {
+        lineTotal.divide(quantity, 2, RoundingMode.HALF_UP)
+    } else {
+        unitPrice
+    },
 )
 
 enum class BillParseWarning { NO_ITEMS, NO_TOTAL, NO_DATE, NO_MERCHANT, AMBIGUOUS_PRICE, ITEM_SUM_MISMATCH }

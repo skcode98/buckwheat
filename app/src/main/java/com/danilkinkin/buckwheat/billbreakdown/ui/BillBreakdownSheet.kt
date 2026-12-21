@@ -95,6 +95,7 @@ fun BillBreakdownSheet(
                 onMerchantChange = viewModel::updateMerchant,
                 onDateChange = viewModel::updateDate,
                 onItemName = { tempId, name -> viewModel.updateItem(tempId, name = name) },
+                onItemAmount = viewModel::updateItemLineTotal,
                 onItemCategory = viewModel::setCategory,
                 onRemoveItem = viewModel::removeItem,
                 onAddItem = viewModel::addBlankItem,

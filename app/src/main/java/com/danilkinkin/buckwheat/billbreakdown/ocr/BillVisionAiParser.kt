@@ -1,16 +1,15 @@
 package com.danilkinkin.buckwheat.billbreakdown.ocr
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import com.danilkinkin.buckwheat.ai.AiBackendConfig
 import com.danilkinkin.buckwheat.ai.receiptEndpoint
 import com.danilkinkin.buckwheat.ai.receiptModel
-import com.danilkinkin.buckwheat.ai.sendReceiptPreview
+import com.danilkinkin.buckwheat.ai.sendReceiptPreviewResult
 import com.danilkinkin.buckwheat.screenshotimport.allowReceiptPrice
 import com.danilkinkin.buckwheat.screenshotimport.allowReceiptRow
 import com.danilkinkin.buckwheat.screenshotimport.scanReceipt
+import com.danilkinkin.buckwheat.util.isNetworkAvailable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
@@ -22,14 +21,6 @@ fun interface BillVisionAiParser {
 }
 
 internal fun shouldUseGeminiVision(online: Boolean, hasKey: Boolean): Boolean = online && hasKey
-
-internal fun isNetworkAvailable(context: Context): Boolean {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        ?: return true
-    val network = manager.activeNetwork ?: return false
-    val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-}
 
 // Online OCR via Gemini: runs the on-device recognizer once more only to build
 // the masked preview (sensitive rows and standalone codes removed), then sends
@@ -80,13 +71,15 @@ private suspend fun recognizeWithVision(
         null
     } ?: return BillAiParseResult(null)
 
-    val reply = try {
-        sendReceiptPreview(context, approved, model, masked, BILL_AI_SYSTEM_PROMPT, googleKey)
+    val outcome = try {
+        sendReceiptPreviewResult(context, approved, model, masked, BILL_AI_SYSTEM_PROMPT, googleKey)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null
-    } ?: return BillAiParseResult(null, error = "vision request failed")
+    } ?: return BillAiParseResult(null, error = "Vision request failed.")
 
+    val reply = outcome.text
+        ?: return BillAiParseResult(null, error = outcome.error ?: "Vision request failed.")
     return BillAiParseResult(parseBillAiJson(reply))
 }

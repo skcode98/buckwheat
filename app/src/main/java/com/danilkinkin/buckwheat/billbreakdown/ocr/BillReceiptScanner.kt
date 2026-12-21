@@ -97,7 +97,18 @@ class BillReceiptScanner @Inject constructor(
 
         val local = localAi.parse(text)
         val extraction = local.extraction
-            ?: return BillScanOutcome(rules, BillScanSource.RULES, rules.warnings, local.error ?: aiError)
+            ?: return BillScanOutcome(
+                rules,
+                BillScanSource.RULES,
+                rules.warnings,
+                // A usable on-device rules draft is the graceful degradation, not a
+                // failure: only surface the AI error when nothing was read at all.
+                if (rules.items.isNotEmpty() || rules.extractedTotal != null) {
+                    null
+                } else {
+                    local.error ?: aiError
+                },
+            )
 
         val merged = mergeDraft(rules, extraction, parentCategory, customCategories)
         val source = if (rules.items.isNotEmpty() || rules.extractedTotal != null) {
@@ -105,7 +116,9 @@ class BillReceiptScanner @Inject constructor(
         } else {
             BillScanSource.LOCAL_AI
         }
-        return BillScanOutcome(merged, source, merged.warnings, aiError)
+        // On-device AI produced a draft: the earlier cloud failure is no longer a
+        // dead end, so do not paint it as an error over a usable result.
+        return BillScanOutcome(merged, source, merged.warnings, null)
     }
 
     private fun manualDraft(fallbackMerchant: String?, fallbackDate: Date) = BillDraft(

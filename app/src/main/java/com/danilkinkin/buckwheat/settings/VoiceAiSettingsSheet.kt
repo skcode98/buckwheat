@@ -66,6 +66,7 @@ import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.util.combineColors
+import com.danilkinkin.buckwheat.util.isNetworkAvailable
 import com.danilkinkin.buckwheat.util.SecurePreferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -105,7 +106,8 @@ fun VoiceAiSettingsSheet(
                     url = providerUrl.trim(),
                     apiKey = apiKey.trim(),
                     model = "",
-                )
+                ),
+                online = isNetworkAvailable(context),
             )
             testing = false
         }
@@ -123,7 +125,8 @@ fun VoiceAiSettingsSheet(
                     url = GOOGLE_RECEIPT_URL,
                     apiKey = geminiApiKey.trim(),
                     model = GOOGLE_RECEIPT_MODEL,
-                )
+                ),
+                online = isNetworkAvailable(context),
             )
             geminiTesting = false
         }

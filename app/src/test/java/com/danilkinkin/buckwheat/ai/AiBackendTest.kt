@@ -6,11 +6,17 @@ import com.danilkinkin.buckwheat.di.geminiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiApiKeyStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiModelStoreKey
 import com.danilkinkin.buckwheat.di.voiceAiProviderUrlStoreKey
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 class AiBackendTest {
     @Test
@@ -285,6 +291,52 @@ class AiBackendTest {
         assertEquals(
             "The answer is 500.",
             cleanAiOutput("<think>budget math here</think>The answer is 500."),
+        )
+    }
+
+    @Test
+    fun `network failures are named instead of leaking exception classes`() {
+        assertTrue(networkFailureMessage(UnknownHostException("x")).contains("No internet"))
+        assertTrue(networkFailureMessage(ConnectException("x")).contains("No internet"))
+        assertTrue(networkFailureMessage(SocketException("x")).contains("Network error"))
+        assertTrue(networkFailureMessage(SocketTimeoutException("x")).contains("timeout"))
+        assertFalse(networkFailureMessage(SocketException("x")).contains("SocketException"))
+    }
+
+    @Test
+    fun `http failures distinguish key auth model and quota errors`() {
+        assertTrue(httpFailureMessage(400, "Please pass a valid API key").contains("Invalid API key"))
+        assertTrue(httpFailureMessage(401).contains("Invalid API key"))
+        assertTrue(httpFailureMessage(403).contains("access denied"))
+        assertTrue(httpFailureMessage(404).contains("Model or endpoint"))
+        assertTrue(httpFailureMessage(429).contains("Rate limit"))
+        assertTrue(httpFailureMessage(503).contains("unavailable"))
+        assertTrue(httpFailureMessage(400, "image is invalid").contains("image is invalid"))
+    }
+
+    @Test
+    fun `provider error text is sanitized before display`() {
+        val key = "secret-key-value"
+        val message = sanitizeProviderMessage(
+            "<b>Bad key $key</b>\n\n retry   later",
+            key,
+        )
+        assertEquals("Bad key [redacted] retry later", message)
+        assertFalse(message!!.contains(key))
+        assertNull(sanitizeProviderMessage(null, key))
+        assertNull(sanitizeProviderMessage("   ", key))
+        assertTrue(sanitizeProviderMessage("x".repeat(500), key)!!.length <= 160)
+    }
+
+    @Test
+    fun `offline connection check fails before any request`() = runBlocking {
+        val result = testAiConnection(
+            AiBackendConfig("https://example.com", "key", "model"),
+            online = false,
+        )
+        assertEquals(
+            "No internet connection.",
+            (result as AiRouterResult.Failure).message,
         )
     }
 }

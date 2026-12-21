@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.billbreakdown.BillUiState
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillScanSource
+import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
@@ -36,6 +37,7 @@ fun BillReviewScreen(
     onMerchantChange: (String) -> Unit,
     onDateChange: (Date) -> Unit,
     onItemName: (String, String) -> Unit,
+    onItemAmount: (String, BigDecimal) -> Unit,
     onItemCategory: (String, String?) -> Unit,
     onRemoveItem: (String) -> Unit,
     onAddItem: () -> Unit,
@@ -136,6 +138,7 @@ fun BillReviewScreen(
                 item = item,
                 categoryOptions = categoryOptions,
                 onNameChange = { onItemName(item.tempId, it) },
+                onLineTotalChange = { onItemAmount(item.tempId, it) },
                 onCategoryChange = { onItemCategory(item.tempId, it) },
                 onRemove = { onRemoveItem(item.tempId) },
             )

@@ -18,11 +18,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.OutputStreamWriter
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
+import javax.net.ssl.SSLException
 
 private const val AI_CONNECT_TIMEOUT_MS = 10_000
 private const val AI_READ_TIMEOUT_MS = 30_000
@@ -112,10 +116,19 @@ suspend fun callAi(
 }
 
 // Sends a minimal prompt to the configured backend so the user can verify a URL/key/model
-// combination from the settings sheet before relying on it. Never throws; the echoed reply is
-// sanitized for display.
-suspend fun testAiConnection(config: AiBackendConfig): AiRouterResult =
+// combination from the settings sheet before relying on it. `online` comes from the platform
+// connectivity check so an offline device reports that instead of a bare socket error. Never
+// throws; the echoed reply is sanitized for display.
+suspend fun testAiConnection(
+    config: AiBackendConfig,
+    online: Boolean = true,
+): AiRouterResult =
     withContext(Dispatchers.IO) {
+        if (!online) {
+            return@withContext AiRouterResult.Failure(
+                "No internet connection."
+            )
+        }
         if (config.apiKey.isBlank()) {
             return@withContext AiRouterResult.Failure("API key is required.")
         }
@@ -158,6 +171,62 @@ private suspend fun attemptBackend(
         delay(backoff)
     }
     return lastAttempt
+}
+
+// Turns an HTTP status plus the provider's optional error text into one short, actionable
+// sentence. Auth failures stay distinct from rate limits, missing models and outages so the
+// settings check can tell an invalid key apart from a network or server problem. Pure.
+internal fun httpFailureMessage(code: Int, providerMessage: String? = null): String {
+    val detail = providerMessage?.trim().orEmpty()
+    val invalidKey = detail.contains("api key", ignoreCase = true) ||
+        detail.contains("api_key", ignoreCase = true) ||
+        detail.contains("unauthenticated", ignoreCase = true)
+    return when {
+        code == 400 && invalidKey -> "Invalid API key (HTTP 400)."
+        code == 400 && detail.isNotEmpty() -> "Request rejected: $detail (HTTP 400)."
+        code == 400 -> "Request rejected (HTTP 400). Check the model and request."
+        code == 401 || code == 403 -> "Invalid API key or access denied (HTTP $code)."
+        code == 404 -> "Model or endpoint not found (HTTP 404)."
+        code == 408 -> "The AI server timed out (HTTP 408)."
+        code == 429 -> "Rate limit or quota exceeded (HTTP 429)."
+        code in 500..599 -> "The AI server is unavailable (HTTP $code)."
+        detail.isNotEmpty() -> "Request failed: $detail (HTTP $code)."
+        else -> "Request failed (HTTP $code)."
+    }
+}
+
+// Maps transport exceptions to user-facing reasons instead of leaking a bare class name like
+// "SocketException". Pure.
+internal fun networkFailureMessage(error: Exception): String = when (error) {
+    is UnknownHostException -> "No internet connection: the AI server could not be reached."
+    is SocketTimeoutException -> "Network timeout: the AI server did not respond in time."
+    is ConnectException -> "No internet connection: the AI server refused the connection."
+    is SSLException -> "Secure connection to the AI server failed."
+    is SocketException -> "Network error: check your internet connection."
+    else -> "Request failed: ${error.javaClass.simpleName}."
+}
+
+// Provider error payloads can echo the request (prompt, file text) or credentials. Keep only
+// one bounded, HTML-free line and redact the key we sent. Pure.
+internal fun sanitizeProviderMessage(raw: String?, apiKey: String): String? {
+    val text = raw?.let(::cleanAiOutput)?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val withoutKey = if (apiKey.isBlank()) text else text.replace(apiKey, "[redacted]")
+    return withoutKey.take(160).ifBlank { null }
+}
+
+private fun providerErrorFields(connection: HttpURLConnection): Pair<String?, String?> {
+    val body = try {
+        connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }
+    } catch (_: Exception) {
+        null
+    } ?: return null to null
+    val json = runCatching { JSONObject(body.take(8_192)) }.getOrNull() ?: return null to null
+    val error = json.optJSONObject("error")
+    val status = (error?.opt("status") as? String) ?: json.optString("status").takeIf { it.isNotEmpty() }
+    val message = (error?.opt("message") as? String)
+        ?: json.optString("message").takeIf { it.isNotEmpty() }
+    return status to message
 }
 
 internal const val GOOGLE_RECEIPT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -219,6 +288,10 @@ internal suspend fun receiptModel(config: AiBackendConfig): String? = withContex
     }
 }
 
+// One receipt-vision attempt. `text` is the model reply; `error` explains a failure without
+// ever containing the API key or the request payload.
+internal data class ReceiptPreviewResult(val text: String?, val error: String?)
+
 // Bind consent to the configuration displayed in the preview. A changed
 // provider, model, key or toggle invalidates the request. No automatic repost.
 internal suspend fun sendReceiptPreview(
@@ -228,13 +301,40 @@ internal suspend fun sendReceiptPreview(
     jpeg: ByteArray,
     instruction: String,
     googleKey: String? = null,
-): String? = withContext(Dispatchers.IO) {
-    if (jpeg.size !in 1..2_000_000 || receiptEndpoint(context, googleKey != null) != approved) return@withContext null
+): String? = sendReceiptPreviewResult(context, approved, model, jpeg, instruction, googleKey).text
+
+internal suspend fun sendReceiptPreviewResult(
+    context: Context,
+    approved: AiBackendConfig,
+    model: String,
+    jpeg: ByteArray,
+    instruction: String,
+    googleKey: String? = null,
+): ReceiptPreviewResult = withContext(Dispatchers.IO) {
+    if (jpeg.size !in 1..2_000_000) {
+        return@withContext ReceiptPreviewResult(null, "Receipt image is too large.")
+    }
+    if (receiptEndpoint(context, googleKey != null) != approved) {
+        return@withContext ReceiptPreviewResult(null, "AI settings changed. Try again.")
+    }
     val target = if (googleKey != null) {
-        if (googleKey.isBlank() || googleKey.any { it.isWhitespace() }) return@withContext null
+        if (googleKey.isBlank() || googleKey.any { it.isWhitespace() }) {
+            return@withContext ReceiptPreviewResult(null, "Gemini API key is missing.")
+        }
         AiBackendConfig(GOOGLE_RECEIPT_URL, googleKey, GOOGLE_RECEIPT_MODEL)
-    } else approved.copy(model = model)
-    postBackend(target, instruction, "Read the masked receipt.", Base64.encodeToString(jpeg, Base64.NO_WRAP)).text
+    } else {
+        approved.copy(model = model)
+    }
+    if (target.apiKey.isBlank()) {
+        return@withContext ReceiptPreviewResult(null, "API key is missing.")
+    }
+    val attempt = postBackend(
+        target,
+        instruction,
+        "Read the masked receipt.",
+        Base64.encodeToString(jpeg, Base64.NO_WRAP),
+    )
+    ReceiptPreviewResult(attempt.text, attempt.error)
 }
 
 private fun postBackend(
@@ -247,7 +347,7 @@ private fun postBackend(
     var connection: HttpURLConnection? = null
     try {
         val conn = URL(url).openConnection() as? HttpURLConnection
-            ?: return BackendAttempt(null, "unsupported protocol")
+            ?: return BackendAttempt(null, "Unsupported AI provider URL.")
         connection = conn
         conn.requestMethod = "POST"
         conn.instanceFollowRedirects = false
@@ -257,13 +357,15 @@ private fun postBackend(
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         conn.setRequestProperty("Authorization", "Bearer ${config.apiKey}")
         if (config.url != GOOGLE_RECEIPT_URL) conn.setRequestProperty("X-API-Key", config.apiKey)
+
+        // Send the body with a Content-Length instead of chunked streaming: some
+        // OpenAI-compatible gateways reset the connection on a chunked image upload.
+        val payload = buildRequestBody(config, systemPrompt, userPrompt, imageBase64)
+            .toByteArray(StandardCharsets.UTF_8)
+        conn.setFixedLengthStreamingMode(payload.size)
         conn.doOutput = true
         conn.connect()
-
-        OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { writer ->
-            writer.write(buildRequestBody(config, systemPrompt, userPrompt, imageBase64))
-            writer.flush()
-        }
+        conn.outputStream.use { it.write(payload) }
 
         val code = conn.responseCode
         if (code in 200..299) {
@@ -272,26 +374,27 @@ private fun postBackend(
             if (text.isBlank()) {
                 // Never log response bodies: they can carry spend/comment aggregates.
                 Log.d("AiBackend", "empty reply (HTTP $code, ${responseText.length} chars)")
-                return BackendAttempt(null, "empty reply")
+                return BackendAttempt(null, "The AI returned an empty reply (HTTP $code).")
             }
             return BackendAttempt(text, null)
         }
 
-        // A provider can echo the prompt or credentials in its error payload.
         val backoffMs = if (code == 429) {
             conn.getHeaderField("Retry-After")?.toLongOrNull()?.let { it * 1000L }
         } else {
             null
         }
-        Log.d("AiBackend", "backend HTTP $code")
+        val (status, providerMessage) = providerErrorFields(conn)
+        // Log the status only: provider bodies can echo the prompt or credentials.
+        Log.d("AiBackend", "backend HTTP $code${status?.let { " $it" }.orEmpty()}")
         return BackendAttempt(
             text = null,
-            error = "HTTP $code",
+            error = httpFailureMessage(code, sanitizeProviderMessage(providerMessage, config.apiKey)),
             backoffMs = backoffMs,
             retryable = code == 429 || code in 500..599,
         )
     } catch (e: Exception) {
-        return BackendAttempt(null, e.javaClass.simpleName)
+        return BackendAttempt(null, networkFailureMessage(e))
     } finally {
         connection?.disconnect()
     }

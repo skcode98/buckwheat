@@ -7,6 +7,7 @@ import com.danilkinkin.buckwheat.screenshotimport.OcrLine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -196,5 +197,19 @@ class BillAiFallbackTest {
         assertEquals(BillScanSource.LOCAL_AI, outcome.source)
         assertEquals(1, vision.calls)
         assertEquals(1, local.calls)
+        // The on-device fallback succeeded, so the cloud error must not be shown
+        // as a dead-end message over a usable draft.
+        assertNull(outcome.aiError)
+    }
+
+    @Test
+    fun aiFailureIsNotShownOverUsableRulesDraft() = runBlocking {
+        val local = FakeAi(BillAiParseResult(null, error = "offline"))
+        val outcome = scanner(FakeRecognizer(doc("SHOP", "Coffee 50.00")), local)
+            .scan(uri, null, date, null)
+
+        assertEquals(BillScanSource.RULES, outcome.source)
+        assertEquals(1, outcome.draft?.items?.size)
+        assertNull(outcome.aiError)
     }
 }
