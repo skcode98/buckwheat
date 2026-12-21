@@ -215,6 +215,11 @@ fun AccountsSheet(
                                     Text(
                                         text = formatBalance(netWorth.converted.assets, netWorth.displayCurrency),
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = if (netWorth.converted.assets.signum() < 0) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
                                     )
                                 }
                                 Column(Modifier.weight(1f)) {
@@ -226,9 +231,27 @@ fun AccountsSheet(
                                     Text(
                                         text = formatBalance(netWorth.converted.liabilities, netWorth.displayCurrency),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.error,
+                                        color = if (netWorth.converted.liabilities.signum() > 0) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
                                     )
                                 }
+                            }
+                            if (netWorth.converted.hasOverdrawn) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.net_worth_overdrawn_warning,
+                                        formatBalance(
+                                            netWorth.converted.overdrawn,
+                                            netWorth.displayCurrency,
+                                        ),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
                             }
                             netWorth.excluded.forEach { foreign ->
                                 Text(
@@ -1033,7 +1056,5 @@ internal fun accountTypeLabel(type: AccountType): Int = when (type) {
     AccountType.OTHER -> R.string.account_type_other
 }
 
-internal fun formatBalance(balance: BigDecimal?, currencyCode: String): String {
-    val amount = (balance ?: BigDecimal.ZERO).toPlainString()
-    return if (currencyCode.isBlank()) amount else "$amount $currencyCode"
-}
+internal fun formatBalance(balance: BigDecimal?, currencyCode: String): String =
+    AccountBalances.formatAmount(balance, currencyCode)

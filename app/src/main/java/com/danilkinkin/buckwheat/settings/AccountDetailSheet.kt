@@ -57,6 +57,7 @@ fun AccountDetailSheet(
 ) {
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
+    val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
     val transactions by viewModel.allTransactions.collectAsStateWithLifecycle()
     val navigationBarHeight = androidx.compose.ui.unit.max(
         com.danilkinkin.buckwheat.LocalWindowInsets.current.calculateBottomPadding(),
@@ -139,6 +140,28 @@ fun AccountDetailSheet(
                     }
                     TextButton(onClick = { onEdit(account) }) {
                         Text(stringResource(R.string.account_detail_edit))
+                    }
+                }
+
+                // No anchor (opening balance or checkpoint): the number above is just the
+                // transaction history, which is exactly how a bank account drifts into a
+                // surprising minus. Offer the existing edit/balance flow instead of a new
+                // screen to correct it.
+                val hasSnapshot = balanceSnapshots.any { it.accountId == account.id }
+                if (!hasSnapshot && account.initialBalance.signum() == 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.account_balance_derived),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onEdit(account) }) {
+                            Text(stringResource(R.string.account_set_current_balance))
+                        }
                     }
                 }
 

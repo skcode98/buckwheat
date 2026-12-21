@@ -9,6 +9,8 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.Currency
+import java.util.Locale
 
 // Pure balance math for multi-account support (Item 2). Lifetime balance per account:
 // initial balance + every INCOME − every SPENT across current and archived transactions,
@@ -190,14 +192,18 @@ object AccountBalances {
         }
 
     // ── Net worth ───────────────────────────────────────────────────────────────────
-    // Assets and liabilities of one currency. liabilities is the positive magnitude of
-    // negative balances, so net = assets - liabilities = the plain sum of balances.
+    // Assets and liabilities of one currency. Only credit accounts (cards now; a future
+    // loan type belongs here too) can be liabilities: a negative bank/cash balance is an
+    // overdraft, so it reduces assets and is exposed separately as `overdrawn` instead
+    // of being mislabelled as debt. net = assets - liabilities = the plain sum.
     data class CurrencyBalance(
         val currencyCode: String,
         val assets: BigDecimal,
         val liabilities: BigDecimal,
+        val overdrawn: BigDecimal = BigDecimal.ZERO,
     ) {
         val net: BigDecimal get() = assets.subtract(liabilities)
+        val hasOverdrawn: Boolean get() = overdrawn.signum() != 0
     }
 
     // Net worth split by currency: accounts in the display currency (or with no currency)
@@ -209,31 +215,50 @@ object AccountBalances {
         val excluded: List<CurrencyBalance>,
     )
 
+    private data class CurrencyTotals(
+        var assets: BigDecimal = BigDecimal.ZERO,
+        var liabilities: BigDecimal = BigDecimal.ZERO,
+        var overdrawn: BigDecimal = BigDecimal.ZERO,
+    )
+
+    // A blank account currency means "the app's currency". The same currency written in
+    // another spelling ("inr", "₹" for INR) is folded into the display code instead of
+    // pretending a foreign amount exists - but a genuinely foreign code is never
+    // relabelled with the display currency.
+    fun resolveCurrencyCode(currencyCode: String, displayCurrency: String): String {
+        val display = canonicalCurrencyCode(displayCurrency)
+        val code = canonicalCurrencyCode(currencyCode)
+        return when {
+            code.isEmpty() -> display
+            display.isEmpty() -> code
+            sameCurrency(code, display) -> display
+            else -> code
+        }
+    }
+
     fun netWorth(
         accounts: List<Account>,
         balances: Map<Long, BigDecimal>,
         displayCurrency: String,
     ): NetWorth {
-        val display = displayCurrency.trim()
-        val assets = mutableMapOf<String, BigDecimal>()
-        val liabilities = mutableMapOf<String, BigDecimal>()
+        val display = canonicalCurrencyCode(displayCurrency)
+        val buckets = mutableMapOf<String, CurrencyTotals>()
         accounts.forEach { account ->
             val balance = balances[account.id] ?: account.initialBalance
-            val currency = account.currencyCode.trim().ifEmpty { display }
-            if (balance.signum() >= 0) {
-                assets[currency] = (assets[currency] ?: BigDecimal.ZERO) + balance
+            val currency = resolveCurrencyCode(account.currencyCode, display)
+            val bucket = buckets.getOrPut(currency) { CurrencyTotals() }
+            if (isCreditAccount(account) && balance.signum() < 0) {
+                bucket.liabilities = bucket.liabilities.subtract(balance)
             } else {
-                liabilities[currency] = (liabilities[currency] ?: BigDecimal.ZERO) - balance
+                bucket.assets = bucket.assets.add(balance)
+                if (!isCreditAccount(account) && balance.signum() < 0) {
+                    bucket.overdrawn = bucket.overdrawn.subtract(balance)
+                }
             }
         }
-        val currencies = (assets.keys + liabilities.keys).sorted()
-        val perCurrency = currencies.map { code ->
-            CurrencyBalance(
-                currencyCode = code,
-                assets = assets[code] ?: BigDecimal.ZERO,
-                liabilities = liabilities[code] ?: BigDecimal.ZERO,
-            )
-        }
+        val perCurrency = buckets.map { (code, bucket) ->
+            CurrencyBalance(code, bucket.assets, bucket.liabilities, bucket.overdrawn)
+        }.sortedBy { it.currencyCode }
         return NetWorth(
             displayCurrency = display,
             converted = perCurrency.firstOrNull { it.currencyCode == display }
@@ -243,5 +268,44 @@ object AccountBalances {
                 it.currencyCode != display && it.net.signum() != 0
             },
         )
+    }
+
+    private fun isCreditAccount(account: Account): Boolean = account.type == AccountType.CARD
+
+    // ISO codes are uppercase; a custom token (a symbol or a user label) is kept as typed.
+    private fun canonicalCurrencyCode(currencyCode: String): String {
+        val trimmed = currencyCode.trim()
+        if (trimmed.isEmpty()) return ""
+        val upper = trimmed.uppercase(Locale.ROOT)
+        return if (isoCurrency(upper) != null) upper else trimmed
+    }
+
+    private fun sameCurrency(first: String, second: String): Boolean {
+        if (first.equals(second, ignoreCase = true)) return true
+        val firstIso = isoCurrency(first)
+        val secondIso = isoCurrency(second)
+        return when {
+            // Two ISO codes only match when they ARE the same code: USD and CAD both
+            // use "$", so comparing their symbols would merge different currencies.
+            firstIso != null && secondIso != null ->
+                firstIso.currencyCode == secondIso.currencyCode
+            firstIso != null -> symbolMatches(firstIso, second)
+            secondIso != null -> symbolMatches(secondIso, first)
+            else -> false
+        }
+    }
+
+    private fun symbolMatches(currency: Currency, token: String): Boolean =
+        listOf(Locale.ROOT, Locale.ENGLISH).any { currency.getSymbol(it) == token }
+
+    private fun isoCurrency(code: String): Currency? =
+        runCatching { Currency.getInstance(code.uppercase(Locale.ROOT)) }.getOrNull()
+
+    // One money value with its own currency code. A foreign amount keeps its code; the
+    // display currency is never substituted for it.
+    fun formatAmount(amount: BigDecimal?, currencyCode: String): String {
+        val value = (amount ?: BigDecimal.ZERO).toPlainString()
+        val code = currencyCode.trim()
+        return if (code.isEmpty()) value else "$value $code"
     }
 }

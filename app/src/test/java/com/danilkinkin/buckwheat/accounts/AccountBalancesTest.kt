@@ -501,7 +501,7 @@ class AccountBalancesTest {
     // ── Net worth ───────────────────────────────────────────────────────────────────
 
     @Test
-    fun netWorthSplitsAssetsAndLiabilities() {
+    fun netWorthCountsOnlyCreditCardsAsLiabilities() {
         val accounts = listOf(
             account(1, "1000"),
             account(2, "500"),
@@ -515,9 +515,12 @@ class AccountBalancesTest {
 
         val worth = AccountBalances.netWorth(accounts, balances, "")
 
-        assertAmount("1500", worth.converted.assets)
-        assertAmount("1600", worth.converted.liabilities)
+        // The bank overdraft reduces assets; only the card debt is a liability.
+        assertAmount("1100", worth.converted.assets)
+        assertAmount("1200", worth.converted.liabilities)
         assertAmount("-100", worth.converted.net)
+        assertAmount("400", worth.converted.overdrawn)
+        assertTrue(worth.converted.hasOverdrawn)
         assertTrue(worth.excluded.isEmpty())
     }
 
@@ -536,9 +539,10 @@ class AccountBalancesTest {
 
         val worth = AccountBalances.netWorth(accounts, balances, "INR")
 
-        assertAmount("1000", worth.converted.assets)
-        assertAmount("250", worth.converted.liabilities)
+        assertAmount("750", worth.converted.assets)
+        assertAmount("0", worth.converted.liabilities)
         assertAmount("750", worth.converted.net)
+        assertAmount("250", worth.converted.overdrawn)
         assertEquals(1, worth.excluded.size)
         assertEquals("USD", worth.excluded[0].currencyCode)
         assertAmount("10", worth.excluded[0].net)
@@ -553,6 +557,94 @@ class AccountBalancesTest {
 
         assertAmount("150", worth.converted.net)
         assertTrue(worth.excluded.isEmpty())
+    }
+
+    @Test
+    fun netWorthPositiveCardBalanceIsAnAsset() {
+        val card = account(1, type = AccountType.CARD, creditLimit = "5000")
+
+        val worth = AccountBalances.netWorth(
+            accounts = listOf(card),
+            balances = mapOf(1L to BigDecimal("200")),
+            displayCurrency = "INR",
+        )
+
+        assertAmount("200", worth.converted.assets)
+        assertAmount("0", worth.converted.liabilities)
+        assertAmount("200", worth.converted.net)
+        assertFalse(worth.converted.hasOverdrawn)
+    }
+
+    @Test
+    fun netWorthTreatsForeignCardDebtAsLiability() {
+        val accounts = listOf(
+            account(1, currency = "INR"),
+            account(2, currency = "USD", type = AccountType.CARD, creditLimit = "1000"),
+        )
+        val balances = mapOf(1L to BigDecimal("500"), 2L to BigDecimal("-300"))
+
+        val worth = AccountBalances.netWorth(accounts, balances, "INR")
+
+        assertAmount("500", worth.converted.assets)
+        assertAmount("0", worth.converted.liabilities)
+        val usd = worth.excluded.single()
+        assertEquals("USD", usd.currencyCode)
+        assertAmount("0", usd.assets)
+        assertAmount("300", usd.liabilities)
+        assertAmount("-300", usd.net)
+    }
+
+    @Test
+    fun netWorthFoldsEquivalentCurrencySpellingsIntoDisplayCurrency() {
+        val accounts = listOf(
+            account(1, currency = "usd"),
+            account(2, currency = "$"),
+            account(3), // blank = app currency
+            account(4, currency = "INR"),
+        )
+        val balances = mapOf(
+            1L to BigDecimal("100"),
+            2L to BigDecimal("50"),
+            3L to BigDecimal("25"),
+            4L to BigDecimal("10"),
+        )
+
+        val worth = AccountBalances.netWorth(accounts, balances, "USD")
+
+        // "usd", "$" and blank all mean the display currency; INR is really foreign.
+        assertAmount("175", worth.converted.assets)
+        assertEquals("INR", worth.excluded.single().currencyCode)
+        assertAmount("10", worth.excluded.single().net)
+    }
+
+    @Test
+    fun netWorthKeepsGenuinelyForeignCode() {
+        val accounts = listOf(account(1, currency = "USD"), account(2, currency = "INR"))
+        val balances = mapOf(1L to BigDecimal("-12.5"), 2L to BigDecimal("1000"))
+
+        val worth = AccountBalances.netWorth(accounts, balances, "INR")
+
+        val usd = worth.excluded.single()
+        assertEquals("USD", usd.currencyCode)
+        assertAmount("-12.5", usd.net)
+        assertAmount("12.5", usd.overdrawn)
+        assertAmount("1000", worth.converted.net)
+    }
+
+    @Test
+    fun resolveCurrencyCodeNeverRelabelsForeignAmounts() {
+        assertEquals("USD", AccountBalances.resolveCurrencyCode("", "USD"))
+        assertEquals("USD", AccountBalances.resolveCurrencyCode("usd", "USD"))
+        assertEquals("USD", AccountBalances.resolveCurrencyCode("$", "USD"))
+        assertEquals("INR", AccountBalances.resolveCurrencyCode("INR", "USD"))
+        assertEquals("₹", AccountBalances.resolveCurrencyCode("₹", "USD"))
+    }
+
+    @Test
+    fun formatAmountAlwaysUsesTheGivenCurrencyCode() {
+        assertEquals("5000 USD", AccountBalances.formatAmount(BigDecimal("5000"), "USD"))
+        assertEquals("5000 INR", AccountBalances.formatAmount(BigDecimal("5000"), " INR "))
+        assertEquals("5000", AccountBalances.formatAmount(BigDecimal("5000"), " "))
     }
 
     @Test

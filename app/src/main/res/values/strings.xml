@@ -1219,4 +1219,7 @@
   <string name="analytics_period_current">Current</string>
   <string name="statement_import_save_balance">Set account balance from statement</string>
   <string name="statement_import_save_balance_desc">Saves the closing balance (%1$s) as an account checkpoint at the end of the last imported day.</string>
+  <string name="net_worth_overdrawn_warning">Negative balance: %1$s - this reduces assets, not liabilities.</string>
+  <string name="account_balance_derived">Derived from transactions</string>
+  <string name="account_set_current_balance">Set current balance</string>
 </resources>
