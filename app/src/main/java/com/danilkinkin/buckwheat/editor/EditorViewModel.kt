@@ -30,6 +30,9 @@ class EditorViewModel @Inject constructor(
     var currentComment = MutableStateFlow("")
     var rawSpentValue = MutableStateFlow("")
     var currentCategory = MutableStateFlow<String?>(null)
+    // Editor category sheet toggle: when on (default), picking a category also
+    // remembers the merchant as a locked USER rule and backfills unlocked siblings.
+    var rememberMerchant = MutableStateFlow(true)
     // Selected account for the spend being edited/created. Null means "no explicit
     // choice" and resolves to the default account (see AccountBalances); the editor
     // selector displays the default account in that case.
@@ -44,6 +47,7 @@ class EditorViewModel @Inject constructor(
         rawSpentValue.value = tryConvertStringToNumber(transaction.value.toString()).join(third = false)
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
+        rememberMerchant.value = true
 
         stage.value = EditStage.EDIT_SPENT
         mode.value = EditMode.EDIT
@@ -54,6 +58,7 @@ class EditorViewModel @Inject constructor(
         currentSpent = BigDecimal.ZERO
         currentCategory.value = null
         currentAccountId.value = null
+        rememberMerchant.value = true
 
         stage.value = EditStage.CREATING_SPENT
     }
@@ -72,6 +77,7 @@ class EditorViewModel @Inject constructor(
         rawSpentValue.value = ""
         currentCategory.value = null
         currentAccountId.value = null
+        rememberMerchant.value = true
 
         stage.value = EditStage.IDLE
         mode.value = EditMode.ADD

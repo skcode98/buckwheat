@@ -34,6 +34,7 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.BudgetScope
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -66,6 +67,8 @@ fun Wallet(
     val dateToValue = remember { mutableStateOf(finishPeriodDate) }
     val startDateToValue = remember { mutableStateOf<Date?>(startPeriodDate) }
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
+    val storedScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
+    var scopeCache by remember(storedScope) { mutableStateOf<BudgetScope>(storedScope) }
     val spends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val accountBalances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
@@ -97,6 +100,7 @@ fun Wallet(
             budgetCache != budget
                     || startDateToValue.value != startPeriodDate
                     || dateToValue.value != finishPeriodDate
+                    || scopeCache != storedScope
             )
 
     val finishDate = finishPeriodDate
@@ -353,10 +357,11 @@ fun Wallet(
                     if (targetIsEdit) {
                         BudgetConstructor(
                             forceChange = forceChange || reapplyRequested,
-                            onChange = { newBudget, startDate, finishDate ->
+                            onChange = { newBudget, startDate, finishDate, scope ->
                                 budgetCache = newBudget
                                 startDateToValue.value = startDate
                                 dateToValue.value = finishDate
+                                scopeCache = scope
                             }
                         )
                     } else {
@@ -491,12 +496,14 @@ fun Wallet(
                                             budgetCache,
                                             currentDateToValue,
                                             newStartDate,
+                                            scopeCache,
                                         )
                                     } else {
                                         spendsViewModel.setBudget(
                                             budgetCache,
                                             currentDateToValue,
                                             newStartDate,
+                                            scopeCache,
                                         )
                                         appViewModel.activateTutorial(TUTORS.OPEN_WALLET)
                                     }

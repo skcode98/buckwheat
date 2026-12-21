@@ -35,6 +35,7 @@ import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.toLocalDate
+import com.danilkinkin.buckwheat.wallet.budgetScopeLabel
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -279,6 +280,14 @@ private fun PastPeriodCard(
                                 currency = currency,
                             ),
                         ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    )
+                }
+                budgetScopeLabel(period.periodType, period.accountIds)?.let { label ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     )

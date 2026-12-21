@@ -157,7 +157,8 @@ fun Keyboard(
                         comment = first.comment.trim(),
                         category = editorViewModel.currentCategory.value,
                         accountId = editorViewModel.currentAccountId.value,
-                    )
+                    ),
+                    learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
                     if (!result.blocked) editorViewModel.resetEditingSpent()
                 }
@@ -172,7 +173,8 @@ fun Keyboard(
                         comment = record.comment,
                         category = editorViewModel.currentCategory.value,
                         accountId = editorViewModel.currentAccountId.value,
-                    )
+                    ),
+                    learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
                     if (!result.blocked) {
                         appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
@@ -913,7 +915,11 @@ fun Keyboard(
                                                      accountId = editorViewModel.currentAccountId.value
                                                  )
 
-                                             spendsViewModel.editSpent(edited, newVersionOfSpent) { result ->
+                                             spendsViewModel.editSpent(
+                                                 edited,
+                                                 newVersionOfSpent,
+                                                 learnMerchant = editorViewModel.rememberMerchant.value,
+                                             ) { result ->
                                                  if (!result.blocked) editorViewModel.resetEditingSpent()
                                              }
                                          } else {
@@ -926,7 +932,8 @@ fun Keyboard(
                                                         ?: "").trim(),
                                                     category = editorViewModel.currentCategory.value,
                                                     accountId = editorViewModel.currentAccountId.value
-                                                )
+                                                ),
+                                                learnMerchant = editorViewModel.rememberMerchant.value,
                                             ) { result ->
                                                 if (!result.blocked) {
                                                     appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)

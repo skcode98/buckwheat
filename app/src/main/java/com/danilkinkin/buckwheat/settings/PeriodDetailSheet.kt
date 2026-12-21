@@ -44,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.base.Divider
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
@@ -51,6 +52,8 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.export.buildAutoExportFileName
@@ -63,6 +66,7 @@ import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.toLocalDate
 import com.danilkinkin.buckwheat.wallet.FINISH_DATE_SELECTOR_SHEET
+import com.danilkinkin.buckwheat.wallet.budgetScopeLabel
 import java.math.BigDecimal
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -183,9 +187,26 @@ fun PeriodDetailSheet(
                         .padding(bottom = navigationBarHeight),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                 ) {
+                    // Summary/charts respect the plan's account scope; the full row list and
+                    // the exported report below keep every transaction.
+                    val periodScope = parseAccountIds(p.accountIds)
+                    val defaultAccountId = if (periodScope.isEmpty()) {
+                        null
+                    } else {
+                        AccountBalances.defaultAccountId(accounts)
+                    }
                     val summarySpends = spends.map { it.toTransaction() }
+                        .filter { isAccountInBudgetScope(it.accountId, periodScope, defaultAccountId) }
 
                     item {
+                        budgetScopeLabel(p.periodType, p.accountIds)?.let { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
                         PeriodSummaryCard(
                             summary = buildPeriodSummary(
                                 startDate = p.startDate,

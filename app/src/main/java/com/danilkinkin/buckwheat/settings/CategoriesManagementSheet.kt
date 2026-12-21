@@ -25,6 +25,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.CATEGORY_EMOJI_OPTIONS
 import com.danilkinkin.buckwheat.base.EmojiPicker
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
@@ -45,6 +46,8 @@ fun CategoriesManagementSheet(
     val merchantRules by viewModel.merchantRules.collectAsStateWithLifecycle()
     val pendingRename by viewModel.pendingRename.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
+    val learnPreview by viewModel.learnPreview.collectAsStateWithLifecycle()
+    val learnResult by viewModel.learnResult.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -164,11 +167,20 @@ fun CategoriesManagementSheet(
 
                 item {
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.categories_management_merchant_rules),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.categories_management_merchant_rules),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { viewModel.requestLearnFromHistory() }) {
+                            Text(stringResource(R.string.categories_learn_from_history))
+                        }
+                    }
                 }
                 if (merchantRules.isEmpty()) {
                     item {
@@ -204,6 +216,27 @@ fun CategoriesManagementSheet(
             request = request,
             onConfirm = { viewModel.confirmDelete() },
             onDismiss = { viewModel.cancelDelete() },
+        )
+    }
+
+    learnPreview?.let { drafts ->
+        LearnFromHistoryDialog(
+            drafts = drafts,
+            onConfirm = { viewModel.confirmLearnFromHistory() },
+            onDismiss = { viewModel.cancelLearnFromHistory() },
+        )
+    }
+
+    learnResult?.let { updated ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearLearnResult() },
+            title = { Text(stringResource(R.string.categories_learn_from_history_title)) },
+            text = { Text(stringResource(R.string.categories_learn_from_history_result, updated)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearLearnResult() }) {
+                    Text(stringResource(R.string.categories_learn_from_history_done))
+                }
+            },
         )
     }
 }
@@ -465,6 +498,39 @@ private fun MerchantRuleRow(rule: MerchantRule, onDelete: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun LearnFromHistoryDialog(
+    drafts: List<MerchantCategoryMemory.MerchantLearningDraft>,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.categories_learn_from_history_title)) },
+        text = {
+            Text(
+                if (drafts.isEmpty()) {
+                    stringResource(R.string.categories_learn_from_history_empty)
+                } else {
+                    stringResource(R.string.categories_learn_from_history_message, drafts.size)
+                }
+            )
+        },
+        confirmButton = {
+            if (drafts.isNotEmpty()) {
+                TextButton(onClick = onConfirm) {
+                    Text(stringResource(R.string.categories_learn_from_history_confirm))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @Composable

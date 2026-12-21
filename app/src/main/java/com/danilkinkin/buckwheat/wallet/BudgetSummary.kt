@@ -30,6 +30,7 @@ fun BudgetSummary(
     val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val budgetCurrency by spendsViewModel.budgetCurrency.collectAsStateWithLifecycle()
+    val budgetScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
 
     val paused = isBudgetPaused(budgetCurrency, currency.value)
     val level = if (wholeBudget > BigDecimal.ZERO) budgetLevel(spent, wholeBudget) else BudgetLevel.OK
@@ -81,6 +82,14 @@ fun BudgetSummary(
                 forecast = forecast,
                 currency = currency,
                 finishDate = finishPeriodDate ?: Date(),
+            )
+        }
+        budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         EditButton(onClick = { onEdit() })

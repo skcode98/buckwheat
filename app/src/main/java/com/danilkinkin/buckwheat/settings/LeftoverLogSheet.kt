@@ -43,7 +43,8 @@ fun LeftoverLogSheet(
     viewModel: SpendsViewModel = hiltViewModel(),
 ) {
     val dailyBudget by viewModel.dailyBudget.collectAsStateWithLifecycle()
-    val spends by viewModel.periodSpends.collectAsStateWithLifecycle()
+    // Budget-scoped: leftover is what the plan's daily allowance has left.
+    val spends by viewModel.periodBudgetSpends.collectAsStateWithLifecycle()
     val startDate by viewModel.startPeriodDate.collectAsStateWithLifecycle()
     val log = remember(dailyBudget, spends, startDate) {
         buildLeftoverLog(dailyBudget, spends, startDate)

@@ -503,7 +503,13 @@ fun History(
                 showBulkCategoryDialog = false
                 val toUpdate = selectedBulkTransactions
                 exitSelectionMode()
-                spendsViewModel.setSpentCategoryBulk(toUpdate, category)
+                spendsViewModel.setSpentCategoryBulk(toUpdate, category) { backfilled ->
+                    if (category != null) {
+                        appViewModel.showSnackbar(
+                            context.getString(R.string.history_merchant_backfilled, backfilled),
+                        )
+                    }
+                }
             }
             AlertDialog(
                 onDismissRequest = { showBulkCategoryDialog = false },

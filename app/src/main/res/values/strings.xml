@@ -366,6 +366,19 @@
   <string name="budget_paused_title">Budget paused</string>
   <string name="budget_paused_description">This budget was set in %1$s but your currency is now %2$s. Amounts are not converted automatically.</string>
   <string name="budget_reapply">Re-apply budget in %1$s</string>
+  <string name="budget_preset_daily">Day</string>
+  <string name="budget_preset_weekly">Week</string>
+  <string name="budget_preset_monthly">Month</string>
+  <string name="budget_preset_yearly">Year</string>
+  <string name="budget_preset_custom">Custom</string>
+  <string name="budget_scope_accounts">Accounts</string>
+  <string name="budget_scope_all_accounts">All accounts</string>
+  <plurals name="budget_scope_accounts_selected">
+    <item quantity="one">%1$d account</item>
+    <item quantity="other">%1$d accounts</item>
+  </plurals>
+  <string name="budget_scope_accounts_title">Budget accounts</string>
+  <string name="budget_scope_accounts_hint">Only spends from the selected accounts count towards this budget.</string>
   <string name="budget_alerts_channel_name">Budget alerts</string>
   <string name="budget_alerts_channel_description" formatted="false">Notifications when period spending reaches 80% or 100% of the budget</string>
   <string name="budget_alerts_setting_title">Warn when the budget is almost spent</string>
@@ -492,6 +505,16 @@
   <string name="categories_management_merchant_rules_empty">No merchant rules yet. Set a category on a spend and the merchant is remembered.</string>
   <string name="categories_management_merchant_rule_locked">Locked</string>
   <string name="categories_management_merchant_rule_auto">Auto</string>
+  <string name="categories_learn_from_history">Learn from history</string>
+  <string name="categories_learn_from_history_title">Learn from history</string>
+  <string name="categories_learn_from_history_message">%1$d merchants will be remembered and their unlocked spends updated.</string>
+  <string name="categories_learn_from_history_empty">Nothing to learn yet: no merchant has a consistent category in your history.</string>
+  <string name="categories_learn_from_history_confirm">Learn</string>
+  <string name="categories_learn_from_history_result">%1$d spends updated. Merchant rules are now locked to your confirmed categories.</string>
+  <string name="categories_learn_from_history_done">Done</string>
+  <string name="category_remember_merchant">Remember for %1$s</string>
+  <string name="category_remember_merchant_description">Future spends from this merchant use the picked category.</string>
+  <string name="history_merchant_backfilled">%1$d similar spends updated</string>
   <string name="category_selector_title">Select category</string>
   <string name="past_periods_title">Past Periods</string>
   <string name="past_periods_empty">No past periods yet</string>

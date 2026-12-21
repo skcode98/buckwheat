@@ -7,7 +7,19 @@ import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.accounts.AccountBalances
+import com.danilkinkin.buckwheat.data.budget.BUDGET_TYPE_EXPENSE
+import com.danilkinkin.buckwheat.data.budget.BudgetScope
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_CUSTOM
+import com.danilkinkin.buckwheat.data.budget.TRACK_TYPE_ALL
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
 import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetPeriodTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetTrackTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.normalizeAccountIds
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -124,9 +136,32 @@ class SpendsViewModel @Inject constructor(
     val budgetCurrency: StateFlow<String> = context.budgetDataStore.data
         .map { it[budgetCurrencyStoreKey].orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+    // Scope of the active plan (period preset, track/type, account filter).
+    val budgetScope: StateFlow<BudgetScope> = context.budgetDataStore.data
+        .map { prefs ->
+            BudgetScope(
+                periodType = prefs[budgetPeriodTypeStoreKey] ?: PERIOD_TYPE_CUSTOM,
+                trackType = prefs[budgetTrackTypeStoreKey] ?: TRACK_TYPE_ALL,
+                budgetType = prefs[budgetTypeStoreKey] ?: BUDGET_TYPE_EXPENSE,
+                accountIds = normalizeAccountIds(prefs[budgetAccountIdsStoreKey].orEmpty()),
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BudgetScope())
     val accounts: StateFlow<List<com.danilkinkin.buckwheat.data.entities.Account>> =
         spendsRepository.getAccounts()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // periodSpends filtered to the plan's account scope, for budget analytics. History
+    // keeps using periodSpends so scoping never hides a transaction from the user.
+    val periodBudgetSpends: StateFlow<List<Transaction>> =
+        combine(periodSpends, budgetScope, accounts) { list, scope, accountList ->
+            val scopeIds = parseAccountIds(scope.accountIds)
+            if (scopeIds.isEmpty()) {
+                list
+            } else {
+                val defaultAccountId = AccountBalances.defaultAccountId(accountList)
+                list.filter { isAccountInBudgetScope(it.accountId, scopeIds, defaultAccountId) }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val accountBalances: StateFlow<Map<Long, BigDecimal>> = spendsRepository.getAccountBalances()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val recurringTemplates: StateFlow<List<com.danilkinkin.buckwheat.data.entities.RecurringTemplate>> =
@@ -287,10 +322,15 @@ class SpendsViewModel @Inject constructor(
         requireReapplyBudget.value = false
     }
 
-    fun setBudget(newBudget: BigDecimal, newFinishDate: Date, newStartDate: Date? = null) {
+    fun setBudget(
+        newBudget: BigDecimal,
+        newFinishDate: Date,
+        newStartDate: Date? = null,
+        scope: BudgetScope = BudgetScope(),
+    ) {
         viewModelScope.launch {
             try {
-                spendsRepository.setBudget(newBudget, newFinishDate, newStartDate)
+                spendsRepository.setBudget(newBudget, newFinishDate, newStartDate, scope)
             } catch (e: Exception) {
                 return@launch
             }
@@ -302,9 +342,14 @@ class SpendsViewModel @Inject constructor(
         }
     }
 
-    fun changeBudget(newBudget: BigDecimal, newFinishDate: Date, newStartDate: Date? = null) {
+    fun changeBudget(
+        newBudget: BigDecimal,
+        newFinishDate: Date,
+        newStartDate: Date? = null,
+        scope: BudgetScope? = null,
+    ) {
         viewModelScope.launch {
-            spendsRepository.changeBudget(newBudget, newFinishDate, newStartDate)
+            spendsRepository.changeBudget(newBudget, newFinishDate, newStartDate, scope)
 
             requireSetBudget.value = false
             requireReapplyBudget.value = false
@@ -345,9 +390,13 @@ class SpendsViewModel @Inject constructor(
         ruleBlockedBy.value = null
     }
 
-    fun addSpent(transactionForAdd: Transaction, onResult: (RuleApplyResult) -> Unit = {}) {
+    fun addSpent(
+        transactionForAdd: Transaction,
+        learnMerchant: Boolean = false,
+        onResult: (RuleApplyResult) -> Unit = {},
+    ) {
         viewModelScope.launch {
-            val result = spendsRepository.addSpent(transactionForAdd)
+            val result = spendsRepository.addSpent(transactionForAdd, learnMerchant)
             result.blockedByRuleName?.let { ruleBlockedBy.value = it }
 
             if (!result.blocked) {
@@ -371,10 +420,11 @@ class SpendsViewModel @Inject constructor(
     fun editSpent(
         oldTransaction: Transaction,
         newTransaction: Transaction,
+        learnMerchant: Boolean = true,
         onResult: (RuleApplyResult) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val result = spendsRepository.editSpent(oldTransaction, newTransaction)
+            val result = spendsRepository.editSpent(oldTransaction, newTransaction, learnMerchant)
             result.blockedByRuleName?.let { ruleBlockedBy.value = it }
             onResult(result)
         }
@@ -430,9 +480,15 @@ class SpendsViewModel @Inject constructor(
         undoStack.value = undoStack.value.toMutableList().also { it.remove(action) }
     }
 
-    fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?) {
+    // onBackfilled receives how many sibling rows followed the new category, so History
+    // can report it in a snackbar.
+    fun setSpentCategoryBulk(
+        transactions: List<Transaction>,
+        category: String?,
+        onBackfilled: (Int) -> Unit = {},
+    ) {
         viewModelScope.launch {
-            spendsRepository.setSpentCategoryBulk(transactions, category)
+            onBackfilled(spendsRepository.setSpentCategoryBulk(transactions, category))
         }
     }
 

@@ -3,12 +3,16 @@ package com.danilkinkin.buckwheat.wallet
 import androidx.compose.animation.*
 import androidx.compose.animation.core.EaseInOutQuad
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +41,15 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.BudgetScope
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_CUSTOM
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_DAILY
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_MONTHLY
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_WEEKLY
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_YEARLY
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
+import com.danilkinkin.buckwheat.data.budget.presetFinishDate
+import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.util.*
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -51,7 +64,8 @@ fun BudgetConstructor(
     forceChange: Boolean = false,
     appViewModel: AppViewModel = hiltViewModel(),
     spendsViewModel: SpendsViewModel = hiltViewModel(),
-    onChange: (budget: BigDecimal, startDate: Date?, finishDate: Date?) -> Unit = { _, _, _ -> },
+    onChange: (budget: BigDecimal, startDate: Date?, finishDate: Date?, scope: BudgetScope) -> Unit =
+        { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -63,6 +77,20 @@ fun BudgetConstructor(
     val spentFromDailyBudget by spendsViewModel.spentFromDailyBudget.collectAsStateWithLifecycle()
     val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
+    val storedScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
+    val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
+
+    var periodPreset by remember(storedScope.periodType) { mutableStateOf(storedScope.periodType) }
+    var selectedAccountIds by remember(storedScope.accountIds) {
+        mutableStateOf(parseAccountIds(storedScope.accountIds))
+    }
+    var showAccountPicker by remember { mutableStateOf(false) }
+
+    fun currentScope(): BudgetScope = storedScope.copy(
+        periodType = periodPreset,
+        accountIds = selectedAccountIds.sorted().joinToString(","),
+    )
 
     var rawBudget by remember(budget) {
         if (budget.isZero()) {
@@ -159,6 +187,7 @@ fun BudgetConstructor(
                         budgetCache,
                         startDateToValue.value,
                         finishDate,
+                        currentScope(),
                     )
 
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -170,7 +199,7 @@ fun BudgetConstructor(
                 onClick = { amount ->
                     rawBudget = tryConvertStringToNumber(amount.toString()).join(third = false)
                     budgetCache = amount
-                    onChange(budgetCache, startDateToValue.value, dateToValue.value)
+                    onChange(budgetCache, startDateToValue.value, dateToValue.value, currentScope())
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
             )
@@ -185,7 +214,7 @@ fun BudgetConstructor(
                 if (it.isEmpty()) {
                     rawBudget = ""
                     budgetCache = BigDecimal.ZERO
-                    onChange(BigDecimal.ZERO, startDateToValue.value, dateToValue.value)
+                    onChange(BigDecimal.ZERO, startDateToValue.value, dateToValue.value, currentScope())
                     return@BasicTextField
                 }
 
@@ -194,7 +223,7 @@ fun BudgetConstructor(
                 rawBudget = converted.join(third = false)
                 budgetCache = converted.join().toBigDecimal()
 
-                onChange(budgetCache, startDateToValue.value, dateToValue.value)
+                onChange(budgetCache, startDateToValue.value, dateToValue.value, currentScope())
             },
             textStyle = MaterialTheme.typography.headlineLarge.copy(
                 color = MaterialTheme.colorScheme.onSurface,
@@ -251,6 +280,18 @@ fun BudgetConstructor(
             if (forceChange) focusRequester.requestFocus()
         }
 
+        BudgetPresetRow(
+            selected = periodPreset,
+            onSelect = { preset ->
+                periodPreset = preset
+                val start = startDateToValue.value?.toLocalDate() ?: LocalDate.now()
+                presetFinishDate(preset, start)?.let { finish ->
+                    dateToValue.value = finish.toDate()
+                }
+                onChange(budgetCache, startDateToValue.value, dateToValue.value, currentScope())
+            },
+        )
+
         ButtonRow(
             icon = painterResource(R.drawable.ic_calendar),
             text = if (days > 0) {
@@ -278,9 +319,39 @@ fun BudgetConstructor(
                         startDateToValue.value = startDate
                         dateToValue.value = finishDate
 
-                        onChange(budgetCache, startDateToValue.value, dateToValue.value)
+                        onChange(budgetCache, startDateToValue.value, dateToValue.value, currentScope())
                     }
                 ))
+            },
+        )
+
+        // Also shown when a restored/hidden scope is set, so it can always be cleared.
+        if ((multiAccountEnabled && accounts.size > 1) || selectedAccountIds.isNotEmpty()) {
+            ButtonRow(
+                icon = painterResource(R.drawable.ic_person),
+                text = stringResource(R.string.budget_scope_accounts),
+                endCaption = if (selectedAccountIds.isEmpty()) {
+                    stringResource(R.string.budget_scope_all_accounts)
+                } else {
+                    pluralStringResource(
+                        R.plurals.budget_scope_accounts_selected,
+                        selectedAccountIds.size,
+                        selectedAccountIds.size,
+                    )
+                },
+                onClick = { showAccountPicker = true },
+            )
+        }
+    }
+
+    if (showAccountPicker) {
+        BudgetAccountPickerDialog(
+            accounts = accounts,
+            selected = selectedAccountIds,
+            onDismiss = { showAccountPicker = false },
+            onSelectionChange = { ids ->
+                selectedAccountIds = ids
+                onChange(budgetCache, startDateToValue.value, dateToValue.value, currentScope())
             },
         )
     }
@@ -391,5 +462,91 @@ fun SuggestedBudgetChip(
             )
         }
     }
+}
+
+@Composable
+private fun BudgetPresetRow(
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val presets = listOf(
+        PERIOD_TYPE_DAILY to R.string.budget_preset_daily,
+        PERIOD_TYPE_WEEKLY to R.string.budget_preset_weekly,
+        PERIOD_TYPE_MONTHLY to R.string.budget_preset_monthly,
+        PERIOD_TYPE_YEARLY to R.string.budget_preset_yearly,
+        PERIOD_TYPE_CUSTOM to R.string.budget_preset_custom,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        presets.forEach { (preset, label) ->
+            FilterChip(
+                selected = selected == preset,
+                onClick = { onSelect(preset) },
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BudgetAccountPickerDialog(
+    accounts: List<Account>,
+    selected: Set<Long>,
+    onDismiss: () -> Unit,
+    onSelectionChange: (Set<Long>) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.budget_scope_accounts_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = stringResource(R.string.budget_scope_accounts_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.budget_scope_all_accounts)) },
+                    trailingContent = {
+                        RadioButton(
+                            selected = selected.isEmpty(),
+                            onClick = { onSelectionChange(emptySet()) },
+                        )
+                    },
+                    modifier = Modifier.clickable { onSelectionChange(emptySet()) },
+                )
+                accounts.forEach { account ->
+                    ListItem(
+                        headlineContent = { Text(account.name) },
+                        trailingContent = {
+                            Checkbox(
+                                checked = account.id in selected,
+                                onCheckedChange = { checked ->
+                                    onSelectionChange(
+                                        if (checked) selected + account.id else selected - account.id
+                                    )
+                                },
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            onSelectionChange(
+                                if (account.id in selected) selected - account.id else selected + account.id
+                            )
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.apply))
+            }
+        },
+    )
 }
 

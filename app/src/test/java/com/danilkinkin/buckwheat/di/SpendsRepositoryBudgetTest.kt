@@ -4,15 +4,23 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.BudgetScope
+import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_MONTHLY
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
 import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetPeriodTypeStoreKey
+import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.toDate
+import com.danilkinkin.buckwheat.util.toLocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 
 class SpendsRepositoryBudgetTest : SpendsRepositoryTestBase() {
 
@@ -23,12 +31,16 @@ class SpendsRepositoryBudgetTest : SpendsRepositoryTestBase() {
         context.settingsDataStore.edit { it[budgetAlertsEnabledStoreKey] = true }
     }
 
-    private fun spendOf(value: Long) = Transaction(
+    private fun spendOf(value: Long, accountId: Long? = null) = Transaction(
         type = TransactionType.SPENT,
         value = value.toBigDecimal(),
         date = currentDateUseCase.value,
         comment = "",
+        accountId = accountId,
     )
+
+    private fun finishDate(days: Long = 9) =
+        currentDateUseCase.value.toLocalDate().plusDays(days).toDate()
 
     // Check budget set correctly
     @Test
@@ -122,5 +134,88 @@ class SpendsRepositoryBudgetTest : SpendsRepositoryTestBase() {
         spendsRepository.removeSpent(spend)
 
         assertTrue(settingsRepository.getBudgetAlertNotified().isEmpty())
+    }
+
+    @Test
+    fun setBudgetPersistsTheScope() = runTest {
+        val account = spendsRepository.createAccount("A", AccountType.CASH)
+
+        spendsRepository.setBudget(
+            newBudget = 1000.toBigDecimal(),
+            newFinishDate = finishDate(),
+            scope = BudgetScope(periodType = PERIOD_TYPE_MONTHLY, accountIds = account.toString()),
+        )
+
+        val prefs = context.budgetDataStore.data.first()
+        assertEquals(PERIOD_TYPE_MONTHLY, prefs[budgetPeriodTypeStoreKey])
+        assertEquals(account.toString(), prefs[budgetAccountIdsStoreKey])
+    }
+
+    @Test
+    fun outOfScopeAccountSpendDoesNotMoveCounters() = runTest {
+        val accountA = spendsRepository.createAccount("A", AccountType.CASH)
+        val accountB = spendsRepository.createAccount("B", AccountType.CASH)
+        spendsRepository.setBudget(
+            newBudget = 1000.toBigDecimal(),
+            newFinishDate = finishDate(),
+            scope = BudgetScope(accountIds = accountA.toString()),
+        )
+
+        spendsRepository.addSpent(spendOf(100, accountB))
+        assertEquals(BigDecimal("0.00"), spendsRepository.getPeriodSpent().first())
+
+        spendsRepository.addSpent(spendOf(150, accountA))
+        assertEquals(150.toBigDecimal().setScale(2), spendsRepository.getPeriodSpent().first())
+    }
+
+    @Test
+    fun movingASpendOutOfScopeRebuildsCounters() = runTest {
+        val accountA = spendsRepository.createAccount("A", AccountType.CASH)
+        val accountB = spendsRepository.createAccount("B", AccountType.CASH)
+        spendsRepository.setBudget(
+            newBudget = 1000.toBigDecimal(),
+            newFinishDate = finishDate(),
+            scope = BudgetScope(accountIds = accountA.toString()),
+        )
+        val spend = spendOf(200, accountA)
+        spendsRepository.addSpent(spend)
+        assertEquals(200.toBigDecimal().setScale(2), spendsRepository.getPeriodSpent().first())
+
+        val moved = spend.copy(accountId = accountB).also { it.uid = spend.uid }
+        spendsRepository.editSpent(spend, moved)
+
+        assertEquals(BigDecimal("0.00"), spendsRepository.getPeriodSpent().first())
+    }
+
+    @Test
+    fun archivedPeriodTotalSpentRespectsAccountScope() = runTest {
+        val accountA = spendsRepository.createAccount("A", AccountType.CASH)
+        val accountB = spendsRepository.createAccount("B", AccountType.CASH)
+        val periodStart = currentDateUseCase.value.toLocalDate().minusDays(2).toDate()
+        spendsRepository.setBudget(
+            newBudget = 1000.toBigDecimal(),
+            newFinishDate = finishDate(),
+            newStartDate = periodStart,
+            scope = BudgetScope(accountIds = accountA.toString()),
+        )
+        // Yesterday's rows are inside the period and before the next period's start,
+        // so they are archived when the new period begins today.
+        val yesterday = currentDateUseCase.value.toLocalDate().minusDays(1).toDate()
+        spendsRepository.addSpent(
+            Transaction(TransactionType.SPENT, 100.toBigDecimal(), yesterday, "", accountId = accountA),
+        )
+        spendsRepository.addSpent(
+            Transaction(TransactionType.SPENT, 50.toBigDecimal(), yesterday, "", accountId = accountB),
+        )
+
+        spendsRepository.setBudget(
+            newBudget = 2000.toBigDecimal(),
+            newFinishDate = finishDate(),
+            scope = BudgetScope(accountIds = accountA.toString()),
+        )
+
+        val archived = budgetPeriodDao.getAllNow().first()
+        assertEquals(100.toBigDecimal(), archived.totalSpent)
+        assertEquals(accountA.toString(), archived.accountIds)
     }
 }

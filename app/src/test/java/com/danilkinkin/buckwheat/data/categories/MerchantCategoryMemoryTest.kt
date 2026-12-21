@@ -116,6 +116,54 @@ class MerchantCategoryMemoryTest {
         )
     }
 
+    // ---- one-time learn-from-history drafts ----
+
+    @Test
+    fun learningDraftsComeFromUserHistory() {
+        val history = listOf(
+            tx(day.minusDays(2), "10", "Starbucks", category = "FOOD"),
+            tx(day.minusDays(1), "12", "STARBUCKS", category = "FOOD"),
+            tx(day, "20", "Taxi Co", category = "TRANSPORT", source = CategorySource.AI),
+        )
+
+        val drafts = MerchantCategoryMemory.learningDrafts(history)
+
+        assertEquals(listOf("starbucks"), drafts.map { it.pattern })
+        assertEquals("FOOD", drafts.single().category)
+        assertEquals(2, drafts.single().sourceRows)
+        assertEquals("Starbucks", drafts.single().sampleComment)
+    }
+
+    @Test
+    fun learningDraftsSkipLockedMerchantRules() {
+        val history = listOf(tx(day, "10", "Starbucks", category = "FOOD"))
+        val locked = listOf(
+            MerchantRuleCandidate("starbucks", "OTHER", lockedByUser = true, source = MerchantRuleSource.USER),
+        )
+
+        assertTrue(MerchantCategoryMemory.learningDrafts(history, locked).isEmpty())
+    }
+
+    @Test
+    fun learningDraftsMayRefineUnlockedMerchantRules() {
+        val history = listOf(tx(day, "10", "Starbucks", category = "FOOD"))
+        val unlocked = listOf(
+            MerchantRuleCandidate("starbucks", "OTHER", lockedByUser = false, source = MerchantRuleSource.AI),
+        )
+
+        assertEquals(
+            "FOOD",
+            MerchantCategoryMemory.learningDrafts(history, unlocked).single().category,
+        )
+    }
+
+    @Test
+    fun learningDraftsIgnoreMerchantsThatNormalizeToBlank() {
+        val history = listOf(tx(day, "10", "  !! ", category = "FOOD"))
+
+        assertTrue(MerchantCategoryMemory.learningDrafts(history).isEmpty())
+    }
+
     @Test
     fun duplicateNeedsSameTypeDayAmountAndMerchant() {
         val existing = listOf(tx(day, "250.00", "Groceries Store"))

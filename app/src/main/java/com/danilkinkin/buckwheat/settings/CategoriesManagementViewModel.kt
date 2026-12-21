@@ -2,6 +2,8 @@ package com.danilkinkin.buckwheat.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
+import com.danilkinkin.buckwheat.data.categories.MerchantRuleCandidate
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.dao.CategoryKeywordRuleDao
 import com.danilkinkin.buckwheat.data.dao.MerchantRuleDao
@@ -204,6 +206,42 @@ class CategoriesManagementViewModel @Inject constructor(
 
     fun deleteMerchantRule(id: Long) {
         viewModelScope.launch { merchantRuleDao.deleteById(id) }
+    }
+
+    // One-time learn from history is draft -> confirm -> execute: the preview is pure
+    // planning, nothing is written until the user confirms.
+    private val _learnPreview =
+        MutableStateFlow<List<MerchantCategoryMemory.MerchantLearningDraft>?>(null)
+    val learnPreview: StateFlow<List<MerchantCategoryMemory.MerchantLearningDraft>?> =
+        _learnPreview.asStateFlow()
+
+    private val _learnResult = MutableStateFlow<Int?>(null)
+    val learnResult: StateFlow<Int?> = _learnResult.asStateFlow()
+
+    fun requestLearnFromHistory() {
+        viewModelScope.launch {
+            val history = spendsRepository.getHistoryForLearning()
+            val rules = merchantRuleDao.getAllNow().map {
+                MerchantRuleCandidate(it.pattern, it.category, it.lockedByUser, it.sourceType)
+            }
+            _learnPreview.value = MerchantCategoryMemory.learningDrafts(history, rules)
+        }
+    }
+
+    fun confirmLearnFromHistory() {
+        val drafts = _learnPreview.value ?: return
+        _learnPreview.value = null
+        viewModelScope.launch {
+            _learnResult.value = spendsRepository.learnMerchantsFromHistory(drafts)
+        }
+    }
+
+    fun cancelLearnFromHistory() {
+        _learnPreview.value = null
+    }
+
+    fun clearLearnResult() {
+        _learnResult.value = null
     }
 
     private fun mergeCategories(

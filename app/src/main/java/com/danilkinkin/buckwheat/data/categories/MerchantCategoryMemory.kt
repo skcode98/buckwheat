@@ -55,6 +55,41 @@ object MerchantCategoryMemory {
         MerchantRuleResolver.bestMerchantRule(normalizeMerchant(comment), rules)?.category
             ?: categoryFor(comment, learned)
 
+    // One-time "learn from history" draft: a merchant whose persisted history agrees on a
+    // category, minus merchants already owned by a locked user rule (user beats history).
+    data class MerchantLearningDraft(
+        val pattern: String,
+        val category: String,
+        val sampleComment: String,
+        val sourceRows: Int,
+    )
+
+    fun learningDrafts(
+        history: List<Transaction>,
+        rules: List<MerchantRuleCandidate> = emptyList(),
+    ): List<MerchantLearningDraft> {
+        val learned = learn(history)
+        if (learned.isEmpty()) return emptyList()
+        val rowsByPattern = history
+            .filter { it.comment.isNotBlank() }
+            .groupBy { normalizeMerchant(it.comment) }
+        return learned.entries
+            .mapNotNull { (pattern, category) ->
+                if (pattern.isBlank()) return@mapNotNull null
+                if (MerchantRuleResolver.bestMerchantRule(pattern, rules)?.lockedByUser == true) {
+                    return@mapNotNull null
+                }
+                val rows = rowsByPattern[pattern].orEmpty()
+                MerchantLearningDraft(
+                    pattern = pattern,
+                    category = category,
+                    sampleComment = rows.firstOrNull()?.comment ?: pattern,
+                    sourceRows = rows.size,
+                )
+            }
+            .sortedBy { it.pattern }
+    }
+
     // Screenshot-import duplicate: same type, same calendar day, same amount, same merchant.
     fun isDuplicate(candidate: Transaction, existing: List<Transaction>): Boolean {
         val day = candidate.date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()

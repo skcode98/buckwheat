@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.CheckedRow
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.editor.EditorViewModel
+import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryItem
@@ -41,6 +43,9 @@ fun CategorySelectorSheet(
 
     val selected by editorViewModel.currentCategory.collectAsStateWithLifecycle()
     val categories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
+    val comment by editorViewModel.currentComment.collectAsStateWithLifecycle()
+    val rememberMerchant by editorViewModel.rememberMerchant.collectAsStateWithLifecycle()
+    val merchant = remember(comment) { MerchantCategoryMemory.normalizeMerchant(comment) }
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -66,6 +71,19 @@ fun CategorySelectorSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = navigationBarHeight)
             ) {
+                // Remember-for-merchant applies to whichever category is picked next;
+                // shown before the list so the choice is visible while picking.
+                if (merchant.isNotBlank()) {
+                    CheckedRow(
+                        checked = rememberMerchant,
+                        onValueChange = { editorViewModel.rememberMerchant.value = it },
+                        text = stringResource(R.string.category_remember_merchant, merchant),
+                        description = stringResource(
+                            R.string.category_remember_merchant_description,
+                        ),
+                    )
+                    HorizontalDivider()
+                }
                 CheckedRow(
                     checked = selected == null,
                     onValueChange = {

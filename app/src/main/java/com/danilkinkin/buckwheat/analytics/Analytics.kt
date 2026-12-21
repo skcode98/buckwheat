@@ -49,6 +49,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.analytics.categoriesChart.CategoriesChartCard
 import com.danilkinkin.buckwheat.analytics.categoriesChart.SpendCategoriesCard
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -102,7 +103,8 @@ fun Analytics(
 ) {
     val periodFinished by spendsViewModel.periodFinished.collectAsStateWithLifecycle()
     val transactions by spendsViewModel.periodTransactions.collectAsStateWithLifecycle()
-    val spends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
+    // Scoped to the plan's accounts for every budget metric/chart; history keeps all rows.
+    val spends by spendsViewModel.periodBudgetSpends.collectAsStateWithLifecycle()
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
     val dailyBudget by spendsViewModel.dailyBudget.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
@@ -112,6 +114,7 @@ fun Analytics(
     val archivedTransactions by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
     val recurringTemplates by spendsViewModel.recurringTemplates.collectAsStateWithLifecycle()
     val accountBalances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
+    val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
     val reportContext = LocalContext.current
 
@@ -376,6 +379,7 @@ fun Analytics(
                                 previousPeriod = previousPeriod,
                                 elapsedDays = elapsedDays,
                                 currency = currency,
+                                defaultAccountId = AccountBalances.defaultAccountId(accounts),
                             )
                             Spacer(modifier = Modifier.height(spacing.gutter))
                             InsightsSection(

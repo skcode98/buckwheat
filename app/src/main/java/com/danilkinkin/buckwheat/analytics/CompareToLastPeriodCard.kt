@@ -21,6 +21,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -82,18 +84,22 @@ fun previousSpentAtSameElapsedDays(
     periodId: Int,
     previousStart: Date,
     elapsedDays: Int,
+    accountIds: String = "",
+    defaultAccountId: Long? = null,
 ): BigDecimal {
     val elapsed = elapsedDays.coerceAtLeast(1)
     val cutoff = previousStart
         .toLocalDate()
         .plusDays((elapsed - 1).toLong())
         .toDate()
+    val scope = parseAccountIds(accountIds)
 
     return archivedTransactions
         .filter {
             it.periodId == periodId &&
                 it.type == TransactionType.SPENT &&
-                !it.date.after(cutoff)
+                !it.date.after(cutoff) &&
+                isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
         }
         .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 }
@@ -107,15 +113,21 @@ fun previousSpentForPeriod(
     archivedTransactions: List<ArchivedTransaction>,
     previousPeriod: BudgetPeriod,
     elapsedDays: Int,
+    defaultAccountId: Long? = null,
 ): BigDecimal {
     val fromArchive = previousSpentAtSameElapsedDays(
         archivedTransactions = archivedTransactions,
         periodId = previousPeriod.id,
         previousStart = previousPeriod.startDate,
         elapsedDays = elapsedDays,
+        accountIds = previousPeriod.accountIds,
+        defaultAccountId = defaultAccountId,
     )
+    val scope = parseAccountIds(previousPeriod.accountIds)
     val hasArchivedSpends = archivedTransactions.any {
-        it.periodId == previousPeriod.id && it.type == TransactionType.SPENT
+        it.periodId == previousPeriod.id &&
+            it.type == TransactionType.SPENT &&
+            isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
     }
     return if (!hasArchivedSpends && previousPeriod.totalSpent.signum() > 0) {
         previousPeriod.totalSpent
@@ -140,16 +152,18 @@ fun CompareToLastPeriodCard(
     previousPeriod: BudgetPeriod?,
     elapsedDays: Int,
     currency: ExtendCurrency,
+    defaultAccountId: Long? = null,
 ) {
     if (previousPeriod == null) return
 
     val context = LocalContext.current
 
-    val previousSpent = remember(previousPeriod, archivedTransactions, elapsedDays) {
+    val previousSpent = remember(previousPeriod, archivedTransactions, elapsedDays, defaultAccountId) {
         previousSpentForPeriod(
             archivedTransactions = archivedTransactions,
             previousPeriod = previousPeriod,
             elapsedDays = elapsedDays,
+            defaultAccountId = defaultAccountId,
         )
     }
     val comparison = remember(currentSpent, previousSpent) {

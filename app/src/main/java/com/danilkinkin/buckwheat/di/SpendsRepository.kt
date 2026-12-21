@@ -14,6 +14,7 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
 import com.danilkinkin.buckwheat.data.RestedBudgetDistributionMethod
 import com.danilkinkin.buckwheat.data.budget.BUDGET_TYPE_EXPENSE
 import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
+import com.danilkinkin.buckwheat.data.budget.BudgetScope
 import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_CUSTOM
 import com.danilkinkin.buckwheat.data.budget.TRACK_TYPE_ALL
 import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
@@ -21,8 +22,10 @@ import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
 import com.danilkinkin.buckwheat.data.budget.budgetPeriodTypeStoreKey
 import com.danilkinkin.buckwheat.data.budget.budgetTrackTypeStoreKey
 import com.danilkinkin.buckwheat.data.budget.budgetTypeStoreKey
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
 import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
 import com.danilkinkin.buckwheat.data.budget.normalizeAccountIds
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.settings.nearestGoal
 import com.danilkinkin.buckwheat.data.normalizePeriodStart
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -208,6 +211,22 @@ class SpendsRepository @Inject constructor(
 
     suspend fun getDefaultAccountId(): Long? =
         com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accountDao.getAllNow())
+
+    // ── Budget account scope (F11 phase 2) ──────────────────────────────────────────
+    // Empty account ids = every account counts. Rows without an account (legacy data)
+    // resolve to the default account, the same rule balances use; when that is unknown
+    // they are kept rather than silently dropped from the budget.
+    private suspend fun isInBudgetScope(
+        transaction: Transaction,
+        accountIdsRaw: String?,
+        defaultAccountId: Long? = null,
+    ): Boolean {
+        val scope = parseAccountIds(accountIdsRaw)
+        if (scope.isEmpty()) return true
+        val effectiveDefault = defaultAccountId
+            ?: if (transaction.accountId == null) getDefaultAccountId() else null
+        return isAccountInBudgetScope(transaction.accountId, scope, effectiveDefault)
+    }
 
     // Pin one account as the default (new spends + null-account legacy rows resolve
     // here). Transactional in the DAO; archiving the pinned account clears the flag
@@ -448,6 +467,7 @@ class SpendsRepository @Inject constructor(
         newBudget: BigDecimal,
         newFinishDate: Date,
         newStartDate: Date? = null,
+        scope: BudgetScope = BudgetScope(),
     ) {
         val oldSpent = getSpent().firstOrNull() ?: BigDecimal.ZERO
         val hasStoredTransactions = transactionDao.getAll().first()
@@ -475,6 +495,10 @@ class SpendsRepository @Inject constructor(
             // The plan's amounts are in the currency that was active when it was set; a later
             // display-currency switch pauses it instead of silently reinterpreting the numbers.
             it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
+            it[budgetPeriodTypeStoreKey] = scope.periodType
+            it[budgetTrackTypeStoreKey] = scope.trackType
+            it[budgetTypeStoreKey] = scope.budgetType
+            it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
             it.remove(finishPeriodActualDateStoreKey)
 
             Log.d(
@@ -545,11 +569,15 @@ class SpendsRepository @Inject constructor(
 
         val oldBudget = getBudget().firstOrNull() ?: BigDecimal.ZERO
         val currencyCode = currentCurrencyCode()
-        // Scope snapshot of the plan that is being archived. No writer sets these keys yet
-        // beyond the currency pause, so the defaults keep legacy behavior.
+        // Scope snapshot of the plan that is being archived. All rows are archived (they
+        // feed lifetime account balances), but total_spent counts only in-scope accounts.
         val scopePrefs = context.budgetDataStore.data.first()
+        val scope = parseAccountIds(scopePrefs[budgetAccountIdsStoreKey])
+        val defaultAccountId = if (scope.isNotEmpty()) getDefaultAccountId() else null
 
-        val totalSpent = spends.map { it.value }.fold(BigDecimal.ZERO) { acc, v -> acc + v }
+        val totalSpent = spends
+            .filter { isAccountInBudgetScope(it.accountId, scope, defaultAccountId) }
+            .fold(BigDecimal.ZERO) { acc, v -> acc + v.value }
 
         val periodId = budgetPeriodDao.insert(
             BudgetPeriod(
@@ -599,6 +627,7 @@ class SpendsRepository @Inject constructor(
         newBudget: BigDecimal,
         newFinishDate: Date,
         newStartDate: Date? = null,
+        scope: BudgetScope? = null,
     ) {
         context.budgetDataStore.edit {
             it[budgetStoreKey] = newBudget.toString()
@@ -612,6 +641,12 @@ class SpendsRepository @Inject constructor(
                 ).time
             }
             it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
+            if (scope != null) {
+                it[budgetPeriodTypeStoreKey] = scope.periodType
+                it[budgetTrackTypeStoreKey] = scope.trackType
+                it[budgetTypeStoreKey] = scope.budgetType
+                it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
+            }
             it.remove(finishPeriodActualDateStoreKey)
 
             Log.d(
@@ -631,6 +666,10 @@ class SpendsRepository @Inject constructor(
             .forEach { marker ->
                 transactionDao.update(marker.copy(value = newBudget))
             }
+
+        // The account scope may have changed: rebuild the period counters from the rows
+        // that now fall inside it before re-deriving the daily allowance.
+        reconcileCounters()
 
         updateDailyBudget(whatBudgetForDay())
         // The amount changed: drop announced levels the counters no longer justify.
@@ -738,9 +777,12 @@ class SpendsRepository @Inject constructor(
             ?.let { value -> Date(value) } ?: return
 
         val today = getCurrentDateUseCase()
+        val scope = parseAccountIds(prefs[budgetAccountIdsStoreKey])
+        val defaultAccountId = if (scope.isNotEmpty()) getDefaultAccountId() else null
         val inPeriodSpends = transactionDao.getAllNow()
             .filter { it.type == TransactionType.SPENT }
             .filter { !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate) }
+            .filter { isAccountInBudgetScope(it.accountId, scope, defaultAccountId) }
 
         val newSpentFromDailyBudget = inPeriodSpends
             .filter { isSameDay(it.date, today) }
@@ -761,7 +803,14 @@ class SpendsRepository @Inject constructor(
     // Automation rules run before any DataStore mutation: a BLOCK must never move
     // the budget counters. The result tells the editor/capture UI why a save was
     // refused; applied rule names feed the audit list.
-    suspend fun addSpent(newTransaction: Transaction): RuleApplyResult {
+    //
+    // learnMerchant is opt-in (the editor's "Remember for merchant" toggle): a user-picked
+    // category on a new spend becomes a locked USER rule and backfills unlocked siblings.
+    // Imports/captures keep the default and never learn silently.
+    suspend fun addSpent(
+        newTransaction: Transaction,
+        learnMerchant: Boolean = false,
+    ): RuleApplyResult {
         val evaluation = RuleEngine.evaluate(db.ruleDao().getActiveNow(), RuleTx.from(newTransaction))
         if (evaluation.blocked) {
             recordRuleApplications(evaluation, transactionUid = null)
@@ -771,6 +820,16 @@ class SpendsRepository @Inject constructor(
         addSpentInternal(transaction)
         newTransaction.uid = transaction.uid
         if (transaction.uid != 0) recordRuleApplications(evaluation, transaction.uid)
+        // Only a category the user actually picked (and that no rule rewrote) teaches the
+        // merchant. The row is already saved, so this is a pure follow-up.
+        if (learnMerchant &&
+            transaction.uid != 0 &&
+            transaction.categorySource == CategorySource.USER &&
+            transaction.category == newTransaction.category &&
+            !transaction.category.isNullOrBlank()
+        ) {
+            setSpentCategory(transaction, transaction.category)
+        }
         return RuleApplyResult(appliedRuleNames = evaluation.applications.map { it.ruleName })
     }
 
@@ -792,8 +851,13 @@ class SpendsRepository @Inject constructor(
         val finishPeriodDate = prefs[finishPeriodDateStoreKey]
             ?.let { value -> Date(value) } ?: return
 
-        // If transaction is outside current period, don't update budget values
-        if (newTransaction.date.before(startPeriodDate) || newTransaction.date.after(finishPeriodDate)) {
+        // Out-of-period and out-of-scope rows never move the budget counters: the row is
+        // still saved (and still feeds category caps / auto-assignment), it just is not
+        // part of this budget plan.
+        val outOfPeriod =
+            newTransaction.date.before(startPeriodDate) || newTransaction.date.after(finishPeriodDate)
+        val outOfScope = !isInBudgetScope(newTransaction, prefs[budgetAccountIdsStoreKey])
+        if (outOfPeriod || outOfScope) {
             // Keep uid: bill_details references the expense by uid, so the row id must be known.
             newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
@@ -1105,8 +1169,14 @@ class SpendsRepository @Inject constructor(
     }
 
     // Same BLOCK contract as addSpent: rules are evaluated before anything is
-    // removed, updated or reinserted.
-    suspend fun editSpent(oldTransaction: Transaction, newTransaction: Transaction): RuleApplyResult {
+    // removed, updated or reinserted. learnMerchant (editor toggle) controls whether a
+    // user category change also persists a locked merchant rule + backfill; the row is
+    // always locked because the category itself is the user's choice.
+    suspend fun editSpent(
+        oldTransaction: Transaction,
+        newTransaction: Transaction,
+        learnMerchant: Boolean = true,
+    ): RuleApplyResult {
         val evaluation = RuleEngine.evaluate(db.ruleDao().getActiveNow(), RuleTx.from(newTransaction))
         if (evaluation.blocked) {
             recordRuleApplications(evaluation, transactionUid = oldTransaction.uid)
@@ -1132,7 +1202,7 @@ class SpendsRepository @Inject constructor(
         )
         newTransaction.uid = transaction.uid
         if (transaction.uid != 0) recordRuleApplications(evaluation, transaction.uid)
-        if (userChangedCategory) learnFromUserCategory(transaction, transaction.category)
+        if (userChangedCategory && learnMerchant) learnFromUserCategory(transaction, transaction.category)
         return RuleApplyResult(appliedRuleNames = evaluation.applications.map { it.ruleName })
     }
 
@@ -1144,10 +1214,13 @@ class SpendsRepository @Inject constructor(
         val finishPeriodDate = prefs[finishPeriodDateStoreKey]
             ?.let { value -> Date(value) } ?: return
 
-        // If both transactions are outside current period, just update DB
+        // If both transactions are outside the current period or budget account scope,
+        // just update the DB: no budget counters are involved.
         val oldOutside = oldTransaction.date.before(startPeriodDate) || oldTransaction.date.after(finishPeriodDate)
         val newOutside = newTransaction.date.before(startPeriodDate) || newTransaction.date.after(finishPeriodDate)
-        if (oldOutside && newOutside) {
+        val oldInScope = isInBudgetScope(oldTransaction, prefs[budgetAccountIdsStoreKey])
+        val newInScope = isInBudgetScope(newTransaction, prefs[budgetAccountIdsStoreKey])
+        if ((oldOutside || !oldInScope) && (newOutside || !newInScope)) {
             val bill = billDetailDao.getByParentNow(oldTransaction.uid)
             db.withTransaction {
                 transactionDao.deleteByIdHard(oldTransaction.uid)
@@ -1166,7 +1239,8 @@ class SpendsRepository @Inject constructor(
                 && isSameDay(lastChangeDailyBudgetDate, getCurrentDateUseCase())
         val oldIsToday = isSameDay(oldTransaction.date, getCurrentDateUseCase())
         val newIsToday = isSameDay(newTransaction.date, getCurrentDateUseCase())
-        val bothToday = (oldIsToday || !foldRanToday) && (newIsToday || !foldRanToday) && oldIsToday && newIsToday
+        val bothToday = oldInScope && newInScope &&
+            (oldIsToday || !foldRanToday) && (newIsToday || !foldRanToday) && oldIsToday && newIsToday
 
         var newSpentFromDailyBudget: BigDecimal? = null
         var newDailyBudget: BigDecimal? = null
@@ -1336,6 +1410,32 @@ class SpendsRepository @Inject constructor(
         return backfillMerchant(MerchantCategoryMemory.normalizeMerchant(comment), target)
     }
 
+    // Full persisted history (current + archived) for the one-time learn preview; the
+    // planning itself is pure (MerchantCategoryMemory.learningDrafts).
+    suspend fun getHistoryForLearning(): List<Transaction> =
+        transactionDao.getAllNow() + budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() }
+
+    // Applies a user-confirmed learn-from-history draft: locked USER rules plus backfill
+    // of unlocked siblings. A locked rule already on the merchant is never overwritten
+    // (user beats history). Returns how many rows were backfilled.
+    suspend fun learnMerchantsFromHistory(
+        drafts: List<MerchantCategoryMemory.MerchantLearningDraft>,
+    ): Int {
+        var updated = 0
+        drafts.forEach { draft ->
+            val existing = db.merchantRuleDao().getByPattern(draft.pattern)
+            if (existing?.lockedByUser == true) return@forEach
+            learnMerchantRule(
+                draft.sampleComment,
+                draft.category,
+                lockedByUser = true,
+                source = MerchantRuleSource.USER,
+            )
+            updated += backfillMerchant(draft.pattern, draft.category)
+        }
+        return updated
+    }
+
     // User explicitly picked a category for one row: lock it, persist the merchant rule
     // and backfill other unlocked rows of the same merchant.
     suspend fun setSpentCategory(transaction: Transaction, category: String?): Int {
@@ -1361,8 +1461,12 @@ class SpendsRepository @Inject constructor(
             ?.let { value -> Date(value) } ?: return null
         val now = getCurrentDateUseCase()
 
-        // If transaction is outside current period, just tombstone it (no counters moved).
-        if (transactionForRemove.date.before(startPeriodDate) || transactionForRemove.date.after(finishPeriodDate)) {
+        // Outside the current period or budget account scope: just tombstone it
+        // (no counters moved).
+        val outOfPeriod =
+            transactionForRemove.date.before(startPeriodDate) || transactionForRemove.date.after(finishPeriodDate)
+        val outOfScope = !isInBudgetScope(transactionForRemove, prefs[budgetAccountIdsStoreKey])
+        if (outOfPeriod || outOfScope) {
             val marked = transactionDao.markDeletedById(transactionForRemove.uid, now.time)
             if (marked == 0) {
                 Log.w("SpendsRepository", "removeSpent: transaction not found (uid=${transactionForRemove.uid})")
@@ -1500,11 +1604,16 @@ class SpendsRepository @Inject constructor(
         val inPeriod = transactions.filter {
             !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate)
         }
-        val todayGroup = inPeriod.filter { isSameDay(it.date, today) || !foldRanToday }
-        val previousGroup = inPeriod.filter { !(isSameDay(it.date, today) || !foldRanToday) }
+        // Only in-scope accounts move the counters; every row is still tombstoned below.
+        val scope = parseAccountIds(prefs[budgetAccountIdsStoreKey])
+        val defaultAccountId = if (scope.isNotEmpty()) getDefaultAccountId() else null
+        val counted = inPeriod.filter { isAccountInBudgetScope(it.accountId, scope, defaultAccountId) }
+        val todayGroup = counted.filter { isSameDay(it.date, today) || !foldRanToday }
+        val previousGroup = counted.filter { !(isSameDay(it.date, today) || !foldRanToday) }
 
-        // One snapshot for the whole batch; null when no counters move (all out of period).
-        val counterSnapshot = if (inPeriod.isEmpty()) {
+        // One snapshot for the whole batch; null when no counters move (all out of period
+        // or out of scope).
+        val counterSnapshot = if (counted.isEmpty()) {
             null
         } else {
             BudgetCounterSnapshot(
