@@ -94,18 +94,6 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
-        name = DEFAULT_RECALC_BUDGET_CHOOSER,
-    ) { state ->
-        DefaultRecalcBudgetChooser(
-            onClose = {
-                coroutineScope.launch {
-                    state.hide()
-                }
-            }
-        )
-    }
-
-    BottomSheetWrapper(
         name = CURRENCY_EDITOR,
     ) { state ->
         CurrencyEditor(
@@ -146,6 +134,21 @@ fun BottomSheets(
                 coroutineScope.launch { state.callback(emptyMap()) }
             },
             activityResultRegistryOwner = activityResultRegistryOwner,
+        )
+    }
+
+    // Composed after SETTINGS_SHEET on purpose: ModalBottomSheetLayout is an inline
+    // layout, so later siblings draw above earlier ones. Opening the Rest chooser from
+    // inside Settings must stack it over the settings sheet, not behind it.
+    BottomSheetWrapper(
+        name = DEFAULT_RECALC_BUDGET_CHOOSER,
+    ) { state ->
+        DefaultRecalcBudgetChooser(
+            onClose = {
+                coroutineScope.launch {
+                    state.hide()
+                }
+            }
         )
     }
 

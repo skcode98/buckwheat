@@ -192,7 +192,7 @@ fun Analytics(
     val navigationBarHeight =
         LocalWindowInsets.current.calculateBottomPadding().coerceAtLeast(16.dp)
 
-    Surface(Modifier.height(IntrinsicSize.Min)) {
+    Surface(Modifier.fillMaxSize()) {
         Column {
             if (!periodFinished) {
                 MiddlePeriodAnalyticsHeader(

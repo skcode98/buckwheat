@@ -88,7 +88,7 @@ fun SpendDigestSetting() {
                     angle = 0.3F,
                 )
             )
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 TextRow(
                     icon = painterResource(R.drawable.ic_autorenew),
                     iconTint = iconTint,
