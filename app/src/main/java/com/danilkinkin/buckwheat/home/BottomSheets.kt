@@ -7,6 +7,7 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.base.BottomSheetWrapper
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -77,6 +78,10 @@ fun BottomSheets(
     val requireReapplyBudget by spendsViewModel.requireReapplyBudget.collectAsStateWithLifecycle()
     val periodFinished by spendsViewModel.periodFinished.collectAsStateWithLifecycle()
 
+    // Wrapper order below is not navigation-significant. Every sheet is a sibling
+    // of the same Box, and BottomSheetWrapper derives its z-order and its Back
+    // priority from the open sheet stack (AppViewModel.sheetStates), so a sheet
+    // opened from another one always renders above it.
     BottomSheetWrapper(
         name = WALLET_SHEET,
         cancelable = !requireSetBudget && !periodFinished,
@@ -512,7 +517,12 @@ fun BottomSheets(
         )
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            // Keep celebration particles above the sheet stack.
+            .zIndex(Float.MAX_VALUE)
+    ) {
         Confetti(
             modifier = Modifier.fillMaxSize(),
             controller = appViewModel.confettiController,

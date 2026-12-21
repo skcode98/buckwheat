@@ -58,6 +58,7 @@ import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.wallet.CURRENCY_EDITOR
 import com.danilkinkin.buckwheat.wallet.rememberImportCSV
 import kotlinx.coroutines.launch
 
@@ -163,24 +164,13 @@ fun Settings(
                     }
                 }
 
-                if (visible(
-                        stringResource(R.string.settings_section_appearance),
-                        stringResource(R.string.appearance_summary),
-                        stringResource(R.string.appearance_spacing),
-                        stringResource(R.string.theme_label),
-                        stringResource(R.string.appearance_accent),
-                        stringResource(R.string.appearance_font),
-                        stringResource(R.string.appearance_text_size),
-                    )
-                ) ThemeSwitcher(appViewModel)
-                if (visible(stringResource(R.string.search_history_title))) {
-                    OpenRow(R.drawable.ic_search, R.string.search_history_title, SEARCH_HISTORY_SHEET)
-                }
-
                 Group(R.string.settings_preferences, R.string.settings_preferences_desc, R.drawable.ic_settings) { showAll ->
                     if (showAll || visible(stringResource(R.string.locale_label))) LangSwitcher()
                     if (showAll || visible(stringResource(R.string.round_values_title))) RoundValuesSetting()
                     if (showAll || visible(stringResource(R.string.app_lock_title))) AppLockSetting(viewModel = appLockViewModel)
+                    if (showAll || visible(stringResource(R.string.search_history_title))) {
+                        OpenRow(R.drawable.ic_search, R.string.search_history_title, SEARCH_HISTORY_SHEET)
+                    }
                 }
 
                 Group(R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet) { showAll ->
@@ -189,6 +179,18 @@ fun Settings(
                         OpenRow(R.drawable.ic_directions, R.string.rest_label, DEFAULT_RECALC_BUDGET_CHOOSER)
                         OpenRow(R.drawable.ic_calendar, R.string.leftover_log_title, LEFTOVER_LOG_SHEET)
                     }
+                    if (showAll || visible(stringResource(R.string.category_caps_title))) {
+                        OpenRow(R.drawable.ic_money, R.string.category_caps_title, CATEGORY_CAPS_SHEET)
+                    }
+                    if (showAll || visible(stringResource(R.string.goals_title))) {
+                        OpenRow(R.drawable.ic_balance_wallet, R.string.goals_title, GOALS_SHEET)
+                    }
+                    if (showAll || visible(stringResource(R.string.recurring_payments_title))) {
+                        OpenRow(R.drawable.ic_autorenew, R.string.recurring_payments_title, RECURRING_PAYMENTS_SHEET)
+                    }
+                }
+
+                Group(R.string.settings_section_accounts, R.string.settings_accounts_desc, R.drawable.ic_currency) { showAll ->
                     if (showAll || visible(stringResource(R.string.multi_account_title), stringResource(R.string.accounts_title))) {
                         TextRow(
                             icon = painterResource(R.drawable.ic_currency),
@@ -207,35 +209,8 @@ fun Settings(
                     if (multiAccountEnabled && (showAll || visible(stringResource(R.string.accounts_title)))) {
                         OpenRow(R.drawable.ic_currency, R.string.accounts_title, ACCOUNTS_SHEET)
                     }
-                    if (showAll || visible(stringResource(R.string.category_caps_title))) {
-                        OpenRow(R.drawable.ic_money, R.string.category_caps_title, CATEGORY_CAPS_SHEET)
-                    }
-                    if (showAll || visible(stringResource(R.string.goals_title))) {
-                        OpenRow(R.drawable.ic_balance_wallet, R.string.goals_title, GOALS_SHEET)
-                    }
-                }
-
-                Group(R.string.settings_section_tracking, R.string.settings_tracking_desc, R.drawable.ic_notifications) { showAll ->
-                    if (showAll || visible(stringResource(R.string.notifications_title))) {
-                        OpenRow(R.drawable.ic_notifications, R.string.notifications_title, NOTIFICATIONS_SHEET)
-                    }
-                    if (showAll || visible(stringResource(R.string.voice_widget_design_title))) VoiceWidgetDesignSetting(appViewModel = appViewModel)
-                    if (showAll || visible(stringResource(R.string.bubble_setting_title))) BubbleOverlaySetting()
-                    if (showAll || visible(stringResource(R.string.category_widget_design_title))) CategoryWidgetDesignSetting(appViewModel = appViewModel)
-                    if (showAll || visible(stringResource(R.string.home_widgets_label))) {
-                        TryWidget(onTried = { onTriedWidget() })
-                    }
-                    if (showAll || visible(stringResource(R.string.tags_management_title))) {
-                        OpenRow(R.drawable.ic_label, R.string.tags_management_title, TAGS_MANAGEMENT_SHEET)
-                    }
-                    if (showAll || visible(stringResource(R.string.categories_management_title))) {
-                        OpenRow(R.drawable.ic_label, R.string.categories_management_title, CATEGORIES_MANAGEMENT_SHEET)
-                    }
-                    if (showAll || visible(stringResource(R.string.rules_title))) {
-                        OpenRow(R.drawable.ic_autorenew, R.string.rules_title, RULES_MANAGEMENT_SHEET)
-                    }
-                    if (showAll || visible(stringResource(R.string.recurring_payments_title))) {
-                        OpenRow(R.drawable.ic_autorenew, R.string.recurring_payments_title, RECURRING_PAYMENTS_SHEET)
+                    if (showAll || visible(stringResource(R.string.in_currency_label))) {
+                        OpenRow(R.drawable.ic_currency, R.string.in_currency_label, CURRENCY_EDITOR)
                     }
                 }
 
@@ -272,6 +247,9 @@ fun Settings(
                             },
                         )
                     }
+                    if (showAll || visible(stringResource(R.string.notifications_title))) {
+                        OpenRow(R.drawable.ic_notifications, R.string.notifications_title, NOTIFICATIONS_SHEET)
+                    }
                 }
 
                 Group(R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment) { showAll ->
@@ -284,6 +262,7 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.voice_ai_title))) {
                         OpenRow(R.drawable.ic_mic, R.string.voice_ai_title, VOICE_AI_SETTINGS_SHEET)
                     }
+                    if (showAll || visible(stringResource(R.string.bubble_setting_title))) BubbleOverlaySetting()
                     if (showAll || visible(stringResource(R.string.ai_insight_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.ai_insight_title, AI_INSIGHT_SHEET)
                     }
@@ -308,6 +287,36 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.backup_data), stringResource(R.string.restore_backup))) {
                         BackupRestoreSetting(activityResultRegistryOwner = activityResultRegistryOwner)
                     }
+                    if (showAll || visible(stringResource(R.string.tags_management_title))) {
+                        OpenRow(R.drawable.ic_label, R.string.tags_management_title, TAGS_MANAGEMENT_SHEET)
+                    }
+                    if (showAll || visible(stringResource(R.string.categories_management_title))) {
+                        OpenRow(R.drawable.ic_label, R.string.categories_management_title, CATEGORIES_MANAGEMENT_SHEET)
+                    }
+                    if (showAll || visible(stringResource(R.string.rules_title))) {
+                        OpenRow(R.drawable.ic_autorenew, R.string.rules_title, RULES_MANAGEMENT_SHEET)
+                    }
+                }
+
+                Group(R.string.settings_section_appearance, R.string.settings_appearance_desc, R.drawable.ic_dark_mode) { showAll ->
+                    if (showAll || visible(
+                            stringResource(R.string.settings_section_appearance),
+                            stringResource(R.string.appearance_summary),
+                            stringResource(R.string.appearance_spacing),
+                            stringResource(R.string.theme_label),
+                            stringResource(R.string.appearance_accent),
+                            stringResource(R.string.appearance_font),
+                            stringResource(R.string.appearance_text_size),
+                        )
+                    ) ThemeSwitcher(appViewModel)
+                    if (showAll || visible(stringResource(R.string.voice_widget_design_title))) VoiceWidgetDesignSetting(appViewModel = appViewModel)
+                    if (showAll || visible(stringResource(R.string.category_widget_design_title))) CategoryWidgetDesignSetting(appViewModel = appViewModel)
+                    if (showAll || visible(stringResource(R.string.home_widgets_label))) {
+                        TryWidget(onTried = { onTriedWidget() })
+                    }
+                }
+
+                Group(R.string.settings_section_about, R.string.settings_about_desc, R.drawable.ic_info) { showAll ->
                     if (showAll || visible(stringResource(R.string.version))) {
                         TextRow(text = stringResource(R.string.version, BuildConfig.VERSION_NAME))
                     }

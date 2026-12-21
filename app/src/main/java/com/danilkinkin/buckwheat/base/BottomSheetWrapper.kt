@@ -15,9 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +33,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -56,6 +60,18 @@ fun BottomSheetWrapper(
     content: @Composable (state: ModalBottomSheetState) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+
+    // Sheets are siblings of one Box, so sibling order decides what is drawn on
+    // top and what receives pointer input first. Declare nothing about that order
+    // at the call site: the open stack in AppViewModel.sheetStates is the single
+    // source of truth (see SheetStack.kt). Later entries sit above earlier ones,
+    // and only the last entry may consume system Back.
+    val openSheets by appViewModel.sheetStates.collectAsState()
+    var lastStackIndex by remember { mutableIntStateOf(0) }
+    val stackPosition = sheetStackPosition(openSheets.keys, name, lastStackIndex)
+    SideEffect {
+        if (name in openSheets) lastStackIndex = stackPosition.depth
+    }
 
     LaunchedEffect(Unit) {
         appViewModel.sheetStates.collect { sheets ->
@@ -129,6 +145,7 @@ fun BottomSheetWrapper(
     }
 
     ModalBottomSheetLayout(
+        modifier = Modifier.zIndex(stackPosition.depth.toFloat()),
         cancelable = cancelable,
         sheetBackgroundColor = MaterialTheme.colorScheme.surface,
         sheetState = state,
@@ -186,14 +203,16 @@ fun BottomSheetWrapper(
         }
     ) {}
 
-    PredictiveBackHandler(state.isVisible) { progress ->
+    PredictiveBackHandler(state.isVisible && stackPosition.isTopmost) { progress ->
         try {
             progress.collect { backEvent ->
                 predictiveBackProgress = backEvent.progress
             }
 
+            // Hide first: the wrapper stays in the stack (and keeps its depth)
+            // until the exit animation ends, then removes itself when hidden.
             coroutineScope.launch {
-                appViewModel.closeSheet(name = name)
+                state.hide()
             }
         } catch (e: CancellationException) {
             predictiveBackProgress = 0f

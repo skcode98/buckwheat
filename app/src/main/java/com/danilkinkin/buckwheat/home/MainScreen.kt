@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.LocalWindowSize
@@ -380,6 +381,8 @@ fun BoxScope.SnackbarHost(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
+            // Above the bottom sheet stack (sheets use their stack depth as zIndex).
+            .zIndex(Float.MAX_VALUE)
             .navigationBarsPadding(),
     ) {
         SwipeableSnackbarHost(hostState = remember { appViewModel.snackbarHostState })

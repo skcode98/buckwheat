@@ -37,6 +37,12 @@ data class PathState (
     val callback: (result: Map<String, Any?>) -> Unit = {},
 )
 
+// Re-opening an already open sheet moves it to the end of the stack. Sheets are
+// drawn and handle Back by stack position, so a sheet must never stay buried
+// under one that was opened from it (e.g. Chat -> Local AI -> Chat).
+internal fun Map<String, PathState>.withSheetOnTop(state: PathState): Map<String, PathState> =
+    (this - state.name) + (state.name to state)
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
@@ -117,7 +123,7 @@ class AppViewModel @Inject constructor(
     }
 
     fun openSheet(state: PathState) {
-        sheetStates.value = sheetStates.value.plus(Pair(state.name, state))
+        sheetStates.value = sheetStates.value.withSheetOnTop(state)
     }
 
     fun closeSheet(name: String) {
