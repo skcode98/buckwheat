@@ -69,6 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -279,7 +280,7 @@ fun GoalsSheet(
     }
 
     if (showAllocateDialog != null) {
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = {
                 showAllocateDialog = null
                 allocateAmount = ""
@@ -436,7 +437,7 @@ fun GoalsSheet(
     }
 
     if (editingGoalId != null) {
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = {
                 editingGoalId = null
                 editNameText = ""

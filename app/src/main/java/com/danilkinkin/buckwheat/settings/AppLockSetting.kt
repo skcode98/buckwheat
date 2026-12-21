@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.util.APP_LOCK_PIN_MAX_LENGTH
@@ -396,7 +397,7 @@ private fun PinSetupDialog(
         error = null
     }
 
-    AlertDialog(
+    ImeAwareAlertDialog(
         onDismissRequest = onCancel,
         title = {
             Text(
@@ -487,7 +488,7 @@ private fun PinChangeDialog(
         error = null
     }
 
-    AlertDialog(
+    ImeAwareAlertDialog(
         onDismissRequest = onCancel,
         title = {
             Text(

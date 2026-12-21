@@ -159,7 +159,10 @@ fun CustomCurrencyEditor(
 ) {
     Dialog(
         onDismissRequest = { onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        )
     ) {
         OverrideLocalize {
             RenderAdaptivePane {

@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.ui.featureCardShape
 
@@ -49,7 +50,7 @@ internal fun ProfileSummary(name: String, onSave: (String) -> Unit) {
         }
     }
     if (draft != null) {
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = { draft = null },
             title = { Text(stringResource(R.string.settings_profile_title)) },
             text = {

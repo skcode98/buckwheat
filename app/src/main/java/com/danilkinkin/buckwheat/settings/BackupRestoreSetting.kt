@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.backup.BackupCrypto
 import com.danilkinkin.buckwheat.backup.BackupMode
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
@@ -131,7 +131,7 @@ fun BackupRestoreSetting(
     )
 
     if (showExportPasswordDialog) {
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = {
                 showExportPasswordDialog = false
                 exportPassword = ""

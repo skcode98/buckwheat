@@ -48,6 +48,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.entities.RuleApplication
@@ -399,7 +400,7 @@ private fun RuleEditorDialog(
     var conditions by remember(initial) { mutableStateOf(initial.conditions) }
     var actions by remember(initial) { mutableStateOf(initial.actions) }
 
-    AlertDialog(
+    ImeAwareAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

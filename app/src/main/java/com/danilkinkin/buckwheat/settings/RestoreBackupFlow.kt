@@ -51,6 +51,7 @@ import com.danilkinkin.buckwheat.backup.BackupTable
 import com.danilkinkin.buckwheat.backup.RestoreFailureReason
 import com.danilkinkin.buckwheat.backup.RestoreMode
 import com.danilkinkin.buckwheat.backup.RestoreResult
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.errorForReport
 import kotlinx.coroutines.Dispatchers
@@ -202,7 +203,7 @@ fun restoreBackupFlow(
     }
 
     if (showPasswordDialog) {
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = {
                 showPasswordDialog = false
                 pendingEncryptedBytes = null

@@ -17,6 +17,7 @@ import com.danilkinkin.buckwheat.ai.AiBackendConfig
 import com.danilkinkin.buckwheat.ai.receiptEndpoint
 import com.danilkinkin.buckwheat.ai.receiptModel
 import com.danilkinkin.buckwheat.ai.sendReceiptPreview
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import kotlinx.coroutines.launch
 import java.net.URI
 
@@ -57,7 +58,7 @@ internal fun ReceiptVisionDialog(
     val endpoint = config
     val selected = model
     val review = result
-    AlertDialog(
+    ImeAwareAlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text(stringResource(if (review == null) R.string.vision_title else R.string.vision_review)) },
         text = {

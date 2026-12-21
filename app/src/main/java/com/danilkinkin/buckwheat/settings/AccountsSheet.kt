@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +52,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.base.EmptyState
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -161,7 +161,6 @@ fun AccountsSheet(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .imePadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
                 if (accounts.isEmpty() && !showForm) {
@@ -874,7 +873,7 @@ fun AccountsSheet(
     }
 
     reconcileTarget?.let { account ->
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = { reconcileTarget = null },
             title = { Text(stringResource(R.string.account_reconcile)) },
             text = {

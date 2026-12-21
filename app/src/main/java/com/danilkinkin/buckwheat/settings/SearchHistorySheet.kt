@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.compose.foundation.layout.*
@@ -131,7 +132,7 @@ internal fun HistoryAmountFilter(
 
     var lower by rememberSaveable { mutableStateOf(min) }
     var upper by rememberSaveable { mutableStateOf(max) }
-    AlertDialog(
+    ImeAwareAlertDialog(
         onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.history_amount_filter)) },
         text = {

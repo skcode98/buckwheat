@@ -64,6 +64,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -422,7 +423,7 @@ fun RecurringPaymentsSheet(
     }
 
     editingTemplate?.let { template ->
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = { editingTemplate = null },
             title = { Text(stringResource(R.string.history_actions_edit)) },
             text = {

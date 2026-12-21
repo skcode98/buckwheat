@@ -244,10 +244,17 @@ fun ModalBottomSheetLayout(
                 Box(
                     modifier = Modifier
                         .onGloballyPositioned {
+                            // Measured after the IME padding below, so the swipe anchors
+                            // already account for the keyboard.
                             sheetHeightState.value = it.size.height.toFloat()
                         }
                 ) {
-                    sheetContent()
+                    // One shared IME inset for every sheet: the content viewport ends above
+                    // the keyboard while the sheet itself keeps the window height, so tall
+                    // sheets do not resize and short ones slide up instead of hiding behind it.
+                    Box(Modifier.imePadding()) {
+                        sheetContent()
+                    }
                 }
             }
         }

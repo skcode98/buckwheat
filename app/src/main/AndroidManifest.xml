@@ -179,7 +179,8 @@
         <activity
             android:name=".widget.voice.VoiceWidgetConfigureActivity"
             android:exported="true"
-            android:theme="@style/Theme.Buckwheat">
+            android:theme="@style/Theme.Buckwheat"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -188,7 +189,8 @@
         <activity
             android:name=".widget.category.CategoryWidgetConfigureActivity"
             android:exported="true"
-            android:theme="@style/Theme.Buckwheat">
+            android:theme="@style/Theme.Buckwheat"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>

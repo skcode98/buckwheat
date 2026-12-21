@@ -105,6 +105,7 @@ import com.danilkinkin.buckwheat.agent.chart.ChartSpecView
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.base.ClickableText
 import com.danilkinkin.buckwheat.base.EmptyState
+import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -614,7 +615,7 @@ fun AgentChatSheet(
     }
 
     renameTarget?.let { target ->
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(stringResource(R.string.local_ai_menu_rename)) },
             text = {
@@ -648,7 +649,7 @@ fun AgentChatSheet(
     // will delete the following messages.
     editTarget?.let { target ->
         val hasFollowing = messages.lastOrNull()?.id != target.id
-        AlertDialog(
+        ImeAwareAlertDialog(
             onDismissRequest = { editTarget = null },
             title = { Text(stringResource(R.string.local_ai_edit_message)) },
             text = {
