@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.agent.settings
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.agent.AgentEvent
@@ -174,6 +175,15 @@ class ChatViewModel @Inject constructor(
     private val unavailableState = MutableStateFlow<UnavailableReason?>(null)
     val unavailable: StateFlow<UnavailableReason?> = unavailableState
 
+    // FR-4: kept separately from the consumed snackbar so the chat can keep
+    // showing a Retry action for retryable failures until the next turn starts.
+    private val retryReasonState = MutableStateFlow<UnavailableReason?>(null)
+    val retryReason: StateFlow<UnavailableReason?> = retryReasonState
+
+    // FR-3: estimate only, recomputed from the in-memory messages/stream.
+    private val tokenEstimateState = MutableStateFlow(ChatTokenEstimate())
+    val tokenEstimate: StateFlow<ChatTokenEstimate> = tokenEstimateState
+
     fun consumeUnavailable() {
         unavailableState.value = null
     }
@@ -198,6 +208,15 @@ class ChatViewModel @Inject constructor(
                 if (id != null) refreshArtifacts(id)
             }
         }
+        viewModelScope.launch {
+            combine(
+                messages,
+                streamingState,
+                settingsRepository.isLocalAiBigContext(),
+            ) { list, streaming, bigContext ->
+                ChatTokenEstimator.estimate(list, streaming.text, bigContext)
+            }.collect { tokenEstimateState.value = it }
+        }
     }
 
     fun setRoleFilter(filter: String) {
@@ -205,10 +224,13 @@ class ChatViewModel @Inject constructor(
     }
 
     fun selectConversation(id: Long) {
+        // A retry banner belongs to the conversation that failed, not the new one.
+        retryReasonState.value = null
         selectedId.value = id
     }
 
     fun createConversation() {
+        retryReasonState.value = null
         viewModelScope.launch {
             // Reuse the currently open empty chat instead of stacking duplicates.
             val currentId = selectedId.value
@@ -242,6 +264,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun deleteConversation(id: Long) {
+        if (selectedId.value == id) retryReasonState.value = null
         if (pendingDraftState.value?.conversationId == id) {
             pendingDraftState.value = null
             draftErrorState.value = null
@@ -289,136 +312,98 @@ class ChatViewModel @Inject constructor(
 
     fun send(rawText: String) {
         val text = rawText.trim()
-        if (text.isEmpty() || generatingState.value || generationJob?.isActive == true) return
+        if (text.isEmpty()) return
+        launchTurn(TurnRequest.New(text))
+    }
+
+    // FR-1: re-runs the last user question and replaces its answer. No second user bubble.
+    fun regenerate() = launchTurn(TurnRequest.Regenerate)
+
+    // FR-2: edits a user message, deletes everything that followed it, asks again.
+    fun editAndResend(messageId: Long, rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+        launchTurn(TurnRequest.Edit(messageId, text))
+    }
+
+    // FR-4: only offered by the UI for retryable UnavailableReasons.
+    fun retryLast() {
+        if (retryReasonState.value == null) return
+        launchTurn(TurnRequest.Retry)
+    }
+
+    private sealed interface TurnRequest {
+        data class New(val text: String) : TurnRequest
+        data object Regenerate : TurnRequest
+        data class Edit(val messageId: Long, val text: String) : TurnRequest
+        data object Retry : TurnRequest
+    }
+
+    private fun launchTurn(request: TurnRequest) {
+        if (generatingState.value || generationJob?.isActive == true) return
         // Claim the generation slot synchronously, before any suspension point, so a
         // fast double-tap cannot launch a second job and overwrite generationJob.
         generatingState.value = true
+        retryReasonState.value = null
 
         generationJob = viewModelScope.launch {
             var conversationId: Long? = null
             var lastDelta = ""
+            var question = ""
             try {
-                val existingId = selectedId.value
-                val id = existingId ?: conversationDao.insert(
-                    AgentConversation(title = text.take(MAX_TITLE_CHARS))
-                ).also { selectedId.value = it }
-                conversationId = id
+                when (request) {
+                    is TurnRequest.New -> {
+                        question = request.text
+                        val existingId = selectedId.value
+                        val id = existingId ?: conversationDao.insert(
+                            AgentConversation(title = question.take(MAX_TITLE_CHARS))
+                        ).also { selectedId.value = it }
+                        conversationId = id
 
-                val history = messageDao.getForConversation(id)
-                val isFirstMessage = history.isEmpty()
+                        val history = messageDao.getForConversation(id)
+                        val isFirstMessage = history.isEmpty()
 
-                messageDao.insert(
-                    AgentMessage(
-                        conversationId = id,
-                        role = AgentMessageRole.USER,
-                        content = text,
-                        status = AgentMessageStatus.DONE,
-                    )
-                )
-                conversationDao.touch(id, Date())
-                if (isFirstMessage) {
-                    conversationDao.rename(id, text.take(MAX_TITLE_CHARS), Date())
-                }
-
-                val draft = IntentRouter.parseAddTransaction(text.lowercase())
-                if (draft != null) {
-                    draftErrorState.value = null
-                    pendingDraftState.value = PendingTransactionDraft(
-                        conversationId = id,
-                        amount = draft.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
-                        comment = draft.comment,
-                        date = draftDate(text).toString(),
-                        category = if (draft.isIncome) "" else draft.category?.name ?: "OTHER",
-                        isIncome = draft.isIncome,
-                    )
-                    messageDao.insert(
-                        AgentMessage(
-                            conversationId = id,
-                            role = AgentMessageRole.ASSISTANT,
-                            content = "I can add that - check the details below and tap Add to confirm. Nothing is saved yet.",
-                            status = AgentMessageStatus.DONE,
-                        )
-                    )
-                    refreshArtifacts(id)
-                    return@launch
-                }
-
-                if (IntentRouter.isDeleteLastRequest(text.lowercase())) {
-                    val last = transactionDao.getAllNow()
-                        .filter { it.type == TransactionType.SPENT }
-                        .maxByOrNull { it.date }
-                    if (last == null) {
                         messageDao.insert(
                             AgentMessage(
                                 conversationId = id,
-                                role = AgentMessageRole.ASSISTANT,
-                                content = "There are no spends to delete.",
+                                role = AgentMessageRole.USER,
+                                content = question,
                                 status = AgentMessageStatus.DONE,
                             )
                         )
-                    } else {
-                        // Never delete implicitly: show the exact row in a confirm
-                        // card first (the words "that/last" are ambiguous targets).
-                        pendingDeleteState.value = PendingDeleteDraft(
-                            transaction = last,
-                            conversationId = id,
-                        )
-                        val label = listOf(moneyStr(last.value), last.comment.trim())
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ")
-                        messageDao.insert(
-                            AgentMessage(
-                                conversationId = id,
-                                role = AgentMessageRole.ASSISTANT,
-                                content = "I can delete this spend — check it below and tap Delete to confirm. Nothing is deleted yet: $label.",
-                                status = AgentMessageStatus.DONE,
-                            )
-                        )
+                        conversationDao.touch(id, Date())
+                        if (isFirstMessage) {
+                            conversationDao.rename(id, question.take(MAX_TITLE_CHARS), Date())
+                        }
+                        answer(id, question, history) { lastDelta = it }
                     }
-                    refreshArtifacts(id)
-                    return@launch
-                }
 
-                streamingState.value = StreamingUiState(id)
-                val answeringModel = loadEngineIfNeeded()
-
-                orchestrator.answerFlow(text, history, expectedModelId = answeringModel).collect { event ->
-                    when (event) {
-                        is AgentEvent.Thinking -> Unit
-                        is AgentEvent.Delta -> {
-                            lastDelta = event.full
-                            streamingState.value = StreamingUiState(id, event.full)
+                    else -> {
+                        val id = selectedId.value ?: return@launch
+                        conversationId = id
+                        val messages = messageDao.getForConversation(id)
+                        val plan = when (request) {
+                            is TurnRequest.Regenerate -> ChatTurnPlanner.planRegenerate(messages)
+                            is TurnRequest.Edit -> ChatTurnPlanner.planEdit(messages, request.messageId)
+                            TurnRequest.Retry -> ChatTurnPlanner.planRetry(messages)
+                            is TurnRequest.New -> null
+                        } ?: return@launch
+                        val doomed = plan.messagesToDelete.map { it.id }
+                        if (doomed.isNotEmpty()) messageDao.deleteByIds(doomed)
+                        // A confirm card for a deleted message would be an orphan.
+                        clearPendingActions(id)
+                        if (request is TurnRequest.Edit) {
+                            messageDao.updateContent(plan.userMessage.id, request.text)
                         }
-                        is AgentEvent.Unavailable -> {
-                            // No assistant bubble: surface only as transient notice.
-                            unavailableState.value = event.reason
+                        question = if (request is TurnRequest.Edit) {
+                            request.text
+                        } else {
+                            plan.userMessage.content
                         }
-                        is AgentEvent.Final -> {
-                            val assistantId = messageDao.insert(
-                                AgentMessage(
-                                    conversationId = id,
-                                    role = AgentMessageRole.ASSISTANT,
-                                    content = event.answer.text,
-                                    status = AgentMessageStatus.DONE,
-                                    toolTrace = event.answer.toolTrace,
-                                )
-                            )
-                            event.answer.chartSpecJson?.let { specJson ->
-                                artifactDao.insert(
-                                    AgentArtifact(
-                                        messageId = assistantId,
-                                        kind = AgentArtifactKind.CHART,
-                                        specJson = specJson,
-                                    )
-                                )
-                            }
-                            if (event.answer.usedModel && answeringModel != null) {
-                                conversationDao.setModelId(id, answeringModel)
-                            }
-                        }
+                        conversationDao.touch(id, Date())
+                        answer(id, question, plan.history) { lastDelta = it }
                     }
                 }
-                refreshArtifacts(id)
             } catch (e: CancellationException) {
                 val partial = lastDelta
                 if (partial.isNotBlank() && conversationId != null) {
@@ -435,25 +420,27 @@ class ChatViewModel @Inject constructor(
                         )
                     }
                 }
-                // Cancellation is how Stop works; swallow it after recording the partial. 
-            } catch (e: Throwable) { 
-                // Error types (native link/OOM) must not crash chat either. 
-                val partial = lastDelta 
-                if (partial.isNotBlank() && conversationId != null) { 
-                    withContext(kotlinx.coroutines.NonCancellable) { 
-                        runCatching { 
-                            messageDao.insert( 
-                                AgentMessage( 
-                                    conversationId = conversationId, 
-                                    role = AgentMessageRole.ASSISTANT, 
-                                    content = partial, 
-                                    status = AgentMessageStatus.FAILED, 
-                                ) 
-                            ) 
-                        } 
-                    } 
-                } 
-                unavailableState.value = UnavailableReason.MODEL_FAILED 
+                // Cancellation is how Stop works; swallow it after recording the partial.
+            } catch (e: Throwable) {
+                // Error types (native link/OOM) must not crash chat either.
+                Log.e(TAG, "Chat turn failed", e)
+                val partial = lastDelta
+                if (partial.isNotBlank() && conversationId != null) {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        runCatching {
+                            messageDao.insert(
+                                AgentMessage(
+                                    conversationId = conversationId,
+                                    role = AgentMessageRole.ASSISTANT,
+                                    content = partial,
+                                    status = AgentMessageStatus.FAILED,
+                                )
+                            )
+                        }
+                    }
+                }
+                unavailableState.value = UnavailableReason.MODEL_FAILED
+                if (question.isNotBlank()) retryReasonState.value = UnavailableReason.MODEL_FAILED
             } finally {
                 generatingState.value = false
                 streamingState.value = StreamingUiState()
@@ -462,6 +449,125 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    private fun clearPendingActions(conversationId: Long) {
+        if (pendingDraftState.value?.conversationId == conversationId) {
+            pendingDraftState.value = null
+            draftErrorState.value = null
+        }
+        if (pendingDeleteState.value?.conversationId == conversationId) {
+            pendingDeleteState.value = null
+        }
+    }
+
+    // One answer for an existing user turn: deterministic write/confirm cards first,
+    // then the model path. Callers own the user row and the history split.
+    private suspend fun answer(
+        id: Long,
+        question: String,
+        history: List<AgentMessage>,
+        onDelta: (String) -> Unit,
+    ) {
+        val draft = IntentRouter.parseAddTransaction(question.lowercase())
+        if (draft != null) {
+            draftErrorState.value = null
+            pendingDraftState.value = PendingTransactionDraft(
+                conversationId = id,
+                amount = draft.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
+                comment = draft.comment,
+                date = draftDate(question).toString(),
+                category = if (draft.isIncome) "" else draft.category?.name ?: "OTHER",
+                isIncome = draft.isIncome,
+            )
+            messageDao.insert(
+                AgentMessage(
+                    conversationId = id,
+                    role = AgentMessageRole.ASSISTANT,
+                    content = "I can add that - check the details below and tap Add to confirm. Nothing is saved yet.",
+                    status = AgentMessageStatus.DONE,
+                )
+            )
+            refreshArtifacts(id)
+            return
+        }
+
+        if (IntentRouter.isDeleteLastRequest(question.lowercase())) {
+            val last = transactionDao.getAllNow()
+                .filter { it.type == TransactionType.SPENT }
+                .maxByOrNull { it.date }
+            if (last == null) {
+                messageDao.insert(
+                    AgentMessage(
+                        conversationId = id,
+                        role = AgentMessageRole.ASSISTANT,
+                        content = "There are no spends to delete.",
+                        status = AgentMessageStatus.DONE,
+                    )
+                )
+            } else {
+                // Never delete implicitly: show the exact row in a confirm
+                // card first (the words "that/last" are ambiguous targets).
+                pendingDeleteState.value = PendingDeleteDraft(
+                    transaction = last,
+                    conversationId = id,
+                )
+                val label = listOf(moneyStr(last.value), last.comment.trim())
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                messageDao.insert(
+                    AgentMessage(
+                        conversationId = id,
+                        role = AgentMessageRole.ASSISTANT,
+                        content = "I can delete this spend — check it below and tap Delete to confirm. Nothing is deleted yet: $label.",
+                        status = AgentMessageStatus.DONE,
+                    )
+                )
+            }
+            refreshArtifacts(id)
+            return
+        }
+
+        streamingState.value = StreamingUiState(id)
+        val answeringModel = loadEngineIfNeeded()
+
+        orchestrator.answerFlow(question, history, expectedModelId = answeringModel).collect { event ->
+            when (event) {
+                is AgentEvent.Thinking -> Unit
+                is AgentEvent.Delta -> {
+                    onDelta(event.full)
+                    streamingState.value = StreamingUiState(id, event.full)
+                }
+                is AgentEvent.Unavailable -> {
+                    // No assistant bubble: surface only as transient notice.
+                    unavailableState.value = event.reason
+                    if (event.reason.isRetryable) retryReasonState.value = event.reason
+                }
+                is AgentEvent.Final -> {
+                    val assistantId = messageDao.insert(
+                        AgentMessage(
+                            conversationId = id,
+                            role = AgentMessageRole.ASSISTANT,
+                            content = event.answer.text,
+                            status = AgentMessageStatus.DONE,
+                            toolTrace = event.answer.toolTrace,
+                        )
+                    )
+                    event.answer.chartSpecJson?.let { specJson ->
+                        artifactDao.insert(
+                            AgentArtifact(
+                                messageId = assistantId,
+                                kind = AgentArtifactKind.CHART,
+                                specJson = specJson,
+                            )
+                        )
+                    }
+                    if (event.answer.usedModel && answeringModel != null) {
+                        conversationDao.setModelId(id, answeringModel)
+                    }
+                }
+            }
+        }
+        refreshArtifacts(id)
+    }
     fun updateDraft(draft: PendingTransactionDraft?) {
         if (draft != null && draft.conversationId != selectedId.value) return
         pendingDraftState.value = draft
@@ -725,6 +831,7 @@ class ChatViewModel @Inject constructor(
         val ROLE_FILTERS = listOf(ROLE_ALL, ROLE_USER, ROLE_ASSISTANT)
 
         private const val NEW_CHAT_TITLE = "New chat"
+        private const val TAG = "ChatViewModel"
         private const val MAX_TITLE_CHARS = 40
         private const val LOAD_FAILURE_COOLDOWN_MS = 120_000L
         private const val LOAD_AWAIT_TIMEOUT_MS = 120_000L

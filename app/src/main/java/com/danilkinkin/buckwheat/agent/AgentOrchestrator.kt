@@ -1,8 +1,10 @@
 package com.danilkinkin.buckwheat.agent
 
+import android.util.Log
 import com.danilkinkin.buckwheat.agent.chart.ChartSpecParser
 import com.danilkinkin.buckwheat.agent.engine.EngineState
 import com.danilkinkin.buckwheat.agent.engine.LocalLlmEngine
+import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.agent.tools.AgentIntent
 import com.danilkinkin.buckwheat.agent.tools.AgentTools
 import com.danilkinkin.buckwheat.agent.tools.FactSheet
@@ -169,7 +171,13 @@ enum class UnavailableReason {
     MODEL_NOT_DOWNLOADED,
     MODEL_NOT_READY,
     MODEL_FAILED,
-    ANSWER_REJECTED,
+    MODEL_TIMEOUT,
+    ANSWER_REJECTED;
+
+    // The chat offers a Retry action only for failures a second attempt can fix.
+    val isRetryable: Boolean
+        get() = this == MODEL_NOT_READY || this == MODEL_FAILED ||
+            this == MODEL_TIMEOUT || this == ANSWER_REJECTED
 }
 
 // Hybrid pipeline from plan §6/§7 (pure-AI chat since 2026-12-08):
@@ -240,11 +248,11 @@ class AgentOrchestrator @Inject constructor(
             buildSystemInstruction(factSheet, routed.intent, history)
         }
         var modelText = ""
-        var generationFailed = false
+        var generationFailure: UnavailableReason? = null
         try {
             // Timeout keeps any streamed partial (guard decides if it may show);
             // a blank timeout is a failed generation, never a hung spinner.
-            val completed = withTimeoutOrNull(MAIN_TIMEOUT_MS) {
+            val completed = withTimeoutOrNull(mainTimeoutMs()) {
                 engine.generate(
                     expectedModelId = expectedModelId,
                     question = LocalPromptPrivacy.question(question),
@@ -280,7 +288,9 @@ class AgentOrchestrator @Inject constructor(
                 }
                 true
             }
-            if (completed == null && modelText.isBlank()) generationFailed = true
+            if (completed == null && modelText.isBlank()) {
+                generationFailure = UnavailableReason.MODEL_TIMEOUT
+            }
         } catch (e: CancellationException) {
             // User pressed Stop: propagate, do not replace their cancelled answer
             // with anything else.
@@ -288,11 +298,13 @@ class AgentOrchestrator @Inject constructor(
         } catch (e: Throwable) {
             // Native LiteRT failures surface as Error (UnsatisfiedLinkError, OOM),
             // not Exception — catching only Exception let them crash the app.
-            if (modelText.isBlank()) generationFailed = true
+            // Diagnostics stay in logcat; the user only sees a friendly reason.
+            Log.e(TAG, "Generation failed", e)
+            if (modelText.isBlank()) generationFailure = UnavailableReason.MODEL_FAILED
         }
 
-        if (generationFailed) {
-            emit(AgentEvent.Unavailable(UnavailableReason.MODEL_FAILED))
+        if (generationFailure != null) {
+            emit(AgentEvent.Unavailable(generationFailure))
             return@flow
         }
         var guarded = NumberGuard.guardOrNull(modelText, factSheet.facts, factSheet.chartSpec)
@@ -370,6 +382,13 @@ class AgentOrchestrator @Inject constructor(
         state is EngineState.NotDownloaded -> UnavailableReason.MODEL_NOT_DOWNLOADED
         state is EngineState.Error -> UnavailableReason.MODEL_FAILED
         else -> UnavailableReason.MODEL_NOT_READY
+    }
+
+    // The loaded model's weights decide the answer budget (FR-7). The catalog
+    // default is the 0.8B baseline, so an unknown id keeps the old 180 s.
+    private fun mainTimeoutMs(): Long {
+        val modelId = (engine.state.value as? EngineState.Ready)?.modelId
+        return ModelTimeouts.mainTimeoutMs(ModelCatalog.byId(modelId).sizeBytes)
     }
 
     // Asks the loaded model to classify an ambiguous question into one read intent key.
@@ -490,11 +509,11 @@ class AgentOrchestrator @Inject constructor(
         PromptFactCap.capped(facts, MAX_FACTS_CHARS)
 
     private companion object {
+        const val TAG = "AgentOrchestrator"
         const val MAX_HISTORY_TURNS = 4
         const val MAX_HISTORY_CHARS_PER_TURN = 220
         const val MAX_FACTS_CHARS = 4200
         const val MAIN_MAX_OUTPUT_TOKENS = 256
-        const val MAIN_TIMEOUT_MS = 180_000L
         const val RETRY_TIMEOUT_MS = 90_000L
         const val CLASSIFY_TIMEOUT_MS = 60_000L
         // Factual narration uses a tight nucleus; conversational replies keep the

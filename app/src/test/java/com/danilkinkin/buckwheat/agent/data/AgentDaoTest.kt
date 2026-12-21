@@ -58,6 +58,42 @@ class AgentDaoTest {
     }
 
     @Test
+    fun deletingPlannedMessagesCascadesToTheirArtifactsOnly() = runBlocking {
+        val conversationId = db.agentConversationDao().insert(
+            AgentConversation(title = "edit and resend")
+        )
+        val editedUserId = db.agentMessageDao().insert(
+            AgentMessage(
+                conversationId = conversationId,
+                role = AgentMessageRole.USER,
+                content = "old question",
+            )
+        )
+        val oldAnswerId = db.agentMessageDao().insert(
+            AgentMessage(
+                conversationId = conversationId,
+                role = AgentMessageRole.ASSISTANT,
+                content = "old answer",
+            )
+        )
+        db.agentArtifactDao().insert(
+            AgentArtifact(
+                messageId = oldAnswerId,
+                kind = AgentArtifactKind.CHART,
+                specJson = """{"kind":"bar","labels":["Food"],"series":[{"name":"Spent","values":[10]}]}""",
+            )
+        )
+
+        db.agentMessageDao().updateContent(editedUserId, "edited question")
+        db.agentMessageDao().deleteByIds(listOf(oldAnswerId))
+
+        val remaining = db.agentMessageDao().getForConversation(conversationId).single()
+        assertEquals(editedUserId, remaining.id)
+        assertEquals("edited question", remaining.content)
+        assertTrue(db.agentArtifactDao().getForMessage(oldAnswerId).isEmpty())
+    }
+
+    @Test
     fun deletingConversationCascadesToMessagesAndArtifacts() = runBlocking {
         val conversationId = db.agentConversationDao().insert(
             AgentConversation(title = "Budget questions")

@@ -25,7 +25,7 @@ class BillCloudAiParser @Inject constructor(
                 "Receipt text:\n$redacted",
             )
         ) {
-            is AiRouterResult.Success -> BillAiParseResult(parseBillAiJson(result.text))
+            is AiRouterResult.Success -> BillAiParseResult(parseBillAiJson(result.text, redacted))
             is AiRouterResult.Failure -> BillAiParseResult(null, result.message)
             AiRouterResult.NotConfigured -> BillAiParseResult(null)
         }

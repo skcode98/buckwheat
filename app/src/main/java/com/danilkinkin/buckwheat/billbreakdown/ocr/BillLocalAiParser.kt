@@ -79,6 +79,6 @@ class BillLocalAiParser @Inject constructor(
             null
         } ?: return@withContext BillAiParseResult(null)
 
-        BillAiParseResult(parseBillAiJson(reply))
+        BillAiParseResult(parseBillAiJson(reply, ocrText))
     }
 }

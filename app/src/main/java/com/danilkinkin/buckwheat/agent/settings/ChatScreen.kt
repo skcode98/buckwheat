@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -141,22 +142,14 @@ fun AgentChatSheet(
     val profileName by remember { SettingsRepository(chatContext) }.getProfileName()
         .collectAsStateWithLifecycle(initialValue = "")
     val unavailableReason by viewModel.unavailable.collectAsState()
+    val retryReason by viewModel.retryReason.collectAsState()
+    val tokenEstimate by viewModel.tokenEstimate.collectAsState()
     LaunchedEffect(localAiEnabled) {
         if (localAiEnabled) viewModel.checkEngineAvailability()
     }
     // AI unavailable → transient snackbar OUTSIDE the chat only; no chat bubble is
     // ever written for off/not-downloaded/failed/rejected turns (pure AI chat).
-    val unavailableText = unavailableReason?.let { reason ->
-        stringResource(
-            when (reason) {
-                UnavailableReason.AI_OFF -> R.string.chat_ai_unavailable_off
-                UnavailableReason.MODEL_NOT_DOWNLOADED -> R.string.chat_ai_unavailable_not_downloaded
-                UnavailableReason.MODEL_NOT_READY -> R.string.chat_ai_unavailable_not_ready
-                UnavailableReason.MODEL_FAILED -> R.string.chat_ai_unavailable_failed
-                UnavailableReason.ANSWER_REJECTED -> R.string.chat_ai_unavailable_rejected
-            },
-        )
-    }
+    val unavailableText = unavailableReason?.let { unavailableReasonText(it) }
     LaunchedEffect(unavailableReason) {
         unavailableText?.let { text ->
             appViewModel.showSnackbar(text)
@@ -177,6 +170,8 @@ fun AgentChatSheet(
     var input by remember { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<AgentConversation?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var editTarget by remember { mutableStateOf<AgentMessage?>(null) }
+    var editText by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     val context = LocalContext.current
@@ -314,7 +309,7 @@ fun AgentChatSheet(
                 !localAiEnabled -> stringResource(R.string.chat_ai_unavailable_off)
                 engineState is EngineState.NotDownloaded -> stringResource(R.string.chat_ai_unavailable_not_downloaded)
                 engineState is EngineState.Loading -> stringResource(R.string.local_ai_chat_model_loading)
-                engineState is EngineState.Error -> stringResource(R.string.local_ai_chat_model_error, (engineState as EngineState.Error).message)
+                engineState is EngineState.Error -> stringResource(R.string.local_ai_chat_model_error)
                 else -> null
             }
             if (modelBanner != null) {
@@ -338,6 +333,21 @@ fun AgentChatSheet(
                         }
                     }
                 }
+            }
+
+            if (messages.isNotEmpty()) {
+                // FR-3: clearly labeled estimate, never a stored prompt.
+                Text(
+                    text = stringResource(
+                        R.string.local_ai_token_estimate,
+                        tokenEstimate.promptTokens,
+                        tokenEstimate.outputTokens,
+                        tokenEstimate.contextCap,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
 
             if (messages.isEmpty() && !isGenerating) {
@@ -411,6 +421,22 @@ fun AgentChatSheet(
                                 {
                                     tts?.speak(message.content, TextToSpeech.QUEUE_FLUSH, null, "msg-${message.id}")
                                 }
+                            } else {
+                                null
+                            },
+                            onEdit = if (!isGenerating) {
+                                {
+                                    editTarget = message
+                                    editText = message.content
+                                }
+                            } else {
+                                null
+                            },
+                            onRegenerate = if (!isGenerating &&
+                                message.role == AgentMessageRole.ASSISTANT &&
+                                message.id == messages.lastOrNull()?.id
+                            ) {
+                                viewModel::regenerate
                             } else {
                                 null
                             },
@@ -490,6 +516,25 @@ fun AgentChatSheet(
                     }
                     TextButton(onClick = viewModel::clearUndo) {
                         Text(stringResource(R.string.screenshot_import_skip))
+                    }
+                }
+            }
+
+            retryReason?.let { reason ->
+                if (!isGenerating) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text(
+                            text = unavailableReasonText(reason),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::retryLast) {
+                            Text(stringResource(R.string.local_ai_retry))
+                        }
                     }
                 }
             }
@@ -598,12 +643,70 @@ fun AgentChatSheet(
             },
         )
     }
+
+    // FR-2: the dialog is the confirmation - it states up front when resending
+    // will delete the following messages.
+    editTarget?.let { target ->
+        val hasFollowing = messages.lastOrNull()?.id != target.id
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            title = { Text(stringResource(R.string.local_ai_edit_message)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editText,
+                        onValueChange = { editText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                    )
+                    if (hasFollowing) {
+                        Text(
+                            text = stringResource(R.string.local_ai_edit_delete_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editText.isNotBlank(),
+                    onClick = {
+                        viewModel.editAndResend(target.id, editText)
+                        editTarget = null
+                    },
+                ) {
+                    Text(stringResource(R.string.local_ai_edit_resend))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) {
+                    Text(stringResource(R.string.screenshot_import_skip))
+                }
+            },
+        )
+    }
 }
 
 // Previous chats live here now (hamburger drawer), ChatGPT-style: New chat on top,
 // the conversation list (grouped Pinned / Recent — the DAO already sorts pinned
 // first), archived threads behind a toggle, and Year in review as a drawer
 // destination. Selecting a row closes the drawer (handled by callers).
+
+// Friendly, localized text for every UnavailableReason. Raw engine errors are
+// logged internally (LocalLlmEngine) and never shown here (FR-4).
+@Composable
+private fun unavailableReasonText(reason: UnavailableReason): String = stringResource(
+    when (reason) {
+        UnavailableReason.AI_OFF -> R.string.chat_ai_unavailable_off
+        UnavailableReason.MODEL_NOT_DOWNLOADED -> R.string.chat_ai_unavailable_not_downloaded
+        UnavailableReason.MODEL_NOT_READY -> R.string.chat_ai_unavailable_not_ready
+        UnavailableReason.MODEL_FAILED -> R.string.chat_ai_unavailable_failed
+        UnavailableReason.MODEL_TIMEOUT -> R.string.chat_ai_unavailable_timeout
+        UnavailableReason.ANSWER_REJECTED -> R.string.chat_ai_unavailable_rejected
+    },
+)
 
 @Composable
 internal fun ChatHeader(
@@ -987,6 +1090,8 @@ internal fun MessageBubble(
     chartSpecJson: String? = null,
     onChartClick: (() -> Unit)? = null,
     onListen: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onRegenerate: (() -> Unit)? = null,
 ) {
     val isUser = message.role == AgentMessageRole.USER
     if (isUser) {
@@ -995,6 +1100,17 @@ internal fun MessageBubble(
             verticalAlignment = Alignment.Bottom,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            if (onEdit != null) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = stringResource(R.string.local_ai_edit_message),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1103,6 +1219,19 @@ internal fun MessageBubble(
                 if (onListen != null) {
                     TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
                         Text(stringResource(R.string.local_ai_listen))
+                    }
+                }
+                if (onRegenerate != null) {
+                    TextButton(onClick = onRegenerate, modifier = Modifier.padding(top = 4.dp)) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            stringResource(R.string.local_ai_regenerate),
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
                     }
                 }
             }

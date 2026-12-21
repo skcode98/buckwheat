@@ -37,6 +37,14 @@ interface AgentMessageDao {
     @Query("DELETE FROM agent_messages WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    // Regenerate/edit-resend deletes exactly the planned rows; the artifact
+    // foreign key cascades so charts never outlive their answer.
+    @Query("DELETE FROM agent_messages WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE agent_messages SET content = :content WHERE id = :id")
+    suspend fun updateContent(id: Long, content: String)
+
     @Query("DELETE FROM agent_messages WHERE conversation_id = :conversationId")
     suspend fun deleteForConversation(conversationId: Long)
 }

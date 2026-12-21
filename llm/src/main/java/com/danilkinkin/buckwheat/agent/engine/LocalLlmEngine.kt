@@ -17,7 +17,9 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers 
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext 
 import kotlinx.coroutines.ensureActive 
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,6 +71,22 @@ class LocalLlmEngine @Inject constructor(
 
     private val sessions = ModelSessionGate()
     private val stateLock = Any()
+
+    // Idle unload (FR-6): a generation increments the counter, so the timer
+    // reschedules instead of closing the engine mid-answer.
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val generationsInFlight = AtomicInteger(0)
+    private val idleUnload = IdleModelUnload(
+        scope = engineScope,
+        idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+        isBusy = { generationsInFlight.get() > 0 },
+        onIdle = { unloadIdle() },
+    )
+
+    // Configurable idle period (default 3 min); <= 0 disables automatic unload.
+    fun setIdleTimeoutMs(timeoutMs: Long) {
+        idleUnload.idleTimeoutMs = timeoutMs
+    }
 
     @Volatile private var engine: Engine? = null
     @Volatile private var loadedModelId: String? = null
@@ -113,7 +132,10 @@ class LocalLlmEngine @Inject constructor(
                 (loadedBackend == backendPreference ||
                     (backendPreference == AgentBackend.GPU && loadedBackend == AgentBackend.CPU))
         }
-        if (alreadyLoaded) return _state.value
+        if (alreadyLoaded) {
+            idleUnload.markActivity()
+            return _state.value
+        }
 
         unloadLocked()
         _state.value = EngineState.Loading(model.id)
@@ -173,7 +195,10 @@ class LocalLlmEngine @Inject constructor(
                 modelId = model.id,
                 loadMillis = System.currentTimeMillis() - started,
                 backend = actualBackend,
-            ).also { _state.value = it }
+            ).also {
+                _state.value = it
+                idleUnload.markActivity()
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             unloadLocked()
             throw e
@@ -201,6 +226,9 @@ class LocalLlmEngine @Inject constructor(
         expectedModelId: String? = (state.value as? EngineState.Ready)?.modelId,
     ): Flow<GenerationChunk> = flow {
         val safeQuestion = question.take(MAX_QUESTION_CHARS)
+        generationsInFlight.incrementAndGet()
+        idleUnload.cancel()
+        try {
         sessions.generate(expectedModelId, { loadedModelId }) {
             val eng = synchronized(stateLock) { engine } ?: throw IllegalStateException("Model is not loaded")
             val safeSystem = systemInstruction.take(MAX_SYSTEM_CHARS)
@@ -252,13 +280,30 @@ class LocalLlmEngine @Inject constructor(
                 runCatching { conversation.close() }
             }
         }
+        } finally {
+            generationsInFlight.decrementAndGet()
+            if (engine != null) idleUnload.markActivity()
+        }
     }.flowOn(Dispatchers.Default)
 
     suspend fun unload() = withContext(Dispatchers.Default) {
+        idleUnload.cancel()
         // Only an explicit unload interrupts other clients. The collecting
         // coroutine owns close(), including cancellation and timeout paths.
         synchronized(stateLock) { activeConversation }?.let { runCatching { it.cancelProcess() } }
         sessions.exclusive { unloadLocked() }
+    }
+
+    // Idle path: never interrupts a generation. If one starts between the timer
+    // and the slot, the unload waits for it to finish instead of closing under it.
+    private suspend fun unloadIdle() {
+        if (generationsInFlight.get() > 0) return
+        sessions.exclusive {
+            if (generationsInFlight.get() == 0 && engine != null) {
+                Log.i(TAG, "Unloading model after idle timeout")
+                unloadLocked()
+            }
+        }
     }
 
     // Caller holds the exclusive session slot.
@@ -290,5 +335,7 @@ class LocalLlmEngine @Inject constructor(
         const val DEFAULT_MAX_OUTPUT_TOKENS = 512
         const val MAX_QUESTION_CHARS = 2_000
         const val MAX_SYSTEM_CHARS = 8_000
+        // FR-6: free the model after three minutes without a load or generation.
+        const val DEFAULT_IDLE_TIMEOUT_MS = 180_000L
     }
 }

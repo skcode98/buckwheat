@@ -49,9 +49,18 @@ private val MAX_AI_AMOUNT = BigDecimal("100000000")
 
 // Parses a model reply (possibly wrapped in prose or markdown fences) into a
 // validated extraction. Invalid numbers or records are dropped, never guessed.
-fun parseBillAiJson(raw: String): BillAiExtraction? {
+// When the OCR/source text is available, every model-read amount must appear
+// literally in it (FR-12): a mismatch rejects that field instead of correcting it.
+fun parseBillAiJson(raw: String, sourceText: String? = null): BillAiExtraction? {
     val content = extractJsonContent(extractModelContent(raw)) ?: return null
     val json = runCatching { JSONObject(content) }.getOrNull() ?: return null
+    val sourceAmounts = sourceText?.let { BillAmountAnchor.amountsIn(it) }
+    fun anchored(amount: BigDecimal?): BigDecimal? =
+        if (amount == null || sourceAmounts == null) {
+            amount
+        } else {
+            amount.takeIf { BillAmountAnchor.isAnchored(it, sourceAmounts) }
+        }
     val items = buildList {
         val array = json.optJSONArray("items")
         if (array != null) {
@@ -62,9 +71,12 @@ fun parseBillAiJson(raw: String): BillAiExtraction? {
                 if (name.isBlank() || name.length > 100) continue
                 val quantity = amountOrNull(element.optString("quantity"))
                     ?.takeIf { it > BigDecimal.ZERO } ?: BigDecimal.ONE
-                val lineTotal = amountOrNull(element.optString("lineTotal")) ?: continue
+                val lineTotal = anchored(amountOrNull(element.optString("lineTotal"))) ?: continue
                 if (lineTotal <= BigDecimal.ZERO) continue
-                val unitPrice = amountOrNull(element.optString("unitPrice"))
+                // A model-read unit price is anchored too; when it is missing or
+                // rejected, derive it from the accepted line total instead of
+                // keeping an unverified number.
+                val unitPrice = anchored(amountOrNull(element.optString("unitPrice")))
                     ?: lineTotal.divide(quantity, 2, java.math.RoundingMode.HALF_UP)
                 add(BillAiItem(name, quantity, unitPrice, lineTotal))
             }
@@ -73,9 +85,9 @@ fun parseBillAiJson(raw: String): BillAiExtraction? {
     val extraction = BillAiExtraction(
         merchant = json.optString("merchant").trim().takeIf { it.isNotBlank() && !it.equals("null") },
         date = dateOrNull(json.optString("date")),
-        total = amountOrNull(json.optString("total")),
-        tax = amountOrNull(json.optString("tax")),
-        discount = amountOrNull(json.optString("discount")),
+        total = anchored(amountOrNull(json.optString("total"))),
+        tax = anchored(amountOrNull(json.optString("tax"))),
+        discount = anchored(amountOrNull(json.optString("discount"))),
         items = items,
     )
     return extraction.takeIf {

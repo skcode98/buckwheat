@@ -568,6 +568,13 @@
   <string name="chat_ai_unavailable_not_ready">AI model is not ready yet — please try again.</string>
   <string name="chat_ai_unavailable_failed">AI could not answer right now. Please try again.</string>
   <string name="chat_ai_unavailable_rejected">AI could not verify that answer. Please try rephrasing your question.</string>
+  <string name="chat_ai_unavailable_timeout">AI took too long to answer. Please try again.</string>
+  <string name="local_ai_regenerate">Regenerate</string>
+  <string name="local_ai_retry">Retry</string>
+  <string name="local_ai_token_estimate">Estimate: ~%1$d prompt tokens · ~%2$d reply tokens · %3$d context</string>
+  <string name="local_ai_edit_message">Edit message</string>
+  <string name="local_ai_edit_resend">Resend</string>
+  <string name="local_ai_edit_delete_warning">Resending deletes the messages after this one. This cannot be undone.</string>
   <string name="chat_suggestion_money">Where did my money go?</string>
   <string name="chat_suggestion_biggest">My biggest expense</string>
   <string name="chat_suggestion_year">My year in review</string>
@@ -850,7 +857,7 @@
   <string name="local_ai_model_recommended">Recommended for this device</string>
   <string name="local_ai_chat_model_not_downloaded">AI model is not downloaded yet. Answers below are factual summaries. Download a model in Settings → On-device AI assistant to get AI-written answers.</string>
   <string name="local_ai_chat_model_loading">AI model is loading…</string>
-  <string name="local_ai_chat_model_error">AI model could not be loaded (%1$s). Answers below are factual summaries generated on this device without AI narration.</string>
+  <string name="local_ai_chat_model_error">AI model could not be loaded. Open On-device AI settings to check the model.</string>
   <string name="local_ai_license_gated_note">Note: if this model is gated on the publisher’s server, the in-app download may be refused — you can download the .litertlm file in a browser instead and use “Import model file” below.</string>
   <string name="local_ai_download">Download</string>
   <string name="local_ai_cancel_download">Cancel download</string>
