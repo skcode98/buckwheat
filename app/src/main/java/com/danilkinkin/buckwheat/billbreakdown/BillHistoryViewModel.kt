@@ -6,6 +6,7 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillImageStore
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItemRow
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import com.danilkinkin.buckwheat.billbreakdown.data.BillSearchFilters
+import com.danilkinkin.buckwheat.billbreakdown.data.normalizeDayRange
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,12 +37,13 @@ class BillHistoryViewModel @Inject constructor(
 
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
 
-    val items: StateFlow<List<BillItemRow>> = combine(
+    // Null until the first query emits, so the UI can tell "loading" from "empty".
+    val items: StateFlow<List<BillItemRow>?> = combine(
         _filters.debounce(QUERY_DEBOUNCE_MS),
         pageLimit,
     ) { filters, limit -> filters to limit }
         .flatMapLatest { (filters, limit) -> billRepository.search(filters, limit = limit) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val merchants: StateFlow<List<String>> = billRepository.merchants()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -84,7 +86,10 @@ class BillHistoryViewModel @Inject constructor(
         )
     }
 
-    fun setDateRange(start: Date?, end: Date?) = update { it.copy(start = start, end = end) }
+    fun setDateRange(start: Date?, end: Date?) {
+        val (from, to) = normalizeDayRange(start, end)
+        update { it.copy(start = from, end = to) }
+    }
 
     fun setVerifiedOnly(verified: Boolean) = update { it.copy(verifiedOnly = verified) }
 
@@ -94,7 +99,8 @@ class BillHistoryViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        if (items.value.size >= pageLimit.value) pageLimit.update { it + PAGE_SIZE }
+        val current = items.value ?: return
+        if (current.size >= pageLimit.value) pageLimit.update { it + PAGE_SIZE }
     }
 
     fun openParent(uid: Int) {

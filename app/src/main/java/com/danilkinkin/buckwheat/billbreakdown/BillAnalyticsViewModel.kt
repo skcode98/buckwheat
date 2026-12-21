@@ -13,6 +13,7 @@ import com.danilkinkin.buckwheat.billbreakdown.data.categoryTotals
 import com.danilkinkin.buckwheat.billbreakdown.data.frequentItems
 import com.danilkinkin.buckwheat.billbreakdown.data.merchantTotals
 import com.danilkinkin.buckwheat.billbreakdown.data.monthlyTotals
+import com.danilkinkin.buckwheat.billbreakdown.data.normalizeDayRange
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,13 +52,15 @@ class BillAnalyticsViewModel @Inject constructor(
     private val billRepository: BillRepository,
 ) : ViewModel() {
 
-    private val _range = MutableStateFlow(DateRange(start = Date(0), end = Date()))
+    // No bounds means all time, matching the clear-filters state of the bills list.
+    private val _range = MutableStateFlow(DateRange())
     val range: StateFlow<DateRange> = _range
 
     private val _verifiedOnly = MutableStateFlow(false)
     val verifiedOnly: StateFlow<Boolean> = _verifiedOnly
 
-    val data: StateFlow<BillAnalyticsData> =
+    // Null until the first query emits, so the sheet can tell "loading" from "empty".
+    val data: StateFlow<BillAnalyticsData?> =
         combine(_range, _verifiedOnly) { range, verifiedOnly -> range to verifiedOnly }
             .flatMapLatest { (range, verifiedOnly) ->
                 billRepository.analytics(range).map { rows ->
@@ -80,14 +83,20 @@ class BillAnalyticsViewModel @Inject constructor(
                     )
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BillAnalyticsData())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun setRange(start: Date, end: Date) {
-        _range.value = DateRange(start = start, end = end)
+    fun setRange(start: Date?, end: Date?) {
+        val (from, to) = normalizeDayRange(start, end)
+        _range.value = DateRange(start = from, end = to)
     }
 
     fun setVerifiedOnly(value: Boolean) {
         _verifiedOnly.value = value
+    }
+
+    fun clearFilters() {
+        _range.value = DateRange()
+        _verifiedOnly.value = false
     }
 
     private companion object {

@@ -198,24 +198,30 @@ class BillRepository @Inject constructor(
         filters: BillSearchFilters,
         limit: Int = SEARCH_LIMIT,
         offset: Int = 0,
-    ): Flow<List<BillItemRow>> = billItemDao.search(
-        query = escapeLike(filters.query.trim()),
-        merchant = escapeLike(filters.merchant.trim()),
-        start = filters.start,
-        end = filters.end,
-        filterCategories = if (filters.categories.isEmpty()) 0 else 1,
-        categories = filters.categories,
-        verifiedOnly = if (filters.verifiedOnly) 1 else 0,
-        limit = limit,
-        offset = offset,
-    )
+    ): Flow<List<BillItemRow>> {
+        // A picked date is a whole day: expand both bounds so the To day is inclusive.
+        val (start, end) = normalizeDayRange(filters.start, filters.end)
+        return billItemDao.search(
+            query = escapeLike(filters.query.trim()),
+            merchant = filters.merchant.trim(),
+            start = start?.startOfDay(),
+            endExclusive = end?.startOfNextDay(),
+            filterCategories = if (filters.categories.isEmpty()) 0 else 1,
+            categories = filters.categories,
+            verifiedOnly = if (filters.verifiedOnly) 1 else 0,
+            limit = limit,
+            offset = offset,
+        )
+    }
 
     fun merchants(): Flow<List<String>> = billItemDao.merchants()
 
     fun usedCategories(): Flow<List<String>> = billItemDao.usedCategories()
 
-    fun analytics(range: DateRange): Flow<List<BillItemRow>> =
-        billItemDao.analyticsRows(range.start, range.end)
+    fun analytics(range: DateRange): Flow<List<BillItemRow>> {
+        val (start, end) = normalizeDayRange(range.start, range.end)
+        return billItemDao.analyticsRows(start?.startOfDay(), end?.startOfNextDay())
+    }
 
     private suspend fun markNeedsReview(billId: Long) {
         val detail = billDetailDao.getById(billId) ?: return

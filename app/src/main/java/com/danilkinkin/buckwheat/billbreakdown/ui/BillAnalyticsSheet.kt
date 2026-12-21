@@ -1,7 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,8 +38,6 @@ import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.Calendar
-import java.util.Date
 
 const val BILL_ANALYTICS_SHEET = "billItemAnalytics"
 
@@ -77,19 +74,24 @@ fun BillAnalyticsSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RangeChip(
+            DateFilterChip(
                 label = stringResource(R.string.bill_items_from),
-                date = range.start,
+                value = range.start,
+                context = LocalContext.current,
                 onPick = { picked -> viewModel.setRange(picked, range.end) },
+                onClear = { viewModel.setRange(null, range.end) },
             )
-            RangeChip(
+            DateFilterChip(
                 label = stringResource(R.string.bill_items_to),
-                date = range.end,
+                value = range.end,
+                context = LocalContext.current,
                 onPick = { picked -> viewModel.setRange(range.start, picked) },
+                onClear = { viewModel.setRange(range.start, null) },
             )
             FilterChip(
                 selected = verifiedOnly,
@@ -101,15 +103,13 @@ fun BillAnalyticsSheet(
         Spacer(Modifier.height(8.dp))
         HorizontalDivider()
 
-        if (data.isEmpty) {
+        val analytics = data ?: return@Column
+        if (analytics.isEmpty) {
             EmptyState(
                 icon = painterResource(R.drawable.ic_receipt),
                 description = stringResource(R.string.bill_analytics_empty),
                 actionLabel = stringResource(R.string.bill_items_clear_filters),
-                onAction = {
-                    viewModel.setRange(Date(0), Date())
-                    viewModel.setVerifiedOnly(false)
-                },
+                onAction = viewModel::clearFilters,
             )
             return@Column
         }
@@ -121,12 +121,12 @@ fun BillAnalyticsSheet(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SummaryCard(data)
+            SummaryCard(analytics)
 
-            if (data.categories.isNotEmpty()) {
+            if (analytics.categories.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.bill_analytics_categories))
-                val max = data.categories.firstOrNull()?.total ?: BigDecimal.ZERO
-                data.categories.forEach { row ->
+                val max = analytics.categories.firstOrNull()?.total ?: BigDecimal.ZERO
+                analytics.categories.forEach { row ->
                     LabeledAmountRow(
                         label = row.category.ifEmpty { stringResource(R.string.bill_analytics_uncategorized) },
                         caption = stringResource(R.string.bill_analytics_count, row.itemCount),
@@ -136,9 +136,9 @@ fun BillAnalyticsSheet(
                 }
             }
 
-            if (data.frequent.isNotEmpty()) {
+            if (analytics.frequent.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.bill_analytics_frequent))
-                data.frequent.forEach { row ->
+                analytics.frequent.forEach { row ->
                     LabeledAmountRow(
                         label = row.name,
                         caption = stringResource(R.string.bill_analytics_count, row.count),
@@ -147,9 +147,9 @@ fun BillAnalyticsSheet(
                 }
             }
 
-            if (data.merchants.isNotEmpty()) {
+            if (analytics.merchants.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.bill_analytics_merchants))
-                data.merchants.forEach { row ->
+                analytics.merchants.forEach { row ->
                     LabeledAmountRow(
                         label = row.merchant.ifEmpty { stringResource(R.string.bill_analytics_no_merchant) },
                         caption = stringResource(R.string.bill_analytics_count, row.itemCount),
@@ -158,9 +158,9 @@ fun BillAnalyticsSheet(
                 }
             }
 
-            if (data.months.isNotEmpty()) {
+            if (analytics.months.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.bill_analytics_months))
-                data.months.forEach { row ->
+                analytics.months.forEach { row ->
                     LabeledAmountRow(
                         label = row.yearMonth,
                         caption = stringResource(R.string.bill_analytics_count, row.itemCount),
@@ -255,31 +255,6 @@ private fun ShareBar(fraction: Float) {
                 .height(6.dp)
                 .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)),
         )
-    }
-}
-
-@Composable
-private fun RangeChip(label: String, date: Date, onPick: (Date) -> Unit) {
-    val context = LocalContext.current
-    TextButton(
-        onClick = {
-            val calendar = Calendar.getInstance().apply { time = date }
-            DatePickerDialog(
-                context,
-                { _, year, month, day ->
-                    val picked = Calendar.getInstance().apply {
-                        clear()
-                        set(year, month, day)
-                    }
-                    onPick(picked.time)
-                },
-                calendar.get(Calendar.YEAR),
-                calendar.get(Calendar.MONTH),
-                calendar.get(Calendar.DAY_OF_MONTH),
-            ).show()
-        },
-    ) {
-        Text(label)
     }
 }
 

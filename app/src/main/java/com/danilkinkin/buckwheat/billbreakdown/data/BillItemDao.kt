@@ -70,7 +70,9 @@ interface BillItemDao {
     )
     fun itemsForParent(uid: Int): Flow<List<BillItem>>
 
-    // Query/merchant strings arrive already escaped (BillSearchFilters.escapeLike).
+    // Query strings arrive already escaped (BillSearchFilters.escapeLike). The merchant
+    // filter is an exact match because the chip lists distinct stored merchant names.
+    // `endExclusive` is the start of the day after the selected To date.
     @Query(
         """
         SELECT bi.*, bd.merchant_name, bd.bill_date, bd.parent_transaction_id,
@@ -78,9 +80,9 @@ interface BillItemDao {
         FROM bill_items bi
         INNER JOIN bill_details bd ON bd.id = bi.bill_detail_id
         WHERE (:query = '' OR bi.item_name LIKE '%' || :query || '%' ESCAPE '\')
-          AND (:merchant = '' OR bd.merchant_name LIKE '%' || :merchant || '%' ESCAPE '\')
+          AND (:merchant = '' OR bd.merchant_name = :merchant)
           AND (:start IS NULL OR bd.bill_date >= :start)
-          AND (:end IS NULL OR bd.bill_date <= :end)
+          AND (:endExclusive IS NULL OR bd.bill_date < :endExclusive)
           AND (:filterCategories = 0 OR bi.category IN (:categories))
           AND (:verifiedOnly = 0 OR bd.verification_status = 'VERIFIED')
         ORDER BY bd.bill_date DESC, bi.position ASC
@@ -91,7 +93,7 @@ interface BillItemDao {
         query: String,
         merchant: String,
         start: Date?,
-        end: Date?,
+        endExclusive: Date?,
         filterCategories: Int,
         categories: List<String>,
         verifiedOnly: Int,
@@ -105,11 +107,12 @@ interface BillItemDao {
                bd.receipt_image_path, bd.verification_status
         FROM bill_items bi
         INNER JOIN bill_details bd ON bd.id = bi.bill_detail_id
-        WHERE bd.bill_date BETWEEN :start AND :end
+        WHERE (:start IS NULL OR bd.bill_date >= :start)
+          AND (:endExclusive IS NULL OR bd.bill_date < :endExclusive)
         ORDER BY bd.bill_date DESC, bi.position ASC
         """,
     )
-    fun analyticsRows(start: Date, end: Date): Flow<List<BillItemRow>>
+    fun analyticsRows(start: Date?, endExclusive: Date?): Flow<List<BillItemRow>>
 
     @Query("SELECT DISTINCT merchant_name FROM bill_details WHERE merchant_name IS NOT NULL AND merchant_name <> '' ORDER BY merchant_name")
     fun merchants(): Flow<List<String>>

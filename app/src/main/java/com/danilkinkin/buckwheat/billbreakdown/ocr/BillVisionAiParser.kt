@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.billbreakdown.ocr
 import android.content.Context
 import android.net.Uri
 import com.danilkinkin.buckwheat.ai.AiBackendConfig
+import com.danilkinkin.buckwheat.ai.networkFailureMessage
 import com.danilkinkin.buckwheat.ai.receiptEndpoint
 import com.danilkinkin.buckwheat.ai.receiptModel
 import com.danilkinkin.buckwheat.ai.sendReceiptPreviewResult
@@ -75,11 +76,12 @@ private suspend fun recognizeWithVision(
         sendReceiptPreviewResult(context, approved, model, masked, BILL_AI_SYSTEM_PROMPT, googleKey)
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
-        null
-    } ?: return BillAiParseResult(null, error = "Vision request failed.")
+    } catch (e: Exception) {
+        // Name the transport failure instead of a bare exception class.
+        return BillAiParseResult(null, error = networkFailureMessage(e))
+    }
 
     val reply = outcome.text
-        ?: return BillAiParseResult(null, error = outcome.error ?: "Vision request failed.")
+        ?: return BillAiParseResult(null, error = outcome.error ?: "The AI returned no reply.")
     return BillAiParseResult(parseBillAiJson(reply))
 }

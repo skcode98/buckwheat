@@ -5,7 +5,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.billbreakdown.data.BillImageStore
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
+import com.danilkinkin.buckwheat.billbreakdown.data.BillSearchFilters
 import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
+import com.danilkinkin.buckwheat.billbreakdown.data.DateRange
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillDraft
 import com.danilkinkin.buckwheat.billbreakdown.ocr.BillItemDraft
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -25,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.math.BigDecimal
+import java.util.Calendar
 import java.util.Date
 
 // BillRepository on the JVM: draft persistence, one-bill-per-parent guard, review flags
@@ -77,6 +80,12 @@ class BillRepositoryTest {
         val dir = File(context.cacheDir, "bills").apply { mkdirs() }
         return File(dir, "staged-test").apply { writeBytes(byteArrayOf(1, 2, 3)) }
     }
+
+    private fun localDate(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0): Date =
+        Calendar.getInstance().apply {
+            clear()
+            set(year, month, day, hour, minute, 0)
+        }.time
 
     @Test
     fun saveDraftPersistsBillItemsAndImage() = runBlocking {
@@ -176,5 +185,72 @@ class BillRepositoryTest {
         assertFalse(oldOrphan.exists())
         assertTrue(freshOrphan.exists())
         assertEquals(1, db.billDetailDao().allReceiptPaths().size)
+    }
+
+    @Test
+    fun searchTreatsAPickedDateAsTheWholeDay() = runBlocking {
+        val tx = parent()
+        val day = localDate(2026, Calendar.DECEMBER, 21)
+        repo.saveDraft(
+            tx.uid,
+            draft("Milk").copy(billDate = localDate(2026, Calendar.DECEMBER, 21, 18, 30)),
+            null,
+            verified = false,
+        ).getOrThrow()
+
+        val rows = repo.search(BillSearchFilters(start = day, end = day)).first()
+
+        assertEquals(listOf("Milk"), rows.map { it.item.itemName })
+    }
+
+    @Test
+    fun searchOrdersAnInvertedRangeInsteadOfReturningNothing() = runBlocking {
+        val tx = parent()
+        repo.saveDraft(
+            tx.uid,
+            draft("Milk").copy(billDate = localDate(2026, Calendar.DECEMBER, 21, 18)),
+            null,
+            verified = false,
+        ).getOrThrow()
+
+        val rows = repo.search(
+            BillSearchFilters(
+                start = localDate(2026, Calendar.DECEMBER, 22),
+                end = localDate(2026, Calendar.DECEMBER, 20),
+            ),
+        ).first()
+
+        assertEquals(listOf("Milk"), rows.map { it.item.itemName })
+    }
+
+    @Test
+    fun analyticsTreatsAPickedDateAsTheWholeDay() = runBlocking {
+        val tx = parent()
+        val day = localDate(2026, Calendar.DECEMBER, 21)
+        repo.saveDraft(
+            tx.uid,
+            draft("Milk").copy(billDate = localDate(2026, Calendar.DECEMBER, 21, 18)),
+            null,
+            verified = false,
+        ).getOrThrow()
+
+        val rows = repo.analytics(DateRange(start = day, end = day)).first()
+
+        assertEquals(listOf("Milk"), rows.map { it.item.itemName })
+    }
+
+    @Test
+    fun analyticsWithoutARangeCoversAllTime() = runBlocking {
+        val tx = parent()
+        repo.saveDraft(
+            tx.uid,
+            draft("Milk").copy(billDate = localDate(2020, Calendar.JANUARY, 2, 9)),
+            null,
+            verified = false,
+        ).getOrThrow()
+
+        val rows = repo.analytics(DateRange()).first()
+
+        assertEquals(listOf("Milk"), rows.map { it.item.itemName })
     }
 }

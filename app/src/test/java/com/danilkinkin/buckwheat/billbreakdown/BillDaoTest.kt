@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
+import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
 import com.danilkinkin.buckwheat.billbreakdown.data.escapeLike
 import com.danilkinkin.buckwheat.di.DatabaseModule
 import kotlinx.coroutines.flow.first
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.math.BigDecimal
+import java.util.Calendar
 import java.util.Date
 
 // Bill tables on the JVM: unique parent index, item cascade, search/filter SQL and the
@@ -44,6 +46,12 @@ class BillDaoTest {
 
     private fun bill(parentUid: Int, merchant: String? = "DMART", date: Date = Date(1_700_000_000_000)) =
         BillDetail(parentTransactionId = parentUid, merchantName = merchant, billDate = date)
+
+    private fun localDate(year: Int, month: Int, day: Int, hour: Int = 0): Date =
+        Calendar.getInstance().apply {
+            clear()
+            set(year, month, day, hour, 0, 0)
+        }.time
 
     private fun item(billId: Long, name: String, total: String, category: String? = null, position: Int = 0) =
         BillItem(
@@ -122,6 +130,50 @@ class BillDaoTest {
         db.billItemDao().insertAll(listOf(item(inside, "A", "10"), item(outside, "B", "20")))
         val rows = db.billItemDao().analyticsRows(Date(1_000_000), Date(2_000_000)).first()
         assertEquals(listOf("A"), rows.map { it.item.itemName })
+    }
+
+    @Test
+    fun analyticsWithoutBoundsReturnsEverything() = runBlocking {
+        val old = db.billDetailDao().insert(bill(1, date = Date(1_000_000)))
+        val recent = db.billDetailDao().insert(bill(2, date = Date(5_000_000)))
+        db.billItemDao().insertAll(listOf(item(old, "A", "10"), item(recent, "B", "20")))
+        val rows = db.billItemDao().analyticsRows(null, null).first()
+        assertEquals(listOf("B", "A"), rows.map { it.item.itemName })
+    }
+
+    @Test
+    fun searchMerchantIsExactAndCombinesWithVerifiedAndDate() = runBlocking {
+        val day = localDate(2026, Calendar.DECEMBER, 21)
+        val nextDay = localDate(2026, Calendar.DECEMBER, 22)
+        val verified = db.billDetailDao().insert(
+            bill(1, merchant = "DMART", date = localDate(2026, Calendar.DECEMBER, 21, 18))
+                .copy(verificationStatus = BillVerificationStatus.VERIFIED.name),
+        )
+        val unverified = db.billDetailDao().insert(
+            bill(2, merchant = "DMART", date = localDate(2026, Calendar.DECEMBER, 21, 9)),
+        )
+        val similarName = db.billDetailDao().insert(
+            bill(3, merchant = "DMART EXPRESS", date = localDate(2026, Calendar.DECEMBER, 21, 10))
+                .copy(verificationStatus = BillVerificationStatus.VERIFIED.name),
+        )
+        val otherDay = db.billDetailDao().insert(
+            bill(4, merchant = "DMART", date = localDate(2026, Calendar.DECEMBER, 20, 10))
+                .copy(verificationStatus = BillVerificationStatus.VERIFIED.name),
+        )
+        db.billItemDao().insertAll(
+            listOf(
+                item(verified, "Wanted", "10"),
+                item(unverified, "Unverified", "20"),
+                item(similarName, "Similar merchant", "30"),
+                item(otherDay, "Other day", "40"),
+            ),
+        )
+
+        val rows = db.billItemDao()
+            .search("", "DMART", day, nextDay, 0, emptyList(), 1, 50, 0)
+            .first()
+
+        assertEquals(listOf("Wanted"), rows.map { it.item.itemName })
     }
 
     @Test

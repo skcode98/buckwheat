@@ -1,7 +1,5 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
-import android.app.DatePickerDialog
-import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -58,6 +56,7 @@ import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.billbreakdown.BillHistoryViewModel
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItemRow
+import com.danilkinkin.buckwheat.billbreakdown.data.startOfDay
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.categories.categoryKeyForName
@@ -68,7 +67,6 @@ import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DateFormat
-import java.util.Calendar
 import java.util.Date
 
 const val BILL_ITEM_SEARCH_SHEET = "billItemSearch"
@@ -234,7 +232,10 @@ fun BillItemSearchSheet(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        if (items.isEmpty()) {
+        val loadedItems = items
+        if (loadedItems == null) {
+            // First query still running: don't flash the empty state.
+        } else if (loadedItems.isEmpty()) {
             EmptyState(
                 modifier = Modifier.fillMaxWidth().padding(24.dp),
                 icon = painterResource(R.drawable.ic_receipt),
@@ -243,8 +244,8 @@ fun BillItemSearchSheet(
                 ),
             )
         } else {
-            val grouped = remember(items) {
-                items.groupBy { it.billDate.dayStart() }
+            val grouped = remember(loadedItems) {
+                loadedItems.groupBy { it.billDate.startOfDay().time }
                     .toSortedMap(compareByDescending<Long> { it })
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
@@ -327,37 +328,6 @@ private fun MerchantFilterChip(
             }
         }
     }
-}
-
-@Composable
-private fun DateFilterChip(
-    label: String,
-    value: Date?,
-    context: Context,
-    onPick: (Date) -> Unit,
-    onClear: () -> Unit,
-) {
-    AssistChip(
-        onClick = { showDatePicker(context, value, onPick) },
-        label = {
-            Text(
-                if (value == null) {
-                    label
-                } else {
-                    "$label: ${DateFormat.getDateInstance(DateFormat.SHORT).format(value)}"
-                },
-            )
-        },
-        trailingIcon = if (value == null) {
-            null
-        } else {
-            {
-                IconButton(onClick = onClear, modifier = Modifier.size(20.dp)) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(14.dp))
-                }
-            }
-        },
-    )
 }
 
 private fun categoryEmoji(key: CategoryKey): String = when (key) {
@@ -496,31 +466,5 @@ private fun DetailLine(label: String, value: String) {
         Text(text = value, style = MaterialTheme.typography.bodySmall)
     }
 }
-
-private fun showDatePicker(context: Context, initial: Date?, onPicked: (Date) -> Unit) {
-    val calendar = Calendar.getInstance().apply { initial?.let { time = it } }
-    DatePickerDialog(
-        context,
-        { _, year, month, day ->
-            onPicked(
-                Calendar.getInstance().apply {
-                    set(year, month, day, 0, 0, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.time,
-            )
-        },
-        calendar.get(Calendar.YEAR),
-        calendar.get(Calendar.MONTH),
-        calendar.get(Calendar.DAY_OF_MONTH),
-    ).show()
-}
-
-private fun Date.dayStart(): Long = Calendar.getInstance().apply {
-    time = this@dayStart
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-}.timeInMillis
 
 private fun BigDecimal.money(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
