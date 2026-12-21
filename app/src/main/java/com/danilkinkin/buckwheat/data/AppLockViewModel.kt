@@ -100,6 +100,10 @@ class AppLockViewModel @Inject constructor(
     fun armLock() {
         viewModelScope.launch {
             repository.setLastBackgroundTime(System.currentTimeMillis())
+            // Persist the state BEFORE this trip locks: the smart timeout may only skip
+            // the lock for a session that left unlocked. Without this, going to the lock
+            // screen and returning within the timeout window unlocks the app.
+            repository.setWasLockedOnBackground(isLocked)
             val hash = repository.getPinHash()
             storedPinHash = hash
             val enabled = repository.isAppLockEnabled().first()
@@ -117,8 +121,14 @@ class AppLockViewModel @Inject constructor(
             val timeout = repository.getSmartTimeoutSeconds().first()
             val lastBg = repository.getLastBackgroundTime()
             val elapsed = System.currentTimeMillis() - lastBg
+            val wasLocked = repository.wasLockedOnBackground()
+            val lockoutUntil = repository.getLockoutUntil()
 
-            if (smartEnabled && elapsed < timeout * 1000L) {
+            // Never bypass a session that was already locked (lock screen return) and
+            // never bypass an active lockout, whatever the elapsed time says.
+            if (smartEnabled && !wasLocked && lockoutUntil <= System.currentTimeMillis() &&
+                elapsed < timeout * 1000L
+            ) {
                 isLocked = false
             }
         }

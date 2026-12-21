@@ -12,6 +12,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -52,21 +53,30 @@ class BillLocalAiParser @Inject constructor(
         val backendName = settings.getLocalAiBackend().first()
         val backend = AgentBackend.entries.firstOrNull { it.name == backendName } ?: AgentBackend.AUTO
         val bigContext = settings.isLocalAiBigContext().first()
-        val loaded = withTimeoutOrNull(90_000) { engine.load(model, backend, bigContext) }
-        if (loaded !is EngineState.Ready || loaded.modelId != model.id ||
-            !settings.isLocalAiEnabled().first()
-        ) return@withContext BillAiParseResult(null)
+        // Engine and native failures (LiteRT OOM, UnsatisfiedLinkError, a model swapped
+        // under us) must not kill the process: this parser is optional enrichment and
+        // the scan UI has its own error stage.
+        val reply = try {
+            val loaded = withTimeoutOrNull(90_000) { engine.load(model, backend, bigContext) }
+            if (loaded !is EngineState.Ready || loaded.modelId != model.id ||
+                !settings.isLocalAiEnabled().first()
+            ) return@withContext BillAiParseResult(null)
 
-        val reply = withTimeoutOrNull(120_000) {
-            var full = ""
-            engine.generate(
-                expectedModelId = model.id,
-                question = "Receipt text:\n${ocrText.take(4000)}",
-                systemInstruction = BILL_AI_SYSTEM_PROMPT,
-                maxOutputTokens = 1024,
-                temperature = 0.1,
-            ).collect { chunk -> full = chunk.full }
-            full
+            withTimeoutOrNull(120_000) {
+                var full = ""
+                engine.generate(
+                    expectedModelId = model.id,
+                    question = "Receipt text:\n${ocrText.take(4000)}",
+                    systemInstruction = BILL_AI_SYSTEM_PROMPT,
+                    maxOutputTokens = 1024,
+                    temperature = 0.1,
+                ).collect { chunk -> full = chunk.full }
+                full
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
         } ?: return@withContext BillAiParseResult(null)
 
         BillAiParseResult(parseBillAiJson(reply))

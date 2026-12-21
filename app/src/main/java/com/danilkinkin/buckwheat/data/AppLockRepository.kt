@@ -24,6 +24,7 @@ val appLockBiometricKeyLostStoreKey = booleanPreferencesKey("appLockBiometricKey
 val appLockSmartTimeoutEnabledStoreKey = booleanPreferencesKey("appLockSmartTimeoutEnabled")
 val appLockSmartTimeoutSecondsStoreKey = intPreferencesKey("appLockSmartTimeoutSeconds")
 val appLockLastBackgroundTimeStoreKey = longPreferencesKey("appLockLastBackgroundTime")
+val appLockWasLockedOnBackgroundStoreKey = booleanPreferencesKey("appLockWasLockedOnBackground")
 
 @Singleton
 class AppLockRepository @Inject constructor(
@@ -61,6 +62,14 @@ class AppLockRepository @Inject constructor(
 
     suspend fun getLastBackgroundTime(): Long =
         dataStore.data.first()[appLockLastBackgroundTimeStoreKey] ?: 0L
+
+    /**
+     * Whether the session was already locked when the app went to the background.
+     * The smart timeout may only skip the lock for a session that was unlocked then -
+     * otherwise returning from the lock screen would unlock the app.
+     */
+    suspend fun wasLockedOnBackground(): Boolean =
+        dataStore.data.first()[appLockWasLockedOnBackgroundStoreKey] ?: false
 
     suspend fun getBiometricIv(): String? =
         dataStore.data.first()[appLockBiometricIvStoreKey]
@@ -157,6 +166,12 @@ class AppLockRepository @Inject constructor(
         }
     }
 
+    suspend fun setWasLockedOnBackground(locked: Boolean) {
+        dataStore.edit {
+            it[appLockWasLockedOnBackgroundStoreKey] = locked
+        }
+    }
+
     suspend fun setSmartTimeoutEnabled(enabled: Boolean) {
         dataStore.edit {
             it[appLockSmartTimeoutEnabledStoreKey] = enabled
@@ -182,6 +197,7 @@ class AppLockRepository @Inject constructor(
             it.remove(appLockSmartTimeoutEnabledStoreKey)
             it.remove(appLockSmartTimeoutSecondsStoreKey)
             it.remove(appLockLastBackgroundTimeStoreKey)
+            it.remove(appLockWasLockedOnBackgroundStoreKey)
         }
     }
 }

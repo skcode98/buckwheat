@@ -686,4 +686,52 @@ class MoneyNotificationParserTest {
             ),
         )
     }
+
+    @Test
+    fun europeanGroupingWithCommaDecimal() {
+        val result = parse(title = "Card alert", text = "€1.234,56 debited at CAFE")
+        assertNotNull(result)
+        assertAmount("1234.56", result!!.amount)
+        assertEquals("EUR", result.currencyCode)
+    }
+
+    @Test
+    fun commaDecimalWithoutGrouping() {
+        val result = parse(title = "Card alert", text = "€12,50 debited at CAFE")
+        assertNotNull(result)
+        assertAmount("12.50", result!!.amount)
+    }
+
+    @Test
+    fun spaceGroupedAmount() {
+        val result = parse(title = "Bank", text = "Rs 1 234.00 debited to SHOP")
+        assertNotNull(result)
+        assertAmount("1234.00", result!!.amount)
+    }
+
+    @Test
+    fun indianTwoDigitGrouping() {
+        val result = parse(title = "Bank", text = "Rs 1,23,456.00 debited to SHOP")
+        assertNotNull(result)
+        assertAmount("123456.00", result!!.amount)
+    }
+
+    @Test
+    fun amountTokenParsesBothDecimalConventions() {
+        assertAmount("1234.56", MoneyNotificationParser.parseAmountToken("1.234,56")!!)
+        assertAmount("1234.56", MoneyNotificationParser.parseAmountToken("1,234.56")!!)
+        assertAmount("12.50", MoneyNotificationParser.parseAmountToken("12,50")!!)
+        assertAmount("1234.00", MoneyNotificationParser.parseAmountToken("1 234.00")!!)
+        assertAmount("123456.78", MoneyNotificationParser.parseAmountToken("1,23,456.78")!!)
+        assertAmount("1234", MoneyNotificationParser.parseAmountToken("1,234")!!)
+        assertAmount("1234567", MoneyNotificationParser.parseAmountToken("1.234.567")!!)
+    }
+
+    @Test
+    fun amountTokenRejectsMalformedShapes() {
+        assertNull(MoneyNotificationParser.parseAmountToken(""))
+        assertNull(MoneyNotificationParser.parseAmountToken("abc"))
+        assertNull(MoneyNotificationParser.parseAmountToken("1.2.3"))
+        assertNull(MoneyNotificationParser.parseAmountToken("1,2345"))
+    }
 }

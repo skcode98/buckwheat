@@ -193,6 +193,41 @@ class AppLockViewModelTest {
     }
 
     @Test
+    fun checkSmartTimeout_doesNotUnlockWhenAlreadyLockedInBackground() = runBlocking {
+        repository.setPinHash("v1\$salt\$hash")
+        repository.setEnabled(true)
+        repository.setSmartTimeoutEnabled(true)
+        repository.setSmartTimeoutSeconds(30)
+        repository.setLastBackgroundTime(System.currentTimeMillis())
+        // The session was locked when it went to the background (lock screen).
+        repository.setWasLockedOnBackground(true)
+
+        viewModel.refresh()
+        assertTrue(viewModel.isLocked)
+
+        viewModel.checkSmartTimeout()
+        settle()
+        assertTrue(viewModel.isLocked)
+    }
+
+    @Test
+    fun checkSmartTimeout_doesNotBypassLockout() = runBlocking {
+        repository.setPinHash("v1\$salt\$hash")
+        repository.setEnabled(true)
+        repository.setSmartTimeoutEnabled(true)
+        repository.setSmartTimeoutSeconds(30)
+        repository.setLastBackgroundTime(System.currentTimeMillis())
+        repository.setLockoutUntil(System.currentTimeMillis() + 60_000)
+
+        viewModel.refresh()
+        assertTrue(viewModel.isLocked)
+
+        viewModel.checkSmartTimeout()
+        settle()
+        assertTrue(viewModel.isLocked)
+    }
+
+    @Test
     fun checkSmartTimeout_locksWhenOutsideWindow() = runBlocking {
         repository.setPinHash("v1\$salt\$hash")
         repository.setEnabled(true)

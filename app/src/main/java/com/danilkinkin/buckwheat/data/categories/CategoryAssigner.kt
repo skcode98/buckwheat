@@ -103,7 +103,7 @@ class CategoryAssigner @Inject constructor(
                 }
         }
         resolvedAssigned.forEach {
-            transactionDao.updateCategory(it.uid, it.category, it.source)
+            transactionDao.updateCategoryIfUnlocked(it.uid, it.category, it.source)
         }
         val assignedUids = resolvedAssigned.map { it.uid }.toSet()
 
@@ -115,7 +115,9 @@ class CategoryAssigner @Inject constructor(
         // draft -> confirm -> execute); a user correction is what teaches the merchant.
         val assigned = categorizeSpendsWithAi(context, aiCandidates)
         assigned.forEach { (uid, category) ->
-            transactionDao.updateCategory(uid, category.name, CategorySource.AI)
+            // Guarded: the user may have locked this row while the AI call was in flight;
+            // the affected-row check makes that a no-op instead of an overwrite.
+            transactionDao.updateCategoryIfUnlocked(uid, category.name, CategorySource.AI)
         }
     }
 
@@ -137,7 +139,7 @@ class CategoryAssigner @Inject constructor(
                 }
         }
         resolvedAssigned.forEach {
-            budgetPeriodDao.updateCategory(it.uid, it.category, it.source)
+            budgetPeriodDao.updateCategoryIfUnlocked(it.uid, it.category, it.source)
         }
         val assignedUids = resolvedAssigned.map { it.uid }.toSet()
 
@@ -147,7 +149,7 @@ class CategoryAssigner @Inject constructor(
         // Same rule for archived spends: the AI fills the row, the user teaches the merchant.
         val assigned = categorizeSpendsWithAi(context, aiCandidates.map { it.toTransaction() })
         assigned.forEach { (uid, category) ->
-            budgetPeriodDao.updateCategory(uid, category.name, CategorySource.AI)
+            budgetPeriodDao.updateCategoryIfUnlocked(uid, category.name, CategorySource.AI)
         }
     }
 }

@@ -145,4 +145,17 @@ class AppLockRepositoryTest {
         repo.clearAll()
         assertFalse(repo.isBiometricKeyLost())
     }
+
+    @Test
+    fun backgroundLockFlag_roundTripAndCleared() = runTest {
+        assertFalse(repo.wasLockedOnBackground())
+        repo.setWasLockedOnBackground(true)
+        assertTrue(repo.wasLockedOnBackground())
+        repo.setWasLockedOnBackground(false)
+        assertFalse(repo.wasLockedOnBackground())
+
+        repo.setWasLockedOnBackground(true)
+        repo.clearAll()
+        assertFalse(repo.wasLockedOnBackground())
+    }
 }

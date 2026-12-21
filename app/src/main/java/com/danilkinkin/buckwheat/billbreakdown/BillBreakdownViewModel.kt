@@ -17,6 +17,7 @@ import com.danilkinkin.buckwheat.billbreakdown.util.BillReconciliation
 import com.danilkinkin.buckwheat.billbreakdown.util.reconcile
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -203,12 +204,24 @@ class BillBreakdownViewModel @Inject constructor(
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
             val parent = _state.value.parent
-            val outcome = receiptScanner.scan(
-                uri = Uri.fromFile(file),
-                fallbackMerchant = null,
-                fallbackDate = Date(),
-                parentCategory = parent?.category,
-            )
+            // Error boundary: OCR/engine/native failures must land on the ERROR stage
+            // instead of killing the process through the default handler.
+            val outcome = try {
+                receiptScanner.scan(
+                    uri = Uri.fromFile(file),
+                    fallbackMerchant = null,
+                    fallbackDate = Date(),
+                    parentCategory = parent?.category,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _state.value = _state.value.copy(
+                    stage = BillStage.ERROR,
+                    error = "Could not read the receipt",
+                )
+                return@launch
+            }
             val draft = outcome.draft
             _state.value = _state.value.copy(
                 stage = if (draft == null) BillStage.ERROR else BillStage.REVIEW,

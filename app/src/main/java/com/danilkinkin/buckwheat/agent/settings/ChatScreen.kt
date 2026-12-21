@@ -1259,6 +1259,8 @@ private fun PendingDraftCard(
                                 R.string.local_ai_draft_error_unknown_category
                             DraftValidationError.COMMENT_TOO_LONG ->
                                 R.string.local_ai_draft_error_comment
+                            DraftValidationError.RULE_BLOCKED ->
+                                R.string.local_ai_draft_error_rule_blocked
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,

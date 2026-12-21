@@ -143,6 +143,15 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category, category_source = :source WHERE uid = :uid AND is_deleted = 0")
     suspend fun updateCategory(uid: Int, category: String?, source: CategorySource?)
 
+    // Auto-assignment path (AI / keyword / seed): the lock is a SQL predicate, not a
+    // read-time snapshot, so a row the user locks while the assignment is in flight
+    // keeps the user's choice. Returns the affected rows (0 = locked/deleted meanwhile).
+    @Query(
+        "UPDATE transactions SET category = :category, category_source = :source " +
+            "WHERE uid = :uid AND is_deleted = 0 AND category_locked = 0",
+    )
+    suspend fun updateCategoryIfUnlocked(uid: Int, category: String?, source: CategorySource?): Int
+
     // F10 category learning: a user-set category locks the row, AI/keyword assignment
     // must leave the lock alone. Locked rows are skipped by every auto-assignment path.
     @Query(

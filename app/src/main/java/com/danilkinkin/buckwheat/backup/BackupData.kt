@@ -645,12 +645,20 @@ private fun JSONObject.toBillDetail(): BillDetail {
     require(verificationStatus in billVerificationStatusNames) {
         "unknown verificationStatus $verificationStatus"
     }
+    // A receipt path is a relative name inside filesDir/bills. Backups are untrusted
+    // input: anything else ("../databases/buckwheat.db", an absolute path) would later
+    // be opened as the receipt and deleted with the bill, so it is dropped here.
+    val receiptImagePath = if (isNull("receiptImagePath")) {
+        null
+    } else {
+        optString("receiptImagePath", null)?.takeIf { RECEIPT_IMAGE_PATH.matches(it) }
+    }
     return BillDetail(
         id = optLong("id"),
         parentTransactionId = optInt("parentTransactionId"),
         merchantName = if (isNull("merchantName")) null else optString("merchantName", null),
         billDate = Date(optLong("billDate")),
-        receiptImagePath = if (isNull("receiptImagePath")) null else optString("receiptImagePath", null),
+        receiptImagePath = receiptImagePath,
         ocrStatus = ocrStatus,
         verificationStatus = verificationStatus,
         subtotal = optMoney("subtotal"),
@@ -664,6 +672,10 @@ private fun JSONObject.toBillDetail(): BillDetail {
 
 private val billOcrStatusNames = BillOcrStatus.entries.mapTo(HashSet()) { it.name }
 private val billVerificationStatusNames = BillVerificationStatus.entries.mapTo(HashSet()) { it.name }
+
+// The only receipt path shape BillImageStore writes: bills/<file>. No separators
+// inside the file name, so ".." can never be a path segment.
+private val RECEIPT_IMAGE_PATH = Regex("""bills/[A-Za-z0-9._-]+""")
 
 private fun BillItem.toJson(): JSONObject = JSONObject()
     .put("id", id)

@@ -129,11 +129,57 @@ object MoneyNotificationParser {
     )
 
     private val currencyPrefix = """(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)"""
-    private val amountBody = """[0-9][0-9,]*(?:\.[0-9]{1,2})?"""
+
+    // Money token that also accepts the European/Indian conventions: dot or comma
+    // grouping, a space as thousands separator, and either separator as the decimal
+    // mark. Which separator is decimal is decided by [parseAmountToken], not here -
+    // the regex only has to consume the whole token.
+    private val amountBody =
+        """[0-9]+(?:[ ][0-9]{3}|[.,][0-9]{2,3})*(?:[.,][0-9]{1,2})?"""
     private val markedAmountRegex =
         Regex("""([+\-−]?)\s*$currencyPrefix\s*($amountBody)""", RegexOption.IGNORE_CASE)
     private val plainAmountRegex = Regex("""[0-9][0-9,]*(?:\.[0-9]{1,2})?""")
-    private val codeAfterRegex = Regex("""[0-9][0-9,]*(?:\.[0-9]{1,2})?\s*(INR|USD|EUR|GBP)\b""", RegexOption.IGNORE_CASE)
+    private val codeAfterRegex =
+        Regex("""($amountBody)\s*(INR|USD|EUR|GBP)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Parses a money token in either decimal convention.
+     *
+     * The last separator followed by 1-2 digits is the decimal mark; every other
+     * separator is grouping. A single separator followed by exactly 3 digits is
+     * grouping ("1,234" / "1.234" = 1234), which also covers Indian 2-digit groups
+     * ("1,23,456.78"). Ambiguous or malformed shapes return null instead of guessing.
+     */
+    internal fun parseAmountToken(raw: String): BigDecimal? {
+        val token = raw.replace('\u00A0', ' ').trim()
+        if (token.isEmpty()) return null
+        val compact = token.replace(" ", "")
+        if (!compact.all { it.isDigit() || it == '.' || it == ',' }) return null
+        val separators = compact.filter { it == '.' || it == ',' }
+        val decimalSep = separators.lastOrNull()?.takeIf { sep ->
+            val tail = compact.substringAfterLast(sep)
+            tail.length in 1..2 && tail.all(Char::isDigit)
+        }
+        val integerPart = if (decimalSep == null) compact else compact.substringBeforeLast(decimalSep)
+        val fractionPart = if (decimalSep == null) "" else compact.substringAfterLast(decimalSep)
+        if (decimalSep != null && fractionPart.isEmpty()) return null
+        if (integerPart.isEmpty()) return null
+        if (integerPart.any { it == '.' || it == ',' }) {
+            val groups = integerPart.split('.', ',')
+            // A grouped integer needs a 3-digit final group and no 1-digit groups
+            // after the first ("1.2" is malformed, not 12).
+            if (groups.first().length !in 1..3) return null
+            if (groups.drop(1).any { it.length !in 2..3 }) return null
+            if (groups.last().length != 3) return null
+        }
+        val normalized = buildString {
+            append(integerPart.filter(Char::isDigit))
+            if (decimalSep != null) {
+                append('.').append(fractionPart)
+            }
+        }
+        return normalized.toBigDecimalOrNull()
+    }
 
     private val symbolToCode = mapOf(
         "₹" to "INR", "$" to "USD", "€" to "EUR", "£" to "GBP",
@@ -285,8 +331,7 @@ object MoneyNotificationParser {
 
     private fun pickAmount(text: String, cuePositions: List<Int>): AmountHit? {
         val marked = markedAmountRegex.findAll(text).mapNotNull { m ->
-            val raw = m.groupValues[3].replace(",", "")
-            val value = raw.toBigDecimalOrNull() ?: return@mapNotNull null
+            val value = parseAmountToken(m.groupValues[3]) ?: return@mapNotNull null
             val prefix = m.groupValues[2].lowercase(Locale.ROOT)
             AmountHit(
                 value = value,
@@ -329,10 +374,9 @@ object MoneyNotificationParser {
 
         val codeAfter = codeAfterRegex.find(text)
         if (codeAfter != null) {
-            val raw = codeAfter.value.filter { it.isDigit() || it == '.' }
-            val value = raw.toBigDecimalOrNull()
+            val value = parseAmountToken(codeAfter.groupValues[1])
             if (value != null) {
-                return AmountHit(value, codeAfter.range.first, "", codeAfter.groupValues[1].uppercase(Locale.ROOT))
+                return AmountHit(value, codeAfter.range.first, "", codeAfter.groupValues[2].uppercase(Locale.ROOT))
             }
         }
 
@@ -340,7 +384,7 @@ object MoneyNotificationParser {
         val plain = plainAmountRegex.findAll(text).mapNotNull { m ->
             val token = m.value
             if (!token.contains('.')) return@mapNotNull null
-            val value = token.replace(",", "").toBigDecimalOrNull() ?: return@mapNotNull null
+            val value = parseAmountToken(token) ?: return@mapNotNull null
             if (value <= BigDecimal.ZERO) return@mapNotNull null
             AmountHit(value, m.range.first, "", null)
         }.toList()

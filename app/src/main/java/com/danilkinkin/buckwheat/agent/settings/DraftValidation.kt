@@ -15,6 +15,7 @@ enum class DraftValidationError {
     CATEGORY_NOT_ALLOWED_FOR_INCOME,
     CATEGORY_UNKNOWN,
     COMMENT_TOO_LONG,
+    RULE_BLOCKED,
 }
 
 sealed interface DraftValidationResult {

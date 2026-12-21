@@ -511,6 +511,44 @@ class BackupDataTest {
     }
 
     @Test
+    fun restoredReceiptPathOutsideBillsIsDropped() {
+        val data = emptyData().copy(
+            transactions = listOf(
+                Transaction(TransactionType.SPENT, BigDecimal("10.00"), Date(0), "lunch")
+                    .also { it.uid = 1 },
+            ),
+            billDetails = listOf(
+                com.danilkinkin.buckwheat.billbreakdown.data.BillDetail(
+                    parentTransactionId = 1,
+                    billDate = Date(0),
+                    receiptImagePath = "../databases/buckwheat.db",
+                )
+            ),
+        )
+        val parsed = success(data.toJsonString(schemaVersion = schema)).data
+        assertNull(parsed.billDetails.single().receiptImagePath)
+    }
+
+    @Test
+    fun storedReceiptPathIsPreserved() {
+        val data = emptyData().copy(
+            transactions = listOf(
+                Transaction(TransactionType.SPENT, BigDecimal("10.00"), Date(0), "lunch")
+                    .also { it.uid = 1 },
+            ),
+            billDetails = listOf(
+                com.danilkinkin.buckwheat.billbreakdown.data.BillDetail(
+                    parentTransactionId = 1,
+                    billDate = Date(0),
+                    receiptImagePath = "bills/receipt-123.jpg",
+                )
+            ),
+        )
+        val parsed = success(data.toJsonString(schemaVersion = schema)).data
+        assertEquals("bills/receipt-123.jpg", parsed.billDetails.single().receiptImagePath)
+    }
+
+    @Test
     fun duplicateTransactionUidIsRejected() {
         val data = emptyData().copy(
             transactions = listOf(

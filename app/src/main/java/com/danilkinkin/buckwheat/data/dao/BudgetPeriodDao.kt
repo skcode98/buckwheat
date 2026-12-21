@@ -67,6 +67,13 @@ interface BudgetPeriodDao {
     @Query("UPDATE archived_transactions SET category = :category, category_source = :source WHERE uid = :uid")
     suspend fun updateCategory(uid: Int, category: String?, source: CategorySource?)
 
+    // Auto-assignment path: never overwrite a user-locked archived row (see TransactionDao).
+    @Query(
+        "UPDATE archived_transactions SET category = :category, category_source = :source " +
+            "WHERE uid = :uid AND category_locked = 0",
+    )
+    suspend fun updateCategoryIfUnlocked(uid: Int, category: String?, source: CategorySource?): Int
+
     @Query(
         "UPDATE archived_transactions SET category = :category, category_locked = :locked, " +
             "category_source = :source WHERE uid = :uid",

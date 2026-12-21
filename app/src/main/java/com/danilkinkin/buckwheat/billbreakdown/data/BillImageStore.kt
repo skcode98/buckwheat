@@ -90,8 +90,15 @@ class BillImageStore @Inject constructor(
         return removed
     }
 
-    fun resolve(relativePath: String): File? =
-        File(context.filesDir, relativePath).takeIf { it.exists() }
+    fun resolve(relativePath: String): File? {
+        // Receipt paths come from the DB, and the DB can come from a restored backup:
+        // never let "../databases/..." escape filesDir. Canonical containment, not a
+        // string prefix (symlinks and ".." are resolved first).
+        val root = context.filesDir.canonicalFile
+        val file = runCatching { File(root, relativePath).canonicalFile }.getOrNull() ?: return null
+        if (!file.toPath().startsWith(root.toPath())) return null
+        return file.takeIf { it.isFile }
+    }
 
     fun exists(relativePath: String): Boolean = resolve(relativePath) != null
 

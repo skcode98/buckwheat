@@ -1715,8 +1715,14 @@ class SpendsRepository @Inject constructor(
             deleted
         }
         // After the DB commit, so a rolled-back purge never loses a live receipt.
+        // Containment check: a restored backup can carry an arbitrary path, and this
+        // delete must never touch anything outside the app's own files dir.
+        val root = context.filesDir.canonicalFile
         receiptPaths.forEach { path ->
-            runCatching { File(context.filesDir, path).delete() }
+            runCatching {
+                val file = File(root, path).canonicalFile
+                if (file.toPath().startsWith(root.toPath())) file.delete()
+            }
         }
         return purged
     }

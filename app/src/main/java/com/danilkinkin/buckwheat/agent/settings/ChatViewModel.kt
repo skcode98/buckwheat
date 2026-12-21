@@ -545,8 +545,21 @@ class ChatViewModel @Inject constructor(
                 // manual edit goes through the user path and relocks the row.
                 categorySource = category?.let { CategorySource.AI },
             )
-            val insertedUid = transactionDao.insertConfirmed(tx).toInt()
-            undoableUidState.value = insertedUid
+            val result = spendsRepository.addSpent(tx)
+            if (result.blocked) {
+                // BLOCK rule refused the write: restore the card for editing instead of
+                // pretending the spend was added.
+                pendingDraftState.compareAndSet(null, draft)
+                draftErrorState.value = DraftValidationError.RULE_BLOCKED
+                return@launch
+            }
+            if (tx.uid == 0) {
+                // No budget period yet: addSpent wrote nothing. Keep the card so the
+                // draft is not lost, and offer no undo for a row that does not exist.
+                pendingDraftState.compareAndSet(null, draft)
+                return@launch
+            }
+            undoableUidState.value = tx.uid
             val convId = draft.conversationId
             if (conversationDao.getByIdNow(convId) != null) {
                 messageDao.insert(
@@ -565,7 +578,11 @@ class ChatViewModel @Inject constructor(
         val uid = undoableUidState.value ?: return
         if (!undoableUidState.compareAndSet(uid, null)) return
         viewModelScope.launch(Dispatchers.IO) {
-            transactionDao.deleteByIdHard(uid)
+            // Remove through the repository (not a hard delete) so the budget counters
+            // are decremented exactly like any other spend deletion.
+            transactionDao.getById(uid)
+                ?.takeUnless { it.isDeleted }
+                ?.let { spendsRepository.removeSpent(it) }
         }
     }
 

@@ -119,6 +119,18 @@ class FakeTransactionDao : TransactionDao {
         }
     }
 
+    override suspend fun updateCategoryIfUnlocked(
+        uid: Int,
+        category: String?,
+        source: CategorySource?,
+    ): Int {
+        val index = spends.indexOfFirst { it.uid == uid && !it.isDeleted && !it.categoryLocked }
+        if (index < 0) return 0
+        spends[index] = spends[index].copy(category = category, categorySource = source)
+            .also { it.uid = uid }
+        return 1
+    }
+
     override suspend fun updateCategoryAndLock(
         uid: Int,
         category: String?,
