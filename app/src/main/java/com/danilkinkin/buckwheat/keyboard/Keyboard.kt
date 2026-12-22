@@ -62,6 +62,8 @@ import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
 import com.danilkinkin.buckwheat.overlay.bubbleSettings
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.ui.colorButton
 import com.danilkinkin.buckwheat.util.getFloatDivider
 import com.danilkinkin.buckwheat.util.join
@@ -107,6 +109,7 @@ fun Keyboard(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
     val coroutineScope = rememberCoroutineScope()
     val mode by editorViewModel.mode.collectAsStateWithLifecycle()
     val currentRawSpent by editorViewModel.rawSpentValue.collectAsStateWithLifecycle()
@@ -844,15 +847,15 @@ fun Keyboard(
                     transitionSpec = {
                         if (targetState && !initialState) {
                             fadeIn(
-                                tween(durationMillis = 250)
+                                tween(durationMillis = motionDuration(reduceMotion, 250))
                             ) togetherWith fadeOut(
-                                tween(durationMillis = 250)
+                                tween(durationMillis = motionDuration(reduceMotion, 250))
                             )
                         } else {
                             fadeIn(
-                                tween(durationMillis = 250)
+                                tween(durationMillis = motionDuration(reduceMotion, 250))
                             ) togetherWith fadeOut(
-                                tween(durationMillis = 250)
+                                tween(durationMillis = motionDuration(reduceMotion, 250))
                             )
                         }.using(
                             SizeTransform(clip = false)

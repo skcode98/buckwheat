@@ -47,10 +47,12 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalUiDensity
 import com.danilkinkin.buckwheat.ui.colorExpense
 import com.danilkinkin.buckwheat.ui.colorIncome
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
@@ -86,17 +88,18 @@ internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalett
 @Composable
 internal fun timelinePaletteFor(key: CategoryKey): HarmonizedColorPalette {
     val darkTheme = isNightMode()
+    val highContrast = LocalAppearance.current.highContrast
     return when (key) {
         is CategoryKey.BuiltIn -> if (key.category == SpendCategory.OTHER) {
             categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
         } else {
             categoryColorPalette(
-                CategoryPalette.color(key.category.ordinal, darkTheme),
+                CategoryPalette.color(key.category.ordinal, darkTheme, highContrast),
                 darkTheme,
             )
         }
         is CategoryKey.Custom -> categoryColorPalette(
-            CategoryPalette.color(key.name.hashCode(), darkTheme),
+            CategoryPalette.color(key.name.hashCode(), darkTheme, highContrast),
             darkTheme,
         )
     }
@@ -149,7 +152,7 @@ internal fun CategoryFlipContainer(
     var isFlipped by remember { mutableStateOf(false) }
     val rotation by animateFloatAsState(
         targetValue = if (isFlipped) 180f else 0f,
-        animationSpec = tween(400, easing = FastOutSlowInEasing),
+        animationSpec = tween(motionDuration(400), easing = FastOutSlowInEasing),
         label = "flipRotation",
     )
 
@@ -191,6 +194,7 @@ internal fun TimelineRowContent(
 ) {
     val context = LocalContext.current
     val spacing = LocalAppearance.current.spacing
+    val density = LocalUiDensity.current
     val palette = timelinePaletteFor(transaction)
     val name = category?.second ?: ""
     val comment = transaction.comment
@@ -199,7 +203,7 @@ internal fun TimelineRowContent(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.gutter, vertical = spacing.rowPadding),
+            .padding(horizontal = spacing.gutter, vertical = spacing.rowPadding + density.rowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryFlipContainer(

@@ -16,10 +16,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalUiDensity
 
 @Composable
 internal fun SettingsGroup(
@@ -31,6 +31,7 @@ internal fun SettingsGroup(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val spacing = LocalAppearance.current.spacing
+    val density = LocalUiDensity.current
     val stateLabel = stringResource(if (expanded) R.string.settings_expanded else R.string.settings_collapsed)
     if (searching) {
         content()
@@ -57,7 +58,7 @@ internal fun SettingsGroup(
             if (expanded) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(spacing.gap),
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = density.sectionPadding),
                 ) { content() }
             }
         }

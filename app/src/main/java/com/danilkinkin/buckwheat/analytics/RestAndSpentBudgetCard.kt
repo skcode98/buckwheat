@@ -27,6 +27,7 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.budget.daysLeftInclusive
 import com.danilkinkin.buckwheat.data.budget.recommendedDailySpend
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
@@ -87,8 +88,13 @@ fun RestAndSpentBudgetCard(
 
     val shift = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            shift.snapTo(0.5f)
+            return@LaunchedEffect
+        }
         fun anim() {
             coroutineScope.launch {
                 shift.animateTo(

@@ -14,6 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalUiDensity
 
 @Composable
 fun TextRow(
@@ -32,8 +33,11 @@ fun TextRow(
     descriptionTextStyle: TextStyle = MaterialTheme.typography.bodyMedium
         .copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
 ) {
+    val density = LocalUiDensity.current
     ListItem(
-        modifier = modifier,
+        modifier = modifier
+            .heightIn(min = density.rowMinHeight)
+            .padding(vertical = density.rowPadding),
         headlineContent = {
             Text(
                 text = text,

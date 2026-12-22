@@ -78,6 +78,39 @@ class CategoryPaletteTest {
         )
     }
 
+    /**
+     * High-contrast mode reuses the exact colors validated above and only reorders them by
+     * luminance, the channel that survives dichromacy. No new color is introduced.
+     */
+    @Test
+    fun highContrastReusesValidatedColorsAndAlternatesLuminance() {
+        listOf(false, true).forEach { dark ->
+            val base = CategoryPalette.colors(dark)
+            val ordered = CategoryPalette.colors(dark, highContrast = true)
+            assertEquals(base.size, ordered.size)
+            assertEquals(base.map { it.value }.toSet(), ordered.map { it.value }.toSet())
+
+            val luminance = ordered.map { relativeLuminance(it) }
+            assertEquals(luminance.maxOrNull()!!, luminance.first(), 1e-9)
+            val deltas = luminance.zipWithNext { first, second -> second - first }
+            deltas.zipWithNext().forEachIndexed { index, (first, second) ->
+                assertTrue(
+                    "high-contrast order[$index] must alternate light/dark (dark=$dark)",
+                    first * second < 0,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun highContrastLookupWrapsTheReorderedPalette() {
+        val ordered = CategoryPalette.colors(darkTheme = false, highContrast = true)
+        assertEquals(ordered[0], CategoryPalette.color(ordered.size, darkTheme = false, highContrast = true))
+        assertEquals(ordered[1], CategoryPalette.color(ordered.size + 1, darkTheme = false, highContrast = true))
+        // Default look keeps the original fixed order.
+        assertEquals(CategoryPalette.lightColors[0], CategoryPalette.color(0, darkTheme = false))
+    }
+
     private fun assertContrast(colors: List<Color>, surface: Color, label: String) {
         colors.forEachIndexed { index, color ->
             val ratio = contrastRatio(color, surface)

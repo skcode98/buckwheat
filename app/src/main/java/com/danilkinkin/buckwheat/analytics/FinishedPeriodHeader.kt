@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +66,7 @@ fun FinishedPeriodHeader(
     ) {
         val halfWidth = headerSize.width / 2
         val halfHeight = headerSize.height / 2
+        val reduceMotion = LocalReduceMotion.current
 
         Column(
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -101,19 +103,31 @@ fun FinishedPeriodHeader(
             0.5f,
         )
 
-        val angleStar1 by rememberInfiniteTransition("angleStar1").animateFloat(
-            label = "angleStar1",
-            initialValue = -20f,
-            targetValue = 20f,
-            animationSpec = infiniteRepeatable(tween(10000), RepeatMode.Reverse)
-        )
+        val angleStar1 = if (reduceMotion) {
+            0f
+        } else {
+            val transition = rememberInfiniteTransition("angleStar1")
+            val angle by transition.animateFloat(
+                label = "angleStar1",
+                initialValue = -20f,
+                targetValue = 20f,
+                animationSpec = infiniteRepeatable(tween(10000), RepeatMode.Reverse)
+            )
+            angle
+        }
 
-        val angleStar2 by rememberInfiniteTransition("angleStar2").animateFloat(
-            label = "angleStar2",
-            initialValue = -50f,
-            targetValue = 50f,
-            animationSpec = infiniteRepeatable(tween(18000), RepeatMode.Reverse)
-        )
+        val angleStar2 = if (reduceMotion) {
+            0f
+        } else {
+            val transition = rememberInfiniteTransition("angleStar2")
+            val angle by transition.animateFloat(
+                label = "angleStar2",
+                initialValue = -50f,
+                targetValue = 50f,
+                animationSpec = infiniteRepeatable(tween(18000), RepeatMode.Reverse)
+            )
+            angle
+        }
 
         Icon(
             modifier = Modifier

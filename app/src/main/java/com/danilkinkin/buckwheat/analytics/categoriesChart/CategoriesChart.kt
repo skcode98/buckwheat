@@ -31,6 +31,7 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.CategoryPalette
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.combineColors
@@ -129,10 +130,11 @@ fun CategoriesChartCard(
     currency: ExtendCurrency,
 ) {
     val darkTheme = isNightMode()
+    val highContrast = LocalAppearance.current.highContrast
     val labelWithoutTag = stringResource(R.string.without_tag)
     val labelRest = stringResource(R.string.rest_tags)
 
-    val colors = CategoryPalette.colors(darkTheme).map { categoryColorPalette(it, darkTheme) }
+    val colors = CategoryPalette.colors(darkTheme, highContrast).map { categoryColorPalette(it, darkTheme) }
     val restColor = categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
     val stubColor = toPaletteWithTheme(MaterialTheme.colorScheme.surfaceVariant, darkTheme).copy(
         main = MaterialTheme.colorScheme.surfaceVariant,

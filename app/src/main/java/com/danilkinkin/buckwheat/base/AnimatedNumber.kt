@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.TextStyle
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import java.text.BreakIterator
 
 data class CharState(val preview: String, val current: String)
@@ -17,6 +19,7 @@ fun AnimatedNumber(
     style: TextStyle = MaterialTheme.typography.displayLarge,
 ) {
 
+    val duration = motionDuration(LocalReduceMotion.current, 200)
     var previewsValue by remember { mutableStateOf<List<String>>(emptyList()) }
     var blocks by remember { mutableStateOf<List<CharState>>(emptyList()) }
 
@@ -63,14 +66,14 @@ fun AnimatedNumber(
                 targetState = it.current,
                 transitionSpec = {
                     if (targetState > initialState) {
-                        (slideInVertically(tween(durationMillis = 200)) { height -> height } + fadeIn(tween(durationMillis = 200))).togetherWith(
-                            slideOutVertically(tween(durationMillis = 200)) { height -> -height } + fadeOut(
-                                tween(durationMillis = 200)
+                        (slideInVertically(tween(durationMillis = duration)) { height -> height } + fadeIn(tween(durationMillis = duration))).togetherWith(
+                            slideOutVertically(tween(durationMillis = duration)) { height -> -height } + fadeOut(
+                                tween(durationMillis = duration)
                             ))
                     } else {
-                        (slideInVertically(tween(durationMillis = 200)) { height -> -height } + fadeIn(tween(durationMillis = 200))).togetherWith(
-                            slideOutVertically(tween(durationMillis = 200)) { height -> height } + fadeOut(
-                                tween(durationMillis = 200)
+                        (slideInVertically(tween(durationMillis = duration)) { height -> -height } + fadeIn(tween(durationMillis = duration))).togetherWith(
+                            slideOutVertically(tween(durationMillis = duration)) { height -> height } + fadeOut(
+                                tween(durationMillis = duration)
                             ))
                     }.using(
                         SizeTransform(clip = false)

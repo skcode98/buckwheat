@@ -72,7 +72,7 @@
   <string name="settings_title">Settings</string>
   <string name="settings_section_appearance">Appearance</string>
   <string name="debug_menu_title">Debug menu</string>
-  <string name="appearance_summary">Theme, colour, font, text size and spacing</string>
+  <string name="appearance_summary">Theme, colour, font, text size, spacing, shape and accessibility</string>
   <string name="appearance_accent">Accent colour</string>
   <string name="appearance_wheat">Wheat</string>
   <string name="appearance_ocean">Ocean</string>
@@ -96,6 +96,18 @@
   <string name="appearance_font_sample">Aa</string>
   <string name="appearance_auto">Auto</string>
   <string name="appearance_spacing_help">Adjusts the space around content. Keyboard keys stay in place.</string>
+<string name="appearance_corners">Corner roundness</string>
+<string name="appearance_corner_sharp">Sharp</string>
+<string name="appearance_corner_rounded">Rounded</string>
+<string name="appearance_density">Density</string>
+<string name="appearance_density_help">Changes list row heights and section padding. Layout spacing above stays independent.</string>
+<string name="appearance_comfortable">Comfortable</string>
+<string name="appearance_amoled">AMOLED black</string>
+<string name="appearance_amoled_help">Uses pure black surfaces in dark theme, for OLED screens.</string>
+<string name="appearance_high_contrast">High contrast</string>
+<string name="appearance_high_contrast_help">Stronger text and outlines, with a colour-blind-safe chart order.</string>
+<string name="appearance_reduce_motion">Reduce motion</string>
+<string name="appearance_reduce_motion_help">Shortens sheet, number and chart animations. State changes stay instant instead of disappearing.</string>
   <string name="settings_preferences">Preferences</string>
   <string name="settings_preferences_desc">Language, rounding, app lock and search history</string>
   <string name="settings_budget_desc">Periods, limits, goals and recurring payments</string>

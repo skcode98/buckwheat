@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.home
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.animation.core.EaseInOutQuad
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.SwipeableDefaults
 import androidx.compose.material.rememberSwipeableState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -71,6 +73,8 @@ import com.danilkinkin.buckwheat.ui.colorBackground
 import com.danilkinkin.buckwheat.ui.colorEditor
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.setSystemStyle
 import kotlinx.coroutines.launch
 
@@ -81,7 +85,11 @@ fun MainScreen(
     spendsViewModel: SpendsViewModel = viewModel(),
     appViewModel: AppViewModel = viewModel(),
 ) {
-    val topSheetState = rememberSwipeableState(TopSheetValue.HalfExpanded)
+    val reduceMotion = LocalReduceMotion.current
+    val topSheetState = rememberSwipeableState(
+        TopSheetValue.HalfExpanded,
+        animationSpec = if (reduceMotion) snap() else SwipeableDefaults.AnimationSpec,
+    )
     val coroutineScope = rememberCoroutineScope()
 
     val localDensity = LocalDensity.current
@@ -234,7 +242,7 @@ fun MainScreen(
         val editorHeightAnimated by animateFloatAsState(
             label = "editorHeightAnimatedValue",
             targetValue = editorHeight,
-            animationSpec = tween(durationMillis = 350),
+            animationSpec = tween(durationMillis = motionDuration(reduceMotion, 350)),
         )
 
         Row {
@@ -267,23 +275,23 @@ fun MainScreen(
                     visible = !isShowSystemKeyboard,
                     enter = fadeIn(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(reduceMotion, 150),
                             easing = EaseInOutQuad,
                         )
                     ) + slideInVertically(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(reduceMotion, 150),
                             easing = EaseInOutQuad,
                         )
                     ) { with(localDensity) { 10.dp.toPx().toInt() } },
                     exit = fadeOut(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(reduceMotion, 150),
                             easing = EaseInOutQuad,
                         )
                     ) + slideOutVertically(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(reduceMotion, 150),
                             easing = EaseInOutQuad,
                         )
                     ) { with(localDensity) { 10.dp.toPx().toInt() } },

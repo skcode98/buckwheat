@@ -27,6 +27,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.WavyShape
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
@@ -61,8 +62,13 @@ fun SpendsBudgetCard(
 
     val shift = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            shift.snapTo(0.5f)
+            return@LaunchedEffect
+        }
         fun anim() {
             coroutineScope.launch {
                 shift.animateTo(

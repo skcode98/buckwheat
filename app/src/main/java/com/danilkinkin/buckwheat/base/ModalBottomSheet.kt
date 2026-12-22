@@ -4,6 +4,7 @@ package com.danilkinkin.buckwheat.base
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import com.danilkinkin.buckwheat.LocalWindowInsets
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.PreUpPostDownNestedScrollConnection
 import com.danilkinkin.buckwheat.util.SwipeableState
 import com.danilkinkin.buckwheat.util.swipeable
@@ -127,21 +130,22 @@ fun rememberModalBottomSheetState(
     confirmStateChange: (ModalBottomSheetValue) -> Boolean = { true },
     render: Boolean = initialValue !== ModalBottomSheetValue.Hidden,
 ): ModalBottomSheetState {
+    val effectiveSpec = if (LocalReduceMotion.current) snap<Float>() else animationSpec
     return rememberSaveable(
         initialValue,
-        animationSpec,
+        effectiveSpec,
         skipHalfExpanded,
         confirmStateChange,
         render,
         saver = ModalBottomSheetState.Saver(
-            animationSpec = animationSpec,
+            animationSpec = effectiveSpec,
             skipHalfExpanded = skipHalfExpanded,
             confirmStateChange = confirmStateChange,
         )
     ) {
         ModalBottomSheetState(
             initialValue = initialValue,
-            animationSpec = animationSpec,
+            animationSpec = effectiveSpec,
             isSkipHalfExpanded = skipHalfExpanded,
             confirmStateChange = confirmStateChange,
             render = render,
@@ -308,7 +312,7 @@ private fun Scrim(
     if (color.isSpecified) {
         val alpha by animateFloatAsState(
             targetValue = if (visible) 1f else 0f,
-            animationSpec = TweenSpec()
+            animationSpec = TweenSpec(durationMillis = motionDuration(300))
         )
 
         val dismissModifier = if (visible) {

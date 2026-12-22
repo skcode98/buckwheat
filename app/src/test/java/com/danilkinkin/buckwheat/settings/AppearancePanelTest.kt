@@ -42,9 +42,28 @@ class AppearancePanelTest {
         option(R.string.appearance_serif).performScrollTo().performClick()
         option(R.string.appearance_large).performScrollTo().performClick()
         option(R.string.appearance_roomy).performScrollTo().performClick()
+        option(R.string.appearance_corner_rounded).performScrollTo().performClick()
+        option(R.string.appearance_comfortable).performScrollTo().performClick()
+        option(R.string.appearance_amoled_help).performScrollTo().performClick()
+        option(R.string.appearance_high_contrast_help).performScrollTo().performClick()
+        option(R.string.appearance_reduce_motion_help).performScrollTo().performClick()
         assertEquals(0, applied.size)
         option(R.string.apply).assertIsDisplayed().performClick()
-        assertEquals(Appearance(ThemeMode.NIGHT, Accent.OCEAN, AppFont.SERIF, TextSize.LARGE, LayoutSpacing.ROOMY), applied.single())
+        assertEquals(
+            Appearance(
+                mode = ThemeMode.NIGHT,
+                accent = Accent.OCEAN,
+                font = AppFont.SERIF,
+                size = TextSize.LARGE,
+                spacing = LayoutSpacing.ROOMY,
+                roundness = CornerStyle.ROUNDED,
+                density = UiDensity.COMFORTABLE,
+                amoled = true,
+                highContrast = true,
+                reduceMotion = true,
+            ),
+            applied.single(),
+        )
         option(R.string.appearance_reset).performClick()
         option(R.string.appearance_preview).assertIsDisplayed()
         // Reset is back at the saved (default) look, so Apply has nothing left to do.

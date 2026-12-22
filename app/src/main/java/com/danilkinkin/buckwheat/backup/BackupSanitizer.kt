@@ -19,6 +19,14 @@ object BackupSanitizer {
         "voiceAiModel",
         "localAiModelId",
         "localAiBackend",
+        // Appearance choices are functional settings, never user content.
+        "theme",
+        "appearance_accent",
+        "appearance_font",
+        "appearance_size",
+        "appearance_spacing",
+        "appearance_roundness",
+        "appearance_density",
     )
 
     fun sanitize(data: BackupData, mode: BackupMode): BackupData = when (mode) {

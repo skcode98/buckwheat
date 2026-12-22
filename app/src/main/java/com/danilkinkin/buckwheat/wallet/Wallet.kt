@@ -38,6 +38,8 @@ import com.danilkinkin.buckwheat.data.budget.BudgetScope
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.*
 import java.math.BigDecimal
 import java.util.*
@@ -56,6 +58,7 @@ fun Wallet(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
 
     var budgetCache by remember { mutableStateOf(spendsViewModel.budget.value ?: BigDecimal.ZERO) }
@@ -328,28 +331,28 @@ fun Wallet(
                     transitionSpec = {
                         if (targetState && !initialState) {
                             (slideInHorizontally(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             ) { offset } + fadeIn(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             )).togetherWith(slideOutHorizontally(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             ) { -offset } + fadeOut(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             ))
                         } else {
                             (slideInHorizontally(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             ) { -offset } + fadeIn(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             )).togetherWith(slideOutHorizontally(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             ) { offset } + fadeOut(
-                                tween(durationMillis = 150)
+                                tween(durationMillis = motionDuration(reduceMotion, 150))
                             ))
                         }.using(
                             SizeTransform(
                                 clip = true,
-                                sizeAnimationSpec = { _, _ -> tween(durationMillis = 350) }
+                                sizeAnimationSpec = { _, _ -> tween(durationMillis = motionDuration(reduceMotion, 350)) }
                             )
                         )
                     }
@@ -403,16 +406,16 @@ fun Wallet(
                 AnimatedVisibility(
                     visible = !isChange && !isEdit,
                     enter = fadeIn(
-                        tween(durationMillis = 350)
+                        tween(durationMillis = motionDuration(reduceMotion, 350))
                     ) + expandVertically(
                         expandFrom = Alignment.Bottom,
-                        animationSpec = tween(durationMillis = 350)
+                        animationSpec = tween(durationMillis = motionDuration(reduceMotion, 350))
                     ),
                     exit = fadeOut(
-                        tween(durationMillis = 350)
+                        tween(durationMillis = motionDuration(reduceMotion, 350))
                     ) + shrinkVertically(
                         shrinkTowards = Alignment.Bottom,
-                        animationSpec = tween(durationMillis = 350)
+                        animationSpec = tween(durationMillis = motionDuration(reduceMotion, 350))
                     ),
                 ) {
                     Column {
@@ -460,16 +463,16 @@ fun Wallet(
                 AnimatedVisibility(
                     visible = isChange || isEdit,
                     enter = fadeIn(
-                        tween(durationMillis = 350)
+                        tween(durationMillis = motionDuration(reduceMotion, 350))
                     ) + expandVertically(
                         expandFrom = Alignment.Bottom,
-                        animationSpec = tween(durationMillis = 350)
+                        animationSpec = tween(durationMillis = motionDuration(reduceMotion, 350))
                     ),
                     exit = fadeOut(
-                        tween(durationMillis = 350)
+                        tween(durationMillis = motionDuration(reduceMotion, 350))
                     ) + shrinkVertically(
                         shrinkTowards = Alignment.Bottom,
-                        animationSpec = tween(durationMillis = 350)
+                        animationSpec = tween(durationMillis = motionDuration(reduceMotion, 350))
                     ),
                 ) {
                     Column {

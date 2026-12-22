@@ -48,11 +48,18 @@ val colorOnButton
 val colorEditor
     @Composable
     @ReadOnlyComposable
-    get() = combineColors(
-        MaterialTheme.colorScheme.surface,
-        MaterialTheme.colorScheme.surfaceVariant,
-        0.56F,
-    )
+    get() = if (
+        LocalAppearance.current.amoled &&
+        MaterialTheme.colorScheme.background == Color.Black
+    ) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        combineColors(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.surfaceVariant,
+            0.56F,
+        )
+    }
 
 val colorOnEditor
     @Composable

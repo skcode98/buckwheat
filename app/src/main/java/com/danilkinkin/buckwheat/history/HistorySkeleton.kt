@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import kotlinx.coroutines.delay
 
 private const val SKELETON_WINDOW_MS = 900L
@@ -41,13 +42,18 @@ fun HistorySkeletonSlot(isEmpty: Boolean) {
     }
     if (!isEmpty || windowOver) return
 
-    val transition = rememberInfiniteTransition(label = "historySkeleton")
-    val alpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "historySkeletonAlpha",
-    )
+    val alpha = if (LocalReduceMotion.current) {
+        0.75f
+    } else {
+        val transition = rememberInfiniteTransition(label = "historySkeleton")
+        val animated by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+            label = "historySkeletonAlpha",
+        )
+        animated
+    }
 
     Column(
         modifier = Modifier

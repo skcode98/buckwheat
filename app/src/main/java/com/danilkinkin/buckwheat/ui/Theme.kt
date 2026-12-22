@@ -114,6 +114,34 @@ fun isNightMode(): Boolean = when (LocalContext.current.appTheme) {
     else -> isSystemInDarkTheme()
 }
 
+/**
+ * Pure-black surface variant for AMOLED panels. Only background/surface roles change; text,
+ * accent and error roles keep the tones chosen by the seed so contrast is preserved.
+ */
+internal fun ColorScheme.withAmoled(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF101010),
+    surfaceContainerHigh = Color(0xFF171717),
+    surfaceContainerHighest = Color(0xFF1F1F1F),
+    surfaceBright = Color(0xFF262626),
+    surfaceVariant = Color(0xFF161616),
+    scrim = Color.Black,
+)
+
+/**
+ * Stronger secondary text and outlines for low-vision users. Accent hues are untouched so the
+ * brand colors and the validated [CategoryPalette] stay accurate; only neutral contrast grows.
+ */
+internal fun ColorScheme.withHighContrast(dark: Boolean): ColorScheme = copy(
+    onSurfaceVariant = if (dark) Color(0xFFEDEDED) else Color(0xFF151515),
+    outline = if (dark) Color(0xFFE8E8E8) else Color(0xFF202020),
+    outlineVariant = if (dark) Color(0xFFA8A8A8) else Color(0xFF606060),
+    surfaceVariant = if (dark) Color(0xFF2C2C2C) else Color(0xFFDCDCDC),
+)
 
 @Composable
 fun BuckwheatTheme(
@@ -124,18 +152,26 @@ fun BuckwheatTheme(
 ) {
     val context = LocalContext.current
     val seed = appearance.accent.seed
-    val scheme = when {
+    val baseScheme = when {
         seed == null && dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> darkColorScheme(seed ?: colorSeed)
         else -> lightColorScheme(seed ?: colorSeed)
     }
+    val scheme = baseScheme
+        .let { if (darkTheme && appearance.amoled) it.withAmoled() else it }
+        .let { if (appearance.highContrast) it.withHighContrast(darkTheme) else it }
     val type = remember(context, appearance.font, appearance.size) {
         typography(context, appearance.font, appearance.size)
     }
-    CompositionLocalProvider(LocalAppearance provides appearance) {
-        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = type, content = content)
+    val shapeSet = remember(appearance.roundness) { materialShapes(appearance.roundness) }
+    CompositionLocalProvider(
+        LocalAppearance provides appearance,
+        LocalReduceMotion provides appearance.reduceMotion,
+        LocalUiDensity provides appearance.density,
+    ) {
+        MaterialTheme(colorScheme = scheme, shapes = shapeSet, typography = type, content = content)
     }
 }
 

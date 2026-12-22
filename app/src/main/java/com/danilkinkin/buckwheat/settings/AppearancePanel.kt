@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -50,7 +52,14 @@ internal fun AppearancePanel(
     var font by rememberSaveable { mutableStateOf(initial.font) }
     var size by rememberSaveable { mutableStateOf(initial.size) }
     var spacing by rememberSaveable { mutableStateOf(initial.spacing) }
-    val draft = Appearance(mode, accent, font, size, spacing)
+    var roundness by rememberSaveable { mutableStateOf(initial.roundness) }
+    var density by rememberSaveable { mutableStateOf(initial.density) }
+    var amoled by rememberSaveable { mutableStateOf(initial.amoled) }
+    var highContrast by rememberSaveable { mutableStateOf(initial.highContrast) }
+    var reduceMotion by rememberSaveable { mutableStateOf(initial.reduceMotion) }
+    val draft = Appearance(
+        mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
+    )
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val dark = when (mode) {
@@ -66,7 +75,7 @@ internal fun AppearancePanel(
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(scroll)
                         .padding(horizontal = spacing.gutter),
-                    verticalArrangement = Arrangement.spacedBy(spacing.gap + 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing.gap + density.sectionPadding),
                 ) {
                     AppearancePreview()
                     Section(R.string.theme_label) {
@@ -84,6 +93,30 @@ internal fun AppearancePanel(
                     Section(R.string.appearance_spacing, supporting = R.string.appearance_spacing_help) {
                         SpacingChoices(spacing) { spacing = it }
                     }
+                    Section(R.string.appearance_corners) {
+                        CornerChoices(roundness) { roundness = it }
+                    }
+                    Section(R.string.appearance_density, supporting = R.string.appearance_density_help) {
+                        DensityChoices(density) { density = it }
+                    }
+                    ToggleSection(
+                        title = R.string.appearance_amoled,
+                        supporting = R.string.appearance_amoled_help,
+                        checked = amoled,
+                        onCheckedChange = { amoled = it },
+                    )
+                    ToggleSection(
+                        title = R.string.appearance_high_contrast,
+                        supporting = R.string.appearance_high_contrast_help,
+                        checked = highContrast,
+                        onCheckedChange = { highContrast = it },
+                    )
+                    ToggleSection(
+                        title = R.string.appearance_reduce_motion,
+                        supporting = R.string.appearance_reduce_motion_help,
+                        checked = reduceMotion,
+                        onCheckedChange = { reduceMotion = it },
+                    )
                     Spacer(Modifier.height(4.dp))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -110,6 +143,11 @@ internal fun AppearancePanel(
                             font = defaults.font
                             size = defaults.size
                             spacing = defaults.spacing
+                            roundness = defaults.roundness
+                            density = defaults.density
+                            amoled = defaults.amoled
+                            highContrast = defaults.highContrast
+                            reduceMotion = defaults.reduceMotion
                             scope.launch { scroll.scrollTo(0) }
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -129,6 +167,7 @@ internal fun AppearancePanel(
 @Composable
 private fun AppearancePreview() {
     val spacing = LocalAppearance.current.spacing
+    val density = LocalUiDensity.current
     val number = remember {
         NumberFormat.getNumberInstance().apply {
             minimumFractionDigits = 2
@@ -143,7 +182,7 @@ private fun AppearancePreview() {
     ) {
         Column(
             Modifier.padding(spacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+            verticalArrangement = Arrangement.spacedBy(spacing.gap + density.rowPadding),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -455,6 +494,108 @@ private fun SpacingChoices(current: LayoutSpacing, onSelect: (LayoutSpacing) -> 
                     }
                     OptionLabel(stringResource(label))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CornerChoices(current: CornerStyle, onSelect: (CornerStyle) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                CornerStyle.SHARP to R.string.appearance_corner_sharp,
+                CornerStyle.DEFAULT to R.string.appearance_default,
+                CornerStyle.ROUNDED to R.string.appearance_corner_rounded,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    val radius = when (value) {
+                        CornerStyle.SHARP -> 2.dp
+                        CornerStyle.DEFAULT -> 6.dp
+                        CornerStyle.ROUNDED -> 12.dp
+                    }
+                    Box(
+                        Modifier.size(18.dp)
+                            .background(LocalContentColor.current, RoundedCornerShape(radius)),
+                    )
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DensityChoices(current: UiDensity, onSelect: (UiDensity) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                UiDensity.COMPACT to R.string.appearance_compact,
+                UiDensity.DEFAULT to R.string.appearance_default,
+                UiDensity.COMFORTABLE to R.string.appearance_comfortable,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.fillMaxWidth(0.55f)
+                                .height(
+                                    when (value) {
+                                        UiDensity.COMPACT -> 5.dp
+                                        UiDensity.DEFAULT -> 9.dp
+                                        UiDensity.COMFORTABLE -> 13.dp
+                                    },
+                                )
+                                .background(LocalContentColor.current, MaterialTheme.shapes.small),
+                        )
+                    }
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleSection(
+    title: Int,
+    supporting: Int,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(supporting),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = checked, onCheckedChange = null)
             }
         }
     }
