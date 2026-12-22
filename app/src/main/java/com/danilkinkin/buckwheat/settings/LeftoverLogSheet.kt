@@ -1,6 +1,9 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,13 +11,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,12 +32,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -44,7 +56,9 @@ import com.danilkinkin.buckwheat.ui.tabularFigures
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
+import kotlin.math.roundToInt
 
 const val LEFTOVER_LOG_SHEET = "leftoverLog"
 
@@ -63,7 +77,6 @@ fun LeftoverLogSheet(
         buildLeftoverLog(dailyBudget, spends, startDate)
     }
     val dayFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
-    val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
 
     Column(
         modifier = Modifier
@@ -97,17 +110,20 @@ fun LeftoverLogSheet(
             val maxLeftover = remember(log) {
                 log.days.maxOfOrNull { it.leftover } ?: BigDecimal.ZERO
             }
-            var lastMonth: String? = null
-            log.days.asReversed().forEach { day ->
-                val month = monthFormat.format(day.date)
-                if (month != lastMonth) {
-                    MonthHeader(month)
-                    lastMonth = month
-                }
-                LeftoverDayRow(
+            var selectedDay by remember(log) {
+                mutableStateOf<LeftoverDay?>(log.days.lastOrNull())
+            }
+            LeftoverCalendar(
+                days = log.days,
+                maxLeftover = maxLeftover,
+                selected = selectedDay,
+                onSelect = { selectedDay = it },
+            )
+            selectedDay?.let { day ->
+                LeftoverTankCard(
                     day = day,
+                    dailyBudget = dailyBudget,
                     dateText = dayFormat.format(day.date),
-                    maxLeftover = maxLeftover,
                 )
             }
         }
@@ -200,28 +216,132 @@ private fun LeftoverStatPill(text: String) {
     }
 }
 
+// Month heatmap: one dot per logged day, stronger color = more leftover. Tapping a
+// day feeds the tank card below.
 @Composable
-private fun MonthHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
-    )
+private fun LeftoverCalendar(
+    days: List<LeftoverDay>,
+    maxLeftover: BigDecimal,
+    selected: LeftoverDay?,
+    onSelect: (LeftoverDay) -> Unit,
+) {
+    val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+    val dayOfMonthFormat = remember { SimpleDateFormat("d", Locale.getDefault()) }
+    val fullDateFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
+    val months = remember(days) {
+        days.groupBy { day ->
+            Calendar.getInstance().apply { time = day.date }.let {
+                it.get(Calendar.YEAR) * 100 + it.get(Calendar.MONTH)
+            }
+        }.toList().sortedByDescending { (key, _) -> key }
+    }
+    val weekdayLabels = rememberWeekdayLabels()
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            months.forEach { (_, monthDays) ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = monthFormat.format(monthDays.first().date),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.fillMaxWidth()) {
+                        weekdayLabels.forEach { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    monthCells(monthDays).chunked(7).forEach { week ->
+                        Row(Modifier.fillMaxWidth()) {
+                            week.forEach { day ->
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f),
+                                ) {
+                                    if (day != null) {
+                                        LeftoverDayCell(
+                                            day = day,
+                                            dayText = dayOfMonthFormat.format(day.date),
+                                            description = stringResource(
+                                                R.string.leftover_log_day_description,
+                                                fullDateFormat.format(day.date),
+                                                day.leftover.money(),
+                                            ),
+                                            maxLeftover = maxLeftover,
+                                            selected = selected?.date == day.date,
+                                            onSelect = { onSelect(day) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            LeftoverLegend()
+        }
+    }
+}
+
+// Calendar cells for one month: leading blanks for the locale's first weekday,
+// then the logged days (unlogged days stay empty).
+private fun monthCells(days: List<LeftoverDay>): List<LeftoverDay?> {
+    val first = Calendar.getInstance().apply {
+        time = days.first().date
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val leading = (first.get(Calendar.DAY_OF_WEEK) - first.firstDayOfWeek + 7) % 7
+    val byDayOfMonth = days.associateBy {
+        Calendar.getInstance().apply { time = it.date }.get(Calendar.DAY_OF_MONTH)
+    }
+    val cells = MutableList<LeftoverDay?>(leading) { null }
+    for (day in 1..first.getActualMaximum(Calendar.DAY_OF_MONTH)) {
+        cells += byDayOfMonth[day]
+    }
+    while (cells.size % 7 != 0) cells += null
+    return cells
 }
 
 @Composable
-private fun LeftoverDayRow(
+private fun rememberWeekdayLabels(): List<String> = remember {
+    val format = SimpleDateFormat("EEEEE", Locale.getDefault())
+    val calendar = Calendar.getInstance()
+    calendar.set(Calendar.DAY_OF_WEEK, calendar.firstDayOfWeek)
+    List(7) {
+        val label = format.format(calendar.time)
+        calendar.add(Calendar.DAY_OF_MONTH, 1)
+        label
+    }
+}
+
+@Composable
+private fun LeftoverDayCell(
     day: LeftoverDay,
-    dateText: String,
+    dayText: String,
+    description: String,
     maxLeftover: BigDecimal,
+    selected: Boolean,
+    onSelect: () -> Unit,
 ) {
     val hasLeftover = day.leftover > BigDecimal.ZERO
-    val amountColor = if (hasLeftover) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
     val fraction = remember(day.leftover, maxLeftover) {
         if (maxLeftover > BigDecimal.ZERO) {
             day.leftover.divide(maxLeftover, 4, RoundingMode.HALF_UP)
@@ -231,58 +351,188 @@ private fun LeftoverDayRow(
             0f
         }
     }
+    val background = if (hasLeftover) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f + 0.67f * fraction)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f)
+    }
 
-    Row(
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = dateText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (hasLeftover) {
-                    MaterialTheme.colorScheme.onSurface
+            .padding(2.dp)
+            .fillMaxSize()
+            .clip(CircleShape)
+            .background(background)
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    Modifier
                 },
             )
-            Text(
-                text = stringResource(R.string.leftover_log_spent, day.spent.money()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            .clickable(onClick = onSelect)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = dayText,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (fraction > 0.55f) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+@Composable
+private fun LeftoverLegend() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.leftover_log_legend_less),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        listOf(0.18f, 0.40f, 0.62f, 0.85f).forEach { alpha ->
+            Box(
+                Modifier
+                    .height(8.dp)
+                    .width(8.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha)),
             )
         }
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.width(100.dp),
-            horizontalAlignment = Alignment.End,
+        Text(
+            text = stringResource(R.string.leftover_log_legend_more),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LeftoverTankCard(
+    day: LeftoverDay,
+    dailyBudget: BigDecimal,
+    dateText: String,
+) {
+    val fraction = remember(day.leftover, dailyBudget) {
+        if (dailyBudget > BigDecimal.ZERO) {
+            day.leftover.divide(dailyBudget, 4, RoundingMode.HALF_UP)
+                .toFloat()
+                .coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    }
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = contentColor,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = day.leftover.money(),
-                style = MaterialTheme.typography.titleMedium.tabularFigures,
-                color = amountColor,
-                maxLines = 1,
-                textAlign = TextAlign.End,
-            )
-            Spacer(Modifier.height(6.dp))
-            Box(
+            LeftoverTank(
+                fraction = fraction,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f)),
+                    .width(96.dp)
+                    .height(132.dp),
+            )
+            Spacer(Modifier.width(20.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (fraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
+                Text(
+                    text = dateText,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(R.string.leftover_log_leftover_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor.copy(alpha = 0.72f),
+                )
+                Text(
+                    text = day.leftover.money(),
+                    style = MaterialTheme.typography.headlineSmall.tabularFigures,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.leftover_log_spent, day.spent.money()),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = stringResource(R.string.leftover_log_daily_budget, dailyBudget.money()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor.copy(alpha = 0.72f),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun LeftoverTank(
+    fraction: Float,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(
+        topStart = 12.dp,
+        topEnd = 12.dp,
+        bottomStart = 26.dp,
+        bottomEnd = 26.dp,
+    )
+    val borderColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.35f)
+    val tickColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.20f)
+    val fill = Brush.verticalGradient(
+        listOf(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+        ),
+    )
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.06f))
+            .border(2.dp, borderColor, shape),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(fraction)
+                .background(fill),
+        )
+        Canvas(Modifier.fillMaxSize()) {
+            for (tick in 1..3) {
+                val y = size.height * tick / 4f
+                drawLine(tickColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            }
+        }
+        Text(
+            text = stringResource(
+                R.string.leftover_log_tank_percent,
+                (fraction * 100).roundToInt(),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp),
+        )
     }
 }

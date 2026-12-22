@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="leftover_log_title">Leftover log</string>
+    <string name="leftover_log_title">Leftover days budget</string>
     <string name="leftover_log_total">Total leftover</string>
     <string name="leftover_log_days">%1$d days logged</string>
     <string name="leftover_log_spent">Spent %1$s</string>
     <string name="leftover_log_empty">No days in this period yet</string>
     <string name="leftover_log_average">Avg %1$s / day</string>
     <string name="leftover_log_days_with_leftover">%1$d with leftover</string>
+    <string name="leftover_log_leftover_label">Leftover</string>
+    <string name="leftover_log_daily_budget">Daily budget %1$s</string>
+    <string name="leftover_log_day_description">%1$s, leftover %2$s</string>
+    <string name="leftover_log_legend_less">Less</string>
+    <string name="leftover_log_legend_more">More</string>
+    <string name="leftover_log_tank_percent">%1$d%%</string>
 </resources>
