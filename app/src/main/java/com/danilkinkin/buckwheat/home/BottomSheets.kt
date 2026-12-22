@@ -143,6 +143,20 @@ fun BottomSheets(
         )
     }
 
+    // Second level of the Settings menu: each group opens here with a back
+    // arrow, and the sheet stack keeps Back closing only this page.
+    BottomSheetWrapper(
+        name = SETTINGS_SECTION_SHEET,
+    ) { state ->
+        Settings(
+            section = SettingsSection.fromKey(state.args["section"] as? String),
+            onBack = {
+                coroutineScope.launch { state.hide() }
+            },
+            activityResultRegistryOwner = activityResultRegistryOwner,
+        )
+    }
+
     BottomSheetWrapper(
         name = CARDS_SETTINGS_SHEET,
     ) {

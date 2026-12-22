@@ -1,9 +1,12 @@
 package com.danilkinkin.buckwheat.settings
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -60,10 +64,38 @@ import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.wallet.CURRENCY_EDITOR
+import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 import com.danilkinkin.buckwheat.wallet.rememberImportCSV
 import kotlinx.coroutines.launch
 
 const val SETTINGS_SHEET = "settings"
+const val SETTINGS_SECTION_SHEET = "settingsSection"
+
+// One entry per group on the main Settings page. Each group opens its own page
+// (SETTINGS_SECTION_SHEET) so the hierarchy behaves like the system Settings app
+// instead of one long expanding list.
+enum class SettingsSection(
+    val key: String,
+    @StringRes val title: Int,
+    @StringRes val summary: Int,
+    @DrawableRes val icon: Int,
+) {
+    PREFERENCES("preferences", R.string.settings_preferences, R.string.settings_preferences_desc, R.drawable.ic_settings),
+    FEEDBACK("feedback", R.string.settings_section_feedback, R.string.settings_feedback_desc, R.drawable.ic_keyboard),
+    BUDGET("budget", R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet),
+    ACCOUNTS("accounts", R.string.settings_section_accounts, R.string.settings_accounts_desc, R.drawable.ic_currency),
+    CAPTURE("capture", R.string.settings_section_capture, R.string.settings_capture_desc, R.drawable.ic_widgets),
+    AI("ai", R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment),
+    DATA("data", R.string.settings_section_data, R.string.settings_data_desc, R.drawable.ic_file_download),
+    APPEARANCE("appearance", R.string.settings_section_appearance, R.string.settings_appearance_desc, R.drawable.ic_dark_mode),
+    PERMISSIONS("permissions", R.string.settings_section_permissions, R.string.settings_permissions_desc, R.drawable.ic_settings),
+    ABOUT("about", R.string.settings_section_about, R.string.settings_about_desc, R.drawable.ic_info),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): SettingsSection? = entries.firstOrNull { it.key == key }
+    }
+}
 
 @Composable
 fun Settings(
@@ -73,6 +105,8 @@ fun Settings(
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     onTriedWidget: () -> Unit = {},
     activityResultRegistryOwner: androidx.activity.result.ActivityResultRegistryOwner? = null,
+    section: SettingsSection? = null,
+    onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val settingsRepo = remember { SettingsRepository(context) }
@@ -90,8 +124,11 @@ fun Settings(
     val profileFlow = remember { settingsRepo.getProfile() }
     val profile by profileFlow.collectAsStateWithLifecycle(initialValue = ProfileSettings())
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    // A section page reuses the exact group content by pinning the query to the
+    // section title; the search field stays hidden there.
+    val effectiveQuery = section?.let { stringResource(it.title) } ?: settingsQuery
     fun visible(vararg titles: String): Boolean =
-        settingsQuery.isBlank() || titles.any { it.contains(settingsQuery.trim(), ignoreCase = true) }
+        effectiveQuery.isBlank() || titles.any { it.contains(effectiveQuery.trim(), ignoreCase = true) }
     val spacing = LocalAppearance.current.spacing
     val importCSV = rememberImportCSV()
     val importStatement = rememberImportStatement()
@@ -107,10 +144,22 @@ fun Settings(
     }
 
     @Composable
-    fun Group(title: Int, summary: Int, icon: Int, rows: @Composable (Boolean) -> Unit) {
-        val label = stringResource(title)
-        SettingsGroup(label, stringResource(summary), icon, settingsQuery.isNotBlank()) {
-            rows(visible(label))
+    fun Group(group: SettingsSection, rows: @Composable (Boolean) -> Unit) {
+        if (section != null && section != group) return
+        val label = stringResource(group.title)
+        val showContent = section != null || settingsQuery.isNotBlank()
+        SettingsGroup(
+            title = label,
+            summary = stringResource(group.summary),
+            icon = group.icon,
+            searching = showContent,
+            onOpen = {
+                appViewModel.openSheet(
+                    PathState(SETTINGS_SECTION_SHEET, mapOf("section" to group.key)),
+                )
+            },
+        ) {
+            rows(if (showContent) visible(label) else true)
         }
     }
 
@@ -123,7 +172,25 @@ fun Settings(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            SheetHeading(stringResource(R.string.settings_title))
+            if (section == null) {
+                SheetHeading(stringResource(R.string.settings_title))
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = stringResource(R.string.settings_back),
+                        )
+                    }
+                    Text(
+                        text = stringResource(section.title),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+            }
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = spacing.gutter, vertical = spacing.gap),
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -134,47 +201,49 @@ fun Settings(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = navigationBarHeight)
             ) {
-                OutlinedTextField(
-                    value = settingsQuery,
-                    onValueChange = { settingsQuery = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.gutter, vertical = spacing.gap),
-                    shape = MaterialTheme.shapes.large,
-                    placeholder = { Text(stringResource(R.string.settings_search_hint)) },
-                    trailingIcon = {
-                        if (settingsQuery.isNotEmpty()) {
-                            IconButton(onClick = { settingsQuery = "" }) {
-                                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search_query))
+                if (section == null) {
+                    OutlinedTextField(
+                        value = settingsQuery,
+                        onValueChange = { settingsQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.gutter, vertical = spacing.gap),
+                        shape = MaterialTheme.shapes.large,
+                        placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                        trailingIcon = {
+                            if (settingsQuery.isNotEmpty()) {
+                                IconButton(onClick = { settingsQuery = "" }) {
+                                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search_query))
+                                }
                             }
-                        }
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = null,
-                        )
-                    },
-                    singleLine = true,
-                )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = null,
+                            )
+                        },
+                        singleLine = true,
+                    )
 
-                // Profile details stay local to this device.
-                if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
-                    ProfileSummary(profile) {
-                        appViewModel.openSheet(
-                            PathState(
-                                SETTINGS_PROFILE_SHEET,
-                                args = mapOf(
-                                    "name" to profile.name,
-                                    "avatarId" to profile.avatarId,
-                                    "color" to profile.backgroundColor,
+                    // Profile details stay local to this device.
+                    if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
+                        ProfileSummary(profile) {
+                            appViewModel.openSheet(
+                                PathState(
+                                    SETTINGS_PROFILE_SHEET,
+                                    args = mapOf(
+                                        "name" to profile.name,
+                                        "avatarId" to profile.avatarId,
+                                        "color" to profile.backgroundColor,
+                                    ),
                                 ),
-                            ),
-                        )
+                            )
+                        }
                     }
                 }
 
-                Group(R.string.settings_preferences, R.string.settings_preferences_desc, R.drawable.ic_settings) { showAll ->
+                Group(SettingsSection.PREFERENCES) { showAll ->
                     if (showAll || visible(stringResource(R.string.locale_label))) LangSwitcher()
                     if (showAll || visible(stringResource(R.string.settings_landing_screen_title))) LandingScreenSetting()
                     if (showAll || visible(stringResource(R.string.round_values_title))) RoundValuesSetting()
@@ -192,11 +261,14 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_feedback, R.string.settings_feedback_desc, R.drawable.ic_keyboard) {
+                Group(SettingsSection.FEEDBACK) {
                     FeedbackSettings()
                 }
 
-                Group(R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet) { showAll ->
+                Group(SettingsSection.BUDGET) { showAll ->
+                    if (showAll || visible(stringResource(R.string.wallet_title))) {
+                        OpenRow(R.drawable.ic_balance_wallet, R.string.wallet_title, WALLET_SHEET)
+                    }
                     if (showAll || visible(stringResource(R.string.past_periods_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.past_periods_title, PAST_PERIODS_SHEET)
                         OpenRow(R.drawable.ic_directions, R.string.rest_label, DEFAULT_RECALC_BUDGET_CHOOSER)
@@ -213,7 +285,7 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_accounts, R.string.settings_accounts_desc, R.drawable.ic_currency) { showAll ->
+                Group(SettingsSection.ACCOUNTS) { showAll ->
                     if (showAll || visible(stringResource(R.string.multi_account_title), stringResource(R.string.accounts_title))) {
                         TextRow(
                             icon = painterResource(R.drawable.ic_currency),
@@ -237,7 +309,7 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_capture, R.string.settings_capture_desc, R.drawable.ic_widgets) { showAll ->
+                Group(SettingsSection.CAPTURE) { showAll ->
                     if (showAll || visible(stringResource(R.string.capture_source_title))) {
                         CaptureSourceCard(
                             listenerEnabled = listenerEnabled,
@@ -275,7 +347,7 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment) { showAll ->
+                Group(SettingsSection.AI) { showAll ->
                     if (showAll || visible(stringResource(R.string.settings_ai_open), stringResource(R.string.local_ai_chat_title))) {
                         OpenRow(R.drawable.ic_comment, R.string.settings_ai_open, AGENT_CHAT_SHEET)
                     }
@@ -297,7 +369,7 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_data, R.string.settings_data_desc, R.drawable.ic_file_download) { showAll ->
+                Group(SettingsSection.DATA) { showAll ->
                     if (showAll || visible(stringResource(R.string.import_csv))) {
                         TextRow(icon = painterResource(R.drawable.ic_file_download), text = stringResource(R.string.import_csv), modifier = Modifier.clickable { importCSV() }, endIcon = painterResource(R.drawable.ic_arrow_right))
                     }
@@ -321,7 +393,7 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_appearance, R.string.settings_appearance_desc, R.drawable.ic_dark_mode) { showAll ->
+                Group(SettingsSection.APPEARANCE) { showAll ->
                     if (showAll || visible(
                             stringResource(R.string.settings_section_appearance),
                             stringResource(R.string.appearance_summary),
@@ -339,7 +411,7 @@ fun Settings(
                     }
                 }
 
-                Group(R.string.settings_section_permissions, R.string.settings_permissions_desc, R.drawable.ic_settings) { showAll ->
+                Group(SettingsSection.PERMISSIONS) { showAll ->
                     if (showAll || visible(
                             stringResource(R.string.settings_section_permissions),
                             stringResource(R.string.permission_notifications_title),
@@ -350,7 +422,7 @@ fun Settings(
                     ) PermissionsAccessSetting()
                 }
 
-                Group(R.string.settings_section_about, R.string.settings_about_desc, R.drawable.ic_info) { showAll ->
+                Group(SettingsSection.ABOUT) { showAll ->
                     if (showAll || visible(stringResource(R.string.version))) {
                         TextRow(text = stringResource(R.string.version, BuildConfig.VERSION_NAME))
                     }
