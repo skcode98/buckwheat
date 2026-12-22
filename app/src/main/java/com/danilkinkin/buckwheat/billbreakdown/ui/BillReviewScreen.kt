@@ -58,7 +58,11 @@ fun BillReviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val draft = state.draft ?: return
-    val categoryOptions = (listOfNotNull(state.parent?.category) + draft.items.mapNotNull { it.suggestedCategory }).distinct()
+    val categoryOptions = (
+        state.knownCategories +
+            listOfNotNull(state.parent?.category) +
+            draft.items.mapNotNull { it.suggestedCategory }
+        ).distinct()
     var datePickerVisible by remember { mutableStateOf(false) }
 
     Column(

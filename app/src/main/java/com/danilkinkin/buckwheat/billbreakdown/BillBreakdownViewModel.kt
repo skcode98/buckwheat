@@ -17,6 +17,7 @@ import com.danilkinkin.buckwheat.billbreakdown.ocr.withLineTotal
 import com.danilkinkin.buckwheat.billbreakdown.util.BillReconciliation
 import com.danilkinkin.buckwheat.billbreakdown.util.reconcile
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.di.SpendsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -32,6 +33,29 @@ import javax.inject.Inject
 
 enum class BillStage { IDLE, PROCESSING, REVIEW, PENDING_SAVE, SAVED, ERROR }
 
+// What the Save button should do for the current sheet state. Kept pure so the
+// silent-dead-button cases (no parent, no draft) are covered by unit tests.
+internal enum class BillSaveRoute { MISSING_DRAFT, ATTACH_PENDING, REPLACE_EXISTING, SAVE_NEW, MISSING_PARENT }
+
+// PENDING_SAVE means the staged image now belongs to the pending draft, so
+// discarding the sheet must leave the file for the expense save.
+internal fun discardDeletesStagedImage(stage: BillStage): Boolean = stage != BillStage.PENDING_SAVE
+
+internal fun billSaveRoute(
+    hasDraft: Boolean,
+    pendingMode: Boolean,
+    hasExistingBill: Boolean,
+    hasParent: Boolean,
+): BillSaveRoute = when {
+    !hasDraft -> BillSaveRoute.MISSING_DRAFT
+    pendingMode -> BillSaveRoute.ATTACH_PENDING
+    // An existing bill can be edited even when its parent expense is gone;
+    // replaceDraft only needs the bill row.
+    hasExistingBill -> BillSaveRoute.REPLACE_EXISTING
+    hasParent -> BillSaveRoute.SAVE_NEW
+    else -> BillSaveRoute.MISSING_PARENT
+}
+
 data class BillUiState(
     val parent: Transaction? = null,
     val existingBill: BillWithItems? = null,
@@ -43,6 +67,7 @@ data class BillUiState(
     val reconciliation: BillReconciliation? = null,
     val error: String? = null,
     val saving: Boolean = false,
+    val knownCategories: List<String> = emptyList(),
 )
 
 // One bill per parent expense. The parent transaction stays the only financial
@@ -54,6 +79,7 @@ class BillBreakdownViewModel @Inject constructor(
     private val pendingBillDraftStore: PendingBillDraftStore,
     private val receiptScanner: BillReceiptScanner,
     private val imageStore: BillImageStore,
+    private val spendsRepository: SpendsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BillUiState())
@@ -72,18 +98,22 @@ class BillBreakdownViewModel @Inject constructor(
                 stage = if (existing != null) BillStage.REVIEW else BillStage.IDLE,
                 draft = draft,
                 reconciliation = draft?.let { reconciliationFor(it, parent?.value) },
+                knownCategories = categoryNames(),
             )
         }
     }
 
     fun loadPending() {
         val pending = pendingBillDraftStore.peek() ?: return
-        _state.value = BillUiState(
-            stage = BillStage.REVIEW,
-            pendingMode = true,
-            draft = pending.draft,
-            stagedImage = pending.stagedImage,
-        )
+        viewModelScope.launch {
+            _state.value = BillUiState(
+                stage = BillStage.REVIEW,
+                pendingMode = true,
+                draft = pending.draft,
+                stagedImage = pending.stagedImage,
+                knownCategories = categoryNames(),
+            )
+        }
     }
 
     fun onImagePicked(uri: Uri) {
@@ -178,36 +208,73 @@ class BillBreakdownViewModel @Inject constructor(
         )
     }
 
-    fun attachPending() {
+    fun attachPending(verified: Boolean = false) {
         val current = _state.value
         val draft = current.draft ?: return
-        pendingBillDraftStore.set(PendingBillDraft(draft, current.stagedImage, verified = false))
+        pendingBillDraftStore.set(PendingBillDraft(draft, current.stagedImage, verified = verified))
         _state.value = current.copy(stage = BillStage.PENDING_SAVE)
     }
 
+    // A bill always belongs to an expense, but the sheet can be opened before that
+    // expense exists. In that case Save must never be a silent no-op: it hands the
+    // draft to the pending store (attached when the expense is saved) and shows the
+    // ready message. Failures stay on the review screen with the real reason so the
+    // user can fix the item instead of losing the draft.
     fun save(verify: Boolean) {
         val current = _state.value
-        val draft = current.draft ?: return
-        val parent = current.parent ?: return
         if (current.saving) return
+        val draft = current.draft
+        val existing = current.existingBill
+        val parent = current.parent
+        when (billSaveRoute(draft != null, current.pendingMode, existing != null, parent != null)) {
+            BillSaveRoute.MISSING_DRAFT -> {
+                _state.value = current.copy(stage = BillStage.ERROR, error = "Nothing to save")
+                return
+            }
+            BillSaveRoute.ATTACH_PENDING -> {
+                attachPending(verified = verify)
+                return
+            }
+            BillSaveRoute.MISSING_PARENT -> {
+                _state.value = current.copy(
+                    stage = BillStage.REVIEW,
+                    error = "Open this bill from an expense",
+                )
+                return
+            }
+            BillSaveRoute.REPLACE_EXISTING, BillSaveRoute.SAVE_NEW -> Unit
+        }
+        val parentUid = parent?.uid
+        val approvedDraft = draft ?: return
         _state.value = current.copy(saving = true, error = null)
         viewModelScope.launch {
-            val success = if (current.existingBill != null) {
-                billRepository.replaceDraft(current.existingBill.detail.id, draft, verify).isSuccess
-            } else {
-                billRepository.saveDraft(parent.uid, draft, current.stagedImage, verify).isSuccess
+            val result = try {
+                if (existing != null) {
+                    billRepository.replaceDraft(existing.detail.id, approvedDraft, verify)
+                } else {
+                    billRepository.saveDraft(parentUid!!, approvedDraft, current.stagedImage, verify)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
             }
+            val reason = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
             _state.value = _state.value.copy(
                 saving = false,
-                stage = if (success) BillStage.SAVED else BillStage.ERROR,
-                error = if (success) null else "Could not save the bill",
+                stage = if (result.isSuccess) BillStage.SAVED else BillStage.REVIEW,
+                error = if (result.isSuccess) null else reason ?: "Could not save the bill",
             )
         }
     }
 
     fun discard() {
         scanJob?.cancel()
-        _state.value.stagedImage?.let(imageStore::deleteStaged)
+        // In PENDING_SAVE the staged image was handed to PendingBillDraftStore:
+        // the expense save still needs that file, so Done must not delete it.
+        if (discardDeletesStagedImage(_state.value.stage)) {
+            _state.value.stagedImage?.let(imageStore::deleteStaged)
+        }
         _state.value = BillUiState()
     }
 
@@ -215,6 +282,7 @@ class BillBreakdownViewModel @Inject constructor(
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
             val parent = _state.value.parent
+            val knownCategories = categoryNames()
             // Error boundary: OCR/engine/native failures must land on the ERROR stage
             // instead of killing the process through the default handler.
             val outcome = try {
@@ -223,6 +291,7 @@ class BillBreakdownViewModel @Inject constructor(
                     fallbackMerchant = null,
                     fallbackDate = Date(),
                     parentCategory = parent?.category,
+                    customCategories = knownCategories,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -241,6 +310,7 @@ class BillBreakdownViewModel @Inject constructor(
                 error = outcome.aiError
                     ?: if (outcome.source == BillScanSource.FAILED) "Could not read the receipt" else null,
                 reconciliation = draft?.let { reconciliationFor(it, _state.value.parent?.value) },
+                knownCategories = knownCategories,
             )
         }
     }
@@ -254,6 +324,11 @@ class BillBreakdownViewModel @Inject constructor(
             reconciliation = reconciliationFor(updated, current.parent?.value),
         )
     }
+
+    // Saved custom categories feed both the item-category suggestion and the
+    // picker, so a scanned item can bind to a category the user actually uses.
+    private suspend fun categoryNames(): List<String> =
+        spendsRepository.getAllCategories().firstOrNull().orEmpty()
 
     private fun reconciliationFor(draft: BillDraft, parentAmount: BigDecimal?): BillReconciliation? {
         val amount = parentAmount ?: return null
