@@ -82,6 +82,7 @@ class BackupSanitizerTest {
             "categoryOverrides" to BackupValue.Str("""{"FOOD":{"color":2}}"""),
             "homeCards" to BackupValue.Str("BUDGET:1,CAPTURE_REVIEW:0"),
             "analyticsCards" to BackupValue.Str("HERO_SUMMARY:1,INSIGHTS:0"),
+            "landingScreen" to BackupValue.Str("ANALYTICS"),
         ),
         accounts = listOf(
             Account(
@@ -158,6 +159,8 @@ class BackupSanitizerTest {
         // Card layout preferences are functional, not personal content: keep them.
         assertTrue(settings.has("homeCards"))
         assertTrue(settings.has("analyticsCards"))
+        // The landing screen is a functional navigation choice: keep it too.
+        assertTrue(settings.has("landingScreen"))
         // Money-shaped preferences are not trusted redaction targets.
         assertFalse(root.getJSONObject("budgetPreferences").has("budget"))
     }
@@ -198,5 +201,7 @@ class BackupSanitizerTest {
         val settings = org.json.JSONObject(json).getJSONObject("settingsPreferences")
         assertTrue(settings.has("homeCards"))
         assertTrue(settings.has("analyticsCards"))
+        // The landing screen is an enum name, so it survives anonymization as well.
+        assertTrue(settings.has("landingScreen"))
     }
 }

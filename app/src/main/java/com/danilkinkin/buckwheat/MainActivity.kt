@@ -52,8 +52,10 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.db.DatabaseOpenFailure
 import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryInfo
 import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryState
+import com.danilkinkin.buckwheat.di.landingScreenStoreKey
 import com.danilkinkin.buckwheat.home.MainScreen
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
+import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.AppLockScreen
 import com.danilkinkin.buckwheat.ui.Appearance
@@ -127,23 +129,28 @@ class MainActivity : FragmentActivity() {
 
     // Notification auto-capture deep link: tapping the "spend detected" notification
     // routes straight to the pending-captures sheet. Handles both cold start and the
-    // already-running case (onNewIntent).
-    private fun handlePendingCaptureIntent(source: Intent?) {
+    // already-running case (onNewIntent). Returns true when a sheet was opened, so the
+    // cold-start landing screen can yield to an explicit deep link.
+    private fun handlePendingCaptureIntent(source: Intent?): Boolean {
         if (source?.getBooleanExtra(PendingCaptureNotifier.EXTRA_OPEN_PENDING_CAPTURES, false) == true) {
             source.removeExtra(PendingCaptureNotifier.EXTRA_OPEN_PENDING_CAPTURES)
             appViewModel.openSheet(PathState(PENDING_CAPTURES_SHEET))
+            return true
         }
+        return false
     }
 
     // Widget deep link: tapping a widget's data area starts MainActivity with an "open"
     // extra instead of a generic launch. Routes to the matching sheet, cold start and
     // already-running alike (same pattern as the pending-capture link).
-    private fun handleWidgetIntent(source: Intent?) {
-        val open = source?.getStringExtra(WidgetIntents.EXTRA_OPEN) ?: return
+    private fun handleWidgetIntent(source: Intent?): Boolean {
+        val open = source?.getStringExtra(WidgetIntents.EXTRA_OPEN) ?: return false
         source.removeExtra(WidgetIntents.EXTRA_OPEN)
         if (open == WidgetIntents.OPEN_ANALYTICS) {
             appViewModel.openSheet(PathState(ANALYTICS_SHEET))
+            return true
         }
+        return false
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -211,8 +218,24 @@ class MainActivity : FragmentActivity() {
             micPermissionLauncher.launch(permissions.toTypedArray())
         }
 
-        handlePendingCaptureIntent(intent)
-        handleWidgetIntent(intent)
+        val pendingCaptureOpened = handlePendingCaptureIntent(intent)
+        val widgetOpened = handleWidgetIntent(intent)
+        val openedFromIntent = pendingCaptureOpened || widgetOpened
+
+        // Cold start only: a rotation, process restore or resume has a saved state and
+        // must leave the user where they were. Deep links from the intent above already
+        // opened their sheet, so the configured landing screen yields to them.
+        if (savedInstanceState == null && !openedFromIntent) {
+            val settingsDataStore = context.settingsDataStore
+            lifecycleScope.launch {
+                val landingScreen = LandingScreen.parse(
+                    settingsDataStore.data.first()[landingScreenStoreKey],
+                )
+                landingScreen.sheet?.let { sheet ->
+                    appViewModel.openSheet(PathState(sheet))
+                }
+            }
+        }
 
         setContent {
             val localContext = LocalContext.current

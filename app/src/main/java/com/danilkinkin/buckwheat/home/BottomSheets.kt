@@ -336,6 +336,16 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = LANDING_SCREEN_SHEET,
+    ) { state ->
+        LandingScreenChooserSheet(
+            onClose = {
+                coroutineScope.launch { state.hide() }
+            },
+        )
+    }
+
+    BottomSheetWrapper(
         name = SETTINGS_TRY_WIDGET_SHEET,
     ) { state ->
         TryWidgetDialog()

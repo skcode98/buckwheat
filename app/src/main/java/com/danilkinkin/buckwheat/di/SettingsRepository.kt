@@ -22,6 +22,7 @@ import com.danilkinkin.buckwheat.settings.AnalyticsCard
 import com.danilkinkin.buckwheat.settings.CardLayout
 import com.danilkinkin.buckwheat.settings.HOME_CARD_DEFAULT_ORDER
 import com.danilkinkin.buckwheat.settings.HomeCard
+import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.util.MoneyAmountStyle
 import com.danilkinkin.buckwheat.util.MoneyFormatConfig
 import com.danilkinkin.buckwheat.util.SecurePreferences
@@ -64,6 +65,10 @@ val moneyFormatSymbolPositionStoreKey = stringPreferencesKey("moneyFormatSymbolP
 // content), so a backup keeps them: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val homeCardsStoreKey = stringPreferencesKey("homeCards")
 val analyticsCardsStoreKey = stringPreferencesKey("analyticsCards")
+// Which top-level screen opens on a cold start. Plain functional string (a
+// LandingScreen enum name), so a backup keeps it: see
+// BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
+val landingScreenStoreKey = stringPreferencesKey("landingScreen")
 val reminderEnabledStoreKey = booleanPreferencesKey("reminderEnabled")
 val reminderHourStoreKey = intPreferencesKey("reminderHour")
 val reminderMinuteStoreKey = intPreferencesKey("reminderMinute")
@@ -365,6 +370,22 @@ class SettingsRepository @Inject constructor(
         context.settingsDataStore.data.map {
             CardLayout.parse(it[analyticsCardsStoreKey], ANALYTICS_CARD_DEFAULT_ORDER)
         }
+
+    // Screen opened on a cold start. Absent/unknown values read as the Home default.
+    fun getLandingScreen(): Flow<LandingScreen> =
+        context.settingsDataStore.data.map {
+            LandingScreen.parse(it[landingScreenStoreKey])
+        }
+
+    suspend fun setLandingScreen(screen: LandingScreen) {
+        context.settingsDataStore.edit {
+            if (screen == LandingScreen.DEFAULT) {
+                it.remove(landingScreenStoreKey)
+            } else {
+                it[landingScreenStoreKey] = screen.name
+            }
+        }
+    }
 
     suspend fun setAnalyticsCardsLayout(layout: CardLayout<AnalyticsCard>) {
         context.settingsDataStore.edit {

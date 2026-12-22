@@ -117,6 +117,8 @@
 <string name="appearance_tall">Tall</string>
   <string name="settings_preferences">Preferences</string>
   <string name="settings_preferences_desc">Language, rounding, app lock and search history</string>
+  <string name="settings_landing_screen_title">Opening screen</string>
+  <string name="settings_landing_screen_desc">Which screen opens when the app starts</string>
   <string name="cards_settings_title">Home &amp; analytics cards</string>
   <string name="cards_settings_desc">Choose which cards appear on each screen and their order.</string>
   <string name="cards_settings_home">Home</string>

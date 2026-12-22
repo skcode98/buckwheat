@@ -40,6 +40,8 @@ object BackupSanitizer {
         // Home/Analytics card visibility + order: functional layout choices.
         "homeCards",
         "analyticsCards",
+        // Default landing screen: a functional navigation choice, not user content.
+        "landingScreen",
     )
 
     fun sanitize(data: BackupData, mode: BackupMode): BackupData = when (mode) {
