@@ -36,6 +36,8 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.CheckedRow
 import com.danilkinkin.buckwheat.di.categoryWidgetDesignStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.settings.CategoryDesignMini
+import com.danilkinkin.buckwheat.settings.CategoryWidgetPreview
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import kotlinx.coroutines.flow.first
@@ -121,6 +123,8 @@ private fun CategoryWidgetConfigureScreen(
                 ),
             )
             Spacer(Modifier.height(16.dp))
+            CategoryWidgetPreview()
+            Spacer(Modifier.height(16.dp))
             CheckedRow(
                 checked = selected == null,
                 onValueChange = { selected = null },
@@ -145,6 +149,7 @@ private fun CategoryWidgetConfigureScreen(
                                 R.string.category_widget_design_compact_desc
                         }
                     ),
+                    endContent = { CategoryDesignMini(option) },
                 )
             }
             Spacer(Modifier.height(24.dp))

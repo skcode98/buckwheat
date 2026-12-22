@@ -1,7 +1,6 @@
 package com.danilkinkin.buckwheat.widget.category
 
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -43,13 +42,11 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.layout.width
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.categoriesChart.categoryColorPalette
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -58,8 +55,11 @@ import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.widget.CanvasText
+import com.danilkinkin.buckwheat.widget.WidgetIntents
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import com.danilkinkin.buckwheat.widget.toColorProvider
+import com.danilkinkin.buckwheat.widget.widgetCornerRadius
+import com.danilkinkin.buckwheat.widget.widgetSizeClass
 import kotlin.math.roundToInt
 
 enum class CategoryWidgetDesign { BATTERY, COMPACT }
@@ -86,13 +86,15 @@ class CategoryWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     companion object {
-        val smallMode = DpSize(220.dp, 110.dp)
-        val mediumMode = DpSize(220.dp, 160.dp)
-        val largeMode = DpSize(220.dp, 240.dp)
-        val hugeMode = DpSize(220.dp, 400.dp)
+        // Canonical launcher sizes spanning the provider min..max range (see
+        // category_app_widget_provider.xml). Pills are drawn at the real content width,
+        // so every width stays crisp instead of stretching a fixed-width bitmap.
+        val smallMode = DpSize(150.dp, 150.dp)   // 2x2
+        val mediumMode = DpSize(320.dp, 150.dp)  // 4x2
+        val largeMode = DpSize(150.dp, 320.dp)   // 2x4
+        val hugeMode = DpSize(320.dp, 320.dp)    // 4x4
 
         const val PILL_HEIGHT_DP = 24f
-        const val CONTENT_WIDTH_DP = 204f
     }
 
     override val sizeMode: SizeMode = SizeMode.Responsive(
@@ -124,8 +126,9 @@ class CategoryWidget : GlanceAppWidget() {
 @GlanceComposable
 fun CategoryWidgetContent() {
     val size = LocalSize.current
+    val sizeClass = widgetSizeClass(size)
     val context = LocalContext.current
-    val intent = Intent(context, MainActivity::class.java)
+    val intent = WidgetIntents.openAnalytics(context)
 
     val prefs = currentState<Preferences>()
     val pills = parseCategoryWidgetPills(prefs[WidgetReceiver.categoryRowsPreferenceKey])
@@ -157,7 +160,7 @@ fun CategoryWidgetContent() {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(backgroundColor)
-            .cornerRadius(16.dp)
+            .cornerRadius(widgetCornerRadius(sizeClass, size))
             .padding(8.dp)
             .clickable(actionStartActivity(intent)),
     ) {
@@ -177,7 +180,6 @@ fun CategoryWidgetContent() {
             if (headerTotal != null) {
                 Column(horizontalAlignment = Alignment.Horizontal.End) {
                     CanvasText(
-                        modifier = GlanceModifier.width(84.dp),
                         text = runCatching {
                             numberFormat(context, headerTotal, currency)
                         }.getOrDefault(headerTotal.toPlainString()),
@@ -190,7 +192,6 @@ fun CategoryWidgetContent() {
                     )
                     if (headerPercent != null) {
                         CanvasText(
-                            modifier = GlanceModifier.width(84.dp),
                             text = context.getString(
                                 R.string.category_widget_budget_percent,
                                 headerPercent,
@@ -236,6 +237,7 @@ fun CategoryWidgetContent() {
                         isCompact = isCompact,
                         currency = currency,
                         secondaryColor = secondaryColor,
+                        contentWidthDp = (size.width.value - 16f).coerceAtLeast(1f),
                     )
                 }
             }
@@ -258,6 +260,7 @@ private fun CategoryPill(
     isCompact: Boolean,
     currency: ExtendCurrency,
     secondaryColor: Color,
+    contentWidthDp: Float,
 ) {
     val baseColor = if (pill.isSpecial) {
         restColor.main
@@ -291,7 +294,7 @@ private fun CategoryPill(
         provider = ImageProvider(
             drawCategoryPillBitmap(
                 context = context,
-                widthDp = CategoryWidget.CONTENT_WIDTH_DP,
+                widthDp = contentWidthDp,
                 heightDp = CategoryWidget.PILL_HEIGHT_DP,
                 emoji = pill.emoji,
                 name = pill.name,

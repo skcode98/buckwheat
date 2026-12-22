@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.widget.minimal
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
@@ -26,25 +27,28 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.preview.ExperimentalGlancePreviewApi
 import androidx.glance.preview.Preview
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextStyle
-import com.danilkinkin.buckwheat.BuildConfig
+import androidx.glance.unit.ColorProvider
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.widget.CanvasText
 import com.danilkinkin.buckwheat.widget.LocalAccentColor
 import com.danilkinkin.buckwheat.widget.LocalContentColor
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
+import com.danilkinkin.buckwheat.widget.WidgetSizeClass
+import com.danilkinkin.buckwheat.widget.widgetSizeClass
+import com.danilkinkin.buckwheat.widget.widgetCornerRadius
 
 @Composable
 @GlanceComposable
 fun MinimalWidgetContent() {
     val size = LocalSize.current
+    val sizeClass = widgetSizeClass(size)
     val context = LocalContext.current
     val intent = Intent(context, MainActivity::class.java)
 
@@ -53,6 +57,8 @@ fun MinimalWidgetContent() {
         prefs[WidgetReceiver.stateBudgetPreferenceKey]
             ?: WidgetReceiver.StateBudget.NOT_SET.name
     )
+    val stateSet = stateBudget !== WidgetReceiver.StateBudget.NOT_SET &&
+        stateBudget !== WidgetReceiver.StateBudget.END_PERIOD
 
     CompositionLocalProvider(
         LocalContentColor provides GlanceTheme.colors.onSurface,
@@ -60,183 +66,118 @@ fun MinimalWidgetContent() {
     ) {
         Box(
             modifier = GlanceModifier
-                .cornerRadius(48.dp)
+                .cornerRadius(widgetCornerRadius(sizeClass, size))
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.minimal_widget_preview_background)),
+                .background(ImageProvider(R.drawable.minimal_widget_preview_background))
+                .clickable(actionStartActivity(intent)),
             contentAlignment = Alignment.Center,
         ) {
             Column(
-                modifier = GlanceModifier.padding(8.dp),
-                horizontalAlignment = Alignment.Start,
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = GlanceModifier.padding(
+                    horizontal = when (sizeClass) {
+                        WidgetSizeClass.TINY -> 6.dp
+                        WidgetSizeClass.PILL -> 10.dp
+                        else -> 14.dp
+                    },
+                    vertical = 8.dp,
+                ),
+                horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
+                verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
-                if (
-                    stateBudget !== WidgetReceiver.StateBudget.NOT_SET &&
-                    stateBudget !== WidgetReceiver.StateBudget.END_PERIOD
-                ) {
-                    Row(
-                        modifier = GlanceModifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CanvasText(
-                            modifier = GlanceModifier.padding(
-                                0.dp,
-                                0.dp,
-                                when (size) {
-                                    MinimalWidget.largeMode -> 8.dp
-                                    MinimalWidget.smallMode -> 4.dp
-                                    else -> 6.dp
-                                },
-                                0.dp,
-                            ),
-                            text = context.resources.getString(
-                                when (size) {
-                                    MinimalWidget.smallMode -> R.string.add_spent_short
-                                    else -> R.string.add_spent
-                                }
-
-                            ),
-                            style = TextStyle(
-                                color = GlanceTheme.colors.onSurface,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = when (size) {
-                                    MinimalWidget.largeMode -> 22.sp
-                                    MinimalWidget.smallMode -> 14.sp
-                                    else -> 18.sp
-                                },
+                if (stateSet) {
+                    Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+                        if (sizeClass != WidgetSizeClass.TINY) {
+                            CanvasText(
+                                modifier = GlanceModifier.padding(end = 6.dp),
+                                text = context.resources.getString(
+                                    if (sizeClass.isWide) R.string.add_spent else R.string.add_spent_short
+                                ),
+                                style = TextStyle(
+                                    color = LocalContentColor.current,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = if (sizeClass.isWide) 20.sp else 16.sp,
+                                ),
                             )
-                        )
+                        }
 
-                        val drawable = ResourcesCompat.getDrawable(
-                            context.resources,
-                            R.drawable.ic_add,
-                            null,
-                        )!!
-
-                        Image(
-                            modifier = GlanceModifier.size(
-                                when (size) {
-                                    MinimalWidget.largeMode -> 32.dp
-                                    MinimalWidget.smallMode -> 24.dp
-                                    else -> 28.dp
-                                }
-                            ),
-                            provider = ImageProvider(drawable.toBitmap()),
-                            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurface),
-                            contentDescription = null,
+                        MinimalAddIcon(
+                            size = when (sizeClass) {
+                                WidgetSizeClass.TINY -> 28.dp
+                                WidgetSizeClass.PILL -> 22.dp
+                                else -> 28.dp
+                            },
+                            color = LocalContentColor.current,
                         )
                     }
-                }
-                if (
-                    stateBudget === WidgetReceiver.StateBudget.NOT_SET ||
-                    stateBudget === WidgetReceiver.StateBudget.END_PERIOD
-                ) {
-                    CanvasText(
-                        modifier = GlanceModifier.padding(0.dp, 0.dp, 8.dp, 0.dp),
-                        text = if (stateBudget === WidgetReceiver.StateBudget.NOT_SET) {
-                            context.resources.getString(
-                                R.string.budget_not_set
-                            )
-                        } else {
-                            context.resources.getString(
-                                R.string.finish_period_title
-                            )
-                        },
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurface,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = when (size) {
-                                MinimalWidget.largeMode -> 24.sp
-                                MinimalWidget.smallMode -> 18.sp
-                                else -> 18.sp
-                            },
-                        )
-                    )
-
-                    Row(
-                        modifier = GlanceModifier.padding(
-                            0.dp,
-                            when (size) {
-                                MinimalWidget.largeMode -> 4.dp
-                                MinimalWidget.smallMode -> 0.dp
-                                else -> 2.dp
-                            },
-                            0.dp,
-                            0.dp,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                } else {
+                    if (sizeClass != WidgetSizeClass.TINY) {
                         CanvasText(
-                            modifier = GlanceModifier.padding(
-                                0.dp,
-                                0.dp,
-                                when (size) {
-                                    MinimalWidget.largeMode -> 6.dp
-                                    MinimalWidget.smallMode -> 2.dp
-                                    else -> 4.dp
-                                },
-                                0.dp,
-                            ),
                             text = context.resources.getString(
-                                R.string.set_period_title
+                                if (stateBudget === WidgetReceiver.StateBudget.NOT_SET) {
+                                    R.string.budget_not_set
+                                } else {
+                                    R.string.finish_period_title
+                                }
                             ),
                             style = TextStyle(
-                                color = GlanceTheme.colors.primary,
+                                color = LocalContentColor.current,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = when (size) {
-                                    MinimalWidget.largeMode -> 16.sp
-                                    MinimalWidget.smallMode -> 12.sp
-                                    else -> 14.sp
-                                },
-                            )
-                        )
-
-                        val drawable = ResourcesCompat.getDrawable(
-                            context.resources,
-                            R.drawable.ic_arrow_forward,
-                            null,
-                        )!!
-
-                        Image(
-                            modifier = GlanceModifier.size(
-                                when (size) {
-                                    MinimalWidget.largeMode -> 22.dp
-                                    MinimalWidget.smallMode -> 14.dp
-                                    else -> 20.dp
-                                }
+                                fontSize = if (sizeClass.isWide) 18.sp else 14.sp,
                             ),
-                            provider = ImageProvider(drawable.toBitmap()),
-                            colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-                            contentDescription = null,
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+                        if (sizeClass != WidgetSizeClass.TINY) {
+                            CanvasText(
+                                modifier = GlanceModifier.padding(end = 4.dp),
+                                text = context.resources.getString(R.string.set_period_title),
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (sizeClass.isWide) 14.sp else 12.sp,
+                                ),
+                            )
+                        }
+                        MinimalArrowIcon(
+                            size = if (sizeClass == WidgetSizeClass.TINY) 28.dp else 16.dp,
+                            color = GlanceTheme.colors.primary,
                         )
                     }
                 }
             }
         }
-
-        if (BuildConfig.DEBUG) {
-            Box(
-                modifier = GlanceModifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CanvasText(
-                    modifier = GlanceModifier.padding(top = 8.dp),
-                    text = "${size.width}x${size.height}", style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                    )
-                )
-            }
-        }
-
-        Box(
-            modifier = GlanceModifier
-                .cornerRadius(48.dp)
-                .fillMaxSize()
-                .clickable(actionStartActivity(intent))
-        ) {}
     }
+}
+
+@Composable
+@GlanceComposable
+private fun MinimalAddIcon(size: Dp, color: ColorProvider) {
+    val context = LocalContext.current
+    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_add, null)!!
+    Image(
+        modifier = GlanceModifier.size(size),
+        provider = ImageProvider(drawable.toBitmap()),
+        colorFilter = ColorFilter.tint(color),
+        contentDescription = null,
+    )
+}
+
+@Composable
+@GlanceComposable
+private fun MinimalArrowIcon(size: Dp, color: ColorProvider) {
+    val context = LocalContext.current
+    val drawable = ResourcesCompat.getDrawable(
+        context.resources,
+        R.drawable.ic_arrow_forward,
+        null,
+    )!!
+    Image(
+        modifier = GlanceModifier.size(size),
+        provider = ImageProvider(drawable.toBitmap()),
+        colorFilter = ColorFilter.tint(color),
+        contentDescription = null,
+    )
 }
 
 @OptIn(ExperimentalGlancePreviewApi::class)

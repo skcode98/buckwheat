@@ -110,12 +110,14 @@ fun CategoryWidgetDesignSettingDialog(onClose: () -> Unit) {
                 onValueChange = { handleSwitch(CategoryWidgetDesign.BATTERY) },
                 text = stringResource(R.string.category_widget_design_battery),
                 description = stringResource(R.string.category_widget_design_battery_desc),
+                endContent = { CategoryDesignMini(CategoryWidgetDesign.BATTERY) },
             )
             CheckedRow(
                 checked = design == CategoryWidgetDesign.COMPACT,
                 onValueChange = { handleSwitch(CategoryWidgetDesign.COMPACT) },
                 text = stringResource(R.string.category_widget_design_compact),
                 description = stringResource(R.string.category_widget_design_compact_desc),
+                endContent = { CategoryDesignMini(CategoryWidgetDesign.COMPACT) },
             )
         }
     }

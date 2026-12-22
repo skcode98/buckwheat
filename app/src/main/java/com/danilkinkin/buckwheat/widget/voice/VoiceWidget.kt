@@ -1,7 +1,6 @@
 package com.danilkinkin.buckwheat.widget.voice
 
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -16,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
@@ -30,9 +31,11 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -59,7 +62,6 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.ui.colorGood
@@ -70,7 +72,12 @@ import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.widget.CanvasText
 import com.danilkinkin.buckwheat.widget.LocalAccentColor
 import com.danilkinkin.buckwheat.widget.LocalContentColor
+import com.danilkinkin.buckwheat.widget.WidgetIntents
+import com.danilkinkin.buckwheat.widget.WidgetProgressBar
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
+import com.danilkinkin.buckwheat.widget.WidgetSizeClass
+import com.danilkinkin.buckwheat.widget.widgetSizeClass
+import com.danilkinkin.buckwheat.widget.widgetCornerRadius
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.roundToInt
@@ -181,6 +188,20 @@ class VoiceWidget : GlanceAppWidget() {
 
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
+    companion object {
+        // Canonical launcher sizes spanning the provider min..max range (see
+        // voice_app_widget_provider.xml). Widths mirror a ~70dp cell grid.
+        val pillMode = DpSize(150.dp, 70.dp)        // 2x1
+        val widePillMode = DpSize(320.dp, 70.dp)    // 4x1
+        val cardMode = DpSize(150.dp, 150.dp)       // 2x2
+        val wideCardMode = DpSize(320.dp, 150.dp)   // 4x2
+        val dashboardMode = DpSize(320.dp, 320.dp)  // 4x4
+    }
+
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        setOf(pillMode, widePillMode, cardMode, wideCardMode, dashboardMode)
+    )
+
     // Surface any composition failure to logcat so a device-only "can't show content" is
     // diagnosable instead of silently showing Glance's opaque error layout.
     override fun onCompositionError(
@@ -205,8 +226,10 @@ class VoiceWidget : GlanceAppWidget() {
 @Composable
 @GlanceComposable
 fun VoiceWidgetContent() {
+    val size = LocalSize.current
+    val sizeClass = widgetSizeClass(size)
     val context = LocalContext.current
-    val intent = Intent(context, MainActivity::class.java)
+    val intent = WidgetIntents.openAnalytics(context)
 
     val prefs = currentState<Preferences>()
     val stateBudget = runCatching {
@@ -232,6 +255,22 @@ fun VoiceWidgetContent() {
         )
     }.getOrDefault(VoiceWidgetDesign.PERCENT)
     val isGraphBg = widgetDesign == VoiceWidgetDesign.GRAPH_BG
+
+    // The ring needs more width than a 2-cell pill has; fall back to the percent text there.
+    // Height decides which sections can be shown: a one-row widget only fits the value, a
+    // two-row one adds the chart and the summary, four rows give the chart real estate.
+    val effectiveDesign = if (!sizeClass.isWide && widgetDesign == VoiceWidgetDesign.RING) {
+        VoiceWidgetDesign.PERCENT
+    } else {
+        widgetDesign
+    }
+    val showChart = sizeClass.isTall
+    val showSummary = sizeClass.isTall
+    val showBudgetLine = sizeClass.isWide || sizeClass.isTall
+    val showBubbleButton = sizeClass.isWide || sizeClass.isTall
+    val micButtonSize = if (sizeClass.isPill && !sizeClass.isWide) 40.dp else 44.dp
+    val valueFontSize = if (sizeClass.isTall) 24.sp else 20.sp
+    val chartHeight = if (sizeClass == WidgetSizeClass.DASHBOARD) 40f else 18f
 
     val primaryColor = GlanceTheme.colors.primary.getColor(context)
     val onSurfaceVariantColor = GlanceTheme.colors.onSurfaceVariant.getColor(context)
@@ -267,7 +306,7 @@ fun VoiceWidgetContent() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .cornerRadius(16.dp),
+                .cornerRadius(widgetCornerRadius(sizeClass, size)),
         ) {
             Image(
                 modifier = GlanceModifier.fillMaxSize(),
@@ -322,7 +361,7 @@ fun VoiceWidgetContent() {
                             ),
                         )
                         Spacer(modifier = GlanceModifier.height(2.dp))
-                        when (widgetDesign) {
+                        when (effectiveDesign) {
                             VoiceWidgetDesign.PERCENT -> {
                                 CanvasText(
                                     modifier = GlanceModifier.fillMaxWidth(),
@@ -330,7 +369,7 @@ fun VoiceWidgetContent() {
                                     style = TextStyle(
                                         color = GlanceTheme.colors.primary,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
+                                        fontSize = valueFontSize,
                                     ),
                                 )
                             }
@@ -341,7 +380,7 @@ fun VoiceWidgetContent() {
                                     style = TextStyle(
                                         color = ColorProvider(StatusTextColor),
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
+                                        fontSize = valueFontSize,
                                     ),
                                 )
                             }
@@ -354,7 +393,7 @@ fun VoiceWidgetContent() {
                                     style = TextStyle(
                                         color = GlanceTheme.colors.primary,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
+                                        fontSize = valueFontSize,
                                     ),
                                 )
                             }
@@ -400,7 +439,7 @@ fun VoiceWidgetContent() {
                                 }
                             }
                         }
-                        if (widgetDesign != VoiceWidgetDesign.RING) {
+                        if (showBudgetLine && effectiveDesign != VoiceWidgetDesign.RING) {
                             Spacer(modifier = GlanceModifier.height(2.dp))
                             CanvasText(
                                 modifier = GlanceModifier.fillMaxWidth(),
@@ -420,15 +459,18 @@ fun VoiceWidgetContent() {
                                 ),
                             )
                         }
-                        if (widgetDesign == VoiceWidgetDesign.PERCENT) {
+                        if (effectiveDesign == VoiceWidgetDesign.PERCENT) {
                             Spacer(modifier = GlanceModifier.height(2.dp))
-                            VoiceWidgetProgressBar(
+                            WidgetProgressBar(
                                 fraction = remainingFraction,
-                                fillColor = primaryColor,
-                                trackColor = onSurfaceVariantColor.copy(alpha = 0.25f),
+                                fillColor = ColorProvider(primaryColor),
+                                trackColor = ColorProvider(
+                                    onSurfaceVariantColor.copy(alpha = 0.25f)
+                                ),
+                                height = 3.dp,
                             )
                         }
-                        if (widgetDesign != VoiceWidgetDesign.GRAPH_BG) {
+                        if (showChart && effectiveDesign != VoiceWidgetDesign.GRAPH_BG) {
                             Spacer(modifier = GlanceModifier.height(2.dp))
                             VoiceWidgetChart(
                                 series = series,
@@ -438,30 +480,33 @@ fun VoiceWidgetContent() {
                                 todayColor = primaryColor,
                                 goalLineColor = onSurfaceVariantColor.copy(alpha = 0.55f),
                                 markerColor = Color.White,
+                                chartHeight = chartHeight,
                             )
                             Spacer(modifier = GlanceModifier.height(2.dp))
                         }
-                        CanvasText(
-                            modifier = GlanceModifier.fillMaxWidth(),
-                            text = context.getString(
-                                R.string.voice_widget_today_summary,
-                                runCatching { numberFormat(context, dailyBudget, currency) }
-                                    .getOrDefault(dailyBudget.toPlainString()),
-                                runCatching { numberFormat(context, todaySpent, currency) }
-                                    .getOrDefault(todaySpent.toPlainString()),
-                                runCatching { numberFormat(context, dailyRemaining, currency) }
-                                    .getOrDefault(dailyRemaining.toPlainString()),
-                            ),
-                            style = TextStyle(
-                                color = if (isGraphBg) {
-                                    ColorProvider(StatusTextSecondaryColor)
-                                } else {
-                                    GlanceTheme.colors.onSurfaceVariant
-                                },
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 9.sp,
-                            ),
-                        )
+                        if (showSummary) {
+                            CanvasText(
+                                modifier = GlanceModifier.fillMaxWidth(),
+                                text = context.getString(
+                                    R.string.voice_widget_today_summary,
+                                    runCatching { numberFormat(context, dailyBudget, currency) }
+                                        .getOrDefault(dailyBudget.toPlainString()),
+                                    runCatching { numberFormat(context, todaySpent, currency) }
+                                        .getOrDefault(todaySpent.toPlainString()),
+                                    runCatching { numberFormat(context, dailyRemaining, currency) }
+                                        .getOrDefault(dailyRemaining.toPlainString()),
+                                ),
+                                style = TextStyle(
+                                    color = if (isGraphBg) {
+                                        ColorProvider(StatusTextSecondaryColor)
+                                    } else {
+                                        GlanceTheme.colors.onSurfaceVariant
+                                    },
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 9.sp,
+                                ),
+                            )
+                        }
                     }
                 } else {
                     Column(
@@ -490,14 +535,16 @@ fun VoiceWidgetContent() {
                     }
                 }
 
-                BubbleSummonButton(context)
+                if (showBubbleButton) {
+                    BubbleSummonButton(context)
+                }
 
                 when (feedbackState) {
                     VoiceFeedbackState.LISTENING,
                     VoiceFeedbackState.PROCESSING,
-                    -> ListeningButton(context)
-                    VoiceFeedbackState.ADDED -> AddedButton(context)
-                    VoiceFeedbackState.IDLE -> MicButton(context)
+                    -> ListeningButton(context, micButtonSize)
+                    VoiceFeedbackState.ADDED -> AddedButton(context, micButtonSize)
+                    VoiceFeedbackState.IDLE -> MicButton(context, micButtonSize)
                 }
             }
         }
@@ -529,20 +576,20 @@ private fun drawableProvider(context: Context, resId: Int): ImageProvider? =
 
 @Composable
 @GlanceComposable
-private fun MicButton(context: Context) {
+private fun MicButton(context: Context, size: Dp) {
     Box(
         modifier = GlanceModifier
             .padding(start = 8.dp)
-            .size(44.dp)
+            .size(size)
             .background(GlanceTheme.colors.primary)
-            .cornerRadius(22.dp)
+            .cornerRadius(size / 2f)
             .clickable(actionRunCallback<VoiceWidgetMicCallback>()),
         contentAlignment = Alignment.Center,
     ) {
         val provider = drawableProvider(context, R.drawable.ic_mic)
         if (provider != null) {
             Image(
-                modifier = GlanceModifier.size(24.dp),
+                modifier = GlanceModifier.size(if (size < 44.dp) 20.dp else 24.dp),
                 provider = provider,
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
                 contentDescription = null,
@@ -586,20 +633,20 @@ private fun BubbleSummonButton(context: Context) {
 // Glance 1.1.1 has no animations, so the "pulse" is a static ring.
 @Composable
 @GlanceComposable
-private fun ListeningButton(context: Context) {
+private fun ListeningButton(context: Context, size: Dp) {
     Box(
         modifier = GlanceModifier
             .padding(start = 8.dp)
-            .size(44.dp)
+            .size(size)
             .background(ColorProvider(GlanceTheme.colors.primary.getColor(context).copy(alpha = 0.25f)))
-            .cornerRadius(22.dp),
+            .cornerRadius(size / 2f),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = GlanceModifier
-                .size(32.dp)
+                .size(size - 12.dp)
                 .background(GlanceTheme.colors.primary)
-                .cornerRadius(16.dp),
+                .cornerRadius((size - 12.dp) / 2f),
             contentAlignment = Alignment.Center,
         ) {
             val provider = drawableProvider(context, R.drawable.ic_equalizer)
@@ -620,20 +667,20 @@ private fun ListeningButton(context: Context) {
 // fresh voice input so the user can add another spend immediately.
 @Composable
 @GlanceComposable
-private fun AddedButton(context: Context) {
+private fun AddedButton(context: Context, size: Dp) {
     Box(
         modifier = GlanceModifier
             .padding(start = 8.dp)
-            .size(44.dp)
+            .size(size)
             .background(ColorProvider(colorGood))
-            .cornerRadius(22.dp)
+            .cornerRadius(size / 2f)
             .clickable(actionRunCallback<VoiceWidgetMicCallback>()),
         contentAlignment = Alignment.Center,
     ) {
         val provider = drawableProvider(context, R.drawable.ic_apply)
         if (provider != null) {
             Image(
-                modifier = GlanceModifier.size(26.dp),
+                modifier = GlanceModifier.size(if (size < 44.dp) 22.dp else 26.dp),
                 provider = provider,
                 colorFilter = ColorFilter.tint(ColorProvider(Color.White)),
                 contentDescription = null,
@@ -657,11 +704,11 @@ private fun VoiceWidgetChart(
     todayColor: Color,
     goalLineColor: Color,
     markerColor: Color,
+    chartHeight: Float = 18f,
 ) {
     if (series.isEmpty()) return
 
     val context = LocalContext.current
-    val chartHeight = 18f
     val designWidth = 280f
 
     Image(
@@ -685,69 +732,6 @@ private fun VoiceWidgetChart(
         contentScale = ContentScale.FillBounds,
         contentDescription = null,
     )
-}
-
-// Thin rounded progress bar showing how much of today's daily budget is still left. Drawn
-// into a bitmap (Glance 1.1.1 `defaultWeight` takes no weight argument) and stretched with
-// ContentScale.FillBounds, like the chart.
-@Composable
-@GlanceComposable
-private fun VoiceWidgetProgressBar(
-    fraction: Float,
-    fillColor: Color,
-    trackColor: Color,
-) {
-    val context = LocalContext.current
-    Image(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(3.dp),
-        provider = ImageProvider(
-            drawProgressBarBitmap(
-                context = context,
-                widthDp = 280f,
-                heightDp = 3f,
-                fraction = fraction,
-                fillColor = fillColor,
-                trackColor = trackColor,
-            )
-        ),
-        contentScale = ContentScale.FillBounds,
-        contentDescription = null,
-    )
-}
-
-private fun drawProgressBarBitmap(
-    context: Context,
-    widthDp: Float,
-    heightDp: Float,
-    fraction: Float,
-    fillColor: Color,
-    trackColor: Color,
-): Bitmap {
-    val density = context.resources.displayMetrics.density
-    val width = (widthDp * density).roundToInt().coerceAtLeast(1)
-    val height = (heightDp * density).roundToInt().coerceAtLeast(1)
-    val bitmap = createBitmap(width, height)
-    val canvas = Canvas(bitmap)
-    val radius = height / 2f
-
-    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = trackColor.toArgb()
-    }
-    canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, trackPaint)
-
-    val fillWidth = width.toFloat() * fraction.coerceIn(0f, 1f)
-    if (fillWidth > 0f) {
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = fillColor.toArgb()
-        }
-        canvas.drawRoundRect(0f, 0f, fillWidth, height.toFloat(), radius, radius, fillPaint)
-    }
-
-    return bitmap
 }
 
 // Circular gauge of today's daily budget still left: a ring (track + primary arc) with the

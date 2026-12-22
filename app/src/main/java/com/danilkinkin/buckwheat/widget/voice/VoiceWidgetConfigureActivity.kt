@@ -36,6 +36,8 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.CheckedRow
 import com.danilkinkin.buckwheat.di.voiceWidgetDesignStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.settings.VoiceDesignMini
+import com.danilkinkin.buckwheat.settings.VoiceWidgetPreview
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import kotlinx.coroutines.flow.first
@@ -124,6 +126,8 @@ private fun VoiceWidgetConfigureScreen(
                 ),
             )
             Spacer(Modifier.height(16.dp))
+            VoiceWidgetPreview()
+            Spacer(Modifier.height(16.dp))
             CheckedRow(
                 checked = selected == null,
                 onValueChange = { selected = null },
@@ -150,6 +154,7 @@ private fun VoiceWidgetConfigureScreen(
                             VoiceWidgetDesign.GRAPH_BG -> R.string.voice_widget_design_graph_bg_desc
                         }
                     ),
+                    endContent = { VoiceDesignMini(option) },
                 )
             }
             Spacer(Modifier.height(24.dp))

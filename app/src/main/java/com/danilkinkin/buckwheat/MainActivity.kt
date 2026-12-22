@@ -43,6 +43,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.danilkinkin.buckwheat.base.balloon.BalloonProvider
+import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.data.AppLockViewModel
@@ -59,6 +60,7 @@ import com.danilkinkin.buckwheat.ui.Appearance
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.syncTheme
 import com.danilkinkin.buckwheat.util.locScreenOrientation
+import com.danilkinkin.buckwheat.widget.WidgetIntents
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetNotifications
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.*
@@ -131,10 +133,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    // Widget deep link: tapping a widget's data area starts MainActivity with an "open"
+    // extra instead of a generic launch. Routes to the matching sheet, cold start and
+    // already-running alike (same pattern as the pending-capture link).
+    private fun handleWidgetIntent(source: Intent?) {
+        val open = source?.getStringExtra(WidgetIntents.EXTRA_OPEN) ?: return
+        source.removeExtra(WidgetIntents.EXTRA_OPEN)
+        if (open == WidgetIntents.OPEN_ANALYTICS) {
+            appViewModel.openSheet(PathState(ANALYTICS_SHEET))
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handlePendingCaptureIntent(intent)
+        handleWidgetIntent(intent)
     }
 
     private val micPermissionLauncher =
@@ -196,6 +210,7 @@ class MainActivity : FragmentActivity() {
         }
 
         handlePendingCaptureIntent(intent)
+        handleWidgetIntent(intent)
 
         setContent {
             val localContext = LocalContext.current

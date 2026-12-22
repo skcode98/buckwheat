@@ -2,29 +2,31 @@ package com.danilkinkin.buckwheat.settings
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +80,24 @@ fun TryWidgetDialog() {
         ) {
             SheetHeading(stringResource(R.string.home_widgets_label))
 
+            // Size simulator: the widgets are resizable on the launcher, so show the same
+            // previews at a small, medium and large footprint before pinning.
+            var previewSize by remember { mutableStateOf(WidgetPreviewSize.MEDIUM) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                WidgetPreviewSize.entries.forEach { option ->
+                    FilterChip(
+                        selected = previewSize == option,
+                        onClick = { previewSize = option },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+
             val appWidgetManager = AppWidgetManager.getInstance(context)
 
             if (appWidgetManager.isRequestPinAppWidgetSupported) {
@@ -87,7 +107,8 @@ fun TryWidgetDialog() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     WidgetRow(
-                        preview = painterResource(R.drawable.minimal_app_widget_preview),
+                        preview = WidgetPreviewKind.MINIMAL,
+                        size = previewSize,
                         description = stringResource(R.string.app_widget_minimal_name),
                         onClick = {
                             appWidgetManager.requestPinAppWidget(
@@ -99,7 +120,8 @@ fun TryWidgetDialog() {
                     )
 
                     WidgetRow(
-                        preview = painterResource(R.drawable.extend_app_widget_preview),
+                        preview = WidgetPreviewKind.EXTEND,
+                        size = previewSize,
                         description = stringResource(R.string.app_widget_extend_name),
                         onClick = {
                             appWidgetManager.requestPinAppWidget(
@@ -111,7 +133,8 @@ fun TryWidgetDialog() {
                     )
 
                     WidgetRow(
-                        preview = painterResource(R.drawable.voice_app_widget_preview),
+                        preview = WidgetPreviewKind.VOICE,
+                        size = previewSize,
                         description = stringResource(R.string.app_widget_voice_name),
                         onClick = {
                             appWidgetManager.requestPinAppWidget(
@@ -123,7 +146,8 @@ fun TryWidgetDialog() {
                     )
 
                     WidgetRow(
-                        preview = painterResource(R.drawable.category_app_widget_preview),
+                        preview = WidgetPreviewKind.CATEGORY,
+                        size = previewSize,
                         description = stringResource(R.string.app_widget_category_name),
                         onClick = {
                             appWidgetManager.requestPinAppWidget(
@@ -144,31 +168,19 @@ fun TryWidgetDialog() {
                     Box(
                         contentAlignment = Alignment.Center,
                     ) {
-                        Image(
+                        WidgetPreview(
+                            kind = WidgetPreviewKind.MINIMAL,
+                            size = previewSize,
                             modifier = Modifier
                                 .offset((-20).dp, 0.dp)
-                                .rotate(-10F)
-                                .shadow(
-                                    6.dp,
-                                    shape = RoundedCornerShape(24.dp),
-                                    spotColor = Color.Black.copy(alpha = 0.2f),
-                                    ambientColor = Color.Black.copy(alpha = 0.2f)
-                                ),
-                            painter = painterResource(R.drawable.extend_app_widget_preview),
-                            contentDescription = null
+                                .rotate(-8f),
                         )
-                        Image(
+                        WidgetPreview(
+                            kind = WidgetPreviewKind.EXTEND,
+                            size = previewSize,
                             modifier = Modifier
-                                .offset(70.dp, (-20).dp)
-                                .rotate(10F)
-                                .shadow(
-                                    14.dp,
-                                    shape = RoundedCornerShape(50),
-                                    spotColor = Color.Black.copy(alpha = 0.5f),
-                                    ambientColor = Color.Black.copy(alpha = 0.5f)
-                                ),
-                            painter = painterResource(R.drawable.minimal_app_widget_preview),
-                            contentDescription = null
+                                .offset(60.dp, (-24).dp)
+                                .rotate(8f),
                         )
                     }
                     Spacer(modifier = Modifier.height(24.dp))
@@ -190,17 +202,19 @@ fun TryWidgetDialog() {
 }
 
 @Composable
-fun WidgetRow(preview: Painter, description: String, onClick: () -> Unit) {
+fun WidgetRow(
+    preview: WidgetPreviewKind,
+    description: String,
+    onClick: () -> Unit,
+    size: WidgetPreviewSize = WidgetPreviewSize.MEDIUM,
+) {
     Column(
         modifier = Modifier
             .clickable { onClick() }
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = preview,
-            contentDescription = null
-        )
+        WidgetPreview(kind = preview, size = size)
         Text(
             modifier = Modifier
                 .fillMaxWidth()

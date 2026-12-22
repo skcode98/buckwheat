@@ -20,13 +20,15 @@ class MinimalWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     companion object {
-        val smallMode = DpSize(120.dp, 60.dp)
-        val mediumMode = DpSize(180.dp, 60.dp)
-        val largeMode = DpSize(320.dp, 60.dp)
+        // Canonical launcher sizes spanning the provider min..max range (see
+        // minimal_app_widget_provider.xml). The widget is one row high; only width varies.
+        val tinyMode = DpSize(70.dp, 70.dp)      // 1x1
+        val pillMode = DpSize(150.dp, 70.dp)     // 2x1
+        val widePillMode = DpSize(320.dp, 70.dp) // 4x1
     }
 
     override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(smallMode, mediumMode, largeMode)
+        setOf(tinyMode, pillMode, widePillMode)
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {

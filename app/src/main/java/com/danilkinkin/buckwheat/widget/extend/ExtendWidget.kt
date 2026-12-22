@@ -20,16 +20,20 @@ class ExtendWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     companion object {
-        val tinyMode = DpSize(200.dp, 84.dp)
-        val smallMode = DpSize(200.dp, 100.dp)
-        val mediumMode = DpSize(200.dp, 130.dp)
-        val largeMode = DpSize(200.dp, 190.dp)
-        val hugeMode = DpSize(200.dp, 280.dp)
-        val superHugeMode = DpSize(200.dp, 460.dp)
+        // Canonical launcher sizes: every declared size must span the provider min..max
+        // range (see extend_app_widget_provider.xml), otherwise Glance falls back to the
+        // smallest one and the layout never adapts. Widths mirror a ~70dp cell grid.
+        val tinyMode = DpSize(70.dp, 70.dp)         // 1x1
+        val pillMode = DpSize(150.dp, 70.dp)        // 2x1
+        val widePillMode = DpSize(320.dp, 70.dp)    // 4x1
+        val cardMode = DpSize(150.dp, 150.dp)       // 2x2
+        val wideCardMode = DpSize(320.dp, 150.dp)   // 4x2
+        val tallCardMode = DpSize(150.dp, 320.dp)   // 2x4
+        val dashboardMode = DpSize(320.dp, 320.dp)  // 4x4
     }
 
     override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(tinyMode, smallMode, mediumMode, largeMode, hugeMode, superHugeMode)
+        setOf(tinyMode, pillMode, widePillMode, cardMode, wideCardMode, tallCardMode, dashboardMode)
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {

@@ -112,24 +112,28 @@ fun VoiceWidgetDesignSettingDialog(onClose: () -> Unit) {
                 onValueChange = { handleSwitch(VoiceWidgetDesign.PERCENT) },
                 text = stringResource(R.string.voice_widget_design_percent),
                 description = stringResource(R.string.voice_widget_design_percent_desc),
+                endContent = { VoiceDesignMini(VoiceWidgetDesign.PERCENT) },
             )
             CheckedRow(
                 checked = design == VoiceWidgetDesign.AMOUNT,
                 onValueChange = { handleSwitch(VoiceWidgetDesign.AMOUNT) },
                 text = stringResource(R.string.voice_widget_design_amount),
                 description = stringResource(R.string.voice_widget_design_amount_desc),
+                endContent = { VoiceDesignMini(VoiceWidgetDesign.AMOUNT) },
             )
             CheckedRow(
                 checked = design == VoiceWidgetDesign.RING,
                 onValueChange = { handleSwitch(VoiceWidgetDesign.RING) },
                 text = stringResource(R.string.voice_widget_design_ring),
                 description = stringResource(R.string.voice_widget_design_ring_desc),
+                endContent = { VoiceDesignMini(VoiceWidgetDesign.RING) },
             )
             CheckedRow(
                 checked = design == VoiceWidgetDesign.GRAPH_BG,
                 onValueChange = { handleSwitch(VoiceWidgetDesign.GRAPH_BG) },
                 text = stringResource(R.string.voice_widget_design_graph_bg),
                 description = stringResource(R.string.voice_widget_design_graph_bg_desc),
+                endContent = { VoiceDesignMini(VoiceWidgetDesign.GRAPH_BG) },
             )
         }
     }
