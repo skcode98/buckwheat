@@ -84,28 +84,31 @@ class CompactControlsTest {
     }
 
     @Test
-    fun amountFiltersAreHiddenUntilRequestedAndCanBeCleared() {
-        var applied = "" to ""
+    fun filtersAreHiddenUntilRequestedAndCanBeCleared() {
+        var applied = HistoryFilterValues()
         compose.setContent {
-            var range by remember { mutableStateOf(applied) }
+            var filters by remember { mutableStateOf(applied) }
             BuckwheatTheme {
-                HistoryAmountFilter(range.first, range.second) { min, max ->
-                    applied = min to max
-                    range = applied
+                HistoryFilterButton(filters, listOf("Food", "Travel")) { value ->
+                    applied = value
+                    filters = value
                 }
             }
         }
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        compose.onNodeWithContentDescription(label(R.string.history_amount_filter)).performClick()
+        compose.onNodeWithContentDescription(label(R.string.history_filter_cd)).performClick()
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("12,50")
         compose.onAllNodes(hasSetTextAction())[1].performTextInput("100")
+        compose.onAllNodes(hasSetTextAction())[2].performTextInput("coffee")
         compose.onNodeWithText(label(R.string.apply)).performClick()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        assertEquals("12,50" to "100", applied)
-        compose.onNodeWithContentDescription(label(R.string.history_amount_filter)).performClick()
-        compose.onNodeWithText(label(R.string.history_clear_filter)).performClick()
+        assertEquals("12,50", applied.minAmount)
+        assertEquals("100", applied.maxAmount)
+        assertEquals("coffee", applied.tagWords)
+        compose.onNodeWithContentDescription(label(R.string.history_filter_cd)).performClick()
+        compose.onNodeWithText(label(R.string.history_filter_clear_all)).performClick()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        assertEquals("" to "", applied)
+        assertEquals(HistoryFilterValues(), applied)
     }
 
     @Test

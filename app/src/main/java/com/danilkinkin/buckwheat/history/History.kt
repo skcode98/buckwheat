@@ -78,6 +78,9 @@ fun History(
     showAllPeriods: Boolean = false,
     amountMin: BigDecimal? = null,
     amountMax: BigDecimal? = null,
+    dateFrom: LocalDate? = null,
+    dateTo: LocalDate? = null,
+    tagWords: String = "",
 ) {
     val scrollState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -159,6 +162,9 @@ fun History(
         onlyCategoryKey,
         amountMin,
         amountMax,
+        dateFrom,
+        dateTo,
+        tagWords,
     ) {
         value = withContext(Dispatchers.IO) {
             loadHistoryRowsSync(
@@ -167,7 +173,11 @@ fun History(
                 searchQuery = searchQuery,
                 onlyDay = onlyDay,
                 onlyCategoryKey = onlyCategoryKey,
-                includeArchived = amountMin != null || amountMax != null,
+                dateFrom = dateFrom,
+                dateTo = dateTo,
+                tagWords = tagWords,
+                includeArchived = amountMin != null || amountMax != null ||
+                    dateFrom != null || dateTo != null || tagWords.isNotBlank(),
             )
         }
     }
@@ -631,6 +641,9 @@ internal fun composeHistoryRows(
     searchQuery: String,
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
+    dateFrom: LocalDate? = null,
+    dateTo: LocalDate? = null,
+    tagWords: String = "",
     includeArchived: Boolean = false,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> {
@@ -651,7 +664,9 @@ internal fun composeHistoryRows(
                 )
             }
         }
-        if (searching || onlyCategoryKey != null || includeArchived) {
+        if (searching || onlyCategoryKey != null || includeArchived ||
+            dateFrom != null || dateTo != null || tagWords.isNotBlank()
+        ) {
             archivedTransactions.forEach { tx ->
                 if (tx.type == TransactionType.SPENT) {
                     add(
@@ -672,6 +687,9 @@ internal fun composeHistoryRows(
             entry.comment.contains(searchQuery, ignoreCase = true) ||
             entry.transaction.category?.contains(searchQuery, ignoreCase = true) == true) &&
             (onlyDay == null || entry.day.isEqual(onlyDay)) &&
+            (dateFrom == null || !entry.day.isBefore(dateFrom)) &&
+            (dateTo == null || !entry.day.isAfter(dateTo)) &&
+            matchesTagWords(entry, tagWords) &&
             (onlyCategoryKey == null || transactionMatchesCategory(entry.transaction, onlyCategoryKey))
     }.sortedBy { it.date }
 
@@ -699,6 +717,9 @@ internal fun loadHistoryRowsSync(
     searchQuery: String,
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
+    dateFrom: LocalDate? = null,
+    dateTo: LocalDate? = null,
+    tagWords: String = "",
     includeArchived: Boolean = false,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> {
@@ -708,6 +729,9 @@ internal fun loadHistoryRowsSync(
         searchQuery = searchQuery,
         onlyDay = onlyDay,
         onlyCategoryKey = onlyCategoryKey,
+        dateFrom = dateFrom,
+        dateTo = dateTo,
+        tagWords = tagWords,
         includeArchived = includeArchived,
         toDay = toDay,
     )
@@ -720,6 +744,9 @@ internal suspend fun loadHistoryRows(
     searchQuery: String,
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
+    dateFrom: LocalDate? = null,
+    dateTo: LocalDate? = null,
+    tagWords: String = "",
     includeArchived: Boolean = false,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> = withContext(dispatcher) {
@@ -729,9 +756,24 @@ internal suspend fun loadHistoryRows(
         searchQuery = searchQuery,
         onlyDay = onlyDay,
         onlyCategoryKey = onlyCategoryKey,
+        dateFrom = dateFrom,
+        dateTo = dateTo,
+        tagWords = tagWords,
         includeArchived = includeArchived,
         toDay = toDay,
     )
+}
+
+// Tag words are ANDed: every word must appear in the note or the stored category.
+private val TAG_WORD_SEPARATOR = Regex("\\s+")
+
+private fun matchesTagWords(entry: HistoryEntry, tagWords: String): Boolean {
+    val words = tagWords.trim().split(TAG_WORD_SEPARATOR).filter { it.isNotBlank() }
+    if (words.isEmpty()) return true
+    val category = entry.transaction.category.orEmpty()
+    return words.all { word ->
+        entry.comment.contains(word, ignoreCase = true) || category.contains(word, ignoreCase = true)
+    }
 }
 
 private data class HistoryEntry(

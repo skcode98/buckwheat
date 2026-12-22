@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_filter_cd">Filter history</string>
+    <string name="history_filter_title">Filters</string>
+    <string name="history_filter_active_desc">Filters active</string>
+    <string name="history_filter_all_categories">All categories</string>
+    <string name="history_filter_any_month">Any month</string>
+    <string name="history_filter_tag_words">Tag words</string>
+    <string name="history_filter_clear_all">Clear all filters</string>
+</resources>

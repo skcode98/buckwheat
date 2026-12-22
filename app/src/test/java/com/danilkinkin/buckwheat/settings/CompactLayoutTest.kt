@@ -76,7 +76,7 @@ class CompactLayoutTest {
         compose.setContent {
             BuckwheatTheme(darkTheme = false) {
                 Surface(modifier = Modifier.width(320.dp)) {
-                    HistorySearchControls("", {}, "", "") { _, _ -> }
+                    HistorySearchControls("", {}, HistoryFilterValues(), {}, emptyList())
                 }
             }
         }
