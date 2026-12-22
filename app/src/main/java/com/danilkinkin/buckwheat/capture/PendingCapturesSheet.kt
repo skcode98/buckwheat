@@ -410,7 +410,7 @@ private fun MergePanel(
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                text = numberFormat(context, candidate.transaction.value, currency) + " · " + dateText,
+                text = numberFormat(context, candidate.transaction.value, currency, exact = true) + " · " + dateText,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -458,7 +458,7 @@ private fun ResolvedCaptureRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = numberFormat(context, capture.amount, currency) + " · " + dateText,
+                    text = numberFormat(context, capture.amount, currency, exact = true) + " · " + dateText,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -177,6 +177,9 @@ fun Settings(
                 Group(R.string.settings_preferences, R.string.settings_preferences_desc, R.drawable.ic_settings) { showAll ->
                     if (showAll || visible(stringResource(R.string.locale_label))) LangSwitcher()
                     if (showAll || visible(stringResource(R.string.round_values_title))) RoundValuesSetting()
+                    if (showAll || visible(stringResource(R.string.money_format_title))) {
+                        OpenRow(R.drawable.ic_currency, R.string.money_format_title, MONEY_FORMAT_SHEET)
+                    }
                     if (showAll || visible(stringResource(R.string.app_lock_title))) AppLockSetting(viewModel = appLockViewModel)
                     if (showAll || visible(stringResource(R.string.search_history_title))) {
                         OpenRow(R.drawable.ic_search, R.string.search_history_title, SEARCH_HISTORY_SHEET)

@@ -131,7 +131,7 @@ private fun PendingChargeRow(
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = numberFormat(context, transaction.value, currency),
+                    text = numberFormat(context, transaction.value, currency, exact = true),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )

@@ -1,9 +1,12 @@
 package com.danilkinkin.buckwheat.util
 
-// Cached copy of the "round values" setting so the synchronous, context-free
-// `numberFormat()` helper can decide whether to drop the fractional digits.
+// Cached copies of display-only settings so the synchronous, context-free
+// `numberFormat()` helper can render without reading DataStore.
 // Kept in sync with the settings DataStore by the Application.
 object NumberDisplayConfig {
     @Volatile
     var roundValues: Boolean = false
+
+    @Volatile
+    var moneyFormat: MoneyFormatConfig = MoneyFormatConfig()
 }

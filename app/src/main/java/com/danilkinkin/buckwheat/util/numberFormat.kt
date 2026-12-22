@@ -19,6 +19,29 @@ fun getFloatDivider(): String {
     return formattedValue.substring(1, 2)
 }
 
+private fun CompactUnit.suffix(context: Context): String = when (this) {
+    CompactUnit.NONE -> ""
+    CompactUnit.THOUSAND -> context.getString(R.string.thousand_numerical_shorthand)
+    CompactUnit.LAKH -> context.getString(R.string.lakh_numerical_shorthand)
+    CompactUnit.CRORE -> context.getString(R.string.crore_numerical_shorthand)
+    CompactUnit.MILLION -> context.getString(R.string.million_numerical_shorthand)
+    CompactUnit.BILLION -> context.getString(R.string.billion_numerical_shorthand)
+    CompactUnit.TRILLION -> context.getString(R.string.trillion_numerical_shorthand)
+}
+
+private fun currencySymbol(currency: ExtendCurrency): String = when (currency.type) {
+    ExtendCurrency.Type.FROM_LIST -> currency.value?.let { code ->
+        runCatching { Currency.getInstance(code).symbol }.getOrNull()
+    }.orEmpty()
+    ExtendCurrency.Type.CUSTOM -> currency.value.orEmpty()
+    ExtendCurrency.Type.NONE -> ""
+}
+
+/**
+ * The one display formatter for money. [exact] turns off the lossy display
+ * options (compact amounts, hidden decimals) for amount entry and confirmation
+ * surfaces; grouping still applies because it never changes the value.
+ */
 fun numberFormat(
     context: Context,
     value: BigDecimal,
@@ -28,27 +51,45 @@ fun numberFormat(
     applyRoundValues: Boolean = true,
     maximumFractionDigits: Int = if (forceShowAfterDot) 5 else 2,
     minimumFractionDigits: Int = if (forceShowAfterDot) 1 else 0,
+    exact: Boolean = false,
 ): String {
-    var valueFinal = value
-    var decimalPlace = ""
-    val formatter = if (currency.type === ExtendCurrency.Type.FROM_LIST) {
-        NumberFormat.getCurrencyInstance(Locale.getDefault())
-    } else {
-        NumberFormat.getNumberInstance(Locale.getDefault())
+    val locale = Locale.getDefault()
+    val moneyFormat = NumberDisplayConfig.moneyFormat
+    val hiddenDecimals = isMoneyDecimalsHidden(
+        config = moneyFormat,
+        roundValues = NumberDisplayConfig.roundValues,
+        exact = exact,
+        forceShowAfterDot = forceShowAfterDot,
+        applyRoundValues = applyRoundValues,
+    )
+    var maxDigits = if (hiddenDecimals) 0 else maximumFractionDigits
+    var minDigits = if (hiddenDecimals) 0 else minimumFractionDigits
+
+    val compact = !exact && !trimDecimalPlaces && moneyFormat.style === MoneyAmountStyle.COMPACT
+    if (compact) {
+        val grouping = effectiveMoneyGrouping(moneyFormat.grouping, locale)
+        val text = formatCompact(
+            value = value,
+            grouping = grouping,
+            locale = locale,
+            // Compact keeps at most one fraction digit ("12.5 L"), and none when
+            // decimals are hidden or the caller asked for whole numbers.
+            maximumFractionDigits = maxDigits.coerceAtMost(1),
+            suffix = { it.suffix(context) },
+        )
+        val position = moneyFormat.symbolPosition ?: when (currency.type) {
+            ExtendCurrency.Type.CUSTOM -> CurrencySymbolPosition.AFTER
+            else -> defaultCurrencySymbolPosition(locale, currency.value)
+        }
+        return "${formatMoneyWithSymbol(text, currencySymbol(currency), position)} "
     }
 
-    // "Round values" drops the decimals everywhere except live-typed amount
-    // inputs (callers opt out via applyRoundValues / forceShowAfterDot).
-    val roundToWhole = applyRoundValues && NumberDisplayConfig.roundValues && !forceShowAfterDot
-    formatter.maximumFractionDigits = if (roundToWhole) 0 else maximumFractionDigits
-    formatter.minimumFractionDigits = if (roundToWhole) 0 else minimumFractionDigits
-
-    if (currency.type === ExtendCurrency.Type.FROM_LIST) formatter.currency =
-        Currency.getInstance(currency.value)
-
-    val thousand = BigDecimal(1000)
+    var valueFinal = value
+    var decimalPlace = ""
     var overflow = false
+
     if (trimDecimalPlaces) {
+        val thousand = BigDecimal(1000)
         val absValue = value.abs()
         valueFinal = if (absValue >= thousand.pow(4) * BigDecimal(100)) {
             decimalPlace = context.getString(R.string.trillion_numerical_shorthand)
@@ -71,10 +112,43 @@ fun numberFormat(
         }
     }
 
+    val groupingOverride = moneyFormat.grouping
+    val symbolOverride = moneyFormat.symbolPosition
+    val formattedValue = if (groupingOverride == null && symbolOverride == null) {
+        // Locale-native path (unchanged pre-existing behavior): NumberFormat
+        // decides grouping, symbol and spacing.
+        val formatter = if (currency.type === ExtendCurrency.Type.FROM_LIST) {
+            NumberFormat.getCurrencyInstance(locale)
+        } else {
+            NumberFormat.getNumberInstance(locale)
+        }
 
-    var formattedValue = formatter.format(valueFinal)
+        formatter.maximumFractionDigits = maxDigits
+        formatter.minimumFractionDigits = minDigits
 
-    if (currency.type === ExtendCurrency.Type.CUSTOM) formattedValue = "$formattedValue ${currency.value}"
+        if (currency.type === ExtendCurrency.Type.FROM_LIST) formatter.currency =
+            Currency.getInstance(currency.value)
 
-    return "${if(overflow) "> " else ""}$formattedValue $decimalPlace"
+        var formatted = formatter.format(valueFinal)
+
+        if (currency.type === ExtendCurrency.Type.CUSTOM) formatted = "$formatted ${currency.value}"
+        formatted
+    } else {
+        val grouping = groupingOverride ?: defaultMoneyGrouping(locale)
+        val position = symbolOverride ?: when (currency.type) {
+            // Custom symbols have always been appended after the amount.
+            ExtendCurrency.Type.CUSTOM -> CurrencySymbolPosition.AFTER
+            else -> defaultCurrencySymbolPosition(locale, currency.value)
+        }
+        val number = formatMoneyNumber(
+            value = valueFinal,
+            grouping = grouping,
+            locale = locale,
+            minimumFractionDigits = minDigits,
+            maximumFractionDigits = maxDigits,
+        )
+        formatMoneyWithSymbol(number, currencySymbol(currency), position)
+    }
+
+    return "${if (overflow) "> " else ""}$formattedValue $decimalPlace"
 }

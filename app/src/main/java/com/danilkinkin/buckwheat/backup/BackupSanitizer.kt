@@ -27,6 +27,11 @@ object BackupSanitizer {
         "appearance_spacing",
         "appearance_roundness",
         "appearance_density",
+        // Money display format: functional display choices, not user content.
+        "moneyFormatStyle",
+        "moneyFormatDecimals",
+        "moneyFormatGrouping",
+        "moneyFormatSymbolPosition",
     )
 
     fun sanitize(data: BackupData, mode: BackupMode): BackupData = when (mode) {

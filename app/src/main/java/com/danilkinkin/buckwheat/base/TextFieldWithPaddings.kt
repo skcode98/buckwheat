@@ -120,6 +120,7 @@ fun TextFieldWithPaddings(
             currency = it,
             maximumFractionDigits = 0,
             minimumFractionDigits = 0,
+            exact = true,
         ).filter { symbol -> symbol != '0' }
     }
 

@@ -438,6 +438,12 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = MONEY_FORMAT_SHEET,
+    ) {
+        MoneyFormatSheet()
+    }
+
+    BottomSheetWrapper(
         name = SCREENSHOT_IMPORT_SHEET,
     ) {
         ScreenshotImportSheet()

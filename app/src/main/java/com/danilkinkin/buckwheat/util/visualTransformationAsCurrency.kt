@@ -88,12 +88,14 @@ private fun visualTransformationAsCurrency(
     val whole = rawNumber.substringBefore(".")
     val fraction = rawNumber.substringAfter(".", "")
 
+    // Amount entry is exact: never abbreviate or hide digits while typing.
     val currSymbol = numberFormat(
         context,
         BigDecimal.ZERO,
         currency,
         maximumFractionDigits = 0,
         minimumFractionDigits = 0,
+        exact = true,
     ).filter { it != '0' }.trim()
 
     val groupedWhole = if (whole.isEmpty()) "" else numberFormat(
@@ -102,6 +104,7 @@ private fun visualTransformationAsCurrency(
         currency,
         maximumFractionDigits = 0,
         minimumFractionDigits = 0,
+        exact = true,
     ).replace(currSymbol, "").trim()
 
     val output = if (input.text.isEmpty()) {

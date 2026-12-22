@@ -17,7 +17,10 @@ import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_NEAR_ID
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_REACHED_ID
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.MoneyAmountStyle
+import com.danilkinkin.buckwheat.util.MoneyFormatConfig
 import com.danilkinkin.buckwheat.util.SecurePreferences
+import com.danilkinkin.buckwheat.util.parseMoneyFormatConfig
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetDesign
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetDesign
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -46,6 +49,12 @@ val localAiInsightsEnabledStoreKey = booleanPreferencesKey("localAiInsightsEnabl
 val voiceWidgetDesignStoreKey = stringPreferencesKey("voiceWidgetDesign")
 val categoryWidgetDesignStoreKey = stringPreferencesKey("categoryWidgetDesign")
 val roundValuesStoreKey = booleanPreferencesKey("roundValues")
+// Central money display format. Plain functional strings (never user content),
+// so a backup keeps them: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
+val moneyFormatStyleStoreKey = stringPreferencesKey("moneyFormatStyle")
+val moneyFormatDecimalsStoreKey = stringPreferencesKey("moneyFormatDecimals")
+val moneyFormatGroupingStoreKey = stringPreferencesKey("moneyFormatGrouping")
+val moneyFormatSymbolPositionStoreKey = stringPreferencesKey("moneyFormatSymbolPosition")
 val reminderEnabledStoreKey = booleanPreferencesKey("reminderEnabled")
 val reminderHourStoreKey = intPreferencesKey("reminderHour")
 val reminderMinuteStoreKey = intPreferencesKey("reminderMinute")
@@ -301,6 +310,30 @@ class SettingsRepository @Inject constructor(
 
     fun isRoundValuesEnabled() = context.settingsDataStore.data.map {
         it[roundValuesStoreKey] ?: false
+    }
+
+    // The money display format is display-only: nothing here changes stored
+    // amounts, budget math or comparisons.
+    fun getMoneyFormat(): Flow<MoneyFormatConfig> = context.settingsDataStore.data.map {
+        parseMoneyFormatConfig(
+            style = it[moneyFormatStyleStoreKey],
+            decimals = it[moneyFormatDecimalsStoreKey],
+            grouping = it[moneyFormatGroupingStoreKey],
+            symbolPosition = it[moneyFormatSymbolPositionStoreKey],
+        )
+    }
+
+    suspend fun setMoneyFormat(config: MoneyFormatConfig) {
+        context.settingsDataStore.edit {
+            if (config.style == MoneyAmountStyle.FULL) it.remove(moneyFormatStyleStoreKey)
+            else it[moneyFormatStyleStoreKey] = config.style.name
+            if (config.decimals == null) it.remove(moneyFormatDecimalsStoreKey)
+            else it[moneyFormatDecimalsStoreKey] = config.decimals.name
+            if (config.grouping == null) it.remove(moneyFormatGroupingStoreKey)
+            else it[moneyFormatGroupingStoreKey] = config.grouping.name
+            if (config.symbolPosition == null) it.remove(moneyFormatSymbolPositionStoreKey)
+            else it[moneyFormatSymbolPositionStoreKey] = config.symbolPosition.name
+        }
     }
 
     fun getReminderMinute() = context.settingsDataStore.data.map {

@@ -18,6 +18,7 @@ import com.danilkinkin.buckwheat.notifications.PeriodFinishReceiver
 import com.danilkinkin.buckwheat.notifications.SpendDigestReceiver
 import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.util.parseMoneyFormatConfig
 import com.danilkinkin.buckwheat.widget.extend.ExtendWidgetReceiver
 import com.danilkinkin.buckwheat.widget.minimal.MinimalWidgetReceiver
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetReceiver
@@ -26,6 +27,10 @@ import com.danilkinkin.buckwheat.widget.WidgetRefreshScheduler
 import androidx.work.Configuration
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetNotifications
 import com.danilkinkin.buckwheat.di.roundValuesStoreKey
+import com.danilkinkin.buckwheat.di.moneyFormatDecimalsStoreKey
+import com.danilkinkin.buckwheat.di.moneyFormatGroupingStoreKey
+import com.danilkinkin.buckwheat.di.moneyFormatStyleStoreKey
+import com.danilkinkin.buckwheat.di.moneyFormatSymbolPositionStoreKey
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import dagger.hilt.android.HiltAndroidApp
@@ -57,6 +62,21 @@ class Application : Application(), Configuration.Provider {
                 .map { it[roundValuesStoreKey] ?: false }
                 .distinctUntilChanged()
                 .collect { NumberDisplayConfig.roundValues = it }
+        }
+
+        // Display-only money format (style, decimals, grouping, symbol side).
+        configScope.launch {
+            settingsDataStore.data
+                .map { prefs ->
+                    parseMoneyFormatConfig(
+                        style = prefs[moneyFormatStyleStoreKey],
+                        decimals = prefs[moneyFormatDecimalsStoreKey],
+                        grouping = prefs[moneyFormatGroupingStoreKey],
+                        symbolPosition = prefs[moneyFormatSymbolPositionStoreKey],
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { NumberDisplayConfig.moneyFormat = it }
         }
 
         createNotificationChannel()
