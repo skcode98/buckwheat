@@ -1,29 +1,41 @@
 package com.danilkinkin.buckwheat.settings
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.base.profileInk
 import com.danilkinkin.buckwheat.ui.*
+import java.text.NumberFormat
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,51 +66,25 @@ internal fun AppearancePanel(
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(scroll)
                         .padding(horizontal = spacing.gutter),
-                    verticalArrangement = Arrangement.spacedBy(spacing.gap),
+                    verticalArrangement = Arrangement.spacedBy(spacing.gap + 8.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(spacing.gutter)) {
-                            Text(stringResource(R.string.appearance_preview), style = MaterialTheme.typography.labelLarge)
-                            Text(stringResource(R.string.safe_to_spend_label), style = MaterialTheme.typography.titleLarge)
-                        }
+                    AppearancePreview()
+                    Section(R.string.theme_label) {
+                        ThemeChoices(mode) { mode = it }
                     }
-                    Options(R.string.theme_label, mode, listOf(
-                        ThemeMode.SYSTEM to R.string.theme_system,
-                        ThemeMode.LIGHT to R.string.theme_light,
-                        ThemeMode.NIGHT to R.string.theme_dark,
-                    )) { mode = it }
-                    Options(R.string.appearance_accent, accent, listOf(
-                        Accent.SYSTEM to R.string.appearance_auto,
-                        Accent.WHEAT to R.string.appearance_wheat,
-                        Accent.FOREST to R.string.appearance_forest,
-                        Accent.OCEAN to R.string.appearance_ocean,
-                        Accent.PLUM to R.string.appearance_plum,
-                    )) { accent = it }
-                    Options(R.string.appearance_font, font, listOf(
-                        AppFont.MANROPE to R.string.appearance_manrope,
-                        AppFont.SYSTEM to R.string.theme_system,
-                        AppFont.SERIF to R.string.appearance_serif,
-                    )) { font = it }
-                    Options(R.string.appearance_text_size, size, listOf(
-                        TextSize.SMALL to R.string.appearance_small,
-                        TextSize.DEFAULT to R.string.appearance_default,
-                        TextSize.LARGE to R.string.appearance_large,
-                    )) { size = it }
-                    Options(R.string.appearance_spacing, spacing, listOf(
-                        LayoutSpacing.COMPACT to R.string.appearance_compact,
-                        LayoutSpacing.STANDARD to R.string.appearance_default,
-                        LayoutSpacing.ROOMY to R.string.appearance_roomy,
-                    )) { spacing = it }
-                    Text(
-                        stringResource(R.string.appearance_spacing_help),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = spacing.rowPadding),
-                    )
+                    Section(R.string.appearance_accent) {
+                        AccentChoices(accent) { accent = it }
+                    }
+                    Section(R.string.appearance_font) {
+                        FontChoices(font) { font = it }
+                    }
+                    Section(R.string.appearance_text_size) {
+                        SizeChoices(size) { size = it }
+                    }
+                    Section(R.string.appearance_spacing, supporting = R.string.appearance_spacing_help) {
+                        SpacingChoices(spacing) { spacing = it }
+                    }
+                    Spacer(Modifier.height(4.dp))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (failed) {
@@ -115,8 +101,8 @@ internal fun AppearancePanel(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
-                        enabled = !saving,
+                    OutlinedButton(
+                        enabled = !saving && !draft.isDefault,
                         onClick = {
                             val defaults = Appearance()
                             mode = defaults.mode
@@ -126,9 +112,10 @@ internal fun AppearancePanel(
                             spacing = defaults.spacing
                             scope.launch { scroll.scrollTo(0) }
                         },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.appearance_reset)) }
                     Button(
-                        enabled = !saving,
+                        enabled = !saving && draft.differsFrom(initial),
                         onClick = { onApply(draft) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.apply)) }
@@ -138,40 +125,336 @@ internal fun AppearancePanel(
     }
 }
 
+/** A miniature of the app's editor card: chip, amount and a transaction row, all in the draft. */
 @Composable
-private fun <T> Options(title: Int, current: T, values: List<Pair<T, Int>>, onSelect: (T) -> Unit) {
-    Column {
+private fun AppearancePreview() {
+    val spacing = LocalAppearance.current.spacing
+    val number = remember {
+        NumberFormat.getNumberInstance().apply {
+            minimumFractionDigits = 2
+            maximumFractionDigits = 2
+        }
+    }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = colorEditor,
+        contentColor = colorOnEditor,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(spacing.gutter),
+            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.appearance_preview),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                PreviewChip(
+                    text = stringResource(R.string.safe_to_spend_label),
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Text(number.format(1250.50), style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.appearance_preview_coffee),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "-${number.format(120.0)}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewChip(text: String, container: Color, content: Color) {
+    Surface(shape = CircleShape, color = container, contentColor = content) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun Section(title: Int, supporting: Int? = null, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(title),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            values.forEach { (value, label) ->
-                val swatch = (value as? Accent)?.seed
-                FilterChip(
+        content()
+        if (supporting != null) {
+            Text(
+                stringResource(supporting),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OptionCard(content: @Composable () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.padding(6.dp)) { content() }
+    }
+}
+
+@Composable
+private fun ChoiceRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        content = content,
+    )
+}
+
+/** One segment of a choice row: ring + tinted container when selected, radio semantics always. */
+@Composable
+private fun ChoiceTile(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun OptionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun ThemeChoices(current: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                ThemeMode.SYSTEM to R.string.theme_system,
+                ThemeMode.LIGHT to R.string.theme_light,
+                ThemeMode.NIGHT to R.string.theme_dark,
+            ).forEach { (value, label) ->
+                ChoiceTile(
                     selected = value == current,
                     onClick = { onSelect(value) },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(label), modifier = Modifier.weight(1f, fill = false))
-                            // Reserve the same width so selecting a chip never moves its neighbours.
-                            Spacer(Modifier.width(4.dp))
-                            val ink = LocalContentColor.current
-                            Canvas(Modifier.size(16.dp)) {
-                                if (value == current) {
-                                    val unit = size.width / 16f
-                                    val joint = Offset(6f, 11.5f) * unit
-                                    drawLine(ink, Offset(2f, 7.5f) * unit, joint, 2f * unit, StrokeCap.Round)
-                                    drawLine(ink, joint, Offset(14f, 3.5f) * unit, 2f * unit, StrokeCap.Round)
-                                }
-                            }
-                        }
-                    },
-                    leadingIcon = swatch?.let { colour ->
-                        { Box(Modifier.size(14.dp).background(colour, CircleShape)) }
-                    },
+                    modifier = Modifier.weight(1f),
+                ) { OptionLabel(stringResource(label)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentChoices(current: Accent, onSelect: (Accent) -> Unit) {
+    OptionCard {
+        Row(
+            Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            listOf(
+                Accent.SYSTEM to R.string.appearance_auto,
+                Accent.WHEAT to R.string.appearance_wheat,
+                Accent.FOREST to R.string.appearance_forest,
+                Accent.OCEAN to R.string.appearance_ocean,
+                Accent.PLUM to R.string.appearance_plum,
+            ).forEach { (value, label) ->
+                AccentOption(value, label, selected = value == current) { onSelect(value) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentOption(value: Accent, label: Int, selected: Boolean, onClick: () -> Unit) {
+    val seed = value.seed
+    // Auto has no single seed: show the accent family as a wheel instead of a false flat colour.
+    val wheel = remember {
+        Brush.sweepGradient(
+            listOf(colorSeed, Accent.FOREST.seed!!, Accent.OCEAN.seed!!, Accent.PLUM.seed!!, colorSeed),
+        )
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.clip(MaterialTheme.shapes.medium)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(48.dp)
+                .border(
+                    width = 2.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    shape = CircleShape,
                 )
+                .padding(5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.fillMaxSize().then(
+                    if (seed != null) {
+                        Modifier.background(seed, CircleShape)
+                    } else {
+                        Modifier.background(wheel, CircleShape)
+                    },
+                ),
+            )
+            if (selected) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = if (seed != null) profileInk(seed) else Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun FontChoices(current: AppFont, onSelect: (AppFont) -> Unit) {
+    val context = LocalContext.current
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                AppFont.MANROPE to R.string.appearance_manrope,
+                AppFont.SYSTEM to R.string.theme_system,
+                AppFont.SERIF to R.string.appearance_serif,
+            ).forEach { (value, label) ->
+                val family = remember(context, value) { appFontFamily(context, value, 500) }
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        stringResource(R.string.appearance_font_sample),
+                        fontFamily = family,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                    )
+                    Text(
+                        stringResource(label),
+                        fontFamily = family,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SizeChoices(current: TextSize, onSelect: (TextSize) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                TextSize.SMALL to R.string.appearance_small,
+                TextSize.DEFAULT to R.string.appearance_default,
+                TextSize.LARGE to R.string.appearance_large,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        stringResource(R.string.appearance_font_sample),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = (16 * value.scale).sp,
+                            lineHeight = (20 * value.scale).sp,
+                        ),
+                        maxLines = 1,
+                    )
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpacingChoices(current: LayoutSpacing, onSelect: (LayoutSpacing) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                LayoutSpacing.COMPACT to R.string.appearance_compact,
+                LayoutSpacing.STANDARD to R.string.appearance_default,
+                LayoutSpacing.ROOMY to R.string.appearance_roomy,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(value.gap),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.height(14.dp),
+                    ) {
+                        repeat(3) {
+                            Box(
+                                Modifier.size(4.dp)
+                                    .background(LocalContentColor.current, CircleShape),
+                            )
+                        }
+                    }
+                    OptionLabel(stringResource(label))
+                }
             }
         }
     }

@@ -31,6 +31,12 @@ class AppearancePanelTest {
         compose.setContent {
             AppearancePanel(Appearance(), saving = false, failed = false) { applied.add(it) }
         }
+        // Live preview shows sample content (chip, amount, row), not just a caption.
+        option(R.string.appearance_preview).assertIsDisplayed()
+        option(R.string.safe_to_spend_label).assertIsDisplayed()
+        option(R.string.appearance_preview_coffee).assertIsDisplayed()
+        // Nothing dirty yet: Apply is a no-op until a choice changes.
+        option(R.string.apply).assertIsNotEnabled()
         option(R.string.theme_dark).performScrollTo().performClick()
         option(R.string.appearance_ocean).performScrollTo().performClick()
         option(R.string.appearance_serif).performScrollTo().performClick()
@@ -41,8 +47,11 @@ class AppearancePanelTest {
         assertEquals(Appearance(ThemeMode.NIGHT, Accent.OCEAN, AppFont.SERIF, TextSize.LARGE, LayoutSpacing.ROOMY), applied.single())
         option(R.string.appearance_reset).performClick()
         option(R.string.appearance_preview).assertIsDisplayed()
-        option(R.string.apply).performClick()
-        assertEquals(Appearance(), applied.last())
+        // Reset is back at the saved (default) look, so Apply has nothing left to do.
+        option(R.string.apply).assertIsNotEnabled()
+        option(R.string.theme_dark).performScrollTo().performClick()
+        option(R.string.apply).assertIsEnabled().performClick()
+        assertEquals(Appearance(mode = ThemeMode.NIGHT), applied.last())
         option(R.string.theme_light).performScrollTo().performClick()
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val path = File("build/reports/compact-ui/appearance.png")

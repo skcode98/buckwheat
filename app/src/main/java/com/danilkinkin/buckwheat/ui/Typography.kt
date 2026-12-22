@@ -27,24 +27,25 @@ val TextStyle.tabularFigures: TextStyle
         copy(fontFeatureSettings = listOfNotNull(fontFeatureSettings, "tnum").joinToString(", "))
     }
 
+/** Font family for [font] at [weight]; shared by theme typography and font previews. */
+fun appFontFamily(context: Context, font: AppFont, weight: Int = 500): FontFamily = when (font) {
+    AppFont.SYSTEM -> FontFamily.SansSerif
+    AppFont.SERIF -> FontFamily.Serif
+    AppFont.MANROPE -> FontFamily(
+        Font(
+            "font/manrope_variable.ttf", context.assets,
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+        )
+    )
+}
+
 fun typography(
     context: Context,
     font: AppFont = AppFont.MANROPE,
     size: TextSize = TextSize.DEFAULT,
 ): Typography {
     val families = mutableMapOf<Int, FontFamily>()
-    fun family(weight: Int) = families.getOrPut(weight) {
-        when (font) {
-            AppFont.SYSTEM -> FontFamily.SansSerif
-            AppFont.SERIF -> FontFamily.Serif
-            AppFont.MANROPE -> FontFamily(
-                Font(
-                    "font/manrope_variable.ttf", context.assets,
-                    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
-                )
-            )
-        }
-    }
+    fun family(weight: Int) = families.getOrPut(weight) { appFontFamily(context, font, weight) }
 
     fun style(weight: Int, points: Int, line: Int, numbers: Boolean = false) = TextStyle(
         fontFamily = family(weight),

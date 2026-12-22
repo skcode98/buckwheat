@@ -30,6 +30,12 @@ data class Appearance(
     val size: TextSize = TextSize.DEFAULT,
     val spacing: LayoutSpacing = LayoutSpacing.STANDARD,
 ) {
+    /** True when any choice differs from [saved]; drives the Apply button. */
+    fun differsFrom(saved: Appearance): Boolean = this != saved
+
+    /** True when every choice is the app default; drives the Reset button. */
+    val isDefault: Boolean get() = this == Appearance()
+
     fun write(prefs: MutablePreferences) {
         prefs[themeKey] = mode.name
         prefs[accentKey] = accent.name

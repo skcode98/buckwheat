@@ -92,6 +92,8 @@
   <string name="appearance_reset_desc">Reset changes to the app defaults</string>
   <string name="appearance_save_error">Couldn’t save appearance. Try again.</string>
   <string name="appearance_preview">Preview</string>
+  <string name="appearance_preview_coffee">Coffee</string>
+  <string name="appearance_font_sample">Aa</string>
   <string name="appearance_auto">Auto</string>
   <string name="appearance_spacing_help">Adjusts the space around content. Keyboard keys stay in place.</string>
   <string name="settings_preferences">Preferences</string>

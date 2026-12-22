@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.ui
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,5 +40,25 @@ class AppearanceTest {
         assertTrue(LayoutSpacing.COMPACT.gutter < defaults.spacing.gutter)
         assertTrue(LayoutSpacing.ROOMY.gutter > defaults.spacing.gutter)
         assertTrue(TextSize.SMALL.scale < 1f && TextSize.LARGE.scale > 1f)
+    }
+
+    @Test fun applyAndResetEnablementFollowTheDraft() {
+        val saved = Appearance()
+        assertFalse(saved.differsFrom(saved))
+        assertTrue(saved.isDefault)
+        listOf(
+            saved.copy(mode = ThemeMode.NIGHT),
+            saved.copy(accent = Accent.PLUM),
+            saved.copy(font = AppFont.SERIF),
+            saved.copy(size = TextSize.LARGE),
+            saved.copy(spacing = LayoutSpacing.ROOMY),
+        ).forEach { changed ->
+            assertTrue(changed.differsFrom(saved))
+            assertFalse(changed.isDefault)
+        }
+        // Reset is meaningful even when nothing is dirty, as long as the saved look is not the default.
+        val custom = Appearance(accent = Accent.OCEAN)
+        assertFalse(custom.differsFrom(custom))
+        assertFalse(custom.isDefault)
     }
 }
