@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -54,6 +55,8 @@ import com.danilkinkin.buckwheat.ai.AiBackendConfig
 import com.danilkinkin.buckwheat.ai.AiRouterResult
 import com.danilkinkin.buckwheat.ai.GOOGLE_RECEIPT_MODEL
 import com.danilkinkin.buckwheat.ai.GOOGLE_RECEIPT_URL
+import com.danilkinkin.buckwheat.ai.maskReceiptImages
+import com.danilkinkin.buckwheat.ai.maskReceiptImagesStoreKey
 import com.danilkinkin.buckwheat.ai.testAiConnection
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
@@ -178,6 +181,7 @@ fun VoiceAiSettingsSheet(
                     .padding(bottom = navigationBarHeight)
             ) {
                 AiIntelligenceSetting()
+                ReceiptImageMaskingSetting()
                 CategoryAutoAssignSetting()
                 Text(
                     text = stringResource(R.string.ai_backend_title),
@@ -371,6 +375,52 @@ private fun AiTestDot(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+// Cloud receipt AI gets the bounded full image when this is off; on keeps the
+// price-row mask. Read by both screenshot import and bill scanning.
+@Composable
+private fun ReceiptImageMaskingSetting() {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        enabled = maskReceiptImages(context.settingsDataStore.data.first())
+    }
+
+    fun setEnabled(value: Boolean) {
+        enabled = value
+        coroutineScope.launch {
+            context.settingsDataStore.edit { it[maskReceiptImagesStoreKey] = value }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.receipt_ai_masking_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
+        }
+        Text(
+            text = stringResource(R.string.receipt_ai_masking_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
     }
 }
 

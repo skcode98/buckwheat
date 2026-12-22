@@ -14,8 +14,9 @@ import javax.inject.Inject
 // Orchestrates receipt scanning: bounded image decode, up to two OCR passes,
 // then the one shared image-recognition flow - Gemini vision, HomAIe vision,
 // the on-device AI agent - and finally the local OCR rules draft. Every failure
-// is non-blocking: the caller still gets a draft for manual entry. Only the
-// masked JPEG ever leaves the device.
+// is non-blocking: the caller still gets a draft for manual entry. Only a
+// bounded receipt JPEG leaves the device: masked to price rows by default in
+// the shared flow, or the full image when the user turns masking off.
 class BillReceiptScanner @Inject constructor(
     private val preprocessor: ReceiptImagePreprocessor,
     private val recognizer: ReceiptTextRecognizer,

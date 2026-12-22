@@ -25,6 +25,7 @@ import java.net.URI
 internal fun ReceiptVisionDialog(
     jpeg: ByteArray,
     direct: Boolean,
+    masked: Boolean,
     localRows: List<ScreenshotSpendDraft>,
     onClose: () -> Unit,
     onUse: (List<ScreenshotSpendDraft>) -> Unit,
@@ -60,7 +61,17 @@ internal fun ReceiptVisionDialog(
     val review = result
     ImeAwareAlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text(stringResource(if (review == null) R.string.vision_title else R.string.vision_review)) },
+        title = {
+            Text(
+                stringResource(
+                    when {
+                        review != null -> R.string.vision_review
+                        masked -> R.string.vision_title
+                        else -> R.string.vision_title_unmasked
+                    }
+                )
+            )
+        },
         text = {
             key(review) {
                 Column(
@@ -72,7 +83,13 @@ internal fun ReceiptVisionDialog(
                         failed || image == null -> Text(stringResource(R.string.vision_failed))
                         endpoint == null || selected == null -> Text(stringResource(if (direct) R.string.vision_google_setup else R.string.vision_setup))
                         review == null -> {
-                            Text(stringResource(R.string.vision_consent, URI(endpoint.url).authority, selected))
+                            Text(
+                                stringResource(
+                                    if (masked) R.string.vision_consent else R.string.vision_consent_unmasked,
+                                    URI(endpoint.url).authority,
+                                    selected,
+                                )
+                            )
                             if (direct) {
                                 OutlinedTextField(
                                     value = googleKey,
@@ -86,7 +103,8 @@ internal fun ReceiptVisionDialog(
                                     ),
                                 )
                             }
-                            Image(image, stringResource(R.string.vision_title),
+                            Image(image,
+                                stringResource(if (masked) R.string.vision_title else R.string.vision_title_unmasked),
                                 Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height))
                         }
                         else -> {
@@ -159,7 +177,7 @@ internal fun ReceiptVisionDialog(
                                 }
                             }
                         }
-                    }) { Text(stringResource(R.string.vision_send)) }
+                    }) { Text(stringResource(if (masked) R.string.vision_send else R.string.vision_send_image)) }
                 }
             }
         },

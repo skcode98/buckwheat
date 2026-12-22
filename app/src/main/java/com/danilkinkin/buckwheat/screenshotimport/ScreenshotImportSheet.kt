@@ -34,6 +34,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -52,12 +53,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.ai.maskReceiptImages
 import com.danilkinkin.buckwheat.base.ErrorState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.math.BigDecimal
@@ -93,12 +97,17 @@ fun ScreenshotImportSheet(
     var currentIndex by remember { mutableIntStateOf(0) }
     var committedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ByteArray?>(null) }
+    var maskImages by remember { mutableStateOf(true) }
     var otherReading by remember { mutableStateOf<List<ScreenshotSpendDraft>>(emptyList()) }
     var showVision by remember { mutableStateOf(false) }
     var directGoogle by remember { mutableStateOf(false) }
     var geminiEnabled by remember { mutableStateOf(false) }
     var usedVision by remember { mutableStateOf(false) }
     var usedDirectVision by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        maskImages = maskReceiptImages(context.settingsDataStore.data.first())
+    }
 
     fun resetToIdle() {
         directGoogle = false
@@ -134,7 +143,9 @@ fun ScreenshotImportSheet(
     }
 
     suspend fun readReceipt(uri: android.net.Uri) {
-        val (first, second, masked) = scanReceipt(context, uri, ::allowReceiptRow, ::allowReceiptPrice)
+        maskImages = maskReceiptImages(context.settingsDataStore.data.first())
+        val (first, second, previewImage) =
+            scanReceipt(context, uri, ::allowReceiptRow, ::allowReceiptPrice, maskImages)
         statusMessage = context.getString(R.string.screenshot_import_parsing)
         val (outcome, alternate) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val initial = parseScreenshotDraftsLocally(first)
@@ -144,7 +155,7 @@ fun ScreenshotImportSheet(
             val alternative = if (ocrReadingsDiffer(initial, enhanced)) enhanced else emptyList()
             parsed to alternative
         }
-        preview = masked
+        preview = previewImage
         otherReading = alternate
         handleParsed(outcome)
     }
@@ -202,6 +213,7 @@ fun ScreenshotImportSheet(
         ReceiptVisionDialog(
             jpeg = receipt,
             direct = directGoogle,
+            masked = maskImages,
             localRows = drafts.toList(),
             onClose = { showVision = false },
             onUse = { proposed ->
@@ -244,7 +256,13 @@ fun ScreenshotImportSheet(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.vision_enable), style = MaterialTheme.typography.titleSmall)
-                                Text(stringResource(R.string.vision_enable_note), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    stringResource(
+                                        if (maskImages) R.string.vision_enable_note
+                                        else R.string.vision_enable_note_unmasked
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
                             androidx.compose.material3.Switch(
                                 checked = geminiEnabled,
@@ -275,7 +293,10 @@ fun ScreenshotImportSheet(
                 when (stage) {
                     ImportStage.IDLE -> {
                         Text(
-                            text = stringResource(R.string.screenshot_import_description),
+                            text = stringResource(
+                                if (maskImages) R.string.screenshot_import_description
+                                else R.string.screenshot_import_description_unmasked
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -338,8 +359,12 @@ fun ScreenshotImportSheet(
                             Text(
                                 text = stringResource(
                                     when {
-                                        usedVision && usedDirectVision -> R.string.screenshot_import_gemini_note
-                                        usedVision -> R.string.screenshot_import_homaie_note
+                                        usedVision && usedDirectVision ->
+                                            if (maskImages) R.string.screenshot_import_gemini_note
+                                            else R.string.screenshot_import_gemini_note_unmasked
+                                        usedVision ->
+                                            if (maskImages) R.string.screenshot_import_homaie_note
+                                            else R.string.screenshot_import_homaie_note_unmasked
                                         usedLocalAi -> R.string.screenshot_import_local_ai_note
                                         usedAi -> R.string.screenshot_import_ai_used_note
                                         else -> R.string.screenshot_import_local_note

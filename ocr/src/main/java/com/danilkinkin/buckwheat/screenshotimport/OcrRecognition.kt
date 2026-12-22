@@ -80,12 +80,14 @@ private fun orderedText(result: Text): String {
     else result.text.orEmpty()
 }
 
-// Serial recognition passes share a bounded decode. Only price crops are eligible for a user-approved preview.
+// Serial recognition passes share a bounded decode. With maskImage the preview keeps
+// only price crops; otherwise it is the bounded full receipt image.
 suspend fun scanReceipt(
     context: Context,
     uri: Uri,
     allowRow: (String) -> Boolean,
     allowPrice: (String) -> Boolean,
+    maskImage: Boolean = true,
 ): Triple<String, String, ByteArray?> = withContext(Dispatchers.IO) {
     val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -108,7 +110,7 @@ suspend fun scanReceipt(
             ""
         }
         val preview = try {
-            maskedJpeg(bitmap, result, allowRow, allowPrice)
+            if (maskImage) maskedJpeg(bitmap, result, allowRow, allowPrice) else boundedJpeg(bitmap)
         } catch (_: Exception) {
             null
         }
@@ -160,6 +162,29 @@ private suspend fun readBlocks(image: InputImage): Text = suspendCancellableCoro
             if (cont.isActive) cont.resumeWithException(e)
             recognizer.close()
         }
+}
+
+// Bounded full-image JPEG for the unmasked cloud path: same 1600px cap and
+// 2 MB request limit as the masked preview, but no text is removed.
+private fun boundedJpeg(source: Bitmap): ByteArray? {
+    val scale = minOf(1f, 1600f / maxOf(source.width, source.height))
+    val output = Bitmap.createBitmap(
+        maxOf(1, (source.width * scale).toInt()),
+        maxOf(1, (source.height * scale).toInt()),
+        Bitmap.Config.ARGB_8888,
+    )
+    try {
+        Canvas(output).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(source, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        return ByteArrayOutputStream().use { bytes ->
+            if (output.compress(Bitmap.CompressFormat.JPEG, 90, bytes) && bytes.size() <= 2_000_000)
+                bytes.toByteArray() else null
+        }
+    } finally {
+        output.recycle()
+    }
 }
 
 private fun maskedJpeg(source: Bitmap, result: Text, allowRow: (String) -> Boolean, allowPrice: (String) -> Boolean): ByteArray? {

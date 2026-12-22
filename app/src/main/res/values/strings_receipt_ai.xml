@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Receipt-image masking for cloud AI. Kept out of strings.xml to avoid a
+     concurrent-edit collision; merged into R.string like any other values file. -->
+<resources>
+    <string name="receipt_ai_masking_title">Mask receipt images</string>
+    <string name="receipt_ai_masking_description">Send only price rows to cloud AI. Turn off to send the full receipt image so items, totals and dates stay readable.</string>
+
+    <string name="vision_title_unmasked">Check the image</string>
+    <string name="vision_consent_unmasked">Send this receipt image once to %1$s using %2$s? The provider may retain it. Cancel if you see private information.</string>
+    <string name="vision_enable_note_unmasked">Choose a provider and check the image preview before sending.</string>
+    <string name="vision_send_image">Send image</string>
+
+    <string name="screenshot_import_description_unmasked">Two offline scans check the receipt. Installed local AI can review anonymous price codes. Retry with AI lets you inspect and approve the receipt image before cloud review.</string>
+    <string name="screenshot_import_gemini_note_unmasked">Parsed with Gemini.</string>
+    <string name="screenshot_import_homaie_note_unmasked">Parsed with HomAIe.</string>
+</resources>

@@ -331,7 +331,7 @@ internal suspend fun sendReceiptPreviewResult(
     val attempt = postBackend(
         target,
         instruction,
-        "Read the masked receipt.",
+        "Read the receipt image.",
         Base64.encodeToString(jpeg, Base64.NO_WRAP),
     )
     ReceiptPreviewResult(attempt.text, attempt.error)
