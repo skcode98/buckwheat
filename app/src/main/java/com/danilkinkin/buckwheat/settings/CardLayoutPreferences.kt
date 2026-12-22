@@ -87,12 +87,6 @@ val HOME_CARD_DEFAULT_ORDER = listOf(HomeCard.CAPTURE_REVIEW, HomeCard.BUDGET)
 // ── Analytics ──────────────────────────────────────────────────────────────────
 
 enum class AnalyticsCard {
-    /** Month switcher row (only when finished periods exist). */
-    PERIOD_SWITCHER,
-
-    /** Spend/income/daily-average summary with the daily bars. */
-    HERO_SUMMARY,
-
     /** Budget-paused banner with the re-apply action. */
     BUDGET_PAUSED,
 
@@ -131,8 +125,6 @@ enum class AnalyticsCard {
 }
 
 val ANALYTICS_CARD_DEFAULT_ORDER = listOf(
-    AnalyticsCard.PERIOD_SWITCHER,
-    AnalyticsCard.HERO_SUMMARY,
     AnalyticsCard.BUDGET_PAUSED,
     AnalyticsCard.WHOLE_BUDGET,
     AnalyticsCard.REST_AND_DAYS,

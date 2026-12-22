@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.analytics
+﻿package com.danilkinkin.buckwheat.analytics
 
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Arrangement
@@ -15,22 +15,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,24 +56,16 @@ import com.danilkinkin.buckwheat.data.budget.BudgetLevel
 import com.danilkinkin.buckwheat.data.budget.budgetLevel
 import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
 import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
-import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
-import com.danilkinkin.buckwheat.ai.AiInsightViewModel
 import com.danilkinkin.buckwheat.di.SettingsRepository
-import com.danilkinkin.buckwheat.settings.AI_INSIGHT_SHEET
 import com.danilkinkin.buckwheat.settings.ANALYTICS_CARD_DEFAULT_ORDER
 import com.danilkinkin.buckwheat.settings.AnalyticsCard
 import com.danilkinkin.buckwheat.settings.CardLayout
-import com.danilkinkin.buckwheat.settings.ArchivesViewModel
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryCapsViewModel
-import com.danilkinkin.buckwheat.settings.PERIOD_DETAIL_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
-import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.util.countDaysToToday
-import com.danilkinkin.buckwheat.util.prettyDate
-import com.danilkinkin.buckwheat.util.toLocalDate
 import com.danilkinkin.buckwheat.analytics.insights.InsightsSection
 import com.danilkinkin.buckwheat.analytics.insights.buildInsightInputs
 import com.danilkinkin.buckwheat.analytics.insights.runwayInput
@@ -89,8 +77,6 @@ import com.danilkinkin.buckwheat.wallet.DaysLeftCard
 import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 import com.danilkinkin.buckwheat.wallet.rememberExportCSV
 import java.math.BigDecimal
-import java.math.RoundingMode
-import java.time.LocalDate
 import java.util.*
 
 const val ANALYTICS_SHEET = "finishPeriod"
@@ -144,34 +130,9 @@ fun Analytics(
     } else {
         BudgetLevel.OK
     }
-    // Real income only: the synthetic budget-marker rows are not money received.
-    val income = remember(transactions) {
-        transactions
-            .filter { it.type == TransactionType.INCOME && !it.isBudgetMarker }
-            .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
-    }
-    val perDay = remember(currentSpent, elapsedDays, startPeriodDate, finishPeriodDate) {
-        // A finished period averages over its whole length; an open one over elapsed days.
-        val finish = finishPeriodDate
-        val days = if (finish != null && !finish.after(Date())) {
-            countDays(finish, startPeriodDate).coerceAtLeast(1)
-        } else {
-            elapsedDays
-        }
-        currentSpent.divide(BigDecimal(days), 2, RoundingMode.HALF_UP)
-    }
-    val heroBars = remember(spends, startPeriodDate, finishPeriodDate) {
-        val end = minOf((finishPeriodDate ?: Date()).toLocalDate(), LocalDate.now())
-        dailySpendBars(spends, startPeriodDate.toLocalDate(), end)
-    }
-    val completedPeriods = remember(budgetPeriods) {
-        val now = Date()
-        budgetPeriods.filter { !effectiveFinishDate(it).after(now) }
-    }
+    // Real income only removed with the hero summary; the synthetic budget-marker
+    // rows were never money received.
 
-    val archivesViewModel: ArchivesViewModel = hiltViewModel()
-    val aiInsightViewModel: AiInsightViewModel = hiltViewModel()
-    val selectedInsightPeriodId by aiInsightViewModel.selectedPeriodId.collectAsStateWithLifecycle()
     val spendCategoriesViewModel: SpendCategoriesViewModel = hiltViewModel()
     val isCategorizing by spendCategoriesViewModel.isCategorizing.collectAsStateWithLifecycle()
 
@@ -228,36 +189,6 @@ fun Analytics(
                         // spacing, and its own data conditions still gate it.
                         analyticsCards.visibleInOrder().forEach { card ->
                             when (card) {
-                                AnalyticsCard.PERIOD_SWITCHER -> if (completedPeriods.isNotEmpty()) {
-                                    PeriodSwitcherRow(
-                                        periods = completedPeriods,
-                                        selectedPeriodId = selectedInsightPeriodId,
-                                        onPeriodClick = { period ->
-                                            archivesViewModel.selectPeriod(period.id)
-                                            aiInsightViewModel.selectPeriod(period.id)
-                                            appViewModel.openSheet(PathState(PERIOD_DETAIL_SHEET))
-                                        },
-                                        onCurrentClick = { aiInsightViewModel.selectPeriod(null) },
-                                        onReportClick = {
-                                            appViewModel.openSheet(PathState(AI_INSIGHT_SHEET))
-                                        },
-                                    )
-                                    Spacer(modifier = Modifier.height(spacing.gutter))
-                                }
-
-                                AnalyticsCard.HERO_SUMMARY -> {
-                                    HeroSummaryCard(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        spent = currentSpent,
-                                        income = income,
-                                        perDay = perDay,
-                                        count = spends.size,
-                                        currency = currency,
-                                        dailyBars = heroBars,
-                                    )
-                                    Spacer(modifier = Modifier.height(spacing.gutter))
-                                }
-
                                 AnalyticsCard.BUDGET_PAUSED -> if (budgetPaused) {
                                     BudgetPausedBanner(
                                         budgetCurrency = budgetCurrency,
@@ -613,66 +544,6 @@ fun Analytics(
                         contentDescription = null,
                     )
                 }
-            }
-        }
-    }
-}
-
-// Month switcher shared with the monthly report: the selected period re-scopes the insight
-// cards, while tapping a period chip still opens the existing PeriodDetailSheet.
-@Composable
-private fun PeriodSwitcherRow(
-    periods: List<BudgetPeriod>,
-    selectedPeriodId: Int?,
-    onPeriodClick: (BudgetPeriod) -> Unit,
-    onCurrentClick: () -> Unit,
-    onReportClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.past_periods_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onReportClick) {
-                Text(stringResource(R.string.ai_insight_title))
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item {
-                FilterChip(
-                    selected = selectedPeriodId == null,
-                    onClick = onCurrentClick,
-                    label = {
-                        Text(
-                            text = stringResource(R.string.analytics_period_current),
-                            maxLines = 1,
-                        )
-                    },
-                )
-            }
-            items(periods, key = { it.id }) { period ->
-                FilterChip(
-                    selected = selectedPeriodId == period.id,
-                    onClick = { onPeriodClick(period) },
-                    label = {
-                        Text(
-                            text = prettyDate(
-                                date = period.startDate,
-                                pattern = "MMM yyyy",
-                                simplifyIfToday = false,
-                            ),
-                            maxLines = 1,
-                        )
-                    },
-                )
             }
         }
     }

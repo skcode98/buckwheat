@@ -124,8 +124,6 @@
   <string name="cards_settings_reset">Reset to defaults</string>
   <string name="cards_home_budget">Budget card</string>
   <string name="cards_home_capture_review">Capture review banner</string>
-  <string name="cards_analytics_period_switcher">Past period switcher</string>
-  <string name="cards_analytics_hero_summary">Spend summary</string>
   <string name="cards_analytics_budget_paused">Budget paused banner</string>
   <string name="cards_analytics_whole_budget">Budget card</string>
   <string name="cards_analytics_rest_and_days">Rest budget &amp; days left</string>

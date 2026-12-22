@@ -108,8 +108,6 @@ fun CardsSettingsSheet() {
                     label = { card ->
                         stringResource(
                             when (card) {
-                                AnalyticsCard.PERIOD_SWITCHER -> R.string.cards_analytics_period_switcher
-                                AnalyticsCard.HERO_SUMMARY -> R.string.cards_analytics_hero_summary
                                 AnalyticsCard.BUDGET_PAUSED -> R.string.cards_analytics_budget_paused
                                 AnalyticsCard.WHOLE_BUDGET -> R.string.cards_analytics_whole_budget
                                 AnalyticsCard.REST_AND_DAYS -> R.string.cards_analytics_rest_and_days
