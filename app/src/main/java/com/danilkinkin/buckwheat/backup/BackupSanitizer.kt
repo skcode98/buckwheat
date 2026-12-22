@@ -42,6 +42,8 @@ object BackupSanitizer {
         "analyticsCards",
         // Default landing screen: a functional navigation choice, not user content.
         "landingScreen",
+        // Keypad start mode: a functional keyboard default, not user content.
+        "keyboardStartMode",
     )
 
     fun sanitize(data: BackupData, mode: BackupMode): BackupData = when (mode) {

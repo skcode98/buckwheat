@@ -20,8 +20,10 @@ import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.settings.ANALYTICS_CARD_DEFAULT_ORDER
 import com.danilkinkin.buckwheat.settings.AnalyticsCard
 import com.danilkinkin.buckwheat.settings.CardLayout
+import com.danilkinkin.buckwheat.settings.FeedbackPreferences
 import com.danilkinkin.buckwheat.settings.HOME_CARD_DEFAULT_ORDER
 import com.danilkinkin.buckwheat.settings.HomeCard
+import com.danilkinkin.buckwheat.settings.KeyboardStartMode
 import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.util.MoneyAmountStyle
 import com.danilkinkin.buckwheat.util.MoneyFormatConfig
@@ -55,6 +57,16 @@ val localAiInsightsEnabledStoreKey = booleanPreferencesKey("localAiInsightsEnabl
 val voiceWidgetDesignStoreKey = stringPreferencesKey("voiceWidgetDesign")
 val categoryWidgetDesignStoreKey = stringPreferencesKey("categoryWidgetDesign")
 val roundValuesStoreKey = booleanPreferencesKey("roundValues")
+// Feedback toggles: haptics default on (the app always requested them before), sounds
+// default off (the app never played a sound), keyboard switches default on so a global
+// switch alone is enough. Precedence is global AND keyboard, see FeedbackPreferences.
+val hapticsEnabledStoreKey = booleanPreferencesKey("hapticsEnabled")
+val soundsEnabledStoreKey = booleanPreferencesKey("soundsEnabled")
+val keyboardHapticsEnabledStoreKey = booleanPreferencesKey("keyboardHapticsEnabled")
+val keyboardSoundEnabledStoreKey = booleanPreferencesKey("keyboardSoundEnabled")
+// Which keypad the custom keyboard starts in. Plain functional enum string, so a
+// backup keeps it: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
+val keyboardStartModeStoreKey = stringPreferencesKey("keyboardStartMode")
 // Central money display format. Plain functional strings (never user content),
 // so a backup keeps them: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val moneyFormatStyleStoreKey = stringPreferencesKey("moneyFormatStyle")
@@ -385,6 +397,39 @@ class SettingsRepository @Inject constructor(
                 it[landingScreenStoreKey] = screen.name
             }
         }
+    }
+
+    // Feedback settings (haptics, sounds, keyboard behaviour). Missing keys read as the
+    // pre-setting defaults, so an old install or an older backup keeps today's behaviour.
+    fun getFeedbackPreferences(): Flow<FeedbackPreferences> =
+        context.settingsDataStore.data.map { prefs ->
+            FeedbackPreferences.fromRaw(
+                hapticsEnabled = prefs[hapticsEnabledStoreKey],
+                soundsEnabled = prefs[soundsEnabledStoreKey],
+                keyboardHapticsEnabled = prefs[keyboardHapticsEnabledStoreKey],
+                keyboardSoundEnabled = prefs[keyboardSoundEnabledStoreKey],
+                keyboardStartMode = prefs[keyboardStartModeStoreKey],
+            )
+        }
+
+    suspend fun switchHapticsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[hapticsEnabledStoreKey] = enabled }
+    }
+
+    suspend fun switchSoundsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[soundsEnabledStoreKey] = enabled }
+    }
+
+    suspend fun switchKeyboardHapticsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[keyboardHapticsEnabledStoreKey] = enabled }
+    }
+
+    suspend fun switchKeyboardSoundEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[keyboardSoundEnabledStoreKey] = enabled }
+    }
+
+    suspend fun setKeyboardStartMode(mode: KeyboardStartMode) {
+        context.settingsDataStore.edit { it[keyboardStartModeStoreKey] = mode.name }
     }
 
     suspend fun setAnalyticsCardsLayout(layout: CardLayout<AnalyticsCard>) {

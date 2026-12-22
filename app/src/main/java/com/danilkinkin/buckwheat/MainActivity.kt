@@ -61,6 +61,7 @@ import com.danilkinkin.buckwheat.ui.AppLockScreen
 import com.danilkinkin.buckwheat.ui.Appearance
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.CategoryOverrides
+import com.danilkinkin.buckwheat.ui.ProvideFeedbackPreferences
 import com.danilkinkin.buckwheat.ui.syncTheme
 import com.danilkinkin.buckwheat.util.locScreenOrientation
 import com.danilkinkin.buckwheat.widget.WidgetIntents
@@ -277,33 +278,35 @@ class MainActivity : FragmentActivity() {
 
             if (isReady.value && appLockViewModel.isInitialized) {
                 BuckwheatTheme(dynamicColor = true) {
-                    OverrideLocalize {
-                        BalloonProvider {
-                            CompositionLocalProvider(
-                                LocalWindowSize provides widthSizeClass,
-                                LocalWindowInsets provides windowInsets,
-                            ) {
-                                if (appLockViewModel.isLocked) {
-                                    AppLockScreen(appLockViewModel)
-                                } else {
-                                    MainScreen(activityResultRegistryOwner)
-                                }
-
-                                if (!appLockViewModel.isLocked) {
-                                    val recoveryInfo by DatabaseRecoveryState.info.collectAsState()
-                                    recoveryInfo?.let { info ->
-                                        DatabaseRecoveryDialog(
-                                            info = info,
-                                            appViewModel = appViewModel,
-                                            activityResultRegistryOwner = activityResultRegistryOwner,
-                                            onDismiss = { DatabaseRecoveryState.dismiss() },
-                                        )
+                    ProvideFeedbackPreferences {
+                        OverrideLocalize {
+                            BalloonProvider {
+                                CompositionLocalProvider(
+                                    LocalWindowSize provides widthSizeClass,
+                                    LocalWindowInsets provides windowInsets,
+                                ) {
+                                    if (appLockViewModel.isLocked) {
+                                        AppLockScreen(appLockViewModel)
+                                    } else {
+                                        MainScreen(activityResultRegistryOwner)
                                     }
-                                }
 
-                                LaunchedEffect(Unit) {
-                                    // App rendered and splash screen can be hidden
-                                    isDone.value = true
+                                    if (!appLockViewModel.isLocked) {
+                                        val recoveryInfo by DatabaseRecoveryState.info.collectAsState()
+                                        recoveryInfo?.let { info ->
+                                            DatabaseRecoveryDialog(
+                                                info = info,
+                                                appViewModel = appViewModel,
+                                                activityResultRegistryOwner = activityResultRegistryOwner,
+                                                onDismiss = { DatabaseRecoveryState.dismiss() },
+                                            )
+                                        }
+                                    }
+
+                                    LaunchedEffect(Unit) {
+                                        // App rendered and splash screen can be hidden
+                                        isDone.value = true
+                                    }
                                 }
                             }
                         }

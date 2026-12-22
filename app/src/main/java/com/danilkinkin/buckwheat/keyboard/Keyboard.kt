@@ -10,6 +10,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.view.SoundEffectConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,9 +64,11 @@ import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
 import com.danilkinkin.buckwheat.overlay.bubbleSettings
+import com.danilkinkin.buckwheat.settings.KeyboardStartMode
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.KeyboardKeyShape
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalFeedbackPreferences
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.ui.colorButton
@@ -112,6 +116,8 @@ fun Keyboard(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val view = LocalView.current
+    val feedbackPreferences = LocalFeedbackPreferences.current
     val reduceMotion = LocalReduceMotion.current
     val appearance = LocalAppearance.current
     // Key height only trims the vertical inset inside a cell: row weights, column
@@ -146,9 +152,25 @@ fun Keyboard(
 
     // Optional calculator mode: the default keypad stays untouched, the toggle only
     // swaps digit input to a local expression that is evaluated live and committed
-    // through the normal rawSpentValue path on "=".
-    var calculatorMode by remember { mutableStateOf(false) }
+    // through the normal rawSpentValue path on "=". The initial mode comes from the
+    // "start in calculator mode" setting; an explicit toggle/commit overrides it for
+    // this keyboard session (null = follow the setting).
+    var calculatorModeOverride by remember { mutableStateOf<Boolean?>(null) }
+    val calculatorMode = calculatorModeOverride
+        ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR)
     var expression by remember { mutableStateOf("") }
+
+    // One feedback point for keypad presses: sound follows the effective sound switch,
+    // haptics the effective haptics switch (the platform haptics already honour the
+    // Android system setting through LocalHapticFeedback).
+    fun keyFeedback(type: HapticFeedbackType) {
+        if (feedbackPreferences.isKeyboardHapticsActive) {
+            haptic.performHapticFeedback(type)
+        }
+        if (feedbackPreferences.isKeyboardSoundActive) {
+            view.playSoundEffect(SoundEffectConstants.CLICK)
+        }
+    }
 
     var isListening by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
@@ -463,7 +485,7 @@ fun Keyboard(
         if (editorViewModel.stage.value === EditStage.IDLE) editorViewModel.startCreatingSpent()
         editorViewModel.modifyEditingSpent(value)
 
-        calculatorMode = false
+        calculatorModeOverride = false
         expression = ""
     }
 
@@ -604,9 +626,9 @@ fun Keyboard(
                         contentDescription = strCalculator
                     }
                     .clickable {
-                        calculatorMode = !calculatorMode
+                        calculatorModeOverride = !calculatorMode
                         expression = ""
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        keyFeedback(HapticFeedbackType.TextHandleMove)
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -717,7 +739,7 @@ fun Keyboard(
                                 "C" -> onKey(KeyboardAction.CLEAR_EXPRESSION)
                                 else -> onKey(KeyboardAction.PUT_OPERATOR, operator)
                             }
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            keyFeedback(HapticFeedbackType.TextHandleMove)
                         },
                     )
                 }
@@ -739,7 +761,7 @@ fun Keyboard(
                     onClick = {
                         onKey(KeyboardAction.PUT_NUMBER, i.toString())
                         debugProgress = 0
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        keyFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 )
             }
@@ -754,7 +776,7 @@ fun Keyboard(
                 onClick = {
                     onKey(KeyboardAction.REMOVE_LAST, null)
                     debugProgress = 0
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    keyFeedback(HapticFeedbackType.TextHandleMove)
                 },
                 onLongClick = {
                     debugProgress = 0
@@ -769,7 +791,7 @@ fun Keyboard(
                         if (editorViewModel.stage.value === EditStage.IDLE) editorViewModel.startCreatingSpent()
                         editorViewModel.modifyEditingSpent(editorViewModel.rawSpentValue.value?.toBigDecimal() ?: BigDecimal.ZERO)
                     }
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    keyFeedback(HapticFeedbackType.LongPress)
                 },
             )
         }
@@ -799,7 +821,7 @@ fun Keyboard(
                             onClick = {
                                 onKey(KeyboardAction.PUT_NUMBER, i.toString())
                                 debugProgress = 0
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                keyFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         )
                     }
@@ -820,7 +842,7 @@ fun Keyboard(
                             onClick = {
                                 onKey(KeyboardAction.PUT_NUMBER, i.toString())
                                 debugProgress = 0
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                keyFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         )
                     }
@@ -840,7 +862,7 @@ fun Keyboard(
                         onClick = {
                             onKey(KeyboardAction.PUT_NUMBER, "0")
                             debugProgress += 1
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            keyFeedback(HapticFeedbackType.TextHandleMove)
                         },
                     )
                     KeyboardButton(
@@ -853,7 +875,7 @@ fun Keyboard(
                         onClick = {
                             onKey(KeyboardAction.SET_DOT, null)
                             debugProgress = if (debugProgress == 8) -1 else 0
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            keyFeedback(HapticFeedbackType.TextHandleMove)
                         }
                     )
                 }
@@ -902,7 +924,7 @@ fun Keyboard(
                                     )
                                 }
                                 editorViewModel.resetEditingSpent()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                keyFeedback(HapticFeedbackType.LongPress)
                             }
                         )
                     } else {
@@ -978,7 +1000,7 @@ fun Keyboard(
                                             }
                                         }
                                     }
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                keyFeedback(HapticFeedbackType.LongPress)
                             }
                         )
                     }

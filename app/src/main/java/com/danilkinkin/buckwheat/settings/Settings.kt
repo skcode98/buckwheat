@@ -190,6 +190,10 @@ fun Settings(
                     }
                 }
 
+                Group(R.string.settings_section_feedback, R.string.settings_feedback_desc, R.drawable.ic_keyboard) {
+                    FeedbackSettings()
+                }
+
                 Group(R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet) { showAll ->
                     if (showAll || visible(stringResource(R.string.past_periods_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.past_periods_title, PAST_PERIODS_SHEET)
