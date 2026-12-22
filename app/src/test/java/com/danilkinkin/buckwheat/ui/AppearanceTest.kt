@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.ui
 
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -21,12 +22,16 @@ class AppearanceTest {
             stringPreferencesKey("appearance_accent") to "OCEAN",
             stringPreferencesKey("appearance_roundness") to "pill",
             stringPreferencesKey("appearance_density") to "huge",
+            stringPreferencesKey("appearance_key_shape") to "hexagon",
+            stringPreferencesKey("appearance_key_height") to "giant",
         )
         assertEquals(
             Appearance(
                 accent = Accent.OCEAN,
                 roundness = CornerStyle.DEFAULT,
                 density = UiDensity.DEFAULT,
+                keyShape = KeyboardKeyShape.ROUNDED,
+                keyHeight = KeyboardKeyHeight.DEFAULT,
             ),
             Appearance.read(prefs),
         )
@@ -48,6 +53,8 @@ class AppearanceTest {
         assertEquals(LayoutSpacing.ROOMY, read.spacing)
         assertEquals(CornerStyle.DEFAULT, read.roundness)
         assertEquals(UiDensity.DEFAULT, read.density)
+        assertEquals(KeyboardKeyShape.ROUNDED, read.keyShape)
+        assertEquals(KeyboardKeyHeight.DEFAULT, read.keyHeight)
         assertFalse(read.amoled)
         assertFalse(read.highContrast)
         assertFalse(read.reduceMotion)
@@ -67,6 +74,8 @@ class AppearanceTest {
             amoled = true,
             highContrast = true,
             reduceMotion = true,
+            keyShape = KeyboardKeyShape.PILL,
+            keyHeight = KeyboardKeyHeight.TALL,
         )
         choices.write(prefs)
         assertEquals(choices, Appearance.read(prefs))
@@ -127,6 +136,8 @@ class AppearanceTest {
             saved.copy(amoled = true),
             saved.copy(highContrast = true),
             saved.copy(reduceMotion = true),
+            saved.copy(keyShape = KeyboardKeyShape.SQUARE),
+            saved.copy(keyHeight = KeyboardKeyHeight.COMPACT),
         ).forEach { changed ->
             assertTrue(changed.differsFrom(saved))
             assertFalse(changed.isDefault)
@@ -135,5 +146,36 @@ class AppearanceTest {
         val custom = Appearance(accent = Accent.OCEAN)
         assertFalse(custom.differsFrom(custom))
         assertFalse(custom.isDefault)
+    }
+
+    @Test fun keyboardKeyPreferencesSurviveIndividually() {
+        assertEquals(
+            Appearance(keyShape = KeyboardKeyShape.PILL),
+            Appearance.read(
+                mutablePreferencesOf(stringPreferencesKey("appearance_key_shape") to "PILL")
+            ),
+        )
+        assertEquals(
+            Appearance(keyHeight = KeyboardKeyHeight.TALL),
+            Appearance.read(
+                mutablePreferencesOf(stringPreferencesKey("appearance_key_height") to "TALL")
+            ),
+        )
+    }
+
+    @Test fun keyboardKeyDefaultsMatchTodayAndHeightOnlyChangesTheVerticalInset() {
+        val defaults = Appearance()
+        assertEquals(KeyboardKeyShape.ROUNDED, defaults.keyShape)
+        assertEquals(KeyboardKeyHeight.DEFAULT, defaults.keyHeight)
+
+        val base = 6.dp
+        // Default is the historical gap exactly: the keyboard looks untouched.
+        assertEquals(base.value, KeyboardKeyHeight.DEFAULT.verticalGap(base).value)
+        // Compact leaves more air (shorter keys), tall fills more of the cell.
+        assertTrue(KeyboardKeyHeight.COMPACT.verticalGap(base) > base)
+        assertTrue(KeyboardKeyHeight.TALL.verticalGap(base) < base)
+        assertTrue(KeyboardKeyHeight.TALL.verticalGap(base) >= 0.dp)
+        // Height never feeds horizontal geometry, so columns and 320dp stay intact.
+        assertEquals(16f, defaults.spacing.gutter.value)
     }
 }

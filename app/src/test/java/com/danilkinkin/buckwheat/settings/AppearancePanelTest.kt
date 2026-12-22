@@ -44,6 +44,8 @@ class AppearancePanelTest {
         option(R.string.appearance_roomy).performScrollTo().performClick()
         option(R.string.appearance_corner_rounded).performScrollTo().performClick()
         option(R.string.appearance_comfortable).performScrollTo().performClick()
+        option(R.string.appearance_key_shape_pill).performScrollTo().performClick()
+        option(R.string.appearance_tall).performScrollTo().performClick()
         option(R.string.appearance_amoled_help).performScrollTo().performClick()
         option(R.string.appearance_high_contrast_help).performScrollTo().performClick()
         option(R.string.appearance_reduce_motion_help).performScrollTo().performClick()
@@ -61,6 +63,8 @@ class AppearancePanelTest {
                 amoled = true,
                 highContrast = true,
                 reduceMotion = true,
+                keyShape = KeyboardKeyShape.PILL,
+                keyHeight = KeyboardKeyHeight.TALL,
             ),
             applied.single(),
         )

@@ -27,6 +27,8 @@ object BackupSanitizer {
         "appearance_spacing",
         "appearance_roundness",
         "appearance_density",
+        "appearance_key_shape",
+        "appearance_key_height",
         // Money display format: functional display choices, not user content.
         "moneyFormatStyle",
         "moneyFormatDecimals",

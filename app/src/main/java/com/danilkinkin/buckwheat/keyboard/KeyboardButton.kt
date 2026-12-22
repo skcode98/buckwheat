@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +47,9 @@ fun KeyboardButton(
     contentDescription: String? = null,
     onClick: (() -> Unit) = {},
     onLongClick: (() -> Unit)? = null,
+    // Null keeps the legacy animated rounded silhouette (20dp for digits, half the
+    // short side for the rest); a shape overrides it for the key-shape setting.
+    shape: Shape? = null,
 ) {
     val localDensity = LocalDensity.current
     var minSize by remember { mutableStateOf(MAX_VALUE.dp) }
@@ -57,6 +61,7 @@ fun KeyboardButton(
         type == KeyboardButtonType.DEFAULT -> 20.dp
         else -> minSize / 2
     })
+    val keyShape = shape ?: RoundedCornerShape(radius.value)
 
     val color = when (type) {
         KeyboardButtonType.DEFAULT -> colorButton
@@ -82,13 +87,13 @@ fun KeyboardButton(
                 minSize = with(localDensity) { min(it.size.height, it.size.width).toDp() }
                 minSizeFloat = min(it.size.height, it.size.width).toFloat()
             }
-            .clip(RoundedCornerShape(radius.value))
+            .clip(keyShape)
     ) {
         Box(
             modifier = Modifier
                 .background(color = color)
                 .fillMaxSize()
-                .clip(RoundedCornerShape(radius.value))
+                .clip(keyShape)
                 .then(
                     if (contentDescription != null) {
                         Modifier.semantics(mergeDescendants = true) {

@@ -27,6 +27,23 @@ enum class LayoutSpacing(val gutter: Dp, val gap: Dp, val rowPadding: Dp) {
 // How strongly Material shapes (cards, sheets, buttons, fields) are rounded.
 enum class CornerStyle { SHARP, DEFAULT, ROUNDED }
 
+/** Silhouette of the custom keyboard keys. [ROUNDED] keeps the legacy per-key radii. */
+enum class KeyboardKeyShape { ROUNDED, SQUARE, PILL }
+
+/**
+ * How much vertical room a key leaves inside its grid cell. The keyboard keeps its
+ * row weights, so a key only grows or shrinks inside the same cell: [COMPACT] adds
+ * air, [TALL] removes it, and [DEFAULT] reproduces the historical gap exactly.
+ */
+enum class KeyboardKeyHeight(val verticalGapScale: Float) {
+    COMPACT(1.5f),
+    DEFAULT(1f),
+    TALL(0.25f);
+
+    /** Vertical inset for the key cell; horizontal gaps never change. */
+    fun verticalGap(base: Dp): Dp = base * verticalGapScale
+}
+
 /**
  * Vertical rhythm for shared list rows and section paddings. Deliberately separate from
  * [LayoutSpacing]: spacing owns horizontal gutters and gaps, density owns how tall rows are.
@@ -49,6 +66,8 @@ data class Appearance(
     val amoled: Boolean = false,
     val highContrast: Boolean = false,
     val reduceMotion: Boolean = false,
+    val keyShape: KeyboardKeyShape = KeyboardKeyShape.ROUNDED,
+    val keyHeight: KeyboardKeyHeight = KeyboardKeyHeight.DEFAULT,
 ) {
     /** True when any choice differs from [saved]; drives the Apply button. */
     fun differsFrom(saved: Appearance): Boolean = this != saved
@@ -67,6 +86,8 @@ data class Appearance(
         prefs[amoledKey] = amoled
         prefs[highContrastKey] = highContrast
         prefs[reduceMotionKey] = reduceMotion
+        prefs[keyShapeKey] = keyShape.name
+        prefs[keyHeightKey] = keyHeight.name
     }
 
     companion object {
@@ -80,6 +101,8 @@ data class Appearance(
         private val amoledKey = booleanPreferencesKey("appearance_amoled")
         private val highContrastKey = booleanPreferencesKey("appearance_high_contrast")
         private val reduceMotionKey = booleanPreferencesKey("appearance_reduce_motion")
+        private val keyShapeKey = stringPreferencesKey("appearance_key_shape")
+        private val keyHeightKey = stringPreferencesKey("appearance_key_height")
 
         fun read(prefs: Preferences): Appearance {
             val defaults = Appearance()
@@ -94,6 +117,10 @@ data class Appearance(
                 amoled = prefs[amoledKey] ?: defaults.amoled,
                 highContrast = prefs[highContrastKey] ?: defaults.highContrast,
                 reduceMotion = prefs[reduceMotionKey] ?: defaults.reduceMotion,
+                keyShape = KeyboardKeyShape.entries.find { it.name == prefs[keyShapeKey] }
+                    ?: defaults.keyShape,
+                keyHeight = KeyboardKeyHeight.entries.find { it.name == prefs[keyHeightKey] }
+                    ?: defaults.keyHeight,
             )
         }
     }

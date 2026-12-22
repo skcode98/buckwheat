@@ -57,8 +57,11 @@ internal fun AppearancePanel(
     var amoled by rememberSaveable { mutableStateOf(initial.amoled) }
     var highContrast by rememberSaveable { mutableStateOf(initial.highContrast) }
     var reduceMotion by rememberSaveable { mutableStateOf(initial.reduceMotion) }
+    var keyShape by rememberSaveable { mutableStateOf(initial.keyShape) }
+    var keyHeight by rememberSaveable { mutableStateOf(initial.keyHeight) }
     val draft = Appearance(
         mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
+        keyShape, keyHeight,
     )
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -98,6 +101,12 @@ internal fun AppearancePanel(
                     }
                     Section(R.string.appearance_density, supporting = R.string.appearance_density_help) {
                         DensityChoices(density) { density = it }
+                    }
+                    Section(R.string.appearance_keyboard_keys) {
+                        KeyShapeChoices(keyShape) { keyShape = it }
+                    }
+                    Section(R.string.appearance_key_height, supporting = R.string.appearance_key_height_help) {
+                        KeyHeightChoices(keyHeight) { keyHeight = it }
                     }
                     ToggleSection(
                         title = R.string.appearance_amoled,
@@ -148,6 +157,8 @@ internal fun AppearancePanel(
                             amoled = defaults.amoled
                             highContrast = defaults.highContrast
                             reduceMotion = defaults.reduceMotion
+                            keyShape = defaults.keyShape
+                            keyHeight = defaults.keyHeight
                             scope.launch { scroll.scrollTo(0) }
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -166,7 +177,8 @@ internal fun AppearancePanel(
 /** A miniature of the app's editor card: chip, amount and a transaction row, all in the draft. */
 @Composable
 private fun AppearancePreview() {
-    val spacing = LocalAppearance.current.spacing
+    val appearance = LocalAppearance.current
+    val spacing = appearance.spacing
     val density = LocalUiDensity.current
     val number = remember {
         NumberFormat.getNumberInstance().apply {
@@ -212,8 +224,44 @@ private fun AppearancePreview() {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            // Mini keypad: same shape/height choices the real keyboard uses.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val shape = previewKeyShape(appearance.keyShape)
+                val height = when (appearance.keyHeight) {
+                    KeyboardKeyHeight.COMPACT -> 18.dp
+                    KeyboardKeyHeight.DEFAULT -> 24.dp
+                    KeyboardKeyHeight.TALL -> 30.dp
+                }
+                listOf("7", "8", "9", "0").forEachIndexed { index, label ->
+                    Box(
+                        Modifier
+                            .weight(if (index == 3) 2f else 1f)
+                            .height(height)
+                            .clip(shape)
+                            .background(
+                                if (index == 3) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
         }
     }
+}
+
+private fun previewKeyShape(style: KeyboardKeyShape) = when (style) {
+    KeyboardKeyShape.ROUNDED -> RoundedCornerShape(8.dp)
+    KeyboardKeyShape.SQUARE -> RoundedCornerShape(2.dp)
+    KeyboardKeyShape.PILL -> RoundedCornerShape(percent = 50)
 }
 
 @Composable
@@ -522,6 +570,65 @@ private fun CornerChoices(current: CornerStyle, onSelect: (CornerStyle) -> Unit)
                         Modifier.size(18.dp)
                             .background(LocalContentColor.current, RoundedCornerShape(radius)),
                     )
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyShapeChoices(current: KeyboardKeyShape, onSelect: (KeyboardKeyShape) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                KeyboardKeyShape.ROUNDED to R.string.appearance_key_shape_rounded,
+                KeyboardKeyShape.SQUARE to R.string.appearance_key_shape_square,
+                KeyboardKeyShape.PILL to R.string.appearance_key_shape_pill,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        Modifier.size(18.dp)
+                            .background(LocalContentColor.current, previewKeyShape(value)),
+                    )
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyHeightChoices(current: KeyboardKeyHeight, onSelect: (KeyboardKeyHeight) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                KeyboardKeyHeight.COMPACT to R.string.appearance_compact,
+                KeyboardKeyHeight.DEFAULT to R.string.appearance_default,
+                KeyboardKeyHeight.TALL to R.string.appearance_tall,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.fillMaxWidth(0.55f)
+                                .height(
+                                    when (value) {
+                                        KeyboardKeyHeight.COMPACT -> 5.dp
+                                        KeyboardKeyHeight.DEFAULT -> 9.dp
+                                        KeyboardKeyHeight.TALL -> 13.dp
+                                    },
+                                )
+                                .background(LocalContentColor.current, MaterialTheme.shapes.small),
+                        )
+                    }
                     OptionLabel(stringResource(label))
                 }
             }

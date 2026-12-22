@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,6 +63,8 @@ import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
 import com.danilkinkin.buckwheat.overlay.bubbleSettings
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.KeyboardKeyShape
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.ui.colorButton
@@ -110,6 +113,20 @@ fun Keyboard(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
+    val appearance = LocalAppearance.current
+    // Key height only trims the vertical inset inside a cell: row weights, column
+    // widths and the overall keyboard height stay untouched (320dp safe).
+    val keyVerticalGap = appearance.keyHeight.verticalGap(BUTTON_GAP)
+    val keyShape = when (appearance.keyShape) {
+        KeyboardKeyShape.ROUNDED -> null
+        KeyboardKeyShape.SQUARE -> RoundedCornerShape(2.dp)
+        KeyboardKeyShape.PILL -> RoundedCornerShape(percent = 50)
+    }
+    val utilityShape = if (appearance.keyShape == KeyboardKeyShape.SQUARE) {
+        RoundedCornerShape(2.dp)
+    } else {
+        CircleShape
+    }
     val coroutineScope = rememberCoroutineScope()
     val mode by editorViewModel.mode.collectAsStateWithLifecycle()
     val currentRawSpent by editorViewModel.rawSpentValue.collectAsStateWithLifecycle()
@@ -484,7 +501,7 @@ fun Keyboard(
             Box(
                 modifier = Modifier
                     .size(UTILITY_BUTTON_SIZE)
-                    .clip(CircleShape)
+                    .clip(utilityShape)
                     .background(
                         if (isListening) MaterialTheme.colorScheme.primaryContainer
                         else colorButton
@@ -523,7 +540,7 @@ fun Keyboard(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(UTILITY_BUTTON_SIZE)
-                    .clip(CircleShape)
+                    .clip(utilityShape)
                     .background(colorButton)
                     .clickable {
                         coroutineScope.launch {
@@ -578,7 +595,7 @@ fun Keyboard(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(UTILITY_BUTTON_SIZE)
-                    .clip(CircleShape)
+                    .clip(utilityShape)
                     .background(
                         if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
                         else colorButton
@@ -604,7 +621,7 @@ fun Keyboard(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(UTILITY_BUTTON_SIZE)
-                    .clip(CircleShape)
+                    .clip(utilityShape)
                     .background(colorButton)
                     .clickable {
                         val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
@@ -681,12 +698,13 @@ fun Keyboard(
                     KeyboardButton(
                         modifier = Modifier
                             .weight(1F)
-                            .padding(BUTTON_GAP),
+                            .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                         type = when (operator) {
                             "=" -> KeyboardButtonType.PRIMARY
                             "C" -> KeyboardButtonType.SECONDARY
                             else -> KeyboardButtonType.TERTIARY
                         },
+                        shape = keyShape,
                         text = operator,
                         contentDescription = when (operator) {
                             "=" -> stringResource(R.string.editor_key_equals)
@@ -714,8 +732,9 @@ fun Keyboard(
                 KeyboardButton(
                     modifier = Modifier
                         .weight(1F)
-                        .padding(BUTTON_GAP),
+                        .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                     type = KeyboardButtonType.DEFAULT,
+                    shape = keyShape,
                     text = i.toString(),
                     onClick = {
                         onKey(KeyboardAction.PUT_NUMBER, i.toString())
@@ -727,8 +746,9 @@ fun Keyboard(
             KeyboardButton(
                 modifier = Modifier
                     .weight(1F)
-                    .padding(BUTTON_GAP),
+                    .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                 type = KeyboardButtonType.SECONDARY,
+                shape = keyShape,
                 icon = painterResource(R.drawable.ic_backspace),
                 contentDescription = stringResource(R.string.editor_key_backspace),
                 onClick = {
@@ -772,8 +792,9 @@ fun Keyboard(
                         KeyboardButton(
                             modifier = Modifier
                                 .weight(1F)
-                                .padding(BUTTON_GAP),
+                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                             type = KeyboardButtonType.DEFAULT,
+                            shape = keyShape,
                             text = i.toString(),
                             onClick = {
                                 onKey(KeyboardAction.PUT_NUMBER, i.toString())
@@ -792,8 +813,9 @@ fun Keyboard(
                         KeyboardButton(
                             modifier = Modifier
                                 .weight(1F)
-                                .padding(BUTTON_GAP),
+                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                             type = KeyboardButtonType.DEFAULT,
+                            shape = keyShape,
                             text = i.toString(),
                             onClick = {
                                 onKey(KeyboardAction.PUT_NUMBER, i.toString())
@@ -811,8 +833,9 @@ fun Keyboard(
                     KeyboardButton(
                         modifier = Modifier
                             .weight(2F)
-                            .padding(BUTTON_GAP),
+                            .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                         type = KeyboardButtonType.DEFAULT,
+                        shape = keyShape,
                         text = "0",
                         onClick = {
                             onKey(KeyboardAction.PUT_NUMBER, "0")
@@ -823,8 +846,9 @@ fun Keyboard(
                     KeyboardButton(
                         modifier = Modifier
                             .weight(1F)
-                            .padding(BUTTON_GAP),
+                            .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                         type = KeyboardButtonType.DEFAULT,
+                        shape = keyShape,
                         text = getFloatDivider(),
                         onClick = {
                             onKey(KeyboardAction.SET_DOT, null)
@@ -866,8 +890,9 @@ fun Keyboard(
                         KeyboardButton(
                             modifier = Modifier
                                 .weight(1F)
-                                .padding(BUTTON_GAP),
+                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                             type = KeyboardButtonType.DELETE,
+                            shape = keyShape,
                             icon = painterResource(R.drawable.ic_delete_forever),
                             contentDescription = stringResource(R.string.history_actions_delete),
                             onClick = {
@@ -884,8 +909,9 @@ fun Keyboard(
                         KeyboardButton(
                             modifier = Modifier
                                 .weight(1F)
-                                .padding(BUTTON_GAP),
+                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                             type = KeyboardButtonType.PRIMARY,
+                            shape = keyShape,
                             icon = painterResource(R.drawable.ic_apply),
                             contentDescription = stringResource(R.string.editor_key_apply),
                             onClick = {

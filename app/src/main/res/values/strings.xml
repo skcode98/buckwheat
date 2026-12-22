@@ -108,6 +108,13 @@
 <string name="appearance_high_contrast_help">Stronger text and outlines, with a colour-blind-safe chart order.</string>
 <string name="appearance_reduce_motion">Reduce motion</string>
 <string name="appearance_reduce_motion_help">Shortens sheet, number and chart animations. State changes stay instant instead of disappearing.</string>
+<string name="appearance_keyboard_keys">Keyboard key shape</string>
+<string name="appearance_key_shape_rounded">Round</string>
+<string name="appearance_key_shape_square">Square</string>
+<string name="appearance_key_shape_pill">Pill</string>
+<string name="appearance_key_height">Keyboard key height</string>
+<string name="appearance_key_height_help">Adjusts how much of each keypad cell a key fills. The grid and keyboard size stay the same.</string>
+<string name="appearance_tall">Tall</string>
   <string name="settings_preferences">Preferences</string>
   <string name="settings_preferences_desc">Language, rounding, app lock and search history</string>
   <string name="settings_budget_desc">Periods, limits, goals and recurring payments</string>

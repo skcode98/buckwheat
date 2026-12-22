@@ -78,6 +78,7 @@ class BackupSanitizerTest {
             "currency" to BackupValue.Str("INR"),
             "debug" to BackupValue.Bool(true),
             "appearance_roundness" to BackupValue.Str("ROUNDED"),
+            "appearance_key_shape" to BackupValue.Str("PILL"),
         ),
         accounts = listOf(
             Account(
@@ -148,6 +149,7 @@ class BackupSanitizerTest {
         assertTrue(settings.has("debug"))
         // Appearance is functional, not personal content: privacy backups keep it.
         assertTrue(settings.has("appearance_roundness"))
+        assertTrue(settings.has("appearance_key_shape"))
         // Money-shaped preferences are not trusted redaction targets.
         assertFalse(root.getJSONObject("budgetPreferences").has("budget"))
     }
