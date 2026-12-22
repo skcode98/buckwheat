@@ -63,7 +63,11 @@ import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ai.AiInsightViewModel
+import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.settings.AI_INSIGHT_SHEET
+import com.danilkinkin.buckwheat.settings.ANALYTICS_CARD_DEFAULT_ORDER
+import com.danilkinkin.buckwheat.settings.AnalyticsCard
+import com.danilkinkin.buckwheat.settings.CardLayout
 import com.danilkinkin.buckwheat.settings.ArchivesViewModel
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryCapsViewModel
@@ -117,6 +121,12 @@ fun Analytics(
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
     val reportContext = LocalContext.current
+
+    // Analytics card layout (Settings > Preferences > Home & analytics cards). Defaults
+    // keep today's set and order, so the column is unchanged until the user edits it.
+    val settingsRepository = remember { SettingsRepository(reportContext) }
+    val analyticsCards by remember { settingsRepository.getAnalyticsCardsLayout() }
+        .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(ANALYTICS_CARD_DEFAULT_ORDER))
 
     val previousPeriod = remember(budgetPeriods, startPeriodDate) {
         findPreviousPeriod(budgetPeriods, startPeriodDate)
@@ -213,220 +223,262 @@ fun Analytics(
                         )
                     }
                     Column(Modifier.fillMaxWidth()) {
-                        if (completedPeriods.isNotEmpty()) {
-                            PeriodSwitcherRow(
-                                periods = completedPeriods,
-                                selectedPeriodId = selectedInsightPeriodId,
-                                onPeriodClick = { period ->
-                                    archivesViewModel.selectPeriod(period.id)
-                                    aiInsightViewModel.selectPeriod(period.id)
-                                    appViewModel.openSheet(PathState(PERIOD_DETAIL_SHEET))
-                                },
-                                onCurrentClick = { aiInsightViewModel.selectPeriod(null) },
-                                onReportClick = {
-                                    appViewModel.openSheet(PathState(AI_INSIGHT_SHEET))
-                                },
-                            )
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                        }
-                        HeroSummaryCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            spent = currentSpent,
-                            income = income,
-                            perDay = perDay,
-                            count = spends.size,
-                            currency = currency,
-                            dailyBars = heroBars,
-                        )
-                        Spacer(modifier = Modifier.height(spacing.gutter))
-                        if (budgetPaused) {
-                            BudgetPausedBanner(
-                                budgetCurrency = budgetCurrency,
-                                currentCurrency = currency.value.orEmpty(),
-                                onReapply = {
-                                    spendsViewModel.reapplyBudget()
-                                    appViewModel.openSheet(PathState(WALLET_SHEET))
-                                },
-                            )
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                        }
-                        WholeBudgetCard(
-                            budget = wholeBudget,
-                            currency = currency,
-                            startDate = startPeriodDate,
-                            finishDate = finishPeriodDate,
-                            actualFinishDate = finishPeriodActualDate,
-                            level = budgetLevelNow,
-                            paused = budgetPaused,
-                        )
-                        Spacer(modifier = Modifier.height(spacing.gutter))
-                        if (spends.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                            ) {
-                                RestAndSpentBudgetCard(modifier = Modifier.weight(1f))
-                                Spacer(modifier = Modifier.width(spacing.gutter))
-                                if (periodFinished) {
-                                    FillCircleStub()
-                                } else {
-                                    DaysLeftCard(
+                        // Cards render in the user's saved order (Settings > Preferences >
+                        // Home & analytics cards). Each slot keeps its original trailing
+                        // spacing, and its own data conditions still gate it.
+                        analyticsCards.visibleInOrder().forEach { card ->
+                            when (card) {
+                                AnalyticsCard.PERIOD_SWITCHER -> if (completedPeriods.isNotEmpty()) {
+                                    PeriodSwitcherRow(
+                                        periods = completedPeriods,
+                                        selectedPeriodId = selectedInsightPeriodId,
+                                        onPeriodClick = { period ->
+                                            archivesViewModel.selectPeriod(period.id)
+                                            aiInsightViewModel.selectPeriod(period.id)
+                                            appViewModel.openSheet(PathState(PERIOD_DETAIL_SHEET))
+                                        },
+                                        onCurrentClick = { aiInsightViewModel.selectPeriod(null) },
+                                        onReportClick = {
+                                            appViewModel.openSheet(PathState(AI_INSIGHT_SHEET))
+                                        },
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.HERO_SUMMARY -> {
+                                    HeroSummaryCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        spent = currentSpent,
+                                        income = income,
+                                        perDay = perDay,
+                                        count = spends.size,
+                                        currency = currency,
+                                        dailyBars = heroBars,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.BUDGET_PAUSED -> if (budgetPaused) {
+                                    BudgetPausedBanner(
+                                        budgetCurrency = budgetCurrency,
+                                        currentCurrency = currency.value.orEmpty(),
+                                        onReapply = {
+                                            spendsViewModel.reapplyBudget()
+                                            appViewModel.openSheet(PathState(WALLET_SHEET))
+                                        },
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.WHOLE_BUDGET -> {
+                                    WholeBudgetCard(
+                                        budget = wholeBudget,
+                                        currency = currency,
                                         startDate = startPeriodDate,
                                         finishDate = finishPeriodDate,
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                            ) {
-                                MinMaxSpentCard(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
-                                    isMin = true,
-                                    spends = spends,
-                                    currency = currency,
-                                )
-                                Spacer(modifier = Modifier.width(spacing.gutter))
-                                MinMaxSpentCard(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
-                                    isMin = false,
-                                    spends = spends,
-                                    currency = currency,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                            SpendsCountCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                count = spends.size,
-                            )
-                            if (!afterMigrationToTransactions.value) {
-                                Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
-                                if (finishPeriodDate != null) {
-                                    SpendsCalendar(
-                                        modifier = Modifier.zIndex(-1f),
-                                        budget = wholeBudget,
-                                        transactions = transactions,
-                                        startDate = startPeriodDate,
-                                        finishDate = finishPeriodDate!!,
                                         actualFinishDate = finishPeriodActualDate,
+                                        level = budgetLevelNow,
+                                        paused = budgetPaused,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.REST_AND_DAYS -> if (spends.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Min),
+                                    ) {
+                                        RestAndSpentBudgetCard(modifier = Modifier.weight(1f))
+                                        Spacer(modifier = Modifier.width(spacing.gutter))
+                                        if (periodFinished) {
+                                            FillCircleStub()
+                                        } else {
+                                            DaysLeftCard(
+                                                startDate = startPeriodDate,
+                                                finishDate = finishPeriodDate,
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.MIN_MAX_SPENT -> if (spends.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Min),
+                                    ) {
+                                        MinMaxSpentCard(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                            isMin = true,
+                                            spends = spends,
+                                            currency = currency,
+                                        )
+                                        Spacer(modifier = Modifier.width(spacing.gutter))
+                                        MinMaxSpentCard(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                            isMin = false,
+                                            spends = spends,
+                                            currency = currency,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.SPENDS_COUNT -> if (spends.isNotEmpty()) {
+                                    SpendsCountCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        count = spends.size,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
+                                }
+
+                                AnalyticsCard.SPENDS_CALENDAR -> if (spends.isNotEmpty() && !afterMigrationToTransactions.value) {
+                                    if (finishPeriodDate != null) {
+                                        SpendsCalendar(
+                                            modifier = Modifier.zIndex(-1f),
+                                            budget = wholeBudget,
+                                            transactions = transactions,
+                                            startDate = startPeriodDate,
+                                            finishDate = finishPeriodDate!!,
+                                            actualFinishDate = finishPeriodActualDate,
+                                            currency = currency,
+                                            dailyBudget = dailyBudget,
+                                            onDayClick = { date ->
+                                                appViewModel.openSheet(
+                                                    PathState(
+                                                        name = VIEWER_HISTORY_SHEET,
+                                                        args = mapOf("onlyDay" to date),
+                                                    )
+                                                )
+                                            },
+                                        )
+                                    }
+                                    // The original column always kept this gap after the
+                                    // calendar block, with or without a calendar.
+                                    Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
+                                }
+
+                                AnalyticsCard.SPEND_CATEGORIES -> if (spends.isNotEmpty()) {
+                                    SpendCategoriesCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        spends = spends,
                                         currency = currency,
-                                        dailyBudget = dailyBudget,
-                                        onDayClick = { date ->
+                                        isCategorizing = isCategorizing,
+                                        categoryEmojis = categoryEmojis,
+                                        caps = categoryCaps,
+                                        onCategoryClick = { key ->
                                             appViewModel.openSheet(
                                                 PathState(
-                                                    name = VIEWER_HISTORY_SHEET,
-                                                    args = mapOf("onlyDay" to date),
+                                                    name = CATEGORY_HISTORY_SHEET,
+                                                    args = mapOf("onlyCategoryKey" to key),
                                                 )
+                                            )
+                                        },
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.CATEGORIES_CHART -> if (spends.isNotEmpty()) {
+                                    CategoriesChartCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        spends = spends,
+                                        currency = currency,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.SPENDS_TREND -> if (spends.isNotEmpty() && finishPeriodDate != null) {
+                                    SpendsTrendCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        spends = spends,
+                                        startDate = startPeriodDate,
+                                        finishDate = finishPeriodDate!!,
+                                        currency = currency,
+                                        periods = budgetPeriods,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.SPENDS_WEEKDAY -> if (spends.isNotEmpty()) {
+                                    if (finishPeriodDate != null) {
+                                        SpendsWeekdayCard(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            spends = spends,
+                                            startDate = startPeriodDate,
+                                            finishDate = finishPeriodDate!!,
+                                            currency = currency,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.COMPARE_LAST_PERIOD -> if (spends.isNotEmpty()) {
+                                    CompareToLastPeriodCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        currentSpent = currentSpent,
+                                        archivedTransactions = archivedTransactions,
+                                        previousPeriod = previousPeriod,
+                                        elapsedDays = elapsedDays,
+                                        currency = currency,
+                                        defaultAccountId = AccountBalances.defaultAccountId(accounts),
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
+                                AnalyticsCard.INSIGHTS -> if (spends.isNotEmpty()) {
+                                    InsightsSection(
+                                        inputs = remember(
+                                            startPeriodDate,
+                                            finishPeriodDate,
+                                            wholeBudget,
+                                            transactions,
+                                            archivedTransactions,
+                                            recurringTemplates,
+                                            accountBalances,
+                                        ) {
+                                            val today = Date()
+                                            val spendsNow = transactions.fold(BigDecimal.ZERO) { acc, tx ->
+                                                if (tx.type == com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT &&
+                                                    !tx.isBudgetMarker
+                                                ) {
+                                                    acc + tx.value
+                                                } else {
+                                                    acc
+                                                }
+                                            }
+                                            buildInsightInputs(
+                                                today = today,
+                                                start = startPeriodDate,
+                                                end = finishPeriodDate,
+                                                budget = wholeBudget,
+                                                spends = transactions,
+                                                archived = archivedTransactions,
+                                                upcomingBills = upcomingBills(
+                                                    recurringTemplates,
+                                                    java.time.LocalDate.now(),
+                                                ),
+                                                subscriptionPriceChanges = com.danilkinkin.buckwheat.analytics.insights.subscriptionPriceChanges(
+                                                    transactions,
+                                                    recurringTemplates,
+                                                ),
+                                                runway = runwayInput(
+                                                    accountBalances = accountBalances,
+                                                    archived = archivedTransactions,
+                                                    currentSpent = spendsNow,
+                                                    start = startPeriodDate ?: today,
+                                                    today = today,
+                                                ),
                                             )
                                         },
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
-                            SpendCategoriesCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                spends = spends,
-                                currency = currency,
-                                isCategorizing = isCategorizing,
-                                categoryEmojis = categoryEmojis,
-                                caps = categoryCaps,
-                                onCategoryClick = { key ->
-                                    appViewModel.openSheet(
-                                        PathState(
-                                            name = CATEGORY_HISTORY_SHEET,
-                                            args = mapOf("onlyCategoryKey" to key),
-                                        )
-                                    )
-                                },
-                            )
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                            CategoriesChartCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                spends = spends,
-                                currency = currency,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                            if (finishPeriodDate != null) {
-                                SpendsTrendCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    spends = spends,
-                                    startDate = startPeriodDate,
-                                    finishDate = finishPeriodDate!!,
-                                    currency = currency,
-                                    periods = budgetPeriods,
-                                )
-                                Spacer(modifier = Modifier.height(spacing.gutter))
-                                SpendsWeekdayCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    spends = spends,
-                                    startDate = startPeriodDate,
-                                    finishDate = finishPeriodDate!!,
-                                    currency = currency,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                            CompareToLastPeriodCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                currentSpent = currentSpent,
-                                archivedTransactions = archivedTransactions,
-                                previousPeriod = previousPeriod,
-                                elapsedDays = elapsedDays,
-                                currency = currency,
-                                defaultAccountId = AccountBalances.defaultAccountId(accounts),
-                            )
-                            Spacer(modifier = Modifier.height(spacing.gutter))
-                            InsightsSection(
-                                inputs = remember(
-                                    startPeriodDate,
-                                    finishPeriodDate,
-                                    wholeBudget,
-                                    transactions,
-                                    archivedTransactions,
-                                    recurringTemplates,
-                                    accountBalances,
-                                ) {
-                                    val today = Date()
-                                    val spendsNow = transactions.fold(BigDecimal.ZERO) { acc, tx ->
-                                        if (tx.type == com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT &&
-                                            !tx.isBudgetMarker
-                                        ) {
-                                            acc + tx.value
-                                        } else {
-                                            acc
-                                        }
-                                    }
-                                    buildInsightInputs(
-                                        today = today,
-                                        start = startPeriodDate,
-                                        end = finishPeriodDate,
-                                        budget = wholeBudget,
-                                        spends = transactions,
-                                        archived = archivedTransactions,
-                                        upcomingBills = upcomingBills(
-                                            recurringTemplates,
-                                            java.time.LocalDate.now(),
-                                        ),
-                                        subscriptionPriceChanges = com.danilkinkin.buckwheat.analytics.insights.subscriptionPriceChanges(
-                                            transactions,
-                                            recurringTemplates,
-                                        ),
-                                        runway = runwayInput(
-                                            accountBalances = accountBalances,
-                                            archived = archivedTransactions,
-                                            currentSpent = spendsNow,
-                                            start = startPeriodDate ?: today,
-                                            today = today,
-                                        ),
-                                    )
-                                },
-                            )
                         }
                     }
                 }

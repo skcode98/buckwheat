@@ -143,6 +143,12 @@ fun BottomSheets(
         )
     }
 
+    BottomSheetWrapper(
+        name = CARDS_SETTINGS_SHEET,
+    ) {
+        CardsSettingsSheet()
+    }
+
     // Composed after SETTINGS_SHEET on purpose: ModalBottomSheetLayout is an inline
     // layout, so later siblings draw above earlier ones. Opening the Rest chooser from
     // inside Settings must stack it over the settings sheet, not behind it.

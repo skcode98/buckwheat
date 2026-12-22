@@ -180,6 +180,9 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.money_format_title))) {
                         OpenRow(R.drawable.ic_currency, R.string.money_format_title, MONEY_FORMAT_SHEET)
                     }
+                    if (showAll || visible(stringResource(R.string.cards_settings_title))) {
+                        OpenRow(R.drawable.ic_widgets, R.string.cards_settings_title, CARDS_SETTINGS_SHEET)
+                    }
                     if (showAll || visible(stringResource(R.string.app_lock_title))) AppLockSetting(viewModel = appLockViewModel)
                     if (showAll || visible(stringResource(R.string.search_history_title))) {
                         OpenRow(R.drawable.ic_search, R.string.search_history_title, SEARCH_HISTORY_SHEET)

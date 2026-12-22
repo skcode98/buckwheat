@@ -37,6 +37,9 @@ object BackupSanitizer {
         "moneyFormatDecimals",
         "moneyFormatGrouping",
         "moneyFormatSymbolPosition",
+        // Home/Analytics card visibility + order: functional layout choices.
+        "homeCards",
+        "analyticsCards",
     )
 
     fun sanitize(data: BackupData, mode: BackupMode): BackupData = when (mode) {

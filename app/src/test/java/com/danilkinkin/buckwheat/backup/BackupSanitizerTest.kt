@@ -80,6 +80,8 @@ class BackupSanitizerTest {
             "appearance_roundness" to BackupValue.Str("ROUNDED"),
             "appearance_key_shape" to BackupValue.Str("PILL"),
             "categoryOverrides" to BackupValue.Str("""{"FOOD":{"color":2}}"""),
+            "homeCards" to BackupValue.Str("BUDGET:1,CAPTURE_REVIEW:0"),
+            "analyticsCards" to BackupValue.Str("HERO_SUMMARY:1,INSIGHTS:0"),
         ),
         accounts = listOf(
             Account(
@@ -153,6 +155,9 @@ class BackupSanitizerTest {
         assertTrue(settings.has("appearance_key_shape"))
         // Category overrides are functional too; their category names are kept in MASKED.
         assertTrue(settings.has("categoryOverrides"))
+        // Card layout preferences are functional, not personal content: keep them.
+        assertTrue(settings.has("homeCards"))
+        assertTrue(settings.has("analyticsCards"))
         // Money-shaped preferences are not trusted redaction targets.
         assertFalse(root.getJSONObject("budgetPreferences").has("budget"))
     }
@@ -189,5 +194,9 @@ class BackupSanitizerTest {
         assertTrue(json.contains("Goal 1"))
         // Overrides are keyed by category name, so an anonymized backup drops them.
         assertFalse(org.json.JSONObject(json).getJSONObject("settingsPreferences").has("categoryOverrides"))
+        // Card layout carries no names, so it survives anonymization too.
+        val settings = org.json.JSONObject(json).getJSONObject("settingsPreferences")
+        assertTrue(settings.has("homeCards"))
+        assertTrue(settings.has("analyticsCards"))
     }
 }

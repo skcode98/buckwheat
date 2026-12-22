@@ -45,6 +45,10 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.TUTORIAL_STAGE
 import com.danilkinkin.buckwheat.di.TUTORS
+import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.settings.CardLayout
+import com.danilkinkin.buckwheat.settings.HOME_CARD_DEFAULT_ORDER
+import com.danilkinkin.buckwheat.settings.HomeCard
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -80,6 +84,12 @@ fun History(
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+
+    // Home card layout (Settings > Preferences > Home & analytics cards). Defaults keep
+    // today's set and order, so nothing changes until the user edits it.
+    val settingsRepository = remember { SettingsRepository(context) }
+    val homeCards by remember { settingsRepository.getHomeCardsLayout() }
+        .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER))
 
     val categoriesViewModel: CategoriesManagementViewModel = hiltViewModel()
     val allCategories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
@@ -380,53 +390,58 @@ fun History(
                 }
 
                 if (!readOnly) {
-                    item("budget-info") {
-                        WholeBudgetCard(
-                            modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp),
-                            budget = budget.value,
-                            currency = currency.value,
-                            startDate = startPeriodDate.value,
-                            finishDate = finishPeriodDate.value,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(
-                                    LocalWindowInsets.current.calculateTopPadding()
-                                )
-                        )
-                    }
-                }
-
-                if (!readOnly && (openCaptureCount > 0 || needsReviewCaptureCount > 0)) {
-                    // reverseLayout = true: the last item is the visual top of the list.
-                    item("capture-review-banner") {
-                        CaptureReviewBanner(
-                            count = if (needsReviewCaptureCount > 0) {
-                                needsReviewCaptureCount
-                            } else {
-                                openCaptureCount
-                            },
-                            needsReview = needsReviewCaptureCount > 0,
-                            onClick = {
-                                appViewModel.openSheet(
-                                    PathState(
-                                        PENDING_CAPTURES_SHEET,
-                                        mapOf(
-                                            "filter" to if (needsReviewCaptureCount > 0) {
-                                                CaptureListFilter.NEEDS_REVIEW.name
-                                            } else {
-                                                CaptureListFilter.OPEN.name
-                                            },
-                                        ),
+                    // reverseLayout = true: the last item is the visual top of the list,
+                    // so emit the configured top-to-bottom order reversed.
+                    homeCards.visibleInOrder().asReversed().forEach { card ->
+                        when (card) {
+                            HomeCard.BUDGET -> item("budget-info") {
+                                WholeBudgetCard(
+                                    modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp),
+                                    budget = budget.value,
+                                    currency = currency.value,
+                                    startDate = startPeriodDate.value,
+                                    finishDate = finishPeriodDate.value,
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                     ),
                                 )
-                            },
-                        )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(
+                                            LocalWindowInsets.current.calculateTopPadding()
+                                        )
+                                )
+                            }
+
+                            HomeCard.CAPTURE_REVIEW -> if (openCaptureCount > 0 || needsReviewCaptureCount > 0) {
+                                item("capture-review-banner") {
+                                    CaptureReviewBanner(
+                                        count = if (needsReviewCaptureCount > 0) {
+                                            needsReviewCaptureCount
+                                        } else {
+                                            openCaptureCount
+                                        },
+                                        needsReview = needsReviewCaptureCount > 0,
+                                        onClick = {
+                                            appViewModel.openSheet(
+                                                PathState(
+                                                    PENDING_CAPTURES_SHEET,
+                                                    mapOf(
+                                                        "filter" to if (needsReviewCaptureCount > 0) {
+                                                            CaptureListFilter.NEEDS_REVIEW.name
+                                                        } else {
+                                                            CaptureListFilter.OPEN.name
+                                                        },
+                                                    ),
+                                                ),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

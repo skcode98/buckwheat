@@ -17,6 +17,11 @@ import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_NEAR_ID
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_REACHED_ID
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.settings.ANALYTICS_CARD_DEFAULT_ORDER
+import com.danilkinkin.buckwheat.settings.AnalyticsCard
+import com.danilkinkin.buckwheat.settings.CardLayout
+import com.danilkinkin.buckwheat.settings.HOME_CARD_DEFAULT_ORDER
+import com.danilkinkin.buckwheat.settings.HomeCard
 import com.danilkinkin.buckwheat.util.MoneyAmountStyle
 import com.danilkinkin.buckwheat.util.MoneyFormatConfig
 import com.danilkinkin.buckwheat.util.SecurePreferences
@@ -55,6 +60,10 @@ val moneyFormatStyleStoreKey = stringPreferencesKey("moneyFormatStyle")
 val moneyFormatDecimalsStoreKey = stringPreferencesKey("moneyFormatDecimals")
 val moneyFormatGroupingStoreKey = stringPreferencesKey("moneyFormatGrouping")
 val moneyFormatSymbolPositionStoreKey = stringPreferencesKey("moneyFormatSymbolPosition")
+// Home/Analytics card visibility + order. Plain functional layout strings (no user
+// content), so a backup keeps them: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
+val homeCardsStoreKey = stringPreferencesKey("homeCards")
+val analyticsCardsStoreKey = stringPreferencesKey("analyticsCards")
 val reminderEnabledStoreKey = booleanPreferencesKey("reminderEnabled")
 val reminderHourStoreKey = intPreferencesKey("reminderHour")
 val reminderMinuteStoreKey = intPreferencesKey("reminderMinute")
@@ -333,6 +342,37 @@ class SettingsRepository @Inject constructor(
             else it[moneyFormatGroupingStoreKey] = config.grouping.name
             if (config.symbolPosition == null) it.remove(moneyFormatSymbolPositionStoreKey)
             else it[moneyFormatSymbolPositionStoreKey] = config.symbolPosition.name
+        }
+    }
+
+    // Card layout: absent value = defaults (every card visible, today's order).
+    fun getHomeCardsLayout(): Flow<CardLayout<HomeCard>> =
+        context.settingsDataStore.data.map {
+            CardLayout.parse(it[homeCardsStoreKey], HOME_CARD_DEFAULT_ORDER)
+        }
+
+    suspend fun setHomeCardsLayout(layout: CardLayout<HomeCard>) {
+        context.settingsDataStore.edit {
+            if (layout == CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER)) {
+                it.remove(homeCardsStoreKey)
+            } else {
+                it[homeCardsStoreKey] = layout.encode()
+            }
+        }
+    }
+
+    fun getAnalyticsCardsLayout(): Flow<CardLayout<AnalyticsCard>> =
+        context.settingsDataStore.data.map {
+            CardLayout.parse(it[analyticsCardsStoreKey], ANALYTICS_CARD_DEFAULT_ORDER)
+        }
+
+    suspend fun setAnalyticsCardsLayout(layout: CardLayout<AnalyticsCard>) {
+        context.settingsDataStore.edit {
+            if (layout == CardLayout.defaultLayout(ANALYTICS_CARD_DEFAULT_ORDER)) {
+                it.remove(analyticsCardsStoreKey)
+            } else {
+                it[analyticsCardsStoreKey] = layout.encode()
+            }
         }
     }
 
