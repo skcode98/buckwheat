@@ -25,6 +25,7 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 
 // Manual spend-category picker shown in the editor. Renders as a single collapsed pill
 // ("Auto" by default) so the editor stays clean — tapping it opens a bottom-sheet list
@@ -40,10 +41,13 @@ fun CategorySelector(
 ) {
     val selected by editorViewModel.currentCategory.collectAsStateWithLifecycle()
     val categories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
+    val overrides = LocalCategoryOverrides.current
     val emojiByCategory = remember(categories) {
         categories.associate { it.name to it.emoji }
     }
-    val selectedEmoji = selected?.let { SpendCategory.emojiFor(it, emojiByCategory[it]) }
+    val selectedEmoji = selected?.let {
+        overrides.emoji(it, SpendCategory.emojiFor(it, emojiByCategory[it]))
+    }
 
     Box(
         modifier = Modifier

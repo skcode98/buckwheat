@@ -6,7 +6,9 @@ import com.danilkinkin.buckwheat.data.categories.categoryBatteryFraction
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.ui.CategoryOverrides
 import com.danilkinkin.buckwheat.ui.CategoryPalette
+import com.danilkinkin.buckwheat.ui.overrideName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -79,25 +81,33 @@ fun categoryWidgetPills(
     rows: List<CategoryWidgetRow>,
     displayName: (CategoryKey) -> String,
     categoryEmojis: Map<String, String> = emptyMap(),
+    overrides: CategoryOverrides = CategoryOverrides.EMPTY,
 ): List<CategoryWidgetPill> = rows.map { row ->
-    when (val key = row.key) {
-        is CategoryKey.BuiltIn -> CategoryWidgetPill(
-            name = displayName(key),
-            emoji = key.category.emoji,
-            used = row.used,
-            cap = row.cap,
-            colorIndex = key.category.ordinal % CATEGORY_WIDGET_PALETTE_SIZE,
-            isSpecial = key.category == SpendCategory.OTHER,
-        )
-        is CategoryKey.Custom -> CategoryWidgetPill(
-            name = displayName(key),
-            emoji = SpendCategory.emojiFor(key.name, categoryEmojis[key.name]),
-            used = row.used,
-            cap = row.cap,
-            colorIndex = Math.floorMod(key.name.hashCode(), CATEGORY_WIDGET_PALETTE_SIZE),
-            isSpecial = false,
-        )
+    val key = row.key
+    val name = key.overrideName()
+    val automaticColorIndex = when (key) {
+        is CategoryKey.BuiltIn -> key.category.ordinal % CATEGORY_WIDGET_PALETTE_SIZE
+        is CategoryKey.Custom -> Math.floorMod(key.name.hashCode(), CATEGORY_WIDGET_PALETTE_SIZE)
     }
+    val overrideColorIndex = overrides[name]?.colorIndex
+    CategoryWidgetPill(
+        name = displayName(key),
+        emoji = overrides.emoji(
+            name,
+            when (key) {
+                is CategoryKey.BuiltIn -> key.category.emoji
+                is CategoryKey.Custom -> SpendCategory.emojiFor(key.name, categoryEmojis[key.name])
+            },
+        ),
+        used = row.used,
+        cap = row.cap,
+        colorIndex = overrideColorIndex ?: automaticColorIndex,
+        // A color override also takes the catch-all out of its neutral look; without one the
+        // OTHER pill keeps rendering neutral exactly as before.
+        isSpecial = key is CategoryKey.BuiltIn &&
+            key.category == SpendCategory.OTHER &&
+            overrideColorIndex == null,
+    )
 }
 
 // Serializes pills into a JSON array string for Glance state. Pure so it is trivially

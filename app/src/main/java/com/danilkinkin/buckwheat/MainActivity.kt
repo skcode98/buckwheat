@@ -58,6 +58,7 @@ import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.AppLockScreen
 import com.danilkinkin.buckwheat.ui.Appearance
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.CategoryOverrides
 import com.danilkinkin.buckwheat.ui.syncTheme
 import com.danilkinkin.buckwheat.util.locScreenOrientation
 import com.danilkinkin.buckwheat.widget.WidgetIntents
@@ -105,6 +106,7 @@ val Context.budgetDataStore: DataStore<Preferences>
 val Context.settingsDataStore: DataStore<Preferences>
     get() = dataStore("settings")
 internal var Context.appAppearance by mutableStateOf(Appearance())
+internal var Context.appCategoryOverrides by mutableStateOf(CategoryOverrides.EMPTY)
 val Context.appTheme get() = appAppearance.mode
 var Context.appLocale: Locale? by mutableStateOf(null)
 var Context.systemLocale: Locale? by mutableStateOf(null)

@@ -48,6 +48,7 @@ import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
 import java.math.BigDecimal
@@ -521,11 +522,13 @@ fun History(
                         }
                         allCategories.forEach { category ->
                             TextButton(modifier = Modifier.fillMaxWidth(), onClick = { applyCategory(category.name) }) {
+                                val emoji = LocalCategoryOverrides.current[category.name]?.emoji
+                                    ?: category.emoji
                                 Text(
-                                    if (category.emoji.isBlank()) {
+                                    if (emoji.isBlank()) {
                                         category.name
                                     } else {
-                                        "${category.emoji} ${category.name}"
+                                        "$emoji ${category.name}"
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )

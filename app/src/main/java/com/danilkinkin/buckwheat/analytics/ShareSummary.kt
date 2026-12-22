@@ -14,6 +14,8 @@ import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.errorForReport
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
@@ -75,6 +77,7 @@ fun rememberShareSummary(
 ): () -> Unit {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val overrides = LocalCategoryOverrides.current
 
     val labels = ShareSummaryLabels(
         budget = stringResource(R.string.share_summary_budget),
@@ -107,9 +110,10 @@ fun rememberShareSummary(
             val categories = categoryTotals(spends).map { (key, total) ->
                 val label = when (key) {
                     is CategoryKey.BuiltIn ->
-                        "${key.category.emoji} ${context.getString(key.category.labelRes)}"
+                        "${overrides.emoji(key.overrideName(), key.category.emoji)} " +
+                            context.getString(key.category.labelRes)
                     is CategoryKey.Custom ->
-                        "${SpendCategory.emojiFor(key.name, categoryEmojis[key.name])} ${key.name}"
+                        "${overrides.emoji(key.overrideName(), SpendCategory.emojiFor(key.name, categoryEmojis[key.name]))} ${key.name}"
                 }
                 ShareCategoryLine(label, total)
             }

@@ -26,6 +26,7 @@ import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryItem
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 
 const val CATEGORY_SELECTOR_SHEET = "categorySelector"
 
@@ -43,6 +44,7 @@ fun CategorySelectorSheet(
 
     val selected by editorViewModel.currentCategory.collectAsStateWithLifecycle()
     val categories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
+    val overrides = LocalCategoryOverrides.current
     val comment by editorViewModel.currentComment.collectAsStateWithLifecycle()
     val rememberMerchant by editorViewModel.rememberMerchant.collectAsStateWithLifecycle()
     val merchant = remember(comment) { MerchantCategoryMemory.normalizeMerchant(comment) }
@@ -99,7 +101,7 @@ fun CategorySelectorSheet(
                             editorViewModel.currentCategory.value = item.name
                             onClose()
                         },
-                        text = "${SpendCategory.emojiFor(item.name, item.emoji)}  " +
+                        text = "${overrides.emoji(item.name, SpendCategory.emojiFor(item.name, item.emoji))}  " +
                             categoryDisplayName(item.name),
                     )
                 }

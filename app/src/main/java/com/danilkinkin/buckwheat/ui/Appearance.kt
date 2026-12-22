@@ -128,6 +128,9 @@ data class Appearance(
 
 internal val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
+/** Per-category color/icon overrides; empty means every category keeps its automatic look. */
+internal val LocalCategoryOverrides = staticCompositionLocalOf { CategoryOverrides.EMPTY }
+
 /** Shared motion switch: true means keep state changes, drop non-essential animation time. */
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 

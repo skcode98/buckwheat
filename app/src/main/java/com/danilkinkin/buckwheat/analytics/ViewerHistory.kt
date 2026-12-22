@@ -25,6 +25,8 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.history.History
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.toDate
 import java.time.LocalDate
@@ -42,6 +44,7 @@ fun ViewerHistory(
     onClose: () -> Unit = {},
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
+    val overrides = LocalCategoryOverrides.current
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
@@ -65,7 +68,7 @@ fun ViewerHistory(
                     text = when {
                         onlyCategoryKey != null -> when (onlyCategoryKey) {
                             is CategoryKey.BuiltIn ->
-                                "${onlyCategoryKey.category.emoji} ${stringResource(onlyCategoryKey.category.labelRes)}"
+                                "${overrides.emoji(onlyCategoryKey.overrideName(), onlyCategoryKey.category.emoji)} ${stringResource(onlyCategoryKey.category.labelRes)}"
                             is CategoryKey.Custom -> onlyCategoryKey.name
                         }
                         onlyDay != null -> prettyDate(

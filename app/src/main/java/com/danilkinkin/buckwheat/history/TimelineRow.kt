@@ -45,14 +45,17 @@ import com.danilkinkin.buckwheat.data.categories.categoryKey
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.ui.CategoryPalette
+import com.danilkinkin.buckwheat.ui.CategoryOverrides
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.ui.LocalUiDensity
 import com.danilkinkin.buckwheat.ui.colorExpense
+import com.danilkinkin.buckwheat.ui.colorFor
 import com.danilkinkin.buckwheat.ui.colorIncome
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.ui.motionDuration
+import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
@@ -63,22 +66,36 @@ internal fun categoryLabelFor(
     context: Context,
     transaction: Transaction,
     categoryEmojis: Map<String, String>,
-): Pair<String, String>? = when (val key = categoryKey(transaction)) {
-    is CategoryKey.BuiltIn -> key.category.emoji to context.getString(key.category.labelRes)
-    is CategoryKey.Custom -> SpendCategory.emojiFor(key.name, categoryEmojis[key.name]) to key.name
+    overrides: CategoryOverrides = CategoryOverrides.EMPTY,
+): Pair<String, String>? {
+    val key = categoryKey(transaction)
+    val automaticEmoji = when (key) {
+        is CategoryKey.BuiltIn -> key.category.emoji
+        is CategoryKey.Custom -> SpendCategory.emojiFor(key.name, categoryEmojis[key.name])
+    }
+    val name = when (key) {
+        is CategoryKey.BuiltIn -> context.getString(key.category.labelRes)
+        is CategoryKey.Custom -> key.name
+    }
+    return overrides.emoji(key.overrideName(), automaticEmoji) to name
 }
 
 @Composable
 internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalette {
     val key = categoryKey(transaction)
+    val overrides = LocalCategoryOverrides.current
     val directionColor = when (transaction.type) {
         TransactionType.INCOME -> colorIncome
         TransactionType.SPENT -> colorExpense
         else -> null
     }
     // Direction is the only signal when the transaction has no spend category; categorized
-    // spends keep their category hue on the timeline.
-    return if (directionColor != null && key == CategoryKey.BuiltIn(SpendCategory.OTHER)) {
+    // spends keep their category hue on the timeline. An explicit OTHER override wins.
+    return if (
+        directionColor != null &&
+        key == CategoryKey.BuiltIn(SpendCategory.OTHER) &&
+        overrides[key.overrideName()] == null
+    ) {
         categoryColorPalette(directionColor, isNightMode())
     } else {
         timelinePaletteFor(key)
@@ -89,20 +106,11 @@ internal fun timelinePaletteFor(transaction: Transaction): HarmonizedColorPalett
 internal fun timelinePaletteFor(key: CategoryKey): HarmonizedColorPalette {
     val darkTheme = isNightMode()
     val highContrast = LocalAppearance.current.highContrast
-    return when (key) {
-        is CategoryKey.BuiltIn -> if (key.category == SpendCategory.OTHER) {
-            categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
-        } else {
-            categoryColorPalette(
-                CategoryPalette.color(key.category.ordinal, darkTheme, highContrast),
-                darkTheme,
-            )
-        }
-        is CategoryKey.Custom -> categoryColorPalette(
-            CategoryPalette.color(key.name.hashCode(), darkTheme, highContrast),
-            darkTheme,
-        )
-    }
+    val overrides = LocalCategoryOverrides.current
+    return categoryColorPalette(
+        overrides.colorFor(key.overrideName(), darkTheme, highContrast),
+        darkTheme,
+    )
 }
 
 @Composable

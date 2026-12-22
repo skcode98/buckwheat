@@ -62,6 +62,7 @@ import com.danilkinkin.buckwheat.statementimport.PeriodPdfReport
 import com.danilkinkin.buckwheat.statementimport.PeriodReportData
 import com.danilkinkin.buckwheat.statementimport.XlsxWriter
 import com.danilkinkin.buckwheat.statementimport.buildPeriodReportData
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.toLocalDate
@@ -430,9 +431,10 @@ private fun ArchivedTransactionItem(
     categoryEmojis: Map<String, String>,
 ) {
     val context = LocalContext.current
+    val overrides = LocalCategoryOverrides.current
     val label = archivedSpendLabel(
         transaction.comment,
-        categoryLabelFor(context, transaction.toTransaction(), categoryEmojis)?.second,
+        categoryLabelFor(context, transaction.toTransaction(), categoryEmojis, overrides)?.second,
     )
     Row(
         modifier = Modifier

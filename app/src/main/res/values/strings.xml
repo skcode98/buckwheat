@@ -556,6 +556,12 @@
   <string name="categories_management_merchant_rules_empty">No merchant rules yet. Set a category on a spend and the merchant is remembered.</string>
   <string name="categories_management_merchant_rule_locked">Locked</string>
   <string name="categories_management_merchant_rule_auto">Auto</string>
+  <string name="categories_override_title">Category colour &amp; icon</string>
+  <string name="categories_override_open">Change colour and icon</string>
+  <string name="categories_override_color">Colour</string>
+  <string name="categories_override_icon">Icon</string>
+  <string name="categories_override_clear">Clear</string>
+  <string name="categories_override_save_error">Couldn\'t save category appearance. Try again.</string>
   <string name="categories_learn_from_history">Learn from history</string>
   <string name="categories_learn_from_history_title">Learn from history</string>
   <string name="categories_learn_from_history_message">%1$d merchants will be remembered and their unlocked spends updated.</string>

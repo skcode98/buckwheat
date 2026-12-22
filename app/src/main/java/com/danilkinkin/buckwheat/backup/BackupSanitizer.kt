@@ -29,6 +29,9 @@ object BackupSanitizer {
         "appearance_density",
         "appearance_key_shape",
         "appearance_key_height",
+        // Per-category color/icon overrides: functional display choices. The value is JSON
+        // keyed by category name, so ANONYMOUS backups drop it (see maskPreferences).
+        "categoryOverrides",
         // Money display format: functional display choices, not user content.
         "moneyFormatStyle",
         "moneyFormatDecimals",
@@ -110,17 +113,21 @@ object BackupSanitizer {
             // Merchant patterns and keyword rules are raw merchant/user text too.
             merchantRules = emptyList(),
             categoryKeywordRules = emptyList(),
-            budgetPreferences = maskPreferences(data.budgetPreferences),
-            settingsPreferences = maskPreferences(data.settingsPreferences),
+            budgetPreferences = maskPreferences(data.budgetPreferences, anonymous),
+            settingsPreferences = maskPreferences(data.settingsPreferences, anonymous),
         )
     }
 
     private fun maskPreferences(
         preferences: Map<String, BackupValue>,
+        anonymous: Boolean,
     ): Map<String, BackupValue> = preferences.filter { (key, value) ->
         when (value) {
             is BackupValue.Str, is BackupValue.StrSet ->
-                key in FUNCTIONAL_STRING_PREFERENCE_KEYS
+                key in FUNCTIONAL_STRING_PREFERENCE_KEYS &&
+                    // Override entries are keyed by category name: in an anonymized
+                    // backup those names are replaced, so the raw JSON would leak them.
+                    !(anonymous && key == "categoryOverrides")
             else -> true
         }
     }

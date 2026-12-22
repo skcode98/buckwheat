@@ -58,6 +58,7 @@ import com.danilkinkin.buckwheat.editor.category.categoryDisplayName
 import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
 import com.danilkinkin.buckwheat.ui.featureCardColors
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
@@ -73,6 +74,7 @@ fun CategoryCapsSheet(
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val categories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
+    val overrides = LocalCategoryOverrides.current
     val caps by capsViewModel.caps.collectAsStateWithLifecycle()
     val categorySpends by capsViewModel.categorySpends.collectAsStateWithLifecycle()
     val currency by capsViewModel.currency.collectAsStateWithLifecycle()
@@ -153,7 +155,10 @@ fun CategoryCapsSheet(
                     ) { state ->
                         CategoryCapCard(
                             name = item.name,
-                            emoji = SpendCategory.emojiFor(item.name, item.emoji),
+                            emoji = overrides.emoji(
+                                item.name,
+                                SpendCategory.emojiFor(item.name, item.emoji),
+                            ),
                             cap = caps[item.name],
                             spent = categorySpends[item.name] ?: BigDecimal.ZERO,
                             currency = currency,

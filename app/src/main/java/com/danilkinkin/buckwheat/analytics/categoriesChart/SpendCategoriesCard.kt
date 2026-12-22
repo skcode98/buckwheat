@@ -38,9 +38,11 @@ import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.colorFor
 import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.NamedAmount
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.mergeNamedAmounts
@@ -97,13 +99,11 @@ fun SpendCategoriesCard(
     val context = LocalContext.current
     val darkTheme = isNightMode()
     val highContrast = LocalAppearance.current.highContrast
+    val overrides = LocalCategoryOverrides.current
     val title = stringResource(R.string.categories_title)
     val refining = stringResource(R.string.categories_refining)
 
-    val colors = CategoryPalette.colors(darkTheme, highContrast).map { categoryColorPalette(it, darkTheme) }
-    val restColor = categoryColorPalette(CategoryPalette.neutral(darkTheme), darkTheme)
-
-    val categories by remember(spends, categoryEmojis, colors, restColor) {
+    val categories by remember(spends, categoryEmojis, overrides, darkTheme, highContrast) {
         mutableStateOf(
             mergeCategoryAmounts(categoryTotals(spends)) { key ->
                 when (key) {
@@ -111,26 +111,24 @@ fun SpendCategoriesCard(
                     is CategoryKey.Custom -> key.name
                 }
             }.map { (key, label, amount) ->
-                val usage = when (key) {
-                    is CategoryKey.BuiltIn -> TagUsage(
-                        name = label,
-                        amount = amount,
-                        color = if (key.category == SpendCategory.OTHER) {
-                            restColor
-                        } else {
-                            colors[key.category.ordinal % colors.size]
+                val name = key.overrideName()
+                val usage = TagUsage(
+                    name = label,
+                    amount = amount,
+                    color = categoryColorPalette(
+                        overrides.colorFor(name, darkTheme, highContrast),
+                        darkTheme,
+                    ),
+                    isSpecial = key is CategoryKey.BuiltIn && key.category == SpendCategory.OTHER,
+                    emoji = overrides.emoji(
+                        name,
+                        when (key) {
+                            is CategoryKey.BuiltIn -> key.category.emoji
+                            is CategoryKey.Custom ->
+                                SpendCategory.emojiFor(key.name, categoryEmojis[key.name])
                         },
-                        isSpecial = key.category == SpendCategory.OTHER,
-                        emoji = key.category.emoji,
-                    )
-                    is CategoryKey.Custom -> TagUsage(
-                        name = label,
-                        amount = amount,
-                        color = colors[Math.floorMod(key.name.hashCode(), colors.size)],
-                        isSpecial = false,
-                        emoji = SpendCategory.emojiFor(key.name, categoryEmojis[key.name]),
-                    )
-                }
+                    ),
+                )
                 key to usage
             },
         )

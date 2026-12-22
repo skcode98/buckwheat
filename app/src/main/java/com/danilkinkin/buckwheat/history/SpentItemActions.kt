@@ -25,6 +25,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 
 fun buildSpendCopyText(amount: String, comment: String): String =
     if (comment.isBlank()) amount else "$amount — $comment"
@@ -49,8 +50,9 @@ fun SpentItemActions(
 ) {
     var actionsMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val category = remember(transaction, categoryEmojis) {
-        categoryLabelFor(context, transaction, categoryEmojis)
+    val overrides = LocalCategoryOverrides.current
+    val category = remember(transaction, categoryEmojis, overrides) {
+        categoryLabelFor(context, transaction, categoryEmojis, overrides)
     }
 
     Box(

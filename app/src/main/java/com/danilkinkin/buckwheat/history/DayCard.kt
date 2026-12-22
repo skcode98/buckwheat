@@ -47,6 +47,7 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
@@ -106,6 +107,7 @@ fun DayCard(
     showTutorial: (Int) -> Boolean = { false },
 ) {
     val context = LocalContext.current
+    val overrides = LocalCategoryOverrides.current
 
     Surface(
         modifier = modifier,
@@ -119,8 +121,8 @@ fun DayCard(
         Column {
             DayCardHeader(day = day, dayTotal = dayTotal, currency = currency)
             transactions.forEachIndexed { index, transaction ->
-                val category = remember(transaction, categoryEmojis) {
-                    categoryLabelFor(context, transaction, categoryEmojis)
+                val category = remember(transaction, categoryEmojis, overrides) {
+                    categoryLabelFor(context, transaction, categoryEmojis, overrides)
                 }
 
                 // Transfers render read-only: editing/deleting them through the spend

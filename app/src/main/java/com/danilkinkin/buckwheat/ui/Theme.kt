@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
 import com.danilkinkin.buckwheat.appAppearance
+import com.danilkinkin.buckwheat.appCategoryOverrides
 import com.danilkinkin.buckwheat.appTheme
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.harmonize.palettes.CorePalette
@@ -168,6 +169,7 @@ fun BuckwheatTheme(
     val shapeSet = remember(appearance.roundness) { materialShapes(appearance.roundness) }
     CompositionLocalProvider(
         LocalAppearance provides appearance,
+        LocalCategoryOverrides provides context.appCategoryOverrides,
         LocalReduceMotion provides appearance.reduceMotion,
         LocalUiDensity provides appearance.density,
     ) {
@@ -180,10 +182,26 @@ suspend fun saveAppearance(context: Context, appearance: Appearance) {
     context.appAppearance = appearance
 }
 
+// Category color/icon overrides live outside [Appearance] so the appearance sheet's draft,
+// reset and apply can never clobber them. Saved immediately from the category picker.
+suspend fun saveCategoryOverrides(context: Context, overrides: CategoryOverrides) {
+    context.settingsDataStore.edit { prefs ->
+        val serialized = overrides.serialize()
+        if (serialized.isEmpty()) {
+            prefs.remove(categoryOverridesStoreKey)
+        } else {
+            prefs[categoryOverridesStoreKey] = serialized
+        }
+    }
+    context.appCategoryOverrides = overrides
+}
+
 suspend fun switchTheme(context: Context, mode: ThemeMode) {
     saveAppearance(context, context.appAppearance.copy(mode = mode))
 }
 
 suspend fun syncTheme(context: Context) {
-    context.appAppearance = Appearance.read(context.settingsDataStore.data.first())
+    val prefs = context.settingsDataStore.data.first()
+    context.appAppearance = Appearance.read(prefs)
+    context.appCategoryOverrides = CategoryOverrides.parse(prefs[categoryOverridesStoreKey])
 }

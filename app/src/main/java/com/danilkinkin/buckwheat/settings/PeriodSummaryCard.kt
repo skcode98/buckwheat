@@ -63,11 +63,13 @@ import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorMax
 import com.danilkinkin.buckwheat.ui.colorMin
 import com.danilkinkin.buckwheat.ui.colorNotGood
+import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.countDays
@@ -102,6 +104,7 @@ fun PeriodSummaryCard(
     onEditDates: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val overrides = LocalCategoryOverrides.current
 
     val totalDays = countDays(summary.endDate, summary.startDate).coerceAtLeast(0)
     val avgDaily = if (totalDays > 0) {
@@ -170,16 +173,19 @@ fun PeriodSummaryCard(
                 )
                 Spacer(Modifier.height(12.dp))
                 summary.categories.forEachIndexed { index, category ->
-                    val (name, emoji) = when (val key = category.key) {
-                        is CategoryKey.BuiltIn -> Pair(
-                            stringResource(key.category.labelRes),
-                            key.category.emoji,
-                        )
-                        is CategoryKey.Custom -> Pair(
-                            key.name,
-                            SpendCategory.emojiFor(key.name, categoryEmojis[key.name]),
-                        )
+                    val key = category.key
+                    val name = when (key) {
+                        is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
+                        is CategoryKey.Custom -> key.name
                     }
+                    val emoji = overrides.emoji(
+                        key.overrideName(),
+                        when (key) {
+                            is CategoryKey.BuiltIn -> key.category.emoji
+                            is CategoryKey.Custom ->
+                                SpendCategory.emojiFor(key.name, categoryEmojis[key.name])
+                        },
+                    )
                     val fraction = if (summary.totalSpent > BigDecimal.ZERO) {
                         (category.total.toFloat() / summary.totalSpent.toFloat()).coerceIn(0f, 1f)
                     } else {

@@ -3,6 +3,9 @@ package com.danilkinkin.buckwheat.settings
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -32,6 +37,13 @@ import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
 import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.editor.category.categoryDisplayName
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.colorFor
+import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.ui.saveCategoryOverrides
+import java.io.IOException
+import kotlinx.coroutines.launch
 
 const val CATEGORIES_MANAGEMENT_SHEET = "categoriesManagement"
 
@@ -54,15 +66,30 @@ fun CategoriesManagementSheet(
         16.dp,
     )
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val overrides = LocalCategoryOverrides.current
+
     var editingId by remember { mutableStateOf<Int?>(null) }
     var editingText by remember { mutableStateOf("") }
     var editingEmoji by remember { mutableStateOf("") }
+    var editingOverrideName by remember { mutableStateOf<String?>(null) }
+    var overrideSaveFailed by remember { mutableStateOf(false) }
     var newCategoryText by remember { mutableStateOf("") }
     var newCategoryEmoji by remember { mutableStateOf(CATEGORY_EMOJI_OPTIONS.first()) }
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.categories_management_title))
+
+            if (overrideSaveFailed) {
+                Text(
+                    text = stringResource(R.string.categories_override_save_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -148,6 +175,14 @@ fun CategoriesManagementSheet(
                         CategoryItemRow(
                             item = item,
                             isBuiltIn = isBuiltIn,
+                            emoji = overrides.emoji(
+                                item.name,
+                                SpendCategory.emojiFor(item.name, item.emoji),
+                            ),
+                            onOverride = {
+                                overrideSaveFailed = false
+                                editingOverrideName = item.name
+                            },
                             onEdit = if (item.id != null) {
                                 {
                                     editingId = item.id
@@ -239,12 +274,33 @@ fun CategoriesManagementSheet(
             },
         )
     }
+
+    editingOverrideName?.let { name ->
+        CategoryOverrideDialog(
+            name = name,
+            savedEmoji = categories.firstOrNull { it.name == name }?.emoji.orEmpty(),
+            current = overrides[name],
+            onDismiss = { editingOverrideName = null },
+            onApply = { override ->
+                editingOverrideName = null
+                scope.launch {
+                    try {
+                        saveCategoryOverrides(context, overrides.withOverride(name, override))
+                    } catch (_: IOException) {
+                        overrideSaveFailed = true
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun CategoryItemRow(
     item: CategoryItem,
     isBuiltIn: Boolean,
+    emoji: String,
+    onOverride: () -> Unit,
     onEdit: (() -> Unit)?,
     onSave: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -255,6 +311,8 @@ private fun CategoryItemRow(
             .heightIn(56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        CategoryOverrideBadge(name = item.name, emoji = emoji, onClick = onOverride)
+        Spacer(Modifier.width(8.dp))
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
@@ -265,8 +323,7 @@ private fun CategoryItemRow(
         ) {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 Text(
-                    text = "${SpendCategory.emojiFor(item.name, item.emoji)}  " +
-                        categoryDisplayName(item.name),
+                    text = categoryDisplayName(item.name),
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
@@ -308,6 +365,32 @@ private fun CategoryItemRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CategoryOverrideBadge(name: String, emoji: String, onClick: () -> Unit) {
+    val darkTheme = isNightMode()
+    val highContrast = LocalAppearance.current.highContrast
+    val overrides = LocalCategoryOverrides.current
+    val color = overrides.colorFor(name, darkTheme, highContrast)
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.18f))
+            .border(2.dp, color, CircleShape)
+            .clickable(
+                onClickLabel = stringResource(R.string.categories_override_open),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = emoji,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+        )
     }
 }
 

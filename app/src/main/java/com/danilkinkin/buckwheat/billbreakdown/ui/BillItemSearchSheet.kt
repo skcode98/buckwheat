@@ -63,6 +63,8 @@ import com.danilkinkin.buckwheat.data.categories.categoryKeyForName
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.history.TimelineRail
 import com.danilkinkin.buckwheat.history.timelinePaletteFor
+import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.overrideName
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -339,9 +341,16 @@ private fun MerchantFilterChip(
     }
 }
 
-private fun categoryEmoji(key: CategoryKey): String = when (key) {
-    is CategoryKey.BuiltIn -> key.category.emoji
-    is CategoryKey.Custom -> SpendCategory.emojiFor(key.name, null)
+@Composable
+private fun categoryEmoji(key: CategoryKey): String {
+    val overrides = LocalCategoryOverrides.current
+    return overrides.emoji(
+        key.overrideName(),
+        when (key) {
+            is CategoryKey.BuiltIn -> key.category.emoji
+            is CategoryKey.Custom -> SpendCategory.emojiFor(key.name, null)
+        },
+    )
 }
 
 @Composable

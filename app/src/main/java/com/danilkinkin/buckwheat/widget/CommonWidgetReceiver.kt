@@ -15,6 +15,9 @@ import com.danilkinkin.buckwheat.analytics.dailySpendTotals
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.ui.CategoryOverrides
+import com.danilkinkin.buckwheat.ui.categoryOverridesStoreKey
 import com.danilkinkin.buckwheat.util.*
 import com.danilkinkin.buckwheat.widget.category.categoryWidgetPills
 import com.danilkinkin.buckwheat.widget.category.categoryWidgetRows
@@ -196,6 +199,9 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
                     .getSpendsInRange(startPeriodDate, finishDate)
                     .first()
                 val categoryCaps = settingsRepository.getCategoryCaps().first()
+                val categoryOverrides = CategoryOverrides.parse(
+                    context.settingsDataStore.data.first()[categoryOverridesStoreKey],
+                )
                 val categoryPills = categoryWidgetPills(
                     rows = categoryWidgetRows(
                         spends = categorySpends,
@@ -208,6 +214,7 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
                             is CategoryKey.Custom -> key.name
                         }
                     },
+                    overrides = categoryOverrides,
                 )
                 val categoryTotal = categoryPills.fold(BigDecimal.ZERO) { acc, pill ->
                     acc + pill.used
