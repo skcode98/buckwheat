@@ -178,6 +178,7 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.locale_label))) LangSwitcher()
                     if (showAll || visible(stringResource(R.string.settings_landing_screen_title))) LandingScreenSetting()
                     if (showAll || visible(stringResource(R.string.round_values_title))) RoundValuesSetting()
+                    if (showAll || visible(stringResource(R.string.blur_amounts_title))) BlurAmountsSetting()
                     if (showAll || visible(stringResource(R.string.money_format_title))) {
                         OpenRow(R.drawable.ic_currency, R.string.money_format_title, MONEY_FORMAT_SHEET)
                     }

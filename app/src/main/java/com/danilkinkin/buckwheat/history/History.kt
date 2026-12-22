@@ -90,6 +90,9 @@ fun History(
     val settingsRepository = remember { SettingsRepository(context) }
     val homeCards by remember { settingsRepository.getHomeCardsLayout() }
         .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER))
+    // Privacy: masks amounts in the passive list below. Off by default.
+    val blurAmounts by remember { settingsRepository.isBlurRecentsAmountsEnabled() }
+        .collectAsStateWithLifecycle(initialValue = false)
 
     val categoriesViewModel: CategoriesManagementViewModel = hiltViewModel()
     val allCategories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
@@ -330,6 +333,7 @@ fun History(
                         accountNames = accountNames,
                         showAccountNames = multiAccountEnabled,
                         readOnly = readOnly,
+                        maskAmounts = blurAmounts,
                         selectionMode = selectionMode && !readOnly,
                         selectedUids = selectedUids,
                         onToggleSelect = { transaction ->

@@ -85,6 +85,7 @@ class BackupSanitizerTest {
             "landingScreen" to BackupValue.Str("ANALYTICS"),
             "keyboardStartMode" to BackupValue.Str("CALCULATOR"),
             "hapticsEnabled" to BackupValue.Bool(false),
+            "blurRecentsAmounts" to BackupValue.Bool(true),
         ),
         accounts = listOf(
             Account(
@@ -166,6 +167,8 @@ class BackupSanitizerTest {
         // Keypad start mode and feedback switches are functional settings, not content.
         assertTrue(settings.has("keyboardStartMode"))
         assertTrue(settings.has("hapticsEnabled"))
+        // Booleans (such as the recents amount mask) pass masking automatically.
+        assertTrue(settings.has("blurRecentsAmounts"))
         // Money-shaped preferences are not trusted redaction targets.
         assertFalse(root.getJSONObject("budgetPreferences").has("budget"))
     }
@@ -211,5 +214,6 @@ class BackupSanitizerTest {
         // Same for the keypad start mode; feedback switches are booleans.
         assertTrue(settings.has("keyboardStartMode"))
         assertTrue(settings.has("hapticsEnabled"))
+        assertTrue(settings.has("blurRecentsAmounts"))
     }
 }

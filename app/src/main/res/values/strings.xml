@@ -342,6 +342,8 @@
   <string name="locale_system">Systemic</string>
   <string name="round_values_title">Round values</string>
   <string name="round_values_description">Show all amounts as whole numbers without decimals</string>
+  <string name="blur_amounts_title">Blur amounts in recents</string>
+  <string name="blur_amounts_description">Mask money amounts in the transaction list so onlookers can\'t read them. Editing and confirmations still show exact values.</string>
   <string name="money_format_title">Money format</string>
   <string name="money_format_amount_style">Amount style</string>
   <string name="money_format_amount_style_full">Full</string>

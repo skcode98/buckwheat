@@ -39,6 +39,7 @@ fun SpentItemActions(
     categoryEmojis: Map<String, String> = emptyMap(),
     accountName: String? = null,
     accountColor: androidx.compose.ui.graphics.Color? = null,
+    maskAmount: Boolean = false,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelect: () -> Unit = {},
@@ -90,6 +91,7 @@ fun SpentItemActions(
                 category = category,
                 accountName = accountName,
                 accountColor = accountColor,
+                maskAmount = maskAmount,
                 modifier = Modifier.weight(1f),
             )
         }

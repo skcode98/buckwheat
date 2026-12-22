@@ -49,6 +49,7 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.util.isToday
+import com.danilkinkin.buckwheat.util.maskAmountText
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.toDate
@@ -93,6 +94,7 @@ fun DayCard(
     accountNames: Map<Long, String> = emptyMap(),
     showAccountNames: Boolean = true,
     readOnly: Boolean = false,
+    maskAmounts: Boolean = false,
     selectionMode: Boolean = false,
     selectedUids: Set<Int> = emptySet(),
     onToggleSelect: (Transaction) -> Unit = {},
@@ -119,7 +121,7 @@ fun DayCard(
         ),
     ) {
         Column {
-            DayCardHeader(day = day, dayTotal = dayTotal, currency = currency)
+            DayCardHeader(day = day, dayTotal = dayTotal, currency = currency, maskAmount = maskAmounts)
             transactions.forEachIndexed { index, transaction ->
                 val category = remember(transaction, categoryEmojis, overrides) {
                     categoryLabelFor(context, transaction, categoryEmojis, overrides)
@@ -133,6 +135,7 @@ fun DayCard(
                         currency = currency,
                         category = category,
                         accountName = transaction.accountLabel(accountNames, showAccountNames),
+                        maskAmount = maskAmounts,
                         accountColor = if (showAccountNames) {
                             com.danilkinkin.buckwheat.accounts.AccountColors.colorForId(
                                 transaction.accountId,
@@ -156,6 +159,7 @@ fun DayCard(
                         },
                         selectionMode = true,
                         isSelected = transaction.uid in selectedUids,
+                        maskAmount = maskAmounts,
                         onToggleSelect = { onToggleSelect(transaction) },
                         onEnterSelection = { onEnterSelection(transaction) },
                         onEdit = { onEdit(transaction) },
@@ -199,6 +203,7 @@ fun DayCard(
                                 } else {
                                     null
                                 },
+                                maskAmount = maskAmounts,
                                 onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
                                 onDelete = { onDelete(transaction) },
@@ -219,6 +224,7 @@ private fun DayCardHeader(
     day: LocalDate,
     dayTotal: BigDecimal,
     currency: ExtendCurrency,
+    maskAmount: Boolean = false,
 ) {
     val context = LocalContext.current
     val label = if (isToday(day.toDate())) {
@@ -256,7 +262,8 @@ private fun DayCardHeader(
                     maxLines = 1,
                 )
                 Text(
-                    text = numberFormat(context, dayTotal, currency = currency),
+                    text = numberFormat(context, dayTotal, currency = currency)
+                        .let { if (maskAmount) maskAmountText(it) else it },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,

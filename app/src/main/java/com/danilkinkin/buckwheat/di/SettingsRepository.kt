@@ -57,6 +57,9 @@ val localAiInsightsEnabledStoreKey = booleanPreferencesKey("localAiInsightsEnabl
 val voiceWidgetDesignStoreKey = stringPreferencesKey("voiceWidgetDesign")
 val categoryWidgetDesignStoreKey = stringPreferencesKey("categoryWidgetDesign")
 val roundValuesStoreKey = booleanPreferencesKey("roundValues")
+// Privacy: masks money amounts in passive recent-transaction lists. Off by default, and a
+// plain boolean, so a backup keeps it automatically (see BackupSanitizer.maskPreferences).
+val blurRecentsAmountsStoreKey = booleanPreferencesKey("blurRecentsAmounts")
 // Feedback toggles: haptics default on (the app always requested them before), sounds
 // default off (the app never played a sound), keyboard switches default on so a global
 // switch alone is enough. Precedence is global AND keyboard, see FeedbackPreferences.
@@ -143,6 +146,10 @@ fun normalizeCaptureRetentionDays(days: Int?): Int =
 // Master gate for every AI-powered feature. Defaults to enabled; a saved `false` turns AI off
 // app-wide (voice parsing and spend categorization then use their offline fallbacks).
 fun aiIntelligenceEnabled(prefs: Preferences): Boolean = prefs[aiIntelligenceEnabledStoreKey] ?: true
+
+// Amount masking is opt-in: a missing value (fresh install, old backup) reads as off, so the
+// UI is exactly the pre-setting one until the user enables it.
+fun blurRecentsAmounts(prefs: Preferences): Boolean = prefs[blurRecentsAmountsStoreKey] ?: false
 
 // Category spend caps, serialized as "name:amount;name:amount". Caps are period-scoped:
 // progress is measured against the current budget period's spend totals (the same numbers
@@ -336,6 +343,10 @@ class SettingsRepository @Inject constructor(
 
     fun isRoundValuesEnabled() = context.settingsDataStore.data.map {
         it[roundValuesStoreKey] ?: false
+    }
+
+    fun isBlurRecentsAmountsEnabled() = context.settingsDataStore.data.map {
+        blurRecentsAmounts(it)
     }
 
     // The money display format is display-only: nothing here changes stored
@@ -575,6 +586,12 @@ class SettingsRepository @Inject constructor(
     suspend fun switchRoundValues(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[roundValuesStoreKey] = enabled
+        }
+    }
+
+    suspend fun switchBlurRecentsAmounts(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[blurRecentsAmountsStoreKey] = enabled
         }
     }
 

@@ -57,6 +57,7 @@ import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
+import com.danilkinkin.buckwheat.util.maskAmountText
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import java.math.BigDecimal
@@ -199,6 +200,7 @@ internal fun TimelineRowContent(
     category: Pair<String, String>? = null,
     accountName: String? = null,
     accountColor: Color? = null,
+    maskAmount: Boolean = false,
 ) {
     val context = LocalContext.current
     val spacing = LocalAppearance.current.spacing
@@ -273,7 +275,8 @@ internal fun TimelineRowContent(
             shape = RoundedCornerShape(14.dp),
         ) {
             Text(
-                text = numberFormat(context, transaction.value, currency = currency),
+                text = numberFormat(context, transaction.value, currency = currency)
+                    .let { if (maskAmount) maskAmountText(it) else it },
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
