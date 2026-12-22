@@ -346,6 +346,16 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = BACKUP_PRIVACY_MODE_SHEET,
+    ) { state ->
+        BackupPrivacyModeChooserSheet(
+            onClose = {
+                coroutineScope.launch { state.hide() }
+            },
+        )
+    }
+
+    BottomSheetWrapper(
         name = SETTINGS_TRY_WIDGET_SHEET,
     ) { state ->
         TryWidgetDialog()

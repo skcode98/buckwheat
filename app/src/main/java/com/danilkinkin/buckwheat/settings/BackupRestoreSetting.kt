@@ -34,12 +34,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.backup.BackupCrypto
 import com.danilkinkin.buckwheat.backup.BackupMode
 import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.errorForReport
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -62,7 +64,10 @@ fun BackupRestoreSetting(
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var exportPassword by remember { mutableStateOf("") }
     var pendingPassword by remember { mutableStateOf("") }
-    var exportMode by remember { mutableStateOf(BackupMode.FULL) }
+    var exportMode by remember { mutableStateOf(BackupMode.DEFAULT) }
+    val settingsRepository = remember { SettingsRepository(context) }
+    val defaultExportMode by remember { settingsRepository.getBackupPrivacyMode() }
+        .collectAsStateWithLifecycle(initialValue = BackupMode.DEFAULT)
 
     val launchRestore = restoreBackupFlow(
         appViewModel = appViewModel,
@@ -120,6 +125,9 @@ fun BackupRestoreSetting(
             { CircularProgressIndicator(strokeWidth = 2.dp) }
         } else null,
         modifier = Modifier.clickable(enabled = !isExporting) {
+            // Start from the saved default; the dialog's picker still overrides it
+            // for this export only.
+            exportMode = defaultExportMode
             showExportPasswordDialog = true
         },
     )

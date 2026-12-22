@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.danilkinkin.buckwheat.capture.CaptureSalt
+import com.danilkinkin.buckwheat.backup.BackupMode
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_HOUR
 import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_MINUTE
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
@@ -84,6 +85,9 @@ val analyticsCardsStoreKey = stringPreferencesKey("analyticsCards")
 // LandingScreen enum name), so a backup keeps it: see
 // BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val landingScreenStoreKey = stringPreferencesKey("landingScreen")
+// Privacy mode preselected in the export dialog. Plain functional enum name
+// (BackupMode), so a backup keeps it: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
+val backupPrivacyModeStoreKey = stringPreferencesKey("backupPrivacyMode")
 val reminderEnabledStoreKey = booleanPreferencesKey("reminderEnabled")
 val reminderHourStoreKey = intPreferencesKey("reminderHour")
 val reminderMinuteStoreKey = intPreferencesKey("reminderMinute")
@@ -406,6 +410,23 @@ class SettingsRepository @Inject constructor(
                 it.remove(landingScreenStoreKey)
             } else {
                 it[landingScreenStoreKey] = screen.name
+            }
+        }
+    }
+
+    // Privacy mode preselected when exporting a backup. Absent/unknown values read as
+    // FULL, which is what the export dialog used before this setting existed.
+    fun getBackupPrivacyMode(): Flow<BackupMode> =
+        context.settingsDataStore.data.map {
+            BackupMode.parse(it[backupPrivacyModeStoreKey])
+        }
+
+    suspend fun setBackupPrivacyMode(mode: BackupMode) {
+        context.settingsDataStore.edit {
+            if (mode == BackupMode.DEFAULT) {
+                it.remove(backupPrivacyModeStoreKey)
+            } else {
+                it[backupPrivacyModeStoreKey] = mode.name
             }
         }
     }

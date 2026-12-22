@@ -44,6 +44,8 @@ object BackupSanitizer {
         "landingScreen",
         // Keypad start mode: a functional keyboard default, not user content.
         "keyboardStartMode",
+        // Default privacy mode for exports: a functional enum name, never user content.
+        "backupPrivacyMode",
     )
 
     fun sanitize(data: BackupData, mode: BackupMode): BackupData = when (mode) {

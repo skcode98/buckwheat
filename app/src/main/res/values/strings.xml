@@ -1198,6 +1198,8 @@
   <string name="backup_mode_full_desc">Keep all data as it is.</string>
   <string name="backup_mode_masked_desc">Keep amounts and dates; hide comments, merchant and account names, and secrets.</string>
   <string name="backup_mode_anonymous_desc">Also replace account, category and tag names with placeholders. Not a guarantee of anonymity.</string>
+  <string name="backup_default_privacy_title">Default backup privacy</string>
+  <string name="backup_default_privacy_desc">Contents kept when you back up data. You can still change it for each export.</string>
   <string name="backup_checksum_notice">A checksum detects corruption, not a malicious edit.</string>
   <string name="restore_summary_title">Backup summary</string>
   <string name="restore_summary_counts">%1$d transactions · %2$d archived · %3$d accounts · %4$d bills</string>

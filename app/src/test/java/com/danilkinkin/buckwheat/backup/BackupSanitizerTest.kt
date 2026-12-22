@@ -84,6 +84,7 @@ class BackupSanitizerTest {
             "analyticsCards" to BackupValue.Str("HERO_SUMMARY:1,INSIGHTS:0"),
             "landingScreen" to BackupValue.Str("ANALYTICS"),
             "keyboardStartMode" to BackupValue.Str("CALCULATOR"),
+            "backupPrivacyMode" to BackupValue.Str("MASKED"),
             "hapticsEnabled" to BackupValue.Bool(false),
             "blurRecentsAmounts" to BackupValue.Bool(true),
         ),
@@ -169,6 +170,8 @@ class BackupSanitizerTest {
         assertTrue(settings.has("hapticsEnabled"))
         // Booleans (such as the recents amount mask) pass masking automatically.
         assertTrue(settings.has("blurRecentsAmounts"))
+        // The default export privacy mode is a functional enum name, not content.
+        assertTrue(settings.has("backupPrivacyMode"))
         // Money-shaped preferences are not trusted redaction targets.
         assertFalse(root.getJSONObject("budgetPreferences").has("budget"))
     }
@@ -215,5 +218,7 @@ class BackupSanitizerTest {
         assertTrue(settings.has("keyboardStartMode"))
         assertTrue(settings.has("hapticsEnabled"))
         assertTrue(settings.has("blurRecentsAmounts"))
+        // The default export privacy mode is an enum name, so it survives too.
+        assertTrue(settings.has("backupPrivacyMode"))
     }
 }

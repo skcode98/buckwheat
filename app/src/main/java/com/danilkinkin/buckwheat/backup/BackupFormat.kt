@@ -20,7 +20,24 @@ const val BACKUP_CHECKSUM_PREFIX = "sha256:"
 // FULL keeps every field. MASKED keeps amounts/dates/types but hides free text and
 // device-local paths. ANONYMOUS also replaces the names that identify the user's
 // accounts/categories/tags with placeholders. Neither mode pretends to be k-anonymous.
-enum class BackupMode { FULL, MASKED, ANONYMOUS }
+enum class BackupMode {
+    FULL,
+    MASKED,
+    ANONYMOUS,
+    ;
+
+    companion object {
+        // Today's export dialog starts in FULL; the stored default only overrides it.
+        val DEFAULT = FULL
+
+        /**
+         * Tolerant read of the stored preference: a missing, blank, unknown or legacy
+         * value falls back to [DEFAULT] instead of failing.
+         */
+        fun parse(raw: String?): BackupMode =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
+}
 
 enum class RestoreMode { REPLACE, MERGE, SELECTIVE }
 
