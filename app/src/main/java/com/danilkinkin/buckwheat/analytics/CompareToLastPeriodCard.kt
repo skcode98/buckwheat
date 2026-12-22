@@ -117,17 +117,18 @@ fun previousSpentAtSameElapsedDays(
         .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 }
 
-// Previous-period spend for the card. Prefers the elapsed-days sum over archived rows, which
-// is the only fair comparison while the current period is still running. When a period has no
-// archived SPENT rows at all (e.g. data restored from an older backup, or archiving that did
-// not record the period id), fall back to the period's stored total so the card never shows a
-// bogus zero next to a non-zero trend.
+// Previous-period spend for the card. The stored period total comes first: it is the
+// same number the trend card compares against, so the two analytics cards never
+// disagree (-73% next to a 0 previous period). Archive rows are only a fallback when
+// the stored total was never recorded (legacy periods): first the like-for-like
+// elapsed-days sum, then the whole period.
 fun previousSpentForPeriod(
     archivedTransactions: List<ArchivedTransaction>,
     previousPeriod: BudgetPeriod,
     elapsedDays: Int,
     defaultAccountId: Long? = null,
 ): BigDecimal {
+    if (previousPeriod.totalSpent.signum() > 0) return previousPeriod.totalSpent
     val fromArchive = previousSpentAtSameElapsedDays(
         archivedTransactions = archivedTransactions,
         periodId = previousPeriod.id,
@@ -136,17 +137,15 @@ fun previousSpentForPeriod(
         accountIds = previousPeriod.accountIds,
         defaultAccountId = defaultAccountId,
     )
+    if (fromArchive.signum() > 0) return fromArchive
     val scope = parseAccountIds(previousPeriod.accountIds)
-    val hasArchivedSpends = archivedTransactions.any {
-        it.periodId == previousPeriod.id &&
-            it.type == TransactionType.SPENT &&
-            isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
-    }
-    return if (!hasArchivedSpends && previousPeriod.totalSpent.signum() > 0) {
-        previousPeriod.totalSpent
-    } else {
-        fromArchive
-    }
+    return archivedTransactions
+        .filter {
+            it.periodId == previousPeriod.id &&
+                it.type == TransactionType.SPENT &&
+                isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
+        }
+        .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 }
 
 fun formatPercent(value: BigDecimal): String {

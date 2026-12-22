@@ -205,9 +205,57 @@ class CompareToLastPeriodTest {
     }
 
     @Test
-    fun previousSpentForPeriodPrefersElapsedDaysArchiveSum() {
+    fun previousSpentForPeriodPrefersStoredTotalLikeTheTrendCard() {
         val previous = period(finishDaysAgo = 15, id = 1)
             .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .also { it.id = 1 }
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = listOf(
+                archived(periodId = 1, daysAgo = 24, value = "100"),
+                archived(periodId = 1, daysAgo = 5, value = "999"),
+            ),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal("900"), result)
+    }
+
+    @Test
+    fun previousSpentForPeriodUsesStoredTotalWhenNoArchiveRows() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .also { it.id = 1 }
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = emptyList(),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal("900"), result)
+    }
+
+    @Test
+    fun previousSpentForPeriodUsesStoredTotalEvenWhenArchiveRowsAreOutsideWindow() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .also { it.id = 1 }
+
+        val result = previousSpentForPeriod(
+            archivedTransactions = listOf(archived(periodId = 1, daysAgo = 5, value = "999")),
+            previousPeriod = previous,
+            elapsedDays = 3,
+        )
+
+        assertEquals(BigDecimal("900"), result)
+    }
+
+    @Test
+    fun previousSpentForPeriodFallsBackToElapsedArchiveWhenStoredTotalZero() {
+        val previous = period(finishDaysAgo = 15, id = 1)
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal.ZERO)
             .also { it.id = 1 }
 
         val result = previousSpentForPeriod(
@@ -223,24 +271,9 @@ class CompareToLastPeriodTest {
     }
 
     @Test
-    fun previousSpentForPeriodFallsBackToStoredTotalWhenNoArchiveRows() {
+    fun previousSpentForPeriodFallsBackToWholeArchiveWhenStoredTotalZeroAndNoneInWindow() {
         val previous = period(finishDaysAgo = 15, id = 1)
-            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
-            .also { it.id = 1 }
-
-        val result = previousSpentForPeriod(
-            archivedTransactions = emptyList(),
-            previousPeriod = previous,
-            elapsedDays = 3,
-        )
-
-        assertEquals(BigDecimal("900"), result)
-    }
-
-    @Test
-    fun previousSpentForPeriodKeepsZeroWhenArchiveRowsExistButNoneInWindow() {
-        val previous = period(finishDaysAgo = 15, id = 1)
-            .copy(startDate = daysAgo(25), totalSpent = BigDecimal("900"))
+            .copy(startDate = daysAgo(25), totalSpent = BigDecimal.ZERO)
             .also { it.id = 1 }
 
         val result = previousSpentForPeriod(
@@ -249,7 +282,7 @@ class CompareToLastPeriodTest {
             elapsedDays = 3,
         )
 
-        assertEquals(BigDecimal.ZERO, result)
+        assertEquals(BigDecimal("999"), result)
     }
 
     @Test

@@ -114,8 +114,10 @@ fun Analytics(
     val analyticsCards by remember { settingsRepository.getAnalyticsCardsLayout() }
         .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(ANALYTICS_CARD_DEFAULT_ORDER))
 
-    val previousPeriod = remember(budgetPeriods, startPeriodDate) {
-        findPreviousPeriod(budgetPeriods, startPeriodDate)
+    // Same selection inputs as SpendsTrendCard's internal lookup (start, finish, type), so
+    // both cards always compare against the same previous period.
+    val previousPeriod = remember(budgetPeriods, startPeriodDate, finishPeriodDate) {
+        findPreviousPeriod(budgetPeriods, startPeriodDate, finishPeriodDate)
     }
     val elapsedDays = remember(startPeriodDate) {
         countDaysToToday(startPeriodDate).coerceAtLeast(1)
