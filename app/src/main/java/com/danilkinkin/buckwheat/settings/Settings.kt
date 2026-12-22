@@ -339,6 +339,17 @@ fun Settings(
                     }
                 }
 
+                Group(R.string.settings_section_permissions, R.string.settings_permissions_desc, R.drawable.ic_settings) { showAll ->
+                    if (showAll || visible(
+                            stringResource(R.string.settings_section_permissions),
+                            stringResource(R.string.permission_notifications_title),
+                            stringResource(R.string.permission_microphone_title),
+                            stringResource(R.string.permission_overlay_title),
+                            stringResource(R.string.permission_notification_access_title),
+                        )
+                    ) PermissionsAccessSetting()
+                }
+
                 Group(R.string.settings_section_about, R.string.settings_about_desc, R.drawable.ic_info) { showAll ->
                     if (showAll || visible(stringResource(R.string.version))) {
                         TextRow(text = stringResource(R.string.version, BuildConfig.VERSION_NAME))
