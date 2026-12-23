@@ -812,6 +812,7 @@ class ChatViewModel @Inject constructor(
         if (result is EngineState.Error) {
             lastLoadFailureModelId = model.id
             lastLoadFailureAtMillis = System.currentTimeMillis()
+            LocalAiNotifier.notifyModelLoadFailed(appContext, model.displayName, result.message)
         } else {
             lastLoadFailureModelId = null
         }

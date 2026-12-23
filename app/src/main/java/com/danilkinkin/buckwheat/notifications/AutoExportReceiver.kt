@@ -57,6 +57,7 @@ class AutoExportReceiver : BroadcastReceiver() {
                 exportPeriod(context)
             } catch (e: Exception) {
                 Log.e("AutoExportReceiver", "Receiver failed", e)
+                notifyFailure(context, e.message)
             } finally {
                 pendingResult.finish()
             }
@@ -91,7 +92,11 @@ class AutoExportReceiver : BroadcastReceiver() {
             Date(startMillis).toLocalDate(),
             Date(finishMillis).toLocalDate(),
         )
-        MediaStoreDownloadsWriter.writeCsv(context, fileName, csv) ?: return
+        MediaStoreDownloadsWriter.writeCsv(context, fileName, csv)
+            ?: run {
+                notifyFailure(context, null)
+                return
+            }
 
         // PDF + XLSX companions, best-effort: the CSV above remains the primary export.
         try {
@@ -151,6 +156,39 @@ class AutoExportReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
 
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return
+        notificationManager.notify(AutoExportScheduler.NOTIFICATION_ID, notification)
+    }
+
+    // A silent failure is worse than no feature: the user believes the month was
+    // exported. Reuses the success channel/id so the failure replaces the stale
+    // "exported" notification instead of stacking next to it.
+    private fun notifyFailure(context: Context, reason: String?) {
+        val title = context.getString(R.string.auto_export_failed_title)
+        val text = context.getString(
+            R.string.auto_export_failed_text,
+            reason ?: context.getString(R.string.auto_export_failed_unknown),
+        )
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = AutoExportScheduler.NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.AUTO_EXPORT,
+                title = title,
+                text = text,
+                actionSheet = ANALYTICS_SHEET,
+            ),
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return
         notificationManager.notify(AutoExportScheduler.NOTIFICATION_ID, notification)

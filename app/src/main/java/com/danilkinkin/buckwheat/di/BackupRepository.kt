@@ -121,11 +121,14 @@ class BackupRepository @Inject constructor(
             merchantRules = merchantRuleDao.getAllNow(),
             categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
         )
-        return BackupSanitizer.sanitize(backup, mode).toJsonString(
+        val json = BackupSanitizer.sanitize(backup, mode).toJsonString(
             schemaVersion = DB_VERSION,
             mode = mode,
             appVersion = BuildConfig.VERSION_NAME,
         )
+        // Nudge source for the smart "back up your data" reminder: any export counts.
+        context.settingsDataStore.edit { it[lastBackupAtStoreKey] = System.currentTimeMillis() }
+        return json
     }
 
     // Parses + validates only; nothing is written. The UI shows the summary and asks

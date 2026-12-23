@@ -71,6 +71,24 @@ object LocalAiNotifier {
         )
     }
 
+    // The engine can fail to load (missing native library, out of memory, corrupt file)
+    // after a download looked fine. Tapping opens the local AI settings to retry or pick
+    // another model, instead of leaving the chat banner as the only clue.
+    fun notifyModelLoadFailed(context: Context, modelName: String, reason: String) {
+        post(
+            context = context,
+            notificationId = NOTIFICATION_ID_MODEL,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.MODEL_DOWNLOAD,
+                title = context.getString(R.string.local_ai_model_load_failed_title),
+                text = reason,
+                details = listOf(context.getString(R.string.notification_detail_model) to modelName),
+                actionSheet = LOCAL_AI_SETTINGS_SHEET,
+            ),
+            preview = reason,
+        )
+    }
+
     // Android 13+ silently drops notifications without the runtime permission; the
     // background workers have no UI to ask for it, so they just skip quietly.
     fun canPost(context: Context): Boolean =

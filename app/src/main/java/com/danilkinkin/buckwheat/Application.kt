@@ -11,6 +11,8 @@ import com.danilkinkin.buckwheat.notifications.BudgetAlertNotifier
 import com.danilkinkin.buckwheat.notifications.CategoryCapNotifier
 import com.danilkinkin.buckwheat.notifications.GoalProgressNotifier
 import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
+import com.danilkinkin.buckwheat.notifications.ProactiveAlerts
+import com.danilkinkin.buckwheat.notifications.ProactiveAlertsWorker
 import com.danilkinkin.buckwheat.notifications.OnTrackAlertReceiver
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
 import com.danilkinkin.buckwheat.notifications.RecurringPaymentAlertReceiver
@@ -96,6 +98,10 @@ class Application : Application(), Configuration.Provider {
         }
 
         WidgetRefreshScheduler.schedule(this)
+        // One daily smart-reminder check (period start, due tomorrow, capture backlog,
+        // savings milestones, streaks, model missing / low storage). Each alert has its
+        // own once-per-day/period gate inside the worker, so this is cheap and quiet.
+        ProactiveAlertsWorker.enqueue(this)
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -242,6 +248,13 @@ class Application : Application(), Configuration.Provider {
                 description = getString(R.string.local_ai_channel_description)
             }
             notificationManager.createNotificationChannel(localAiChannel)
+
+            val proactiveChannel = NotificationChannel(
+                ProactiveAlerts.CHANNEL_ID,
+                getString(R.string.proactive_alerts_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            notificationManager.createNotificationChannel(proactiveChannel)
 
             val bubbleChannel = NotificationChannel(
                 "bubble_overlay",

@@ -63,6 +63,7 @@ import com.danilkinkin.buckwheat.rules.RuleEvaluation
 import com.danilkinkin.buckwheat.rules.RuleJson
 import com.danilkinkin.buckwheat.rules.RuleTx
 import com.danilkinkin.buckwheat.errorForReport
+import com.danilkinkin.buckwheat.notifications.LargeSpendNotifier
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.countDays
@@ -825,7 +826,10 @@ class SpendsRepository @Inject constructor(
         val transaction = evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
         addSpentInternal(transaction)
         newTransaction.uid = transaction.uid
-        if (transaction.uid != 0) recordRuleApplications(evaluation, transaction.uid)
+        if (transaction.uid != 0) {
+            recordRuleApplications(evaluation, transaction.uid)
+            notifyLargeSpend(transaction)
+        }
         // Only a category the user actually picked (and that no rule rewrote) teaches the
         // merchant. The row is already saved, so this is a pure follow-up.
         if (learnMerchant &&
@@ -837,6 +841,27 @@ class SpendsRepository @Inject constructor(
             setSpentCategory(transaction, transaction.category)
         }
         return RuleApplyResult(appliedRuleNames = evaluation.applications.map { it.ruleName })
+    }
+
+    // A single spend that eats a quarter of the period budget deserves a heads-up even
+    // when the period total still looks fine. Once per day, so an import cannot spam.
+    private suspend fun notifyLargeSpend(transaction: Transaction) {
+        if (transaction.type != TransactionType.SPENT) return
+        val prefs = context.budgetDataStore.data.first()
+        val budget = prefs[budgetStoreKey]?.toBigDecimalOrNull() ?: return
+        if (budget <= BigDecimal.ZERO) return
+        val percent = transaction.value
+            .multiply(BigDecimal(100))
+            .divide(budget, 0, RoundingMode.HALF_UP)
+            .toInt()
+        if (percent < LargeSpendNotifier.MIN_BUDGET_PERCENT) return
+        LargeSpendNotifier.notifyIfLargeSpend(
+            context = context,
+            amount = transaction.value,
+            currency = ExtendCurrency.getInstance(prefs[currencyStoreKey]),
+            comment = transaction.comment,
+            percentOfBudget = percent,
+        )
     }
 
     // A category that reaches the write path without provenance came from the editor or a

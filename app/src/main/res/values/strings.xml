@@ -1364,4 +1364,34 @@
   <string name="local_ai_model_ready_title">AI model ready</string>
   <string name="local_ai_model_ready_text">%1$s is downloaded and ready to use</string>
   <string name="local_ai_model_failed_title">AI model download failed</string>
+  <string name="local_ai_model_load_failed_title">AI model couldn\'t load</string>
+
+  <!-- Proactive alerts -->
+  <string name="large_spend_notify_title">Large spend</string>
+  <string name="large_spend_notify_text">You spent %1$s - about %2$d%% of this period\'s budget</string>
+  <string name="auto_export_failed_title">Period export failed</string>
+  <string name="auto_export_failed_text">Couldn\'t save the export: %1$s</string>
+  <string name="auto_export_failed_unknown">unknown error</string>
+
+  <!-- Proactive smart reminders -->
+  <string name="proactive_alerts_channel_name">Smart reminders</string>
+  <string name="proactive_period_started_title">New budget period</string>
+  <string name="proactive_period_started_text">Budget %1$s until %2$s.</string>
+  <string name="proactive_detail_until">Until</string>
+  <string name="proactive_detail_needed">Needed</string>
+  <string name="proactive_detail_available">Available</string>
+  <string name="proactive_recurring_tomorrow_title">Payments due tomorrow</string>
+  <string name="proactive_recurring_tomorrow_text">Recurring payments due tomorrow: %1$d</string>
+  <string name="proactive_backup_title">Back up your data</string>
+  <string name="proactive_backup_text">Last backup was %1$d days ago.</string>
+  <string name="proactive_pending_captures_title">Captures waiting</string>
+  <string name="proactive_pending_captures_text">Waiting for review: %1$d captured payments</string>
+  <string name="proactive_savings_title">Savings milestone</string>
+  <string name="proactive_savings_text">%1$s reached %2$d%% of its goal.</string>
+  <string name="proactive_streak_title">No-spend streak</string>
+  <string name="proactive_streak_text">%1$d days without spending. Keep it up!</string>
+  <string name="proactive_model_missing_title">Local AI model missing</string>
+  <string name="proactive_model_missing_text">%1$s is selected but its file is missing. Open Local AI settings.</string>
+  <string name="proactive_low_storage_title">Low storage for local AI</string>
+  <string name="proactive_low_storage_text">Downloading a model needs about %1$s free, but only %2$s is available.</string>
 </resources>
