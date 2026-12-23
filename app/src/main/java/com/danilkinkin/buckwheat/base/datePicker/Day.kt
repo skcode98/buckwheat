@@ -37,7 +37,7 @@ internal fun DayOfWeekHeading(day: String, modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
             text = day,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5F),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

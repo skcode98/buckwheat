@@ -458,7 +458,7 @@ class BubbleOverlayService : LifecycleService() {
     private fun ongoingNotification(): Notification {
         val pendingIntent = PendingIntent.getActivity(
             this,
-            0,
+            ONGOING_REQUEST_CODE,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -638,6 +638,9 @@ class BubbleOverlayService : LifecycleService() {
         const val ACTION_SHOW = "com.danilkinkin.buckwheat.overlay.SHOW"
         const val ACTION_HIDE = "com.danilkinkin.buckwheat.overlay.HIDE"
         private const val NOTIFICATION_ID = 410
+        // Distinct PendingIntent request codes: the voice-widget permission intent used to
+        // share code 0 with this one, so FLAG_UPDATE_CURRENT let one overwrite the other.
+        private const val ONGOING_REQUEST_CODE = 4001
         // SpeechRecognizer can stop delivering callbacks; never hold the mic forever.
         private const val RECOGNITION_TIMEOUT_MS = 20_000L
         private const val FLING_THRESHOLD_DP_PER_SEC = 500f

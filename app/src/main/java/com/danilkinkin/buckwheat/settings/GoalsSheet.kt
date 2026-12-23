@@ -80,6 +80,7 @@ import com.danilkinkin.buckwheat.history.SwipeActionsConfig
 import com.danilkinkin.buckwheat.ui.colorSuccess
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
+import com.danilkinkin.buckwheat.util.DAY
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -189,7 +190,7 @@ fun GoalsSheet(
                             Text(
                                 text = stringResource(R.string.goals_empty),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -712,11 +713,11 @@ private fun GoalCard(
                 goal.deadline?.let { deadline ->
                     val now = System.currentTimeMillis()
                     val deadlineTime = deadline.time
-                    val daysRemaining = ((deadlineTime - now) / (1000 * 60 * 60 * 24)).toInt()
+                    val daysRemaining = ((deadlineTime - now) / DAY).toInt()
                     val deadlineColor = if (daysRemaining < 0) {
                         MaterialTheme.colorScheme.error
                     } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     val deadlineLabel = if (daysRemaining < 0) {
                         stringResource(R.string.goal_overdue, -daysRemaining)
@@ -887,7 +888,7 @@ private fun CreateGoalCard(
                     color = if (hasDeadline) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -959,7 +960,7 @@ private fun AddCardButton(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

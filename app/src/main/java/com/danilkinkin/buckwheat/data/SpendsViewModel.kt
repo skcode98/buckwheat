@@ -445,14 +445,23 @@ class SpendsViewModel @Inject constructor(
         }
     }
 
-    fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false) {
+    fun removeSpent(
+        transactionForRemove: Transaction,
+        silent: Boolean = false,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
         viewModelScope.launch {
-            val removed = spendsRepository.removeSpent(transactionForRemove, silent) ?: return@launch
+            val removed = spendsRepository.removeSpent(transactionForRemove, silent)
+            if (removed == null) {
+                onResult?.invoke(false)
+                return@launch
+            }
 
             if (!silent) {
                 pushUndo(UndoRemoval.Single(removed))
                 lastRemovedTransaction.value = removed
             }
+            onResult?.invoke(true)
         }
     }
 

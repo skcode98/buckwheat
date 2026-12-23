@@ -422,7 +422,9 @@ class BackupRepository @Inject constructor(
 
     @Suppress("UNCHECKED_CAST")
     private suspend fun rollbackPrefs(oldBudgetPrefs: Preferences, oldSettingsPrefs: Preferences) {
-        runCatching {
+        // Best effort, but never silent: a failed rollback leaves the restored
+        // preferences over the old database, which must at least be traceable.
+        try {
             context.budgetDataStore.edit { prefs ->
                 prefs.clear()
                 oldBudgetPrefs.asMap().forEach { (key, value) ->
@@ -435,6 +437,8 @@ class BackupRepository @Inject constructor(
                     prefs[key as Preferences.Key<Any?>] = value
                 }
             }
+        } catch (e: Exception) {
+            Log.e("BackupRepository", "rollbackPrefs failed: preferences may not match the database", e)
         }
     }
 }

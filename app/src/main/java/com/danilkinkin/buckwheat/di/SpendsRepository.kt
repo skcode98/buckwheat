@@ -115,6 +115,16 @@ private const val CATEGORY_BACKFILL_CHUNK = 500
 
 // Exact-undo snapshot of the budget counters. Raw DataStore strings on purpose: undo
 // writes them back verbatim (no BigDecimal re-scaling, no date re-derivation).
+// Corrupt or wrong-typed budget counters: keep the app usable (ZERO), but leave a
+// trace instead of silently showing "no budget".
+private fun String?.toCounterOrZero(counterName: String): BigDecimal {
+    val raw = this ?: return BigDecimal.ZERO
+    return raw.toBigDecimalOrNull() ?: run {
+        Log.e("SpendsRepository", "Corrupt $counterName counter: '$raw'")
+        BigDecimal.ZERO
+    }
+}
+
 data class BudgetCounterSnapshot(
     val spent: String? = null,
     val spentFromDailyBudget: String? = null,
@@ -345,19 +355,20 @@ class SpendsRepository @Inject constructor(
             .toList()
 
     fun getBudget() = context.budgetDataStore.data.map {
-        (it[budgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        it[budgetStoreKey].toCounterOrZero("budget").setScale(2, RoundingMode.HALF_EVEN)
     }
 
     fun getSpent() = context.budgetDataStore.data.map {
-        (it[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        it[spentStoreKey].toCounterOrZero("spent").setScale(2, RoundingMode.HALF_EVEN)
     }
 
     fun getDailyBudget() = context.budgetDataStore.data.map {
-        (it[dailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        it[dailyBudgetStoreKey].toCounterOrZero("dailyBudget").setScale(2, RoundingMode.HALF_EVEN)
     }
 
     fun getSpentFromDailyBudget() = context.budgetDataStore.data.map {
-        (it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN)
+        it[spentFromDailyBudgetStoreKey].toCounterOrZero("spentFromDailyBudget")
+            .setScale(2, RoundingMode.HALF_EVEN)
     }
 
     // True period spend total: the rolled-over counter plus today's spends (which live in

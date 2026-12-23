@@ -128,6 +128,9 @@ fun KeyboardButton(
                     color = contentColor,
                     style = MaterialTheme.typography.displaySmall,
                     fontSize = fontSize,
+                    // displaySmall's line height is meant for its own font size; keeping it
+                    // while the glyph is fitted smaller clips the key at high font scale.
+                    lineHeight = fontSize,
                     maxLines = 1,
                 )
             }

@@ -254,7 +254,7 @@ fun RecurringPaymentsSheet(
                                             },
                                         ).joinToString(" · "),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
                                         text = listOfNotNull(
@@ -269,7 +269,7 @@ fun RecurringPaymentsSheet(
                                         color = if (suggestion.isOverdue) {
                                             MaterialTheme.colorScheme.error
                                         } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
                                 }
@@ -311,7 +311,7 @@ fun RecurringPaymentsSheet(
                             Text(
                                 text = stringResource(R.string.recurring_empty),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                         }
@@ -384,7 +384,7 @@ fun RecurringPaymentsSheet(
                                     Text(
                                         text = stringResource(R.string.recurring_add_new),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -564,7 +564,7 @@ private fun RecurringPaymentCard(
                         },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -573,7 +573,7 @@ private fun RecurringPaymentCard(
                     color = if (overdue) {
                         MaterialTheme.colorScheme.error
                     } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
                 if (template.state == RecurringTemplateState.HIDDEN) {

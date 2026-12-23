@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -24,8 +25,10 @@ import com.danilkinkin.buckwheat.widget.category.categoryWidgetRows
 import com.danilkinkin.buckwheat.widget.category.effectiveCategoryWidgetDesign
 import com.danilkinkin.buckwheat.widget.category.serializeCategoryWidgetPills
 import com.danilkinkin.buckwheat.widget.voice.effectiveVoiceWidgetDesign
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -88,6 +91,7 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
 
     private val job = SupervisorJob()
     val coroutineScope = CoroutineScope(Dispatchers.IO + job)
+    private var refreshJob: Job? = null
 
     @Inject
     lateinit var databaseRepository: SpendsRepository
@@ -114,7 +118,11 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
     }
 
     private fun observeData(context: Context) {
-        coroutineScope.launch {
+        // One refresh at a time: overlapping UPDATE broadcasts would interleave Glance
+        // writes, and a failing repository read must not crash the process.
+        refreshJob?.cancel()
+        refreshJob = coroutineScope.launch {
+            try {
 
             val glanceIds = GlanceAppWidgetManager(context).getGlanceIds(glanceAppWidget.javaClass)
 
@@ -270,6 +278,11 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
                 }
             }
 
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("CommonWidgetReceiver", "Widget refresh failed", e)
+            }
         }
     }
 }

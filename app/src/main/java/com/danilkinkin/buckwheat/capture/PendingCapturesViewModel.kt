@@ -9,6 +9,7 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.CaptureRejection
 import com.danilkinkin.buckwheat.data.entities.CaptureStatus
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
+import android.util.Log
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SettingsRepository
@@ -93,6 +94,7 @@ class PendingCapturesViewModel @Inject constructor(
         if (amount <= BigDecimal.ZERO) return
         if (!confirmingIds.add(capture.id)) return
         viewModelScope.launch {
+          var inserted: Transaction? = null
           try {
             val transaction = Transaction(
                 type = capture.type,
@@ -111,6 +113,7 @@ class PendingCapturesViewModel @Inject constructor(
                         // surface it under "Needs review" instead of silently dropping it.
                         pendingCaptureDao.updateStatus(capture.id, CaptureStatus.NEEDS_REVIEW)
                     } else if (transaction.uid != 0) {
+                        inserted = transaction
                         pendingCaptureDao.markConfirmed(capture.id, transaction.uid, Date())
                         // An explicitly picked category is a user correction: lock the
                         // row, remember the merchant and backfill its unlocked rows.
@@ -122,9 +125,17 @@ class PendingCapturesViewModel @Inject constructor(
 
                 else -> {
                     val uid = transactionDao.insertConfirmed(transaction).toInt()
+                    transaction.uid = uid
+                    inserted = transaction
                     pendingCaptureDao.markConfirmed(capture.id, uid, Date())
                 }
             }
+          } catch (e: Exception) {
+            // The spend may have landed before the capture bookkeeping failed: undo it
+            // (budget counters included) so a retry cannot import it twice.
+            inserted?.let { runCatching { spendsRepository.removeSpent(it) } }
+            runCatching { pendingCaptureDao.updateStatus(capture.id, CaptureStatus.NEEDS_REVIEW) }
+            Log.e("PendingCapturesViewModel", "Confirm failed for capture ${capture.id}", e)
           } finally {
             confirmingIds.remove(capture.id)
           }

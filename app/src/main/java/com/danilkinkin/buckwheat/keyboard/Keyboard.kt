@@ -929,11 +929,11 @@ fun Keyboard(
                             contentDescription = stringResource(R.string.history_actions_delete),
                             onClick = {
                                 editorViewModel.editedTransaction?.let {
-                                    spendsViewModel.removeSpent(
-                                        it
-                                    )
+                                    spendsViewModel.removeSpent(it) { removed ->
+                                        // Keep the editor open when the delete failed.
+                                        if (removed) editorViewModel.resetEditingSpent()
+                                    }
                                 }
-                                editorViewModel.resetEditingSpent()
                                 keyFeedback(HapticFeedbackType.LongPress)
                             }
                         )

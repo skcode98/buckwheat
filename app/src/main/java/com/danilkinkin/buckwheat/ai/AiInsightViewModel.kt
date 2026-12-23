@@ -21,6 +21,7 @@ import com.danilkinkin.buckwheat.util.mergeNamedAmounts
 import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,7 +86,7 @@ class AiInsightViewModel @Inject constructor(
         val periodId = _selectedPeriodId.value
         generateJob = viewModelScope.launch {
             _state.value = AiInsightUiState.Loading
-            val data = runCatching { buildOverviewData(periodId) }.getOrNull()
+            val data = runCatchingCancellable { buildOverviewData(periodId) }.getOrNull()
             // The selected period changed while loading: drop the stale result.
             if (_selectedPeriodId.value != periodId) return@launch
             if (data == null) {
@@ -104,7 +105,7 @@ class AiInsightViewModel @Inject constructor(
                 aiLoading = true,
             )
             _state.value = offlineReport
-            val ai = runCatching { generateAiInsight(context, data.summary) }.getOrNull()
+            val ai = runCatchingCancellable { generateAiInsight(context, data.summary) }.getOrNull()
             // Same guard after the AI call: cancellation is swallowed by runCatching.
             if (_selectedPeriodId.value != periodId) return@launch
             _state.value = when (ai) {
@@ -316,3 +317,14 @@ class AiInsightViewModel @Inject constructor(
         }
     }
 }
+
+// runCatching also catches CancellationException, which would keep superseded work
+// running after a period switch; cancellation must always propagate.
+private suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }

@@ -75,6 +75,13 @@ fun BillBreakdownSheet(
             .padding(top = scrollState.topPadding),
     ) {
         when (state.stage) {
+            BillStage.LOADING -> Column(
+                Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator()
+            }
+
             BillStage.IDLE -> BillIdleContent(
                 state = state,
                 onScan = {

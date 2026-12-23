@@ -63,12 +63,14 @@ import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.CategoryPalette
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorMax
 import com.danilkinkin.buckwheat.ui.colorMin
 import com.danilkinkin.buckwheat.ui.colorNotGood
+import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.ui.overrideName
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.combineColors
@@ -86,14 +88,6 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import java.util.Date
 
-private val categoryProgressColors = listOf(
-    Color(0xFFFF8A80),
-    Color(0xFFFFB74D),
-    Color(0xFF00A896),
-    Color(0xFFFDD835),
-    Color(0xFFAED581),
-)
-
 @Composable
 fun PeriodSummaryCard(
     summary: PeriodSummary,
@@ -105,6 +99,7 @@ fun PeriodSummaryCard(
 ) {
     val context = LocalContext.current
     val overrides = LocalCategoryOverrides.current
+    val darkTheme = isNightMode()
 
     val totalDays = countDays(summary.endDate, summary.startDate).coerceAtLeast(0)
     val avgDaily = if (totalDays > 0) {
@@ -196,7 +191,7 @@ fun PeriodSummaryCard(
                         emoji = emoji,
                         amount = numberFormat(context, category.total, currency = currency),
                         fraction = fraction,
-                        color = categoryProgressColors[index % categoryProgressColors.size],
+                        color = CategoryPalette.color(index, darkTheme),
                     )
                 }
             }

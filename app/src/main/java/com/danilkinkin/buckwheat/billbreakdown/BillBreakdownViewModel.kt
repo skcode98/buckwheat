@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.billbreakdown.data.BillImageStore
@@ -31,7 +32,7 @@ import java.math.BigDecimal
 import java.util.Date
 import javax.inject.Inject
 
-enum class BillStage { IDLE, PROCESSING, REVIEW, PENDING_SAVE, SAVED, ERROR }
+enum class BillStage { IDLE, LOADING, PROCESSING, REVIEW, PENDING_SAVE, SAVED, ERROR }
 
 // What the Save button should do for the current sheet state. Kept pure so the
 // silent-dead-button cases (no parent, no draft) are covered by unit tests.
@@ -88,23 +89,33 @@ class BillBreakdownViewModel @Inject constructor(
     private var scanJob: Job? = null
 
     fun load(transactionUid: Int) {
+        // The lookups below are async: show LOADING so an existing bill is not
+        // rendered as the IDLE scan/upload screen first, and surface failures
+        // instead of leaving that wrong screen up.
+        _state.value = _state.value.copy(stage = BillStage.LOADING)
         viewModelScope.launch {
-            val parent = billRepository.parent(transactionUid)
-            val existing = billRepository.billFor(transactionUid).firstOrNull()
-            val draft = existing?.toDraft()
-            _state.value = BillUiState(
-                parent = parent,
-                existingBill = existing,
-                stage = if (existing != null) BillStage.REVIEW else BillStage.IDLE,
-                draft = draft,
-                reconciliation = draft?.let { reconciliationFor(it, parent?.value) },
-                knownCategories = categoryNames(),
-            )
+            _state.value = try {
+                val parent = billRepository.parent(transactionUid)
+                val existing = billRepository.billFor(transactionUid).firstOrNull()
+                val draft = existing?.toDraft()
+                BillUiState(
+                    parent = parent,
+                    existingBill = existing,
+                    stage = if (existing != null) BillStage.REVIEW else BillStage.IDLE,
+                    draft = draft,
+                    reconciliation = draft?.let { reconciliationFor(it, parent?.value) },
+                    knownCategories = categoryNames(),
+                )
+            } catch (e: Exception) {
+                Log.e("BillBreakdown", "load($transactionUid) failed", e)
+                _state.value.copy(stage = BillStage.ERROR, error = "Could not load the bill")
+            }
         }
     }
 
     fun loadPending() {
         val pending = pendingBillDraftStore.peek() ?: return
+        _state.value = _state.value.copy(stage = BillStage.LOADING)
         viewModelScope.launch {
             _state.value = BillUiState(
                 stage = BillStage.REVIEW,

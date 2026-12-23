@@ -36,6 +36,7 @@ import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.toLocalDate
 import com.danilkinkin.buckwheat.wallet.budgetScopeLabel
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -50,6 +51,7 @@ fun PastPeriodsSheet(
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val periods by archivesViewModel.periods.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var periodToDelete by remember { mutableStateOf<BudgetPeriod?>(null) }
 
@@ -74,9 +76,13 @@ fun PastPeriodsSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        archivesViewModel.deletePeriod(period.id)
+                        val deleteJob = archivesViewModel.deletePeriod(period.id)
                         periodToDelete = null
-                        appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
+                        // Only claim success once the delete actually finished.
+                        scope.launch {
+                            deleteJob.join()
+                            appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.history_actions_delete))

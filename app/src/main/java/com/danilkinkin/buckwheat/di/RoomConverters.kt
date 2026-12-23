@@ -16,7 +16,12 @@ class RoomConverters {
     fun bigDecimalToString(input: BigDecimal): String = input.toPlainString()
 
     @TypeConverter
-    fun stringToBigDecimal(input: String): BigDecimal = input.toBigDecimalOrNull() ?: BigDecimal.ZERO
+    fun stringToBigDecimal(input: String): BigDecimal = input.toBigDecimalOrNull() ?: run {
+        // Keep reading (one corrupt row must not kill the whole query) but leave a trace:
+        // a silent ZERO made corruption look like a real 0 amount.
+        android.util.Log.e("RoomConverters", "Corrupt money value in database: '$input'")
+        BigDecimal.ZERO
+    }
 
     // Category provenance (F13). The stored name is the enum name; an unknown value from
     // a newer schema reads as null ("unknown") instead of failing the whole row.

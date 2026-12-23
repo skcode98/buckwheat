@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.AgentEvent
 import com.danilkinkin.buckwheat.agent.AgentOrchestrator
 import com.danilkinkin.buckwheat.agent.UnavailableReason
@@ -545,9 +546,28 @@ class ChatViewModel @Inject constructor(
                     streamingState.value = StreamingUiState(id, event.full)
                 }
                 is AgentEvent.Unavailable -> {
-                    // No assistant bubble: surface only as transient notice.
                     unavailableState.value = event.reason
-                    if (event.reason.isRetryable) retryReasonState.value = event.reason
+                    if (event.reason.isRetryable) {
+                        retryReasonState.value = event.reason
+                    } else {
+                        // The notice above is consumed immediately, so a non-retryable
+                        // reason (AI off, model missing) would leave the user message
+                        // without any answer. Leave a permanent explanation instead.
+                        messageDao.insert(
+                            AgentMessage(
+                                conversationId = id,
+                                role = AgentMessageRole.ASSISTANT,
+                                content = appContext.getString(
+                                    if (event.reason == UnavailableReason.AI_OFF) {
+                                        R.string.chat_unavailable_ai_off
+                                    } else {
+                                        R.string.chat_unavailable_model_missing
+                                    }
+                                ),
+                                status = AgentMessageStatus.FAILED,
+                            )
+                        )
+                    }
                 }
                 is AgentEvent.Final -> {
                     val assistantId = messageDao.insert(

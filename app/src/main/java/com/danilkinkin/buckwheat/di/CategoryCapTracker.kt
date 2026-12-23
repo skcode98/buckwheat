@@ -4,6 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -102,16 +106,24 @@ class CategoryCapTracker @Inject constructor(
         val prefs = context.budgetDataStore.data.first()
         val start = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return emptyMap()
         val finish = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return emptyMap()
+        val scope = parseAccountIds(prefs[budgetAccountIdsStoreKey])
 
         return transactionDao.getAllNow(TransactionType.SPENT, start.time, finish.time)
+            .filter { isAccountInBudgetScope(it.accountId, scope) }
             .groupBy { categoryNameOf(categoryKey(it)) }
             .mapValues { (_, txs) -> txs.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value } }
     }
 
-    private suspend fun periodCategoryTotal(start: Date, finish: Date, key: CategoryKey): BigDecimal =
-        transactionDao.getAllNow(TransactionType.SPENT, start.time, finish.time)
-            .filter { categoryKey(it) == key }
+    // Cap progress must only count accounts the budget covers - same rule as the
+    // budget counters - or spends from other accounts inflate the category battery.
+    private suspend fun periodCategoryTotal(start: Date, finish: Date, key: CategoryKey): BigDecimal {
+        val scope = parseAccountIds(
+            context.budgetDataStore.data.first()[budgetAccountIdsStoreKey]
+        )
+        return transactionDao.getAllNow(TransactionType.SPENT, start.time, finish.time)
+            .filter { isAccountInBudgetScope(it.accountId, scope) && categoryKey(it) == key }
             .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+    }
 
     private fun categoryNameOf(key: CategoryKey): String = when (key) {
         is CategoryKey.BuiltIn -> key.category.name

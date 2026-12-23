@@ -12,10 +12,12 @@ import com.danilkinkin.buckwheat.util.generatePinHash
 import com.danilkinkin.buckwheat.util.isLegacyPinHash
 import com.danilkinkin.buckwheat.util.verifyPinHash
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -183,14 +185,18 @@ class AppLockViewModel @Inject constructor(
             }
 
             val hash = storedPinHash
-            if (hash != null && verifyPinHash(pinInput, hash)) {
+            val pin = pinInput
+            // PBKDF2 (120k iterations) must not run on the main thread.
+            val matches = hash != null && withContext(Dispatchers.Default) { verifyPinHash(pin, hash) }
+            if (matches) {
                 repository.setFailedAttempts(0)
                 repository.setLockoutUntil(0L)
                 lockoutUntilMillis = 0L
                 lockoutSecondsLeft = 0
                 if (isLegacyPinHash(hash)) {
-                    storedPinHash = generatePinHash(pinInput)
-                    repository.setPinHash(storedPinHash)
+                    val upgradedHash = withContext(Dispatchers.Default) { generatePinHash(pin) }
+                    storedPinHash = upgradedHash
+                    repository.setPinHash(upgradedHash)
                 }
                 isLocked = false
                 pinInput = ""

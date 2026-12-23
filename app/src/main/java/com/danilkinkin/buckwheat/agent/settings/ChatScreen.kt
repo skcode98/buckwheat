@@ -115,6 +115,7 @@ import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
+import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import kotlinx.coroutines.launch
@@ -1193,6 +1194,24 @@ internal fun MessageBubble(
                             }
                         }
                     }
+                }
+                // Failed/stopped replies used to render exactly like a completed
+                // answer; say so instead of presenting a truncated reply as final.
+                if (!isUser &&
+                    (message.status == AgentMessageStatus.FAILED ||
+                        message.status == AgentMessageStatus.CANCELLED)
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (message.status == AgentMessageStatus.FAILED) {
+                                R.string.chat_reply_failed
+                            } else {
+                                R.string.chat_reply_stopped
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
                 val clipboard = LocalClipboardManager.current
                 IconButton(
