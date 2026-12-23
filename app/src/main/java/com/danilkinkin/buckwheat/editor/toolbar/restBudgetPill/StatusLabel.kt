@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +50,7 @@ fun StatusLabel(
 
     Box(contentAlignment = Alignment.CenterStart) {
         Row(
-            modifier = Modifier.height(44.dp),
+            modifier = Modifier.heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val textStartOffset by animateDpAsState(

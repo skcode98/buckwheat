@@ -17,6 +17,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.danilkinkin.buckwheat.MainActivity
+import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.notifications.NotificationRoute
@@ -100,10 +101,18 @@ class InsightsWorker(
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Local AI insights", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(
+                    CHANNEL_ID,
+                    context.getString(R.string.insights_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                )
             )
         }
-        val body = if (count > 1) "${first.body} (+${count - 1} more in the app)" else first.body
+        val body = if (count > 1) {
+            context.getString(R.string.insights_more_in_app, first.body, count - 1)
+        } else {
+            first.body
+        }
         val pendingIntent = NotificationRoute.pendingIntent(
             context = context,
             requestCode = NOTIFICATION_ID,

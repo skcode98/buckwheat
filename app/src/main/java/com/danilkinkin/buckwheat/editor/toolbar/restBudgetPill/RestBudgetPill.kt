@@ -145,7 +145,9 @@ fun RowScope.RestBudgetPill(
             Card(
                 modifier = Modifier
                     .weight(1F)
-                    .height(50.dp),
+                    // Min height, not fixed: the amount uses a 36sp line height and
+                    // clipped at fontScale >= 1.4.
+                    .heightIn(min = 50.dp),
                 shape = CircleShape,
                 colors = CardDefaults.cardColors(
                     containerColor = harmonizedColor.container,

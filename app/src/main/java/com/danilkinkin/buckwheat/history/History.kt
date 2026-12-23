@@ -154,6 +154,9 @@ fun History(
 
     // Rows are grouped/sorted off the main thread (large histories janked in
     // composition before); amount filters also search archived periods.
+    // The producer starts with emptyList(); a loading flag keeps the empty state
+    // from flashing while the first computation runs.
+    var historyLoading by remember { mutableStateOf(true) }
     val historyRows by produceState(
         initialValue = emptyList(),
         sourceSpends,
@@ -167,6 +170,7 @@ fun History(
         dateTo,
         tagWords,
     ) {
+        historyLoading = true
         value = withContext(Dispatchers.IO) {
             loadHistoryRowsSync(
                 periodSpends = sourceSpends,
@@ -181,6 +185,7 @@ fun History(
                     dateFrom != null || dateTo != null || tagWords.isNotBlank(),
             )
         }
+        historyLoading = false
     }
 
     LaunchedEffect(historyRows) {
@@ -289,6 +294,7 @@ fun History(
                 }
             }
             LazyColumn(
+                modifier = Modifier.weight(1f),
                 reverseLayout = true,
                 state = scrollState
             ) {
@@ -461,7 +467,7 @@ fun History(
                 }
             }
 
-            if (historyRows.isEmpty()) {
+            if (!historyLoading && historyRows.isEmpty()) {
                 NoSpends(Modifier.weight(1f))
             }
         }
