@@ -47,6 +47,9 @@ interface PendingCaptureDao {
 
     // --- lifecycle lookups (F2/F3) ---
 
+    @Query("DELETE FROM pending_captures")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM pending_captures WHERE id = :id")
     suspend fun getById(id: Int): PendingCapture?
 

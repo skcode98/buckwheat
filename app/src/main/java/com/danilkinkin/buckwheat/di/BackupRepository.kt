@@ -211,6 +211,10 @@ class BackupRepository @Inject constructor(
                     savedCategoryDao.deleteAll()
                     recurringDao.deleteAll()
                     savingsGoalDao.deleteAll()
+                    // Device-local tables the backup does not carry: after a REPLACE they
+                    // would point at accounts/transactions that no longer exist.
+                    database.balanceSnapshotDao().deleteAll()
+                    database.pendingCaptureDao().deleteAll()
                     accountDao.deleteAll()
                     budgetPeriodDao.deleteAll()
                     // Audit rows are device-local history (not backed up); wiping the
