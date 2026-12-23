@@ -76,11 +76,11 @@ internal fun dispatchAnimatedItems(
 
 @Suppress("UpdateTransitionLabel", "TransitionPropertiesLabel")
 @SuppressLint("ComposableNaming", "UnusedTransitionTargetStateParameter")
-inline fun LazyListScope.animatedItemsIndexed(
+fun LazyListScope.animatedItemsIndexed(
     state: List<AnimatedItem<RowEntity>>,
     enterTransition: EnterTransition = expandVertically(),
     exitTransition: ExitTransition = shrinkVertically(),
-    crossinline itemContent: @Composable LazyItemScope.(index: Int, item: RowEntity) -> Unit
+    itemContent: @Composable LazyItemScope.(index: Int, item: RowEntity) -> Unit
 ) {
     items(
         state.size,

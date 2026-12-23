@@ -674,8 +674,6 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    suspend fun setHfToken(token: String) {
-
     suspend fun activateTutorial(name: TUTORS) {
         context.settingsDataStore.edit {
             if (it[name.key] == TUTORIAL_STAGE.PASSED.name) return@edit
