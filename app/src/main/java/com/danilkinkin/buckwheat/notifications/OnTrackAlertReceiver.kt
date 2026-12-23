@@ -1,13 +1,12 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import android.util.Log
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.di.currencyStoreKey
@@ -73,25 +72,29 @@ class OnTrackAlertReceiver : BroadcastReceiver() {
         val currency = prefs[currencyStoreKey]?.let { ExtendCurrency.getInstance(it) }
             ?: ExtendCurrency.none()
 
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            OnTrackAlertScheduler.NOTIFICATION_ID,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
         val projected = numberFormat(context, message.projected, currency)
         val budget = numberFormat(context, message.dailyBudget, currency)
+        val title = context.getString(R.string.on_track_alert_notification_title)
+        val text = context.getString(R.string.on_track_alert_notification_text, projected, budget)
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = OnTrackAlertScheduler.NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.ON_TRACK,
+                title = title,
+                text = text,
+                details = listOf(
+                    context.getString(R.string.notification_detail_projected) to projected,
+                    context.getString(R.string.notification_detail_daily_budget) to budget,
+                ),
+                actionSheet = ANALYTICS_SHEET,
+            ),
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle(context.getString(R.string.on_track_alert_notification_title))
-            .setContentText(
-                context.getString(R.string.on_track_alert_notification_text, projected, budget)
-            )
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

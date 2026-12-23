@@ -8,6 +8,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.notifications.NotificationRoute
+import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 
 object VoiceWidgetNotifications {
 
@@ -37,13 +39,25 @@ object VoiceWidgetNotifications {
     }
 
     fun post(context: Context, title: String, text: String, contentIntent: PendingIntent? = null) {
+        // Result notifications (spend added, no budget, failed) carry no intent of their
+        // own: route them to the notification detail page instead of a dead tap.
+        val intent = contentIntent ?: NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = NOTIFICATION_ID_RESULT,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.VOICE_RESULT,
+                title = title,
+                text = text,
+                actionSheet = WALLET_SHEET,
+            ),
+        )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
             .setContentText(text)
+            .setContentIntent(intent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-        if (contentIntent != null) builder.setContentIntent(contentIntent)
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_RESULT, builder.build())
     }
 

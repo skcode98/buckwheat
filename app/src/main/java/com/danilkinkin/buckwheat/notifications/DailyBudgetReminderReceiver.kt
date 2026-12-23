@@ -1,11 +1,9 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -17,6 +15,7 @@ import com.danilkinkin.buckwheat.di.reminderMinuteStoreKey
 import com.danilkinkin.buckwheat.di.spentFromDailyBudgetStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.numberFormat
+import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,20 +62,29 @@ class DailyBudgetReminderReceiver : BroadcastReceiver() {
 
         val message = buildDailyReminderMessage(dailyBudget, spentFromDailyBudget)
 
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            DailyBudgetReminderScheduler.NOTIFICATION_ID,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val title = context.getString(R.string.daily_reminder_notification_title)
+        val text = buildNotificationText(context, message, currency)
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = DailyBudgetReminderScheduler.NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.DAILY_REMINDER,
+                title = title,
+                text = text,
+                details = listOf(
+                    context.getString(R.string.notification_detail_daily_budget) to
+                        numberFormat(context, dailyBudget, currency),
+                    context.getString(R.string.notification_detail_budget_used) to
+                        numberFormat(context, spentFromDailyBudget, currency),
+                ),
+                actionSheet = WALLET_SHEET,
+            ),
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle(context.getString(R.string.daily_reminder_notification_title))
-            .setContentText(buildNotificationText(context, message, currency))
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

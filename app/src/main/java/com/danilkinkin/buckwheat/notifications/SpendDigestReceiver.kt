@@ -1,13 +1,12 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import android.util.Log
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
@@ -19,6 +18,7 @@ import com.danilkinkin.buckwheat.di.spendDigestFrequencyStoreKey
 import com.danilkinkin.buckwheat.di.spendDigestHourStoreKey
 import com.danilkinkin.buckwheat.di.spendDigestMinuteStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.numberFormat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,14 +78,23 @@ class SpendDigestReceiver : BroadcastReceiver() {
 
         val message = buildSpendDigestMessage(context, digest, frequency, currency)
 
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            SpendDigestScheduler.NOTIFICATION_ID,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = SpendDigestScheduler.NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.SPEND_DIGEST,
+                title = message.title,
+                text = message.text,
+                details = listOf(
+                    context.getString(R.string.notification_detail_budget_used) to
+                        numberFormat(context, digest.total, currency),
+                    context.getString(R.string.notification_detail_transactions) to
+                        digest.transactionCount.toString(),
+                    context.getString(R.string.notification_detail_daily_average) to
+                        numberFormat(context, digest.dailyAverage, currency),
+                ),
+                actionSheet = ANALYTICS_SHEET,
+            ),
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

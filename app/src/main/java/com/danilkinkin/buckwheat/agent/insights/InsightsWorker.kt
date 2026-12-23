@@ -3,9 +3,7 @@ package com.danilkinkin.buckwheat.agent.insights
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 import android.os.Build
@@ -21,6 +19,8 @@ import androidx.work.WorkerParameters
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.notifications.NotificationRoute
+import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
 import com.danilkinkin.buckwheat.di.DatabaseModule
 import com.danilkinkin.buckwheat.di.budgetStoreKey
 import com.danilkinkin.buckwheat.di.finishPeriodDateStoreKey
@@ -103,16 +103,17 @@ class InsightsWorker(
                 NotificationChannel(CHANNEL_ID, "Local AI insights", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
-        val openApp = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val body = if (count > 1) "${first.body} (+${count - 1} more in the app)" else first.body
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.AI_INSIGHT,
+                title = first.title,
+                text = body,
+                actionSheet = PATTERN_INSIGHTS_SHEET,
+            ),
+        )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(first.title)

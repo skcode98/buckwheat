@@ -1,11 +1,9 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.settings.GOALS_SHEET
 import com.danilkinkin.buckwheat.settings.GoalNudgeMessage
 
 // Posted right when a savings goal crosses a progress milestone during allocation, so the
@@ -15,14 +13,15 @@ object GoalProgressNotifier {
     const val NOTIFICATION_ID = 104
 
     fun notify(context: Context, message: GoalNudgeMessage) {
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.GOAL_PROGRESS,
+                title = message.title,
+                text = message.text,
+                actionSheet = GOALS_SHEET,
+            ),
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

@@ -58,6 +58,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.base.SwipeableSnackbarHost
 import com.danilkinkin.buckwheat.base.TopSheetLayout
+import com.danilkinkin.buckwheat.notifications.NotificationDetailHost
 import com.danilkinkin.buckwheat.base.TopSheetValue
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -373,6 +374,7 @@ fun MainScreen(
         }
 
         BottomSheets(activityResultRegistryOwner)
+        NotificationDetailHost(appViewModel)
 
         if (windowSizeClass == WindowWidthSizeClass.Compact) {
             SnackbarHost()

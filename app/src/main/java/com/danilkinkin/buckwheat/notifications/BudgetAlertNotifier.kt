@@ -1,15 +1,13 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.budget.BUDGET_ALERT_REACHED_ID
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
 import com.danilkinkin.buckwheat.util.numberFormat
+import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 import java.math.BigDecimal
 
 // Instant notification when overall period spending crosses 80% or 100% of the budget.
@@ -25,46 +23,49 @@ object BudgetAlertNotifier {
         budget: BigDecimal,
         currency: ExtendCurrency,
     ) {
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val title: String
+        val text: String
+        if (alertId >= BUDGET_ALERT_REACHED_ID) {
+            title = context.getString(R.string.budget_alert_reached_title)
+            text = context.getString(
+                R.string.budget_alert_reached_text,
+                numberFormat(context, progress, currency),
+                numberFormat(context, budget, currency),
+            )
+        } else {
+            title = context.getString(R.string.budget_alert_near_title)
+            text = context.getString(
+                R.string.budget_alert_near_text,
+                categoryCapPercent(progress, budget).coerceAtMost(BUDGET_ALERT_REACHED_ID),
+                numberFormat(context, budget, currency),
+            )
         }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.BUDGET_ALERT,
+                title = title,
+                text = text,
+                details = listOf(
+                    context.getString(R.string.notification_detail_budget_used) to
+                        numberFormat(context, progress, currency),
+                    context.getString(R.string.notification_detail_budget) to
+                        numberFormat(context, budget, currency),
+                ),
+                actionSheet = WALLET_SHEET,
+            ),
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-
-        val notification = if (alertId >= BUDGET_ALERT_REACHED_ID) {
-            builder
-                .setContentTitle(context.getString(R.string.budget_alert_reached_title))
-                .setContentText(
-                    context.getString(
-                        R.string.budget_alert_reached_text,
-                        numberFormat(context, progress, currency),
-                        numberFormat(context, budget, currency),
-                    )
-                )
-                .build()
-        } else {
-            builder
-                .setContentTitle(context.getString(R.string.budget_alert_near_title))
-                .setContentText(
-                    context.getString(
-                        R.string.budget_alert_near_text,
-                        categoryCapPercent(progress, budget)
-                            .coerceAtMost(BUDGET_ALERT_REACHED_ID),
-                        numberFormat(context, budget, currency),
-                    )
-                )
-                .build()
-        }
+            .build()
 
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return

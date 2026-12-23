@@ -1,6 +1,5 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,6 +7,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.datastore.preferences.core.edit
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
@@ -91,7 +91,7 @@ class AutoExportReceiver : BroadcastReceiver() {
             Date(startMillis).toLocalDate(),
             Date(finishMillis).toLocalDate(),
         )
-        val uri = MediaStoreDownloadsWriter.writeCsv(context, fileName, csv) ?: return
+        MediaStoreDownloadsWriter.writeCsv(context, fileName, csv) ?: return
 
         // PDF + XLSX companions, best-effort: the CSV above remains the primary export.
         try {
@@ -128,15 +128,18 @@ class AutoExportReceiver : BroadcastReceiver() {
             it[lastAutoExportedPeriodStartStoreKey] = startMillis
         }
 
-        val openIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "text/csv")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            AutoExportScheduler.NOTIFICATION_ID,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = AutoExportScheduler.NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.AUTO_EXPORT,
+                title = context.getString(R.string.auto_export_notify_title),
+                text = context.getString(R.string.auto_export_notify_text, fileName),
+                details = listOf(
+                    context.getString(R.string.notification_detail_file) to "$fileName.csv",
+                ),
+                actionSheet = ANALYTICS_SHEET,
+            ),
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

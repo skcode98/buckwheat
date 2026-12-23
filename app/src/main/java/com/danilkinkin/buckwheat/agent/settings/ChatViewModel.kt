@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.agent.settings
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,7 +34,9 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -94,6 +97,7 @@ class ChatViewModel @Inject constructor(
     private val modelStore: ModelStore,
     private val transactionDao: TransactionDao,
     private val spendsRepository: SpendsRepository,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     val conversations: StateFlow<List<AgentConversation>> = conversationDao.observeActive()
@@ -562,6 +566,11 @@ class ChatViewModel @Inject constructor(
                     }
                     if (event.answer.usedModel && answeringModel != null) {
                         conversationDao.setModelId(id, answeringModel)
+                    }
+                    // Generation outlives the chat sheet, so a finished answer must reach
+                    // the user outside it too (notification opens the chat again).
+                    if (!AgentChatVisibility.isVisible) {
+                        LocalAiNotifier.notifyAnswerReady(appContext, event.answer.text)
                     }
                 }
             }

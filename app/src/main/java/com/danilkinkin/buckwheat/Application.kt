@@ -10,6 +10,7 @@ import com.danilkinkin.buckwheat.notifications.DailyBudgetReminderReceiver
 import com.danilkinkin.buckwheat.notifications.BudgetAlertNotifier
 import com.danilkinkin.buckwheat.notifications.CategoryCapNotifier
 import com.danilkinkin.buckwheat.notifications.GoalProgressNotifier
+import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
 import com.danilkinkin.buckwheat.notifications.OnTrackAlertReceiver
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
 import com.danilkinkin.buckwheat.notifications.RecurringPaymentAlertReceiver
@@ -232,6 +233,15 @@ class Application : Application(), Configuration.Provider {
                 description = getString(R.string.voice_widget_channel_description)
             }
             notificationManager.createNotificationChannel(voiceWidgetChannel)
+
+            val localAiChannel = NotificationChannel(
+                LocalAiNotifier.CHANNEL_ID,
+                getString(R.string.local_ai_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.local_ai_channel_description)
+            }
+            notificationManager.createNotificationChannel(localAiChannel)
 
             val bubbleChannel = NotificationChannel(
                 "bubble_overlay",

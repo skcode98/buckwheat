@@ -130,6 +130,11 @@ fun AgentChatSheet(
     appViewModel: AppViewModel = hiltViewModel(),
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
+    DisposableEffect(Unit) {
+        AgentChatVisibility.isVisible = true
+        onDispose { AgentChatVisibility.isVisible = false }
+    }
+
     val conversations by viewModel.conversations.collectAsState()
     val archivedConversations by viewModel.archivedConversations.collectAsState()
     val selectedId by viewModel.selectedConversationId.collectAsState()

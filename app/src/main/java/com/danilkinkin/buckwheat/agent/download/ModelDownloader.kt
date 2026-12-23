@@ -18,6 +18,7 @@ import com.danilkinkin.buckwheat.agent.model.LocalModel
 import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.agent.model.ModelStore
 import com.danilkinkin.buckwheat.di.hfTokenStoreKey
+import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.SecurePreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -302,10 +303,27 @@ class ModelDownloadWorker(
             when (val outcome = downloader.download(model, wifiOnly, authToken) { progress ->
                 setProgressAsync(workDataOf(KEY_PROGRESS to progress))
             }) {
-                is ModelDownloader.DownloadOutcome.Failed ->
-                    if (outcome.retryable && runAttemptCount < MAX_ATTEMPTS) Result.retry()
-                    else Result.failure(workDataOf(KEY_ERROR to outcome.message))
-                else -> Result.success()
+                is ModelDownloader.DownloadOutcome.Failed -> {
+                    if (outcome.retryable && runAttemptCount < MAX_ATTEMPTS) {
+                        Result.retry()
+                    } else {
+                        LocalAiNotifier.notifyModelDownloadFailed(
+                            applicationContext,
+                            model.displayName,
+                            outcome.message,
+                        )
+                        Result.failure(workDataOf(KEY_ERROR to outcome.message))
+                    }
+                }
+                is ModelDownloader.DownloadOutcome.Downloaded -> {
+                    LocalAiNotifier.notifyModelDownloaded(
+                        applicationContext,
+                        model.displayName,
+                        outcome.bytes,
+                    )
+                    Result.success()
+                }
+                ModelDownloader.DownloadOutcome.AlreadyInstalled -> Result.success()
             }
         } catch (e: Throwable) {
             if (e is CancellationException) {
@@ -313,7 +331,13 @@ class ModelDownloadWorker(
             } else if (runAttemptCount < MAX_ATTEMPTS) {
                 Result.retry()
             } else {
-                Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Download failed")))
+                val reason = e.message ?: "Download failed"
+                LocalAiNotifier.notifyModelDownloadFailed(
+                    applicationContext,
+                    model.displayName,
+                    reason,
+                )
+                Result.failure(workDataOf(KEY_ERROR to reason))
             }
         }
     }

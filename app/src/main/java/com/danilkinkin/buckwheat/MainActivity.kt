@@ -54,6 +54,8 @@ import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryInfo
 import com.danilkinkin.buckwheat.data.db.DatabaseRecoveryState
 import com.danilkinkin.buckwheat.di.landingScreenStoreKey
 import com.danilkinkin.buckwheat.home.MainScreen
+import com.danilkinkin.buckwheat.notifications.NOTIFICATION_DETAIL_SHEET
+import com.danilkinkin.buckwheat.notifications.NotificationRoute
 import com.danilkinkin.buckwheat.overlay.BubbleLauncher
 import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.settings.restoreBackupFlow
@@ -154,11 +156,28 @@ class MainActivity : FragmentActivity() {
         return false
     }
 
+    // Notification deep link: every notification carries a NotificationRoute payload,
+    // so a tap opens its detail page with the full message instead of the bare home
+    // screen. Cold start and already-running are handled alike (same pattern as above).
+    private fun handleNotificationIntent(source: Intent?): Boolean {
+        val intent = source ?: return false
+        val payload = NotificationRoute.fromIntent(intent) ?: return false
+        NotificationRoute.clear(intent)
+        appViewModel.openSheet(
+            PathState(
+                name = NOTIFICATION_DETAIL_SHEET,
+                args = mapOf("payload" to payload),
+            )
+        )
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handlePendingCaptureIntent(intent)
         handleWidgetIntent(intent)
+        handleNotificationIntent(intent)
     }
 
     private val micPermissionLauncher =
@@ -221,7 +240,8 @@ class MainActivity : FragmentActivity() {
 
         val pendingCaptureOpened = handlePendingCaptureIntent(intent)
         val widgetOpened = handleWidgetIntent(intent)
-        val openedFromIntent = pendingCaptureOpened || widgetOpened
+        val notificationOpened = handleNotificationIntent(intent)
+        val openedFromIntent = pendingCaptureOpened || widgetOpened || notificationOpened
 
         // Cold start only: a rotation, process restore or resume has a saved state and
         // must leave the user where they were. Deep links from the intent above already

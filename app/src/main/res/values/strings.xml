@@ -1326,4 +1326,42 @@
   <string name="net_worth_overdrawn_warning">Negative balance: %1$s - this reduces assets, not liabilities.</string>
   <string name="account_balance_derived">Derived from transactions</string>
   <string name="account_set_current_balance">Set current balance</string>
+
+  <!-- Notification detail pages -->
+  <string name="notification_detail_heading">Notification</string>
+  <string name="notification_detail_done">Done</string>
+  <string name="notification_detail_action_settings">Notification settings</string>
+  <string name="notification_action_analytics">View analytics</string>
+  <string name="notification_action_wallet">Open budget</string>
+  <string name="notification_action_recurring">Review recurring payments</string>
+  <string name="notification_action_goals">Open savings goals</string>
+  <string name="notification_action_category_caps">Manage category caps</string>
+  <string name="notification_action_capture">Review detected payment</string>
+  <string name="notification_action_chat">Open AI chat</string>
+  <string name="notification_action_local_ai">Open local AI settings</string>
+  <string name="notification_action_insights">View insights</string>
+  <string name="notification_action_generic">Open app</string>
+  <string name="notification_detail_amount_over">Over budget</string>
+  <string name="notification_detail_daily_budget">Daily budget</string>
+  <string name="notification_detail_projected">Projected today</string>
+  <string name="notification_detail_budget_used">Spent</string>
+  <string name="notification_detail_budget">Budget</string>
+  <string name="notification_detail_category">Category</string>
+  <string name="notification_detail_cap">Cap</string>
+  <string name="notification_detail_file">File</string>
+  <string name="notification_detail_amount">Amount</string>
+  <string name="notification_detail_merchant">Merchant</string>
+  <string name="notification_detail_model">Model</string>
+  <string name="notification_detail_size">Size</string>
+  <string name="notification_detail_transactions">Transactions</string>
+  <string name="notification_detail_daily_average">Daily average</string>
+  <string name="notification_detail_due_payments">Due payments</string>
+
+  <!-- Local AI background notifications -->
+  <string name="local_ai_channel_name">Local AI</string>
+  <string name="local_ai_channel_description">AI answers and model downloads that finish in the background</string>
+  <string name="local_ai_answer_title">AI answer ready</string>
+  <string name="local_ai_model_ready_title">AI model ready</string>
+  <string name="local_ai_model_ready_text">%1$s is downloaded and ready to use</string>
+  <string name="local_ai_model_failed_title">AI model download failed</string>
 </resources>

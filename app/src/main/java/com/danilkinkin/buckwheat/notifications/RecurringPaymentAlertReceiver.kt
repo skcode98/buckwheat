@@ -1,12 +1,10 @@
 package com.danilkinkin.buckwheat.notifications
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import android.util.Log
-import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -18,6 +16,7 @@ import com.danilkinkin.buckwheat.di.currencyStoreKey
 import com.danilkinkin.buckwheat.di.recurringAlertHourStoreKey
 import com.danilkinkin.buckwheat.di.recurringAlertMinuteStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 import com.danilkinkin.buckwheat.util.roundToDay
 import com.danilkinkin.buckwheat.util.toLocalDate
 import dagger.hilt.android.AndroidEntryPoint
@@ -83,21 +82,25 @@ class RecurringPaymentAlertReceiver : BroadcastReceiver() {
             ?.let { ExtendCurrency.getInstance(it) }
             ?: ExtendCurrency.none()
 
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            RecurringPaymentAlertScheduler.NOTIFICATION_ID,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
         val title = context.getString(
             if (anyOverdue) R.string.recurring_due_notification_title_overdue
             else R.string.recurring_due_notification_title
         )
         val body = buildRecurringDueText(context, dueTemplates, currency, todayDate)
+        val pendingIntent = NotificationRoute.pendingIntent(
+            context = context,
+            requestCode = RecurringPaymentAlertScheduler.NOTIFICATION_ID,
+            payload = NotificationRoute.payload(
+                kind = NotificationRoute.Kind.RECURRING_DUE,
+                title = title,
+                text = body,
+                details = listOf(
+                    context.getString(R.string.notification_detail_due_payments) to
+                        dueTemplates.size.toString(),
+                ),
+                actionSheet = RECURRING_PAYMENTS_SHEET,
+            ),
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
