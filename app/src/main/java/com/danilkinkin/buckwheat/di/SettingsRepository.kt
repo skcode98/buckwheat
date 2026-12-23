@@ -10,8 +10,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.danilkinkin.buckwheat.capture.CaptureSalt
 import com.danilkinkin.buckwheat.backup.BackupMode
-import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_HOUR
-import com.danilkinkin.buckwheat.notifications.DAILY_REMINDER_DEFAULT_MINUTE
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
 import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
@@ -88,6 +86,8 @@ val landingScreenStoreKey = stringPreferencesKey("landingScreen")
 // Privacy mode preselected in the export dialog. Plain functional enum name
 // (BackupMode), so a backup keeps it: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val backupPrivacyModeStoreKey = stringPreferencesKey("backupPrivacyMode")
+// Last successful backup export; drives the smart "back up your data" reminder.
+val lastBackupAtStoreKey = longPreferencesKey("lastBackupAt")
 val reminderEnabledStoreKey = booleanPreferencesKey("reminderEnabled")
 val reminderHourStoreKey = intPreferencesKey("reminderHour")
 val reminderMinuteStoreKey = intPreferencesKey("reminderMinute")
@@ -239,19 +239,6 @@ class SettingsRepository @Inject constructor(
     fun isShowSpentCardByDefault() = context.settingsDataStore.data.map {
         it[showSpentCardByDefaultStoreKey] ?: false
     }
-    fun getVoiceAiApiKey() = context.settingsDataStore.data.map {
-        it[voiceAiApiKeyStoreKey]?.let { stored -> SecurePreferences.decrypt(stored) } ?: ""
-    }
-    fun getVoiceAiProviderUrl() = context.settingsDataStore.data.map {
-        it[voiceAiProviderUrlStoreKey] ?: ""
-    }
-    fun getVoiceAiModel() = context.settingsDataStore.data.map {
-        it[voiceAiModelStoreKey] ?: ""
-    }
-    fun getGeminiApiKey() = context.settingsDataStore.data.map {
-        SecurePreferences.decrypt(it[geminiApiKeyStoreKey])
-    }
-
     // ── On-device local AI agent ─────────────────────────────────────────────────────
     fun isLocalAiEnabled() = context.settingsDataStore.data.map {
         it[localAiEnabledStoreKey] ?: false
@@ -335,18 +322,6 @@ class SettingsRepository @Inject constructor(
         it[name.key]?.let { value ->
             runCatching { TUTORIAL_STAGE.valueOf(value) }.getOrNull()
         } ?: TUTORIAL_STAGE.NONE
-    }
-
-    fun isReminderEnabled() = context.settingsDataStore.data.map {
-        it[reminderEnabledStoreKey] ?: false
-    }
-
-    fun getReminderHour() = context.settingsDataStore.data.map {
-        it[reminderHourStoreKey] ?: DAILY_REMINDER_DEFAULT_HOUR
-    }
-
-    fun isRoundValuesEnabled() = context.settingsDataStore.data.map {
-        it[roundValuesStoreKey] ?: false
     }
 
     fun isBlurRecentsAmountsEnabled() = context.settingsDataStore.data.map {
@@ -474,22 +449,6 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    fun getReminderMinute() = context.settingsDataStore.data.map {
-        it[reminderMinuteStoreKey] ?: DAILY_REMINDER_DEFAULT_MINUTE
-    }
-
-    fun isOnTrackAlertEnabled() = context.settingsDataStore.data.map {
-        it[onTrackAlertEnabledStoreKey] ?: false
-    }
-
-    fun isRecurringAlertEnabled() = context.settingsDataStore.data.map {
-        it[recurringAlertEnabledStoreKey] ?: false
-    }
-
-    fun isSpendDigestEnabled() = context.settingsDataStore.data.map {
-        it[spendDigestEnabledStoreKey] ?: false
-    }
-
     fun isPeriodFinishEnabled() = context.settingsDataStore.data.map {
         it[periodFinishEnabledStoreKey] ?: false
     }
@@ -556,36 +515,6 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    fun getSpendDigestFrequency() = context.settingsDataStore.data.map {
-        runCatching {
-            SpendDigestFrequency.valueOf(it[spendDigestFrequencyStoreKey] ?: "")
-        }.getOrDefault(SpendDigestFrequency.WEEKLY)
-    }
-
-    fun getSpendDigestHour() = context.settingsDataStore.data.map {
-        it[spendDigestHourStoreKey] ?: SPEND_DIGEST_DEFAULT_HOUR
-    }
-
-    fun getSpendDigestMinute() = context.settingsDataStore.data.map {
-        it[spendDigestMinuteStoreKey] ?: SPEND_DIGEST_DEFAULT_MINUTE
-    }
-
-    fun getRecurringAlertHour() = context.settingsDataStore.data.map {
-        it[recurringAlertHourStoreKey] ?: RECURRING_ALERT_DEFAULT_HOUR
-    }
-
-    fun getRecurringAlertMinute() = context.settingsDataStore.data.map {
-        it[recurringAlertMinuteStoreKey] ?: RECURRING_ALERT_DEFAULT_MINUTE
-    }
-
-    fun getOnTrackAlertHour() = context.settingsDataStore.data.map {
-        it[onTrackAlertHourStoreKey] ?: DAILY_REMINDER_DEFAULT_HOUR
-    }
-
-    fun getOnTrackAlertMinute() = context.settingsDataStore.data.map {
-        it[onTrackAlertMinuteStoreKey] ?: DAILY_REMINDER_DEFAULT_MINUTE
-    }
-
     suspend fun switchDebug(isDebug: Boolean) {
         context.settingsDataStore.edit {
             it[debugStoreKey] = isDebug
@@ -598,52 +527,9 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    suspend fun switchReminderEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[reminderEnabledStoreKey] = enabled
-        }
-    }
-
-    suspend fun switchRoundValues(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[roundValuesStoreKey] = enabled
-        }
-    }
-
     suspend fun switchBlurRecentsAmounts(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[blurRecentsAmountsStoreKey] = enabled
-        }
-    }
-
-    suspend fun setReminderTime(hour: Int, minute: Int) {
-        context.settingsDataStore.edit {
-            it[reminderHourStoreKey] = hour
-            it[reminderMinuteStoreKey] = minute
-        }
-    }
-
-    suspend fun switchOnTrackAlertEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[onTrackAlertEnabledStoreKey] = enabled
-        }
-    }
-
-    suspend fun switchRecurringAlertEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[recurringAlertEnabledStoreKey] = enabled
-        }
-    }
-
-    suspend fun switchSpendDigestEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[spendDigestEnabledStoreKey] = enabled
-        }
-    }
-
-    suspend fun switchPeriodFinishEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[periodFinishEnabledStoreKey] = enabled
         }
     }
 
@@ -692,33 +578,6 @@ class SettingsRepository @Inject constructor(
         val trimmed = token.trim()
         context.settingsDataStore.edit {
             if (trimmed.isEmpty()) it.remove(hfTokenStoreKey) else it[hfTokenStoreKey] = SecurePreferences.encrypt(trimmed)
-        }
-    }
-
-    suspend fun setSpendDigestFrequency(frequency: SpendDigestFrequency) {
-        context.settingsDataStore.edit {
-            it[spendDigestFrequencyStoreKey] = frequency.name
-        }
-    }
-
-    suspend fun setSpendDigestTime(hour: Int, minute: Int) {
-        context.settingsDataStore.edit {
-            it[spendDigestHourStoreKey] = hour
-            it[spendDigestMinuteStoreKey] = minute
-        }
-    }
-
-    suspend fun setRecurringAlertTime(hour: Int, minute: Int) {
-        context.settingsDataStore.edit {
-            it[recurringAlertHourStoreKey] = hour
-            it[recurringAlertMinuteStoreKey] = minute
-        }
-    }
-
-    suspend fun setOnTrackAlertTime(hour: Int, minute: Int) {
-        context.settingsDataStore.edit {
-            it[onTrackAlertHourStoreKey] = hour
-            it[onTrackAlertMinuteStoreKey] = minute
         }
     }
 
@@ -815,40 +674,7 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    suspend fun setVoiceAiApiKey(apiKey: String) {
-        context.settingsDataStore.edit {
-            if (apiKey.isBlank()) {
-                it.remove(voiceAiApiKeyStoreKey)
-            } else {
-                it[voiceAiApiKeyStoreKey] = SecurePreferences.encrypt(apiKey.trim())
-            }
-        }
-    }
-
-    suspend fun setGeminiApiKey(apiKey: String) {
-        context.settingsDataStore.edit {
-            if (apiKey.isBlank()) {
-                it.remove(geminiApiKeyStoreKey)
-            } else {
-                it[geminiApiKeyStoreKey] = SecurePreferences.encrypt(apiKey.trim())
-            }
-        }
-    }
-
-    suspend fun setVoiceAiProvider(url: String, model: String) {
-        context.settingsDataStore.edit {
-            if (url.isBlank()) {
-                it.remove(voiceAiProviderUrlStoreKey)
-            } else {
-                it[voiceAiProviderUrlStoreKey] = url.trim()
-            }
-            if (model.isBlank()) {
-                it.remove(voiceAiModelStoreKey)
-            } else {
-                it[voiceAiModelStoreKey] = model.trim()
-            }
-        }
-    }
+    suspend fun setHfToken(token: String) {
 
     suspend fun activateTutorial(name: TUTORS) {
         context.settingsDataStore.edit {

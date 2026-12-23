@@ -34,6 +34,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorEditor
+import com.danilkinkin.buckwheat.ui.motionSpec
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.absoluteValue
@@ -354,14 +355,16 @@ private fun PreviewDefault() {
                     state.dismissDirection == DismissDirection.StartToEnd &&
                             animateCorners -> 8.dp
                     else -> 0.dp
-                }
+                },
+                animationSpec = motionSpec(spring()),
             )
             val endCorners by animateDpAsState(
                 targetValue = when {
                     state.dismissDirection == DismissDirection.EndToStart &&
                             animateCorners -> 8.dp
                     else -> 0.dp
-                }
+                },
+                animationSpec = motionSpec(spring()),
             )
 
             Box(

@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.*
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -89,10 +90,11 @@ inline fun LazyListScope.animatedItemsIndexed(
         val item = state[index]
 
         key(item.id) {
+            val reduceMotion = LocalReduceMotion.current
             AnimatedVisibility(
                 visibleState = item.visibility,
-                enter = enterTransition,
-                exit = exitTransition
+                enter = if (reduceMotion) EnterTransition.None else enterTransition,
+                exit = if (reduceMotion) ExitTransition.None else exitTransition
             ) {
                 itemContent(index, item.item)
             }
