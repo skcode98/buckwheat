@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorMin
 
@@ -78,19 +79,25 @@ fun BubbleContent(
                 )
             }
             BubbleFeedbackState.LISTENING -> {
-                val transition = rememberInfiniteTransition(label = "glow")
-                val pulse by transition.animateFloat(
-                    initialValue = 0.85f,
-                    targetValue = 1.1f,
-                    animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-                    label = "pulse",
-                )
-                val glowAlpha by transition.animateFloat(
-                    initialValue = 0.2f,
-                    targetValue = 0.5f,
-                    animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-                    label = "glowAlpha",
-                )
+                var pulse = 1f
+                var glowAlpha = 0.35f
+                if (!LocalReduceMotion.current) {
+                    val transition = rememberInfiniteTransition(label = "glow")
+                    val animatedPulse by transition.animateFloat(
+                        initialValue = 0.85f,
+                        targetValue = 1.1f,
+                        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                        label = "pulse",
+                    )
+                    val animatedGlowAlpha by transition.animateFloat(
+                        initialValue = 0.2f,
+                        targetValue = 0.5f,
+                        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                        label = "glowAlpha",
+                    )
+                    pulse = animatedPulse
+                    glowAlpha = animatedGlowAlpha
+                }
                 Box(contentAlignment = Alignment.Center) {
                     BubbleCircle(
                         modifier = Modifier
@@ -116,13 +123,18 @@ fun BubbleContent(
                 modifier = circleModifier,
                 background = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
             ) {
-                val transition = rememberInfiniteTransition(label = "spin")
-                val rot by transition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 360f,
-                    animationSpec = infiniteRepeatable(tween(900)),
-                    label = "rot",
-                )
+                val rot = if (LocalReduceMotion.current) {
+                    0f
+                } else {
+                    val transition = rememberInfiniteTransition(label = "spin")
+                    val animated by transition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(tween(900)),
+                        label = "rot",
+                    )
+                    animated
+                }
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = "voice input bubble",

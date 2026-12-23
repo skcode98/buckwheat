@@ -34,6 +34,8 @@ import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.editor.toolbar.restBudgetPill.RestBudgetPill
 import com.danilkinkin.buckwheat.settings.SETTINGS_SHEET
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import kotlinx.coroutines.launch
 
 @Composable
@@ -43,6 +45,7 @@ fun EditorToolbar(
     editorViewModel: EditorViewModel = hiltViewModel(),
 ) {
     val spacing = LocalAppearance.current.spacing
+    val reduceMotion = LocalReduceMotion.current
     val coroutineScope = rememberCoroutineScope()
     val isDebug = appViewModel.isDebug.collectAsStateWithLifecycle(false)
     val mode by editorViewModel.mode.collectAsStateWithLifecycle(EditMode.ADD)
@@ -56,14 +59,14 @@ fun EditorToolbar(
                     spendsCountScale.animateTo(
                         1.05f,
                         animationSpec = tween(
-                            durationMillis = 20,
+                            durationMillis = motionDuration(reduceMotion, 20),
                             easing = LinearEasing
                         )
                     )
                     spendsCountScale.animateTo(
                         1f,
                         animationSpec = tween(
-                            durationMillis = 120,
+                            durationMillis = motionDuration(reduceMotion, 120),
                             easing = LinearEasing,
                         )
                     )

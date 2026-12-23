@@ -87,6 +87,7 @@ import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.editor.FocusController
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.motionDuration
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
@@ -197,8 +198,8 @@ fun CustomTag(
             ) {
                 AnimatedVisibility(
                     visible = isEdit,
-                    enter = scaleIn(tween(durationMillis = 150)),
-                    exit = scaleOut(tween(durationMillis = 150)),
+                    enter = scaleIn(tween(durationMillis = motionDuration(150))),
+                    exit = scaleOut(tween(durationMillis = motionDuration(150))),
                 ) {
                     Spacer(Modifier.width(8.dp))
                 }
@@ -212,8 +213,8 @@ fun CustomTag(
 
                 AnimatedVisibility(
                     visible = !isEdit,
-                    enter = scaleIn(tween(durationMillis = 150)),
-                    exit = scaleOut(tween(durationMillis = 150)),
+                    enter = scaleIn(tween(durationMillis = motionDuration(150))),
+                    exit = scaleOut(tween(durationMillis = motionDuration(150))),
                 ) {
                     if (onlyIcon) {
                         Spacer(Modifier.width(12.dp))
@@ -222,14 +223,15 @@ fun CustomTag(
                     }
                 }
                 Box(modifier = Modifier.heightIn(min = 44.dp)) {
+                    val editTransitionDuration = motionDuration(250)
                     AnimatedContent(
                         label = "openCloseTaggingEditor",
                         targetState = isEdit,
                         transitionSpec = {
                             (fadeIn(
-                                tween(durationMillis = 250)
+                                tween(durationMillis = editTransitionDuration)
                             ) togetherWith fadeOut(
-                                tween(durationMillis = 250)
+                                tween(durationMillis = editTransitionDuration)
                             )).using(
                                 SizeTransform(clip = false)
                             )

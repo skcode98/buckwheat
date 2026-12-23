@@ -34,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,7 +56,7 @@ fun StatusLabel(
             val textStartOffset by animateDpAsState(
                 label = "textStartOffset",
                 targetValue = if (budgetState === DaileBudgetState.OVERDRAFT || budgetState === DaileBudgetState.BUDGET_END) 44.dp else 18.dp,
-                animationSpec = TweenSpec(250),
+                animationSpec = TweenSpec(motionDuration(250)),
             )
 
             Spacer(modifier = Modifier.width(textStartOffset))
@@ -76,8 +77,8 @@ fun StatusLabel(
         }
         AnimatedVisibility(
             visible = budgetState === DaileBudgetState.OVERDRAFT || budgetState === DaileBudgetState.BUDGET_END,
-            enter = fadeIn(tween(durationMillis = 250)),
-            exit = fadeOut(tween(durationMillis = 250)),
+            enter = fadeIn(tween(durationMillis = motionDuration(250))),
+            exit = fadeOut(tween(durationMillis = motionDuration(250))),
         ) {
             Card(
                 modifier = Modifier.size(50.dp),

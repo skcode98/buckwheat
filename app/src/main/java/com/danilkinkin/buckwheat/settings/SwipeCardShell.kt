@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.DismissDirection
 import androidx.compose.material.DismissState
@@ -12,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.ui.featureCardRadius
+import com.danilkinkin.buckwheat.ui.motionSpec
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterialApi::class)
@@ -26,6 +28,7 @@ fun swipeAnimatedCardShape(state: DismissState): Shape {
                     dragging -> 8.dp
             else -> featureCardRadius
         },
+        animationSpec = motionSpec(spring()),
     )
     val endCorners by animateDpAsState(
         targetValue = when {
@@ -33,6 +36,7 @@ fun swipeAnimatedCardShape(state: DismissState): Shape {
                     dragging -> 8.dp
             else -> featureCardRadius
         },
+        animationSpec = motionSpec(spring()),
     )
 
     return RoundedCornerShape(

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.ui.motionDuration
 import kotlinx.coroutines.coroutineScope
 
 suspend fun PointerInputScope.detectTapUnconsumed(
@@ -88,12 +89,12 @@ fun BalloonProvider(
         ) {
             AnimatedVisibility(
                 visible = showedBalloons.contains(balloon.id),
-                enter = fadeIn(tween(durationMillis = 200)) + scaleIn(
-                    tween(durationMillis = 200, easing = EaseOutExpo),
+                enter = fadeIn(tween(durationMillis = motionDuration(200))) + scaleIn(
+                    tween(durationMillis = motionDuration(200), easing = EaseOutExpo),
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 ),
-                exit = fadeOut(tween(durationMillis = 200)) + scaleOut(
-                    tween(durationMillis = 200, easing = EaseInExpo),
+                exit = fadeOut(tween(durationMillis = motionDuration(200))) + scaleOut(
+                    tween(durationMillis = motionDuration(200), easing = EaseInExpo),
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 ),
             ) {

@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.keyboard
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,6 +33,7 @@ import com.danilkinkin.buckwheat.editor.calcMaxFont
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorButton
 import com.danilkinkin.buckwheat.ui.colorOnButton
+import com.danilkinkin.buckwheat.ui.motionSpec
 import java.lang.Integer.MAX_VALUE
 import kotlin.math.min
 
@@ -56,11 +58,14 @@ fun KeyboardButton(
     var minSizeFloat by remember { mutableStateOf(MAX_VALUE.toFloat()) }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed = interactionSource.collectIsPressedAsState()
-    val radius = animateDpAsState(targetValue = when {
-        isPressed.value -> 12.dp
-        type == KeyboardButtonType.DEFAULT -> 20.dp
-        else -> minSize / 2
-    })
+    val radius = animateDpAsState(
+        targetValue = when {
+            isPressed.value -> 12.dp
+            type == KeyboardButtonType.DEFAULT -> 20.dp
+            else -> minSize / 2
+        },
+        animationSpec = motionSpec(spring()),
+    )
     val keyShape = shape ?: RoundedCornerShape(radius.value)
 
     val color = when (type) {

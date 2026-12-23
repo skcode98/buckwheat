@@ -80,8 +80,10 @@ fun RowScope.RestBudgetPill(
 
     val shift = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(Unit) {
+        if (reduceMotion) return@LaunchedEffect
         fun anim() {
             coroutineScope.launch {
                 shift.animateTo(
@@ -98,7 +100,7 @@ fun RowScope.RestBudgetPill(
     val percentWithNewSpentAnimated = animateFloatAsState(
         label = "percentWithNewSpentAnimated",
         targetValue = percentWithNewSpent,
-        animationSpec = TweenSpec(300),
+        animationSpec = motionSpec(TweenSpec(300)),
     ).value
 
     val harmonizedColor = toPalette(

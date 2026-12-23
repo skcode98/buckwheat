@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.harmonize.hct.Hct
 import com.danilkinkin.buckwheat.ui.harmonize.palettes.TonalPalette
 import com.danilkinkin.buckwheat.util.animationTimeMillis
@@ -187,6 +188,7 @@ fun Confetti(
     val timeStamp by animationTimeMillis()
     var lastTimeStamp by remember { mutableStateOf(timeStamp) }
     val defaultColors = generateColors()
+    val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(controller) {
         controller.onSpawn.value = {
@@ -201,20 +203,22 @@ fun Confetti(
                 lifetime: Pair<Long, Long>,
                 shiftXCoefficient: Float,
             ->
-            particles.addAll(
-                spawn(
-                    count = count,
-                    ejectPoint = ejectPoint,
-                    ejectVector = ejectVector,
-                    colors = colors.ifEmpty { defaultColors },
-                    particleSize = particleSize,
-                    windage = windage,
-                    ejectAngle = ejectAngle,
-                    ejectForceCoefficient = ejectForceCoefficient,
-                    lifetime = lifetime,
-                    shiftXCoefficient = shiftXCoefficient,
+            if (!reduceMotion) {
+                particles.addAll(
+                    spawn(
+                        count = count,
+                        ejectPoint = ejectPoint,
+                        ejectVector = ejectVector,
+                        colors = colors.ifEmpty { defaultColors },
+                        particleSize = particleSize,
+                        windage = windage,
+                        ejectAngle = ejectAngle,
+                        ejectForceCoefficient = ejectForceCoefficient,
+                        lifetime = lifetime,
+                        shiftXCoefficient = shiftXCoefficient,
+                    )
                 )
-            )
+            }
 
             if (particles.size > maxCount) {
                 particles.subList(0, particles.size - maxCount).forEach {

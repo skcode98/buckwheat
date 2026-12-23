@@ -45,6 +45,7 @@ import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.editor.FocusController
 import com.danilkinkin.buckwheat.patterns.TagSuggestion
+import com.danilkinkin.buckwheat.ui.motionDuration
 
 @Composable
 fun TaggingToolbar(
@@ -101,23 +102,23 @@ fun TaggingToolbar(
                     visible = showAddComment,
                     enter = fadeIn(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(150),
                             easing = EaseInOutQuad,
                         )
                     ) + slideInHorizontally(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(150),
                             easing = EaseInOutQuad,
                         )
                     ) { with(localDensity) { 30.dp.toPx().toInt() } },
                     exit = fadeOut(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(150),
                             easing = EaseInOutQuad,
                         )
                     ) + slideOutHorizontally(
                         tween(
-                            durationMillis = 150,
+                            durationMillis = motionDuration(150),
                             easing = EaseInOutQuad,
                         )
                     ) { with(localDensity) { 30.dp.toPx().toInt() } },
@@ -155,23 +156,23 @@ fun TaggingToolbar(
                 visible = showAddComment,
                 enter = fadeIn(
                     tween(
-                        durationMillis = 150,
+                        durationMillis = motionDuration(150),
                         easing = EaseInOutQuad,
                     )
                 ) + slideInHorizontally(
                     tween(
-                        durationMillis = 150,
+                        durationMillis = motionDuration(150),
                         easing = EaseInOutQuad,
                     )
                 ) { with(localDensity) { 30.dp.toPx().toInt() } },
                 exit = fadeOut(
                     tween(
-                        durationMillis = 150,
+                        durationMillis = motionDuration(150),
                         easing = EaseInOutQuad,
                     )
                 ) + slideOutHorizontally(
                     tween(
-                        durationMillis = 150,
+                        durationMillis = motionDuration(150),
                         easing = EaseInOutQuad,
                     )
                 ) { with(localDensity) { 30.dp.toPx().toInt() } },

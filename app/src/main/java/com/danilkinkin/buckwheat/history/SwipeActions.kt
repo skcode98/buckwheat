@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorEditor
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -102,7 +103,7 @@ fun SwipeActions(
         mutableStateOf(showTutorial)
     }
 
-    if (showingTutorial) {
+    if (showingTutorial && !LocalReduceMotion.current) {
         val infiniteTransition = rememberInfiniteTransition()
         val x by infiniteTransition.animateFloat(
             initialValue = 0f,

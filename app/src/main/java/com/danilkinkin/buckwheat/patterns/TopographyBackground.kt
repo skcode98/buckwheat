@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.util.smoothPath
 import kotlin.math.PI
 import kotlin.math.cos
@@ -31,16 +32,21 @@ fun TopographyBackground(modifier: Modifier = Modifier) {
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.tertiary,
     )
-    val transition = rememberInfiniteTransition(label = "topo")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "topoDrift",
-    )
+    val drift = if (LocalReduceMotion.current) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "topo")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "topoDrift",
+        )
+        animated
+    }
 
     Canvas(modifier = modifier) {
         val radius = size.minDimension

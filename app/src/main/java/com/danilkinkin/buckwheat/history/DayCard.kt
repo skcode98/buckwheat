@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.history
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.motionSpec
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.maskAmountText
 import com.danilkinkin.buckwheat.util.numberFormat
@@ -304,6 +306,7 @@ private fun SwipeRowSheet(
                     animateCorners -> 8.dp
             else -> 0.dp
         },
+        animationSpec = motionSpec(spring()),
     )
     val endCorners by animateDpAsState(
         targetValue = when {
@@ -311,6 +314,7 @@ private fun SwipeRowSheet(
                     animateCorners -> 8.dp
             else -> 0.dp
         },
+        animationSpec = motionSpec(spring()),
     )
 
     Box(Modifier.height(IntrinsicSize.Min)) {

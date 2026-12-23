@@ -29,6 +29,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.RenderAdaptivePane
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.motionDuration
 import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,23 +76,24 @@ fun TimePickerDialog(
                             .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
                             .fillMaxWidth(),
                     )
+                    val switchDuration = motionDuration(200)
                     AnimatedContent(
                         label = "SwitchFromClockToInput",
                         targetState = inputMode,
                         transitionSpec = {
                             if (targetState && !initialState) {
                                 fadeIn(
-                                    tween(durationMillis = 200)
+                                    tween(durationMillis = switchDuration)
                                 ) togetherWith
                                         fadeOut(
-                                            tween(durationMillis = 200)
+                                            tween(durationMillis = switchDuration)
                                         )
                             } else {
                                 fadeIn(
-                                    tween(durationMillis = 200)
+                                    tween(durationMillis = switchDuration)
                                 ) togetherWith
                                         fadeOut(
-                                            tween(durationMillis = 200)
+                                            tween(durationMillis = switchDuration)
                                         )
                             }.using(
                                 SizeTransform(clip = false)

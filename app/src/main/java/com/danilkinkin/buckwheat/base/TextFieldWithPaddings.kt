@@ -60,7 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.editor.calcAdaptiveFont
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorOnEditor
+import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.numberFormat
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -78,6 +80,7 @@ fun TextFieldWithPaddings(
     focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
     var textFieldValueState by remember { mutableStateOf(TextFieldValue(text = value)) }
 
     val textFieldValue = if (textFieldValueState.text != value) {
@@ -177,14 +180,14 @@ fun TextFieldWithPaddings(
                 if (position.toInt() - scrollState.value > containerWidth) {
                     scrollState.animateScrollTo(
                         position.toInt() - containerWidth + gapStart, tween(
-                            durationMillis = 240,
+                            durationMillis = motionDuration(reduceMotion, 240),
                             easing = EaseInOutQuad,
                         )
                     )
                 } else if (valueSize.width < containerWidth) {
                     scrollState.animateScrollTo(
                         containerWidth + gapEnd, tween(
-                            durationMillis = 240,
+                            durationMillis = motionDuration(reduceMotion, 240),
                             easing = EaseInOutQuad,
                         )
                     )
@@ -194,7 +197,7 @@ fun TextFieldWithPaddings(
                     if (scrollState.value < inputWidth - valueSize.width + gapStart) {
                         scrollState.animateScrollTo(
                             inputWidth - valueSize.width + gapStart, tween(
-                                durationMillis = 240,
+                                durationMillis = motionDuration(reduceMotion, 240),
                                 easing = EaseInOutQuad,
                             )
                         )
@@ -204,14 +207,14 @@ fun TextFieldWithPaddings(
                 if (valueSize.width > containerWidth) {
                     scrollState.animateScrollTo(
                         valueSize.width, tween(
-                            durationMillis = 240,
+                            durationMillis = motionDuration(reduceMotion, 240),
                             easing = EaseInOutQuad,
                         )
                     )
                 } else {
                     scrollState.animateScrollTo(
                         containerWidth + gapStart, tween(
-                            durationMillis = 240,
+                            durationMillis = motionDuration(reduceMotion, 240),
                             easing = EaseInOutQuad,
                         )
                     )

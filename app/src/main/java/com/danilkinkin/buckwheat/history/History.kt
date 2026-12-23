@@ -53,6 +53,7 @@ import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.motionSpec
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
 import java.math.BigDecimal
@@ -214,7 +215,7 @@ fun History(
 
     val fapScale by animateFloatAsState(
         targetValue = if (appViewModel.lockSwipeable.value) 1f else 0f,
-        animationSpec = TweenSpec(250),
+        animationSpec = motionSpec(TweenSpec(250)),
     )
 
     val animatedList = updateAnimatedItemsState(newList = historyRows)

@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.base.WavyShape
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionSpec
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
 import com.danilkinkin.buckwheat.util.clamp
 import kotlinx.coroutines.launch
@@ -47,18 +49,20 @@ fun BackgroundProgress(
     val percentWithoutNewSpentAnimated by animateFloatAsState(
         label = "percentRealAnim",
         targetValue = percentWithoutNewSpent.coerceIn(0f, 1f),
-        animationSpec = TweenSpec(250),
+        animationSpec = motionSpec(TweenSpec(250)),
     )
     val percentWithNewSpentAnimated = animateFloatAsState(
         label = "percentWithNewSpentAnimated",
         targetValue = percentWithNewSpent.coerceIn(0f, 1f),
-        animationSpec = TweenSpec(300),
+        animationSpec = motionSpec(TweenSpec(300)),
     ).value
 
     val shift = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(Unit) {
+        if (reduceMotion) return@LaunchedEffect
         fun anim() {
             coroutineScope.launch {
                 shift.animateTo(

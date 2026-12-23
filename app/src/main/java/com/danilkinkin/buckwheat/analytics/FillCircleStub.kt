@@ -29,6 +29,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.editor.calcMaxFont
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
+import com.danilkinkin.buckwheat.ui.motionDuration
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -40,6 +42,7 @@ fun FillCircleStub(
     val haptic = LocalHapticFeedback.current
     val localDensity = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
 
     var size by remember { mutableStateOf(0.dp) }
     var confettiEjectPosition by remember { mutableStateOf(Offset(0f, 0f)) }
@@ -52,7 +55,7 @@ fun FillCircleStub(
             scale.animateTo(
                 1.5f,
                 animationSpec = tween(
-                    durationMillis = 20,
+                    durationMillis = motionDuration(reduceMotion, 20),
                     easing = LinearEasing
                 )
             )
@@ -60,7 +63,7 @@ fun FillCircleStub(
             scale.animateTo(
                 1f,
                 animationSpec = tween(
-                    durationMillis = 120,
+                    durationMillis = motionDuration(reduceMotion, 120),
                     easing = LinearEasing,
                 )
             )
@@ -96,7 +99,7 @@ fun FillCircleStub(
                                 scale.animateTo(
                                     1.5f,
                                     animationSpec = tween(
-                                        durationMillis = 20,
+                                        durationMillis = motionDuration(reduceMotion, 20),
                                         easing = LinearEasing
                                     )
                                 )
@@ -104,7 +107,7 @@ fun FillCircleStub(
                             scale.animateTo(
                                 1f,
                                 animationSpec = tween(
-                                    durationMillis = 120,
+                                    durationMillis = motionDuration(reduceMotion, 120),
                                     easing = LinearEasing,
                                 )
                             )
