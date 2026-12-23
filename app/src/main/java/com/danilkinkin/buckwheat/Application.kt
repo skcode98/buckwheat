@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import com.danilkinkin.buckwheat.notifications.DailyBudgetReminderReceiver
 import com.danilkinkin.buckwheat.notifications.BudgetAlertNotifier
 import com.danilkinkin.buckwheat.notifications.CategoryCapNotifier
@@ -85,16 +86,20 @@ class Application : Application(), Configuration.Provider {
         createNotificationChannel()
 
         configScope.launch {
-            spendsRepository.reconcileCounters()
+            // Independent steps: one failure must not skip the rest.
+            runCatching { spendsRepository.reconcileCounters() }
+                .onFailure { Log.e("Application", "reconcileCounters failed", it) }
             // Tombstones past the undo window go away together with their bills and
             // receipt files; the counters above already ignore them.
-            spendsRepository.purgeDeletedTransactions()
+            runCatching { spendsRepository.purgeDeletedTransactions() }
+                .onFailure { Log.e("Application", "purgeDeletedTransactions failed", it) }
         }
 
         // Removes receipt files whose bill rows are gone (deleted bills, crashed
         // saves). Runs before the user can create anything, so no live file races.
         configScope.launch {
-            billRepository.pruneOrphanReceipts()
+            runCatching { billRepository.pruneOrphanReceipts() }
+                .onFailure { Log.e("Application", "pruneOrphanReceipts failed", it) }
         }
 
         WidgetRefreshScheduler.schedule(this)

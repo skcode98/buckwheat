@@ -694,6 +694,7 @@
   <string name="backup_failed">Failed to export backup</string>
   <string name="restore_backup">Restore backup</string>
   <string name="restore_success">Backup restored</string>
+  <string name="restore_restart_required">Restart the app to apply the restored settings</string>
   <string name="restore_failed">Failed to restore backup</string>
   <string name="restore_invalid">Invalid or unsupported backup file</string>
   <string name="restore_confirm_title">Restore backup?</string>

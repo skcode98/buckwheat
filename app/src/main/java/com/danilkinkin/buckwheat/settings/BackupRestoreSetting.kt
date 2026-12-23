@@ -73,6 +73,13 @@ fun BackupRestoreSetting(
         appViewModel = appViewModel,
         backupRestoreViewModel = backupRestoreViewModel,
         activityResultRegistryOwner = activityResultRegistryOwner,
+        onRestoreSuccess = {
+            // Theme, locale and other in-memory settings are cached for the process
+            // lifetime; the restored DataStore values need a restart to be visible.
+            coroutineScope.launch {
+                appViewModel.showSnackbar(context.getString(R.string.restore_restart_required))
+            }
+        },
     )
 
     val createBackupLauncher = rememberLauncherForActivityResult(

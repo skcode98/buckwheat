@@ -138,11 +138,14 @@ fun TextFieldWithPaddings(
 
     val textStyle = MaterialTheme.typography.displayLarge.copy(
         fontSize = fontSize,
+        // displayLarge's 64sp line height would exceed the 104dp cap at high font scale.
+        lineHeight = fontSize,
         color = colorOnEditor,
     )
 
     val currencyStyle = MaterialTheme.typography.displayLarge.copy(
         fontSize = textStyle.fontSize * 0.5f,
+        lineHeight = textStyle.fontSize * 0.5f,
         color = colorOnEditor,
     )
 

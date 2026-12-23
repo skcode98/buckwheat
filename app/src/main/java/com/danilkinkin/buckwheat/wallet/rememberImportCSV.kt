@@ -46,9 +46,13 @@ fun rememberImportCSV(
         if (uri == null) return@rememberLauncherForActivityResult
 
         coroutineScope.launch {
+            val stream = context.contentResolver.openInputStream(uri)
+            if (stream == null) {
+                appViewModel.showSnackbar(snackBarImportFailed)
+                return@launch
+            }
+            val reader = BufferedReader(InputStreamReader(stream))
             try {
-                val stream = context.contentResolver.openInputStream(uri)
-                val reader = BufferedReader(InputStreamReader(stream))
                 reader.mark(1)
                 if (reader.read() != '\uFEFF'.code) {
                     reader.reset()
@@ -97,9 +101,6 @@ fun rememberImportCSV(
                     )
                 }
 
-                reader.close()
-                stream?.close()
-
                 if (transactions.isEmpty()) {
                     appViewModel.showSnackbar(snackBarImportEmpty)
                     return@launch
@@ -119,6 +120,8 @@ fun rememberImportCSV(
             } catch (e: Exception) {
                 context.errorForReport = e.stackTraceToString()
                 appViewModel.showSnackbar(snackBarImportFailed)
+            } finally {
+                runCatching { reader.close() }
             }
         }
     }

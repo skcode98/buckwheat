@@ -43,7 +43,7 @@ fun AnimatedNumber(
 
         var newBlocks: MutableList<CharState> = emptyList<CharState>().toMutableList()
 
-        for (i in 0 .. length) {
+        for (i in 1 .. length) {
             newBlocks.add(
                 CharState(
                     preview = previewsValue.getOrElse(previewsValue.size - i) { " " },
