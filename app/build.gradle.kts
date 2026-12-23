@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 
 // Release signing credentials. Kept out of the repo (see .gitignore): if keystore.properties
@@ -19,6 +20,14 @@ if (keystoreProperties.isNotEmpty()) {
             "to fall back to the debug key for local builds."
     }
 }
+
+// Unit-test JVM sizing is tunable from the command line (the job queue forwards -P
+// args through gradle-flow -ExtraArgs):
+//   -PtestHeap=512m -PtestForks=2
+// Defaults preserve the known-green full-suite configuration; experiments change one
+// value at a time and compare full-suite duration from the flow summary.
+val testHeapSize = (findProperty("testHeap") ?: "512m").toString()
+val testForkCount = (findProperty("testForks") ?: "2").toString().toInt()
 
 plugins {
     alias(libs.plugins.android.application)
@@ -125,7 +134,13 @@ android {
                 // order-dependent flake revert to 10. maxParallelForks = 2 assumes the
                 // daemon heap caps in gradle.properties are in effect (8 GB RAM machine).
                 it.forkEvery = 0
-                it.maxParallelForks = 2
+                it.maxParallelForks = testForkCount
+                // Gradle's Test task default is 512m. Explicit so a future Gradle
+                // default change cannot silently shrink it, and tunable via -PtestHeap.
+                it.maxHeapSize = testHeapSize
+                // Safety net: a hung test used to burn the whole 30-45 min job timeout.
+                // The full suite takes ~10 min, so this only trips on a real hang.
+                it.timeout = Duration.ofMinutes(20)
             }
         }
     }

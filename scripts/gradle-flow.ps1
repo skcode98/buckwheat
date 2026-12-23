@@ -78,6 +78,11 @@ param(
     [switch]$DryRun
 )
 
+# job-run.ps1 passes -GradleArgs as ONE space-joined token (powershell -File
+# binds only the first value of a [string[]] param), so split it back here.
+# Each extra arg must therefore stay a single token without spaces.
+$ExtraArgs = @($ExtraArgs | ForEach-Object { $_ -split '\s+' } | Where-Object { $_ })
+
 $script:RepoRoot  = Split-Path -Parent $PSScriptRoot
 $script:Gradlew   = Join-Path $script:RepoRoot 'gradlew.bat'
 $script:FlowDir   = Join-Path $script:RepoRoot 'build\gradle-flow'

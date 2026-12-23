@@ -2,6 +2,9 @@ package com.danilkinkin.buckwheat.settings
 
 import android.graphics.Bitmap
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -83,17 +86,28 @@ class AppearancePanelTest {
     }
 
     @Test fun settingsGroupRevealsItemsOnDemand() {
+        var opened = 0
+        var searching by mutableStateOf(false)
         compose.setContent {
             BuckwheatTheme {
-                SettingsGroup("Group", "Details", R.drawable.ic_settings, searching = false) {
+                SettingsGroup(
+                    "Group",
+                    "Details",
+                    R.drawable.ic_settings,
+                    searching = searching,
+                    onOpen = { opened++ },
+                ) {
                     Text("Item")
                 }
             }
         }
+        // A group is a page opener now: its rows stay off the main settings list.
         compose.onNodeWithText("Item").assertDoesNotExist()
         compose.onNodeWithText("Group").performClick()
+        assertEquals(1, opened)
+        compose.onNodeWithText("Item").assertDoesNotExist()
+        // While searching, matching rows render inline instead of a page.
+        compose.runOnIdle { searching = true }
         compose.onNodeWithText("Item").assertIsDisplayed()
-        compose.onNodeWithText("Group").performClick()
-        compose.onNodeWithText("Item").assertDoesNotExist()
     }
 }
