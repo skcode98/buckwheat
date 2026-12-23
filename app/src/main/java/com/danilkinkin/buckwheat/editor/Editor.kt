@@ -18,6 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -46,11 +49,24 @@ fun Editor(
     onOpenHistory: (() -> Unit)? = null,
 ) {
     val focusController = remember { FocusController() }
+    val openHistoryLabel = stringResource(R.string.history_title)
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxHeight()
+                .semantics {
+                    // The History panel is otherwise reachable only by dragging the top
+                    // sheet - expose it as an accessibility action (TalkBack/switch access).
+                    if (onOpenHistory != null) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(openHistoryLabel) {
+                                onOpenHistory()
+                                true
+                            },
+                        )
+                    }
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null

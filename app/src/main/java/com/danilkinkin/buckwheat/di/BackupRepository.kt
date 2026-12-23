@@ -174,21 +174,15 @@ class BackupRepository @Inject constructor(
             }
             context.settingsDataStore.edit { prefs ->
                 if (mode == RestoreMode.REPLACE) {
+                    // App-lock keys are device-local (never exported): keep the device's
+                    // own values across the clear so a restore neither disables the lock
+                    // nor re-enables it from a (possibly crafted) backup.
+                    val localAppLock = prefs.asMap().filterKeys { it.name.isAppLockBackupKey() }
                     prefs.clear()
-                    // Never let a (possibly crafted) backup re-enable the app lock: the PIN
-                    // hash is stripped on export, so restoring the flags could lock the user
-                    // out. applyBackupMap already refuses these keys; removing them here keeps
-                    // the replace path explicit.
-                    prefs.remove(appLockEnabledStoreKey)
-                    prefs.remove(appLockPinHashStoreKey)
-                    prefs.remove(appLockBiometricEnabledStoreKey)
-                    prefs.remove(appLockFailedAttemptsStoreKey)
-                    prefs.remove(appLockLockoutUntilStoreKey)
-                    prefs.remove(appLockBiometricIvStoreKey)
-                    prefs.remove(appLockBiometricSecretStoreKey)
-                    prefs.remove(appLockSmartTimeoutEnabledStoreKey)
-                    prefs.remove(appLockSmartTimeoutSecondsStoreKey)
-                    prefs.remove(appLockLastBackgroundTimeStoreKey)
+                    localAppLock.forEach { (key, value) ->
+                        @Suppress("UNCHECKED_CAST")
+                        prefs[key as Preferences.Key<Any>] = value
+                    }
                 }
                 prefs.applyBackupMap(payload.settingsPreferences)
             }
@@ -445,6 +439,18 @@ class BackupRepository @Inject constructor(
     }
 }
 
+private fun String.isAppLockBackupKey(): Boolean =
+    this == appLockPinHashStoreKey.name ||
+        this == appLockEnabledStoreKey.name ||
+        this == appLockBiometricEnabledStoreKey.name ||
+        this == appLockFailedAttemptsStoreKey.name ||
+        this == appLockLockoutUntilStoreKey.name ||
+        this == appLockBiometricIvStoreKey.name ||
+        this == appLockBiometricSecretStoreKey.name ||
+        this == appLockSmartTimeoutEnabledStoreKey.name ||
+        this == appLockSmartTimeoutSecondsStoreKey.name ||
+        this == appLockLastBackgroundTimeStoreKey.name
+
 // Keys that must never be written to a backup file NOR accepted from one: AI/provider
 // secrets and the endpoint they talk to (a crafted backup could otherwise point the AI
 // at an attacker server), the HF token, and every app-lock key (PIN hash secret; lock
@@ -456,16 +462,7 @@ private fun String.isSensitiveBackupKey(): Boolean =
         endsWith(".apiKey") ||
         this == voiceAiProviderUrlStoreKey.name ||
         this == hfTokenStoreKey.name ||
-        this == appLockPinHashStoreKey.name ||
-        this == appLockEnabledStoreKey.name ||
-        this == appLockBiometricEnabledStoreKey.name ||
-        this == appLockFailedAttemptsStoreKey.name ||
-        this == appLockLockoutUntilStoreKey.name ||
-        this == appLockBiometricIvStoreKey.name ||
-        this == appLockBiometricSecretStoreKey.name ||
-        this == appLockSmartTimeoutEnabledStoreKey.name ||
-        this == appLockSmartTimeoutSecondsStoreKey.name ||
-        this == appLockLastBackgroundTimeStoreKey.name
+        isAppLockBackupKey()
 
 // Budget counters are stored as strings and parsed with toBigDecimal() in flows
 // collected at startup: a crafted backup with a non-numeric or wrongly-typed value

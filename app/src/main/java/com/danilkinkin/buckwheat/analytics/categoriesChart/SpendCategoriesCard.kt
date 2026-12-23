@@ -33,6 +33,7 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.categories.CATEGORY_CAP_NEAR_PERCENT
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
+import com.danilkinkin.buckwheat.data.categories.categoryBatteryFraction
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -236,7 +237,7 @@ internal fun CapProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val percent = categoryCapPercent(progress, cap)
-    val fraction = (progress / cap).toFloat().coerceIn(0f, 1f)
+    val fraction = categoryBatteryFraction(progress, cap)
     val color = when {
         percent >= 100 -> MaterialTheme.colorScheme.error
         percent >= CATEGORY_CAP_NEAR_PERCENT -> Color(0xFFE6A23C)

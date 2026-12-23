@@ -486,7 +486,7 @@ fun History(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_down),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.history_scroll_to_bottom),
                         modifier = Modifier.size(ButtonDefaults.IconSize)
                     )
 

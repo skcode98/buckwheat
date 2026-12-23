@@ -22,12 +22,11 @@ import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 object ProactiveAlerts {
     const val CHANNEL_ID = "proactive_alerts"
 
-    private const val ID_PERIOD_STARTED = 1101
-    private const val ID_RECURRING_TOMORROW = 1102
-    private const val ID_BACKUP_REMINDER = 1103
-    private const val ID_PENDING_CAPTURES = 1104
-    private const val ID_SAVINGS_MILESTONE = 1105
-    private const val ID_NO_SPEND_STREAK = 1106
+    private const val ID_PERIOD_STARTED = NotificationIds.PROACTIVE_PERIOD_STARTED
+    private const val ID_RECURRING_TOMORROW = NotificationIds.PROACTIVE_RECURRING_TOMORROW
+    private const val ID_BACKUP_REMINDER = NotificationIds.PROACTIVE_BACKUP_REMINDER
+    private const val ID_PENDING_CAPTURES = NotificationIds.PROACTIVE_PENDING_CAPTURES
+    private const val ID_NO_SPEND_STREAK = NotificationIds.PROACTIVE_NO_SPEND_STREAK
     private const val ID_MODEL_MISSING = 1107
     private const val ID_LOW_STORAGE = 1108
 
@@ -123,10 +122,12 @@ object ProactiveAlerts {
         )
     }
 
-    fun savingsMilestone(context: Context, goalName: String, percent: Int) {
+    fun savingsMilestone(context: Context, goalId: Long, goalName: String, percent: Int) {
+        val notificationId = NotificationIds.PROACTIVE_SAVINGS_MILESTONE_BASE +
+            (goalId % NotificationIds.PROACTIVE_SAVINGS_MILESTONE_RANGE).toInt()
         post(
             context,
-            ID_SAVINGS_MILESTONE,
+            notificationId,
             NotificationRoute.payload(
                 kind = NotificationRoute.Kind.AI_INSIGHT,
                 title = context.getString(R.string.proactive_savings_title),

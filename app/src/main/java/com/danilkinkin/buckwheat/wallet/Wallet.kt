@@ -61,14 +61,17 @@ fun Wallet(
     val reduceMotion = LocalReduceMotion.current
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
 
-    var budgetCache by remember { mutableStateOf(spendsViewModel.budget.value ?: BigDecimal.ZERO) }
     val budget by spendsViewModel.budget.collectAsStateWithLifecycle()
+    // Re-key on the loaded flow values: at cold start they are still null/zero, and
+    // remember{} without a key would freeze the pre-load values (Apply stuck disabled,
+    // phantom "changed" state). User edits mutate the cache, not the flow, so they survive.
+    var budgetCache by remember(budget) { mutableStateOf(budget) }
     val spent by spendsViewModel.spent.collectAsStateWithLifecycle()
     val spentFromDailyBudget by spendsViewModel.spentFromDailyBudget.collectAsStateWithLifecycle()
     val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
-    val dateToValue = remember { mutableStateOf(finishPeriodDate) }
-    val startDateToValue = remember { mutableStateOf<Date?>(startPeriodDate) }
+    val dateToValue = remember(finishPeriodDate) { mutableStateOf(finishPeriodDate) }
+    val startDateToValue = remember(startPeriodDate) { mutableStateOf<Date?>(startPeriodDate) }
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val storedScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
     var scopeCache by remember(storedScope) { mutableStateOf<BudgetScope>(storedScope) }

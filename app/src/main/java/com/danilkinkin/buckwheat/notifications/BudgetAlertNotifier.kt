@@ -14,7 +14,7 @@ import java.math.BigDecimal
 // Once-per-threshold bookkeeping lives in BudgetAlertTracker; this only renders the alert.
 object BudgetAlertNotifier {
     const val CHANNEL_ID = "budget_alerts"
-    const val NOTIFICATION_ID = 400
+    const val NOTIFICATION_ID = NotificationIds.BUDGET_ALERT
 
     fun notify(
         context: Context,

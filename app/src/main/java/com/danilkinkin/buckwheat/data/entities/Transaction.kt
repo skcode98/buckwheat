@@ -80,3 +80,35 @@ data class Transaction(
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
+
+// Archiving a period keeps a COPY of its rows; the active rows are not deleted. Any
+// screen that concatenates active + archived rows therefore counts a row twice. Drop
+// archived entries that have a matching active row, comparing as a multiset so that
+// genuinely repeated rows (same amount, day and comment) keep their surplus copies.
+// Mirrors the local key in AccountBalances.calculate.
+fun archivedWithoutActiveCopies(
+    active: List<Transaction>,
+    archived: List<Transaction>,
+): List<Transaction> {
+    fun key(tx: Transaction): String = listOf(
+        tx.type.name,
+        tx.value.toPlainString(),
+        tx.date.time.toString(),
+        tx.comment,
+        tx.accountId?.toString() ?: "",
+        tx.toAccountId?.toString() ?: "",
+        tx.isBudgetMarker.toString(),
+    ).joinToString("\u0000")
+
+    val remaining = active.groupingBy(::key).eachCount().toMutableMap()
+    return archived.filter { tx ->
+        val k = key(tx)
+        val left = remaining[k] ?: 0
+        if (left > 0) {
+            remaining[k] = left - 1
+            false
+        } else {
+            true
+        }
+    }
+}

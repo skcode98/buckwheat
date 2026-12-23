@@ -185,7 +185,7 @@ class ProactiveAlertsWorker(
             // First sighting (last == 0) and a drop after a withdrawal are recorded
             // silently; only a real upward crossing is announced.
             if (last == 0 || milestone < last) return@forEach
-            ProactiveAlerts.savingsMilestone(context, goal.name, milestone)
+            ProactiveAlerts.savingsMilestone(context, goal.id, goal.name, milestone)
         }
     }
 

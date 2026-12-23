@@ -8,14 +8,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.danilkinkin.buckwheat.MainActivity
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.notifications.NotificationIds
 import com.danilkinkin.buckwheat.notifications.NotificationRoute
 import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 
 object VoiceWidgetNotifications {
 
     const val CHANNEL_ID = "voice_widget"
-    const val NOTIFICATION_ID_LISTENING = 400
-    const val NOTIFICATION_ID_RESULT = 301
+    const val NOTIFICATION_ID_LISTENING = NotificationIds.VOICE_LISTENING
+    const val NOTIFICATION_ID_RESULT = NotificationIds.VOICE_RESULT
     const val EXTRA_REQUEST_MIC_PERMISSION = "request_mic_permission"
 
     // Shown while the foreground service is actively recording. Never alerts, so a

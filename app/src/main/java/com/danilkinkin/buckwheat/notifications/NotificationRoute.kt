@@ -59,7 +59,8 @@ object NotificationRoute {
 
     fun openIntent(context: Context, payload: Payload): Intent =
         Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_OPEN_NOTIFICATION, true)
             putExtra(EXTRA_KIND, payload.kind.name)
             putExtra(EXTRA_TITLE, payload.title)

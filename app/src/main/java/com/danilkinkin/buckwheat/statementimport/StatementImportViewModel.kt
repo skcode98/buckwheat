@@ -248,41 +248,50 @@ class StatementImportViewModel @Inject constructor(
         selectedAccountId.value
             ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts.value)
 
-    suspend fun confirm(): Int {
-        val current = state.value
-        val rows = selectedRows()
-        if (rows.isEmpty()) return 0
-        val accountId = effectiveAccountId()
-        val transactions = rows.map { row ->
-            Transaction(
-                type = row.type.toTransactionType(),
-                value = row.amount,
-                date = row.date,
-                comment = row.comment,
+    // Re-entrancy guard for confirm(): a double tap must not run the import twice
+    // (both dedupe passes would otherwise see the same pre-insert snapshot).
+    val isImporting = MutableStateFlow(false)
+
+    suspend fun confirm(): Int? {
+        if (!isImporting.compareAndSet(expect = false, update = true)) return null
+        try {
+            val current = state.value
+            val rows = selectedRows()
+            if (rows.isEmpty()) return 0
+            val accountId = effectiveAccountId()
+            val transactions = rows.map { row ->
+                Transaction(
+                    type = row.type.toTransactionType(),
+                    value = row.amount,
+                    date = row.date,
+                    comment = row.comment,
+                    accountId = accountId,
+                )
+            }
+            val inserted = spendsRepository.importTransactions(transactions, statementMode = true)
+
+            // Opt-in anchor: the statement's closing balance is "as of" its last row, so the
+            // snapshot is dated at the END of that day - every imported movement is absorbed
+            // into it and anything dated later still counts on top. Never guessed FX, never
+            // saved unless the user asked.
+            val anchor = closingBalanceAnchor(
+                optIn = saveClosingBalance.value,
+                closingBalance = current?.closingBalance,
                 accountId = accountId,
             )
-        }
-        val inserted = spendsRepository.importTransactions(transactions, statementMode = true)
+            if (anchor != null) {
+                val lastRowDate = rows.maxOf { it.date }
+                spendsRepository.saveBalanceSnapshot(
+                    accountId = anchor.accountId,
+                    balance = anchor.balance,
+                    date = Date(roundToDay(lastRowDate).time + DAY - 1000),
+                )
+            }
 
-        // Opt-in anchor: the statement's closing balance is "as of" its last row, so the
-        // snapshot is dated at the END of that day - every imported movement is absorbed
-        // into it and anything dated later still counts on top. Never guessed FX, never
-        // saved unless the user asked.
-        val anchor = closingBalanceAnchor(
-            optIn = saveClosingBalance.value,
-            closingBalance = current?.closingBalance,
-            accountId = accountId,
-        )
-        if (anchor != null) {
-            val lastRowDate = rows.maxOf { it.date }
-            spendsRepository.saveBalanceSnapshot(
-                accountId = anchor.accountId,
-                balance = anchor.balance,
-                date = Date(roundToDay(lastRowDate).time + DAY - 1000),
-            )
+            clear()
+            return inserted
+        } finally {
+            isImporting.value = false
         }
-
-        clear()
-        return inserted
     }
 }

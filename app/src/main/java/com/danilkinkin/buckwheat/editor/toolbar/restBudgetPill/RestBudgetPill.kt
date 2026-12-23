@@ -123,7 +123,7 @@ fun RowScope.RestBudgetPill(
     ) {
         BigIconButton(
             icon = painterResource(R.drawable.ic_balance_wallet),
-            contentDescription = null,
+            contentDescription = stringResource(R.string.wallet_title),
             onClick = { appViewModel.openSheet(PathState(WALLET_SHEET)) },
         )
     } else {
@@ -185,8 +185,11 @@ fun RowScope.RestBudgetPill(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Start,
                     ) {
-                        StatusLabel(harmonizedColor)
-                        Spacer(modifier = Modifier.weight(1f))
+                        // Weighted so the label ellipsizes instead of eating the pill;
+                        // the value keeps its intrinsic width on the right.
+                        Box(modifier = Modifier.weight(1f)) {
+                            StatusLabel(harmonizedColor)
+                        }
                         ValueLabel(harmonizedColor)
                     }
                 }

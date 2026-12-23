@@ -48,6 +48,7 @@ import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
 import com.danilkinkin.buckwheat.data.entities.RuleApplication
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.data.categories.KeywordRuleCandidate
@@ -875,6 +876,17 @@ class SpendsRepository @Inject constructor(
     }
 
     private suspend fun addSpentInternal(newTransaction: Transaction) {
+        // INCOME is not part of the spend plan: it is saved (analytics/reports read it) but
+        // must never move the budget counters. Counting it as a spend inflated
+        // spentFromDailyBudget/dailyBudget/spent.
+        if (newTransaction.type == TransactionType.INCOME) {
+            newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
+            if (newTransaction.category.isNullOrBlank()) {
+                categoryAssignmentScheduler.schedule()
+            }
+            return
+        }
+
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
@@ -946,6 +958,15 @@ class SpendsRepository @Inject constructor(
             newOverspendNotified = false
         }
 
+        // Snapshot the counters before the edit: if the DB insert below fails, the
+        // DataStore counters must not stay increased without a matching row.
+        val counterSnapshot = BudgetCounterSnapshot(
+            spent = prefs[spentStoreKey],
+            spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
+            dailyBudget = prefs[dailyBudgetStoreKey],
+            overspendNotified = prefs[overspendNotifiedStoreKey],
+        )
+
         // Update DataStore FIRST
         try {
             context.budgetDataStore.edit {
@@ -964,8 +985,16 @@ class SpendsRepository @Inject constructor(
             return // Don't insert transaction if DataStore failed
         }
 
-        // Insert to DB AFTER successful DataStore update
-        newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
+        // Insert to DB AFTER successful DataStore update; a failed insert rolls the
+        // counters back so they never drift from the saved rows.
+        try {
+            newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
+        } catch (e: Exception) {
+            Log.e("SpendsRepository", "addSpent insert failed, restoring counters", e)
+            context.errorForReport = e.stackTraceToString()
+            restoreCounters(counterSnapshot)
+            throw e
+        }
 
         if (notifyOverspend && (context.settingsDataStore.data.first()[overspendNotifyEnabledStoreKey] ?: false)) {
             val freshPrefs = context.budgetDataStore.data.first()
@@ -1009,11 +1038,13 @@ class SpendsRepository @Inject constructor(
             // must never count as existing copies blocking a real import.
             existingTxs.filter { !it.isBudgetMarker }
                 .forEach { bump(MerchantCategoryMemory.dayKey(it)) }
+            // An archived copy of a still-active row is the SAME spend, not a second
+            // occurrence: dedupe before counting or a new identical row is skipped (BIZ-08).
             budgetPeriodDao.getAllArchivedNow()
                 .filter { !it.isBudgetMarker }
-                .forEach {
-                    bump(MerchantCategoryMemory.dayKey(it.toTransaction()))
-                }
+                .map { it.toTransaction() }
+                .let { archived -> archivedWithoutActiveCopies(existingTxs, archived) }
+                .forEach { bump(MerchantCategoryMemory.dayKey(it)) }
             transactions.filter { tx ->
                 val key = MerchantCategoryMemory.dayKey(tx)
                 val count = existingCounts[key] ?: 0
@@ -1238,6 +1269,24 @@ class SpendsRepository @Inject constructor(
     }
 
     private suspend fun editSpentInternal(oldTransaction: Transaction, newTransaction: Transaction) {
+        // INCOME never moved the counters, so an income-to-income edit is a plain row
+        // replacement. Mixed edits (income<->spent) must go through remove+add below so
+        // only the spend side moves the counters.
+        val oldMovesCounters = oldTransaction.type != TransactionType.INCOME
+        val newMovesCounters = newTransaction.type != TransactionType.INCOME
+        if (!oldMovesCounters && !newMovesCounters) {
+            val bill = billDetailDao.getByParentNow(oldTransaction.uid)
+            db.withTransaction {
+                transactionDao.deleteByIdHard(oldTransaction.uid)
+                newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
+                bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
+            }
+            categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
+            categoryCapTracker.checkCategoryCapAlert(newTransaction)
+            budgetAlertTracker.resyncBudgetAlertNotified()
+            return
+        }
+
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
@@ -1270,7 +1319,7 @@ class SpendsRepository @Inject constructor(
                 && isSameDay(lastChangeDailyBudgetDate, getCurrentDateUseCase())
         val oldIsToday = isSameDay(oldTransaction.date, getCurrentDateUseCase())
         val newIsToday = isSameDay(newTransaction.date, getCurrentDateUseCase())
-        val bothToday = oldInScope && newInScope &&
+        val bothToday = oldMovesCounters && newMovesCounters && oldInScope && newInScope &&
             (oldIsToday || !foldRanToday) && (newIsToday || !foldRanToday) && oldIsToday && newIsToday
 
         var newSpentFromDailyBudget: BigDecimal? = null
@@ -1288,7 +1337,12 @@ class SpendsRepository @Inject constructor(
             // removeSpent + addSpent re-inserts the row: keep the bill attached by repointing
             // it to the fresh uid afterwards (or drop it if the insert never happened).
             val bill = billDetailDao.getByParentNow(oldTransaction.uid)
-            removeSpent(oldTransaction, silent = true)
+            val removed = removeSpent(oldTransaction, silent = true)
+            if (removed == null) {
+                // The old row could not be tombstoned: inserting the new one would duplicate it.
+                Log.w("SpendsRepository", "editSpent: old row not removed, edit aborted (uid=${oldTransaction.uid})")
+                return
+            }
             addSpentInternal(newTransaction)
             if (bill != null) {
                 if (transactionDao.getById(newTransaction.uid) != null) {
@@ -1299,6 +1353,15 @@ class SpendsRepository @Inject constructor(
             }
             return
         }
+
+        // Snapshot before the counter edit: a failed DB transaction below must not
+        // leave the counters updated.
+        val counterSnapshot = BudgetCounterSnapshot(
+            spent = prefs[spentStoreKey],
+            spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
+            dailyBudget = prefs[dailyBudgetStoreKey],
+            overspendNotified = prefs[overspendNotifiedStoreKey],
+        )
 
         try {
             context.budgetDataStore.edit {
@@ -1312,10 +1375,17 @@ class SpendsRepository @Inject constructor(
         }
 
         val bill = billDetailDao.getByParentNow(oldTransaction.uid)
-        db.withTransaction {
-            transactionDao.deleteByIdHard(oldTransaction.uid)
-            newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
-            bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
+        try {
+            db.withTransaction {
+                transactionDao.deleteByIdHard(oldTransaction.uid)
+                newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
+                bill?.let { billDetailDao.reparentById(it.id, newTransaction.uid, Date()) }
+            }
+        } catch (e: Exception) {
+            Log.e("SpendsRepository", "editSpent DB update failed, restoring counters", e)
+            context.errorForReport = e.stackTraceToString()
+            restoreCounters(counterSnapshot)
+            throw e
         }
         categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
         categoryCapTracker.checkCategoryCapAlert(newTransaction)
@@ -1492,6 +1562,18 @@ class SpendsRepository @Inject constructor(
             ?.let { value -> Date(value) } ?: return null
         val now = getCurrentDateUseCase()
 
+        // INCOME never moved the counters: just tombstone it (undo restores the row).
+        if (transactionForRemove.type == TransactionType.INCOME) {
+            val marked = transactionDao.markDeletedById(transactionForRemove.uid, now.time)
+            if (marked == 0) {
+                Log.w("SpendsRepository", "removeSpent: transaction not found (uid=${transactionForRemove.uid})")
+                return null
+            }
+            categoryCapTracker.resyncCategoryCapNotified(transactionForRemove)
+            budgetAlertTracker.resyncBudgetAlertNotified()
+            return RemovedEntry(transactionForRemove)
+        }
+
         // Outside the current period or budget account scope: just tombstone it
         // (no counters moved).
         val outOfPeriod =
@@ -1635,10 +1717,12 @@ class SpendsRepository @Inject constructor(
         val inPeriod = transactions.filter {
             !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate)
         }
-        // Only in-scope accounts move the counters; every row is still tombstoned below.
+        // Only non-income rows in scope move the counters; every row is still tombstoned below.
         val scope = parseAccountIds(prefs[budgetAccountIdsStoreKey])
         val defaultAccountId = if (scope.isNotEmpty()) getDefaultAccountId() else null
-        val counted = inPeriod.filter { isAccountInBudgetScope(it.accountId, scope, defaultAccountId) }
+        val counted = inPeriod.filter {
+            it.type != TransactionType.INCOME && isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
+        }
         val todayGroup = counted.filter { isSameDay(it.date, today) || !foldRanToday }
         val previousGroup = counted.filter { !(isSameDay(it.date, today) || !foldRanToday) }
 

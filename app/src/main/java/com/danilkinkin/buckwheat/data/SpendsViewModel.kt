@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.data
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,7 +25,9 @@ import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.phaseAnchor
+import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.RemovedBatch
 import com.danilkinkin.buckwheat.di.RemovedEntry
 import com.danilkinkin.buckwheat.di.SettingsRepository
@@ -210,7 +213,12 @@ class SpendsViewModel @Inject constructor(
         if (periods.isEmpty()) return@combine null
 
         val today = java.time.LocalDate.now()
-        val allTransactions = archived.map { tx ->
+        // Archived periods keep copies of rows that may still be active: dedupe first.
+        val archivedNoCopies = archivedWithoutActiveCopies(
+            currentSpends,
+            archived.map { it.toTransaction() },
+        )
+        val allTransactions = archivedNoCopies.map { tx ->
             PatternSpend(
                 date = tx.date,
                 value = tx.value,
@@ -263,7 +271,12 @@ class SpendsViewModel @Inject constructor(
         archivedTransactions,
         budgetPeriods,
     ) { currentSpends, archived, periods ->
-        val allSpends = archived.map { tx ->
+        // Archived periods keep copies of rows that may still be active: dedupe first.
+        val archivedNoCopies = archivedWithoutActiveCopies(
+            currentSpends,
+            archived.map { it.toTransaction() },
+        )
+        val allSpends = archivedNoCopies.map { tx ->
             PatternSpend(date = tx.date, value = tx.value, category = tx.category, comment = tx.comment)
         } + currentSpends.filter { it.type == TransactionType.SPENT }.map { tx ->
             PatternSpend(date = tx.date, value = tx.value, category = tx.category, comment = tx.comment)
@@ -358,9 +371,11 @@ class SpendsViewModel @Inject constructor(
         }
     }
 
-    fun importTransactions(transactions: List<Transaction>) {
+    fun importTransactions(transactions: List<Transaction>, onResult: (Result<Int>) -> Unit = {}) {
         viewModelScope.launch {
-            spendsRepository.importTransactions(transactions)
+            val result = runCatching { spendsRepository.importTransactions(transactions) }
+            result.exceptionOrNull()?.let { Log.e("SpendsViewModel", "Import failed", it) }
+            onResult(result)
         }
     }
 
@@ -691,10 +706,23 @@ class SpendsViewModel @Inject constructor(
 
         when (mode) {
             RecurringAutoApplyMode.SILENT -> {
-                // Charge FIRST, marker after: advancing the marker first would permanently
-                // skip every remaining due payment if the process dies mid-loop.
-                dueTransactions.forEach { spendsRepository.addSpent(it) }
-                recordChargedTemplates(dueCharges)
+                // Charge and mark ONE template at a time. Generated rows carry no
+                // idempotency key, so a process death can still re-charge the single
+                // template in flight - but never every template in the window, which is
+                // what happened when all inserts ran before all markers.
+                dueCharges.groupBy { it.template.id }.forEach { (_, charges) ->
+                    charges.forEach { charge ->
+                        spendsRepository.addSpent(
+                            Transaction(
+                                type = TransactionType.SPENT,
+                                value = charge.template.amount,
+                                date = charge.date.toDate(),
+                                comment = charge.template.comment,
+                            ),
+                        )
+                    }
+                    recordChargedTemplates(charges)
+                }
                 spendsRepository.setLastRecurringAppliedDate(today)
             }
 

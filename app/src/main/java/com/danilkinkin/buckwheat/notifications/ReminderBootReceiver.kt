@@ -35,7 +35,13 @@ import java.util.Date
 
 class ReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        // Re-arm after reboot, app update and wall-clock/timezone changes: alarms are
+        // cleared on update and absolute schedules (digest, period finish) go stale.
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED &&
+            intent.action != Intent.ACTION_TIME_CHANGED &&
+            intent.action != Intent.ACTION_TIMEZONE_CHANGED
+        ) return
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {

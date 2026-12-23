@@ -91,11 +91,7 @@ internal fun buildAiInsightUserPrompt(summary: SpendInsightSummary): String {
         )
         append(
             "\nBiggest expense: ${
-                if (summary.biggestSpendComment.isNullOrBlank()) {
-                    summary.biggestSpend?.let { insightAmount(it) } ?: "none"
-                } else {
-                    "${summary.biggestSpendComment} (${summary.biggestSpend?.let { insightAmount(it) } ?: "0"})"
-                }
+                summary.biggestSpend?.let { insightAmount(it) } ?: "none"
             }"
         )
         append("\nCategory breakdown:\n")

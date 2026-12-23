@@ -94,4 +94,19 @@ class EditorViewModel @Inject constructor(
 
         return formatSpent != "0"
     }
+
+    /**
+     * Marks a save as in flight. Set synchronously from the apply key so a second tap
+     * fails [canCommitEditingSpent] instead of inserting the same spend twice.
+     */
+    fun commitStarted() {
+        stage.value = EditStage.COMMITTING_SPENT
+    }
+
+    /** Re-enables the apply key after a blocked or failed save. */
+    fun commitFinished() {
+        if (stage.value == EditStage.COMMITTING_SPENT) {
+            stage.value = if (mode.value == EditMode.EDIT) EditStage.EDIT_SPENT else EditStage.CREATING_SPENT
+        }
+    }
 }

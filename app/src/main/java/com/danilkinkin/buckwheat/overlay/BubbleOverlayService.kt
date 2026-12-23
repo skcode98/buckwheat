@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
 
@@ -341,51 +342,64 @@ class BubbleOverlayService : LifecycleService() {
             runCatching { databaseRepository.getFinishPeriodDate().first() }.getOrNull() != null
 
         override suspend fun recognize(): BubbleRecognitionOutcome =
-            suspendCancellableCoroutine { continuation ->
-                val recognizer = SpeechRecognizer.createSpeechRecognizer(this@BubbleOverlayService)
-                recognizer.setRecognitionListener(object : RecognitionListener {
-                    override fun onResults(results: android.os.Bundle) {
-                        val transcript = results
-                            .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()
+            withTimeoutOrNull(RECOGNITION_TIMEOUT_MS) {
+                suspendCancellableCoroutine { continuation ->
+                    val recognizer = SpeechRecognizer.createSpeechRecognizer(this@BubbleOverlayService)
+                    recognizer.setRecognitionListener(object : RecognitionListener {
+                        override fun onResults(results: android.os.Bundle) {
+                            val transcript = results
+                                .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull()
+                            recognizer.destroy()
+                            if (continuation.isActive) {
+                                continuation.resume(
+                                    BubbleRecognitionOutcome(transcript, SpeechRecognizer.ERROR_NO_MATCH),
+                                )
+                            }
+                        }
+
+                        override fun onError(error: Int) {
+                            recognizer.destroy()
+                            if (continuation.isActive) {
+                                continuation.resume(BubbleRecognitionOutcome(null, error))
+                            }
+                        }
+
+                        override fun onReadyForSpeech(params: android.os.Bundle?) {}
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {}
+                        override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                        override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+                    })
+                    // Registered before startListening so a throw or timeout still destroys it.
+                    continuation.invokeOnCancellation { recognizer.destroy() }
+                    try {
+                        recognizer.startListening(
+                            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                )
+                                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                                putExtra(
+                                    RecognizerIntent.EXTRA_CALLING_PACKAGE,
+                                    this@BubbleOverlayService.packageName,
+                                )
+                            }
+                        )
+                    } catch (e: Exception) {
+                        // e.g. recognizer busy: never leak the recognizer or hold the mic.
                         recognizer.destroy()
                         if (continuation.isActive) {
                             continuation.resume(
-                                BubbleRecognitionOutcome(transcript, SpeechRecognizer.ERROR_NO_MATCH),
+                                BubbleRecognitionOutcome(null, SpeechRecognizer.ERROR_RECOGNIZER_BUSY),
                             )
                         }
                     }
-
-                    override fun onError(error: Int) {
-                        recognizer.destroy()
-                        if (continuation.isActive) {
-                            continuation.resume(BubbleRecognitionOutcome(null, error))
-                        }
-                    }
-
-                    override fun onReadyForSpeech(params: android.os.Bundle?) {}
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onPartialResults(partialResults: android.os.Bundle?) {}
-                    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
-                })
-                recognizer.startListening(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(
-                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                        )
-                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                        putExtra(
-                            RecognizerIntent.EXTRA_CALLING_PACKAGE,
-                            this@BubbleOverlayService.packageName,
-                        )
-                    }
-                )
-                continuation.invokeOnCancellation { recognizer.destroy() }
-            }
+                }
+            } ?: BubbleRecognitionOutcome(null, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
 
         override suspend fun toTransactions(transcript: String): List<com.danilkinkin.buckwheat.data.entities.Transaction> {
             val aiResult = parseVoiceInputWithAi(this@BubbleOverlayService, transcript)
@@ -624,6 +638,8 @@ class BubbleOverlayService : LifecycleService() {
         const val ACTION_SHOW = "com.danilkinkin.buckwheat.overlay.SHOW"
         const val ACTION_HIDE = "com.danilkinkin.buckwheat.overlay.HIDE"
         private const val NOTIFICATION_ID = 410
+        // SpeechRecognizer can stop delivering callbacks; never hold the mic forever.
+        private const val RECOGNITION_TIMEOUT_MS = 20_000L
         private const val FLING_THRESHOLD_DP_PER_SEC = 500f
     }
 }

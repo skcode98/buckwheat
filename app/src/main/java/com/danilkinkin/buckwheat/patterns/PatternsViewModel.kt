@@ -8,6 +8,7 @@ import com.danilkinkin.buckwheat.data.categories.offlineCategoryOrNull
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.GetCurrentDateUseCase
 import com.danilkinkin.buckwheat.di.SpendsRepository
@@ -191,13 +192,15 @@ class PatternsViewModel @Inject constructor(
         val templates = recurringDao.getAll().first()
 
         val currentSpends = spends.map { toPatternSpend(it) }
-        val archivedSpends = archived
+        // Archived periods keep copies of rows that may still be active: dedupe first.
+        val archivedNoCopies = archivedWithoutActiveCopies(spends, archived.map { it.toTransaction() })
+        val archivedSpends = archivedNoCopies
             .filter { it.type == TransactionType.SPENT }
-            .map { toPatternSpend(it.toTransaction()) }
+            .map { toPatternSpend(it) }
 
         // The recurring-charge detector is the ONLY consumer of comments for charge detection:
         // pure on-device, never part of a PatternDataset, so the AI prompt builder cannot reach them.
-        val charges = (spends + archived.map { it.toTransaction() })
+        val charges = (spends + archivedNoCopies)
             .filter { it.type == TransactionType.SPENT && it.comment.isNotBlank() }
             .map { PatternCharge(it.date, it.value, it.comment) }
 

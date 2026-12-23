@@ -43,6 +43,8 @@ class AppLockViewModel @Inject constructor(
         private set
     var lockoutSecondsLeft by mutableStateOf(0)
         private set
+    var verifying by mutableStateOf(false)
+        private set
     var biometricIv by mutableStateOf<String?>(null)
         private set
     var biometricSecret by mutableStateOf<String?>(null)
@@ -171,7 +173,9 @@ class AppLockViewModel @Inject constructor(
         // Rapid Done taps must not race the failed-attempt read-modify-write below.
         if (verifyJob?.isActive == true) return
         verifyJob = viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            verifying = true
+            try {
+                val now = System.currentTimeMillis()
             if (lockoutUntilMillis > now) {
                 lockoutSecondsLeft = ((lockoutUntilMillis - now) / 1000L).toInt()
                 pinInput = ""
@@ -204,6 +208,9 @@ class AppLockViewModel @Inject constructor(
                     unlockError = "Invalid PIN. $remaining attempt${if (remaining > 1) "s" else ""} left."
                 }
                 pinInput = ""
+            }
+            } finally {
+                verifying = false
             }
         }
     }

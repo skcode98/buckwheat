@@ -13,6 +13,7 @@ import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.wallet.forecastEndOfPeriodSpend
@@ -125,7 +126,7 @@ class AgentTools @Inject constructor(
                 val days = ChronoUnit.DAYS.between(from, to) + 1
                 val facts = baseRangeFacts(from, to)
                     .put("totalSpent", total.asMoneyString())
-                    .put("averageDaily", total.divide(days.toBigDecimal()).asMoneyString())
+                    .put("averageDaily", total.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP).asMoneyString())
                     .put("days", array)
                 FactSheet(routed.intent, currencyCode, facts, chartFromBuckets(buckets, "line", "Daily spending"))
             }
@@ -223,25 +224,28 @@ class AgentTools @Inject constructor(
                     val lengthDays = ChronoUnit.DAYS.between(deltaFrom, deltaTo) + 1
                     val previousTo = deltaFrom.minusDays(1)
                     val previousFrom = previousTo.minusDays(lengthDays - 1)
-                    suspend fun categoryTotal(rangeFrom: java.time.LocalDate, rangeTo: java.time.LocalDate): BigDecimal =
+                    fun categoryTotal(rows: List<Transaction>): BigDecimal =
                         SpendAggregator.total(
-                            spendsIn(rangeFrom, rangeTo).filter { tx ->
+                            rows.filter { tx ->
                                 SpendAggregator.categoryLabel(categoryKey(tx)) == category.name
                             },
                         )
-                    val currentTotal = categoryTotal(deltaFrom, deltaTo)
+                    val currentTotal = categoryTotal(spendsIn(deltaFrom, deltaTo))
                     // Previous window may be archived already (periods rotate out of the
-                    // transactions table), so archived rows in that range count too.
-                    val archivedPreviousTotal = budgetPeriodDao.getAllArchivedNow()
+                    // transactions table), so archived rows in that range count too - but
+                    // not archived copies of rows that still exist active.
+                    val previousActive = spendsIn(previousFrom, previousTo)
+                    val archivedPrevious = budgetPeriodDao.getAllArchivedNow()
                         .filter { tx ->
                             val day = tx.date.toLocalDate()
                             !day.isBefore(previousFrom) && !day.isAfter(previousTo)
                         }
-                        .filter { tx ->
-                            SpendAggregator.categoryLabel(categoryKey(tx.toTransaction())) == category.name
-                        }
-                        .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
-                    val previousTotal = categoryTotal(previousFrom, previousTo) + archivedPreviousTotal
+                        .map { it.toTransaction() }
+                        .filter { it.type == TransactionType.SPENT && !it.isBudgetMarker }
+                    val archivedPreviousTotal = categoryTotal(
+                        archivedWithoutActiveCopies(previousActive, archivedPrevious),
+                    )
+                    val previousTotal = categoryTotal(previousActive) + archivedPreviousTotal
                     val percentChange = if (previousTotal > BigDecimal.ZERO) {
                         currentTotal.subtract(previousTotal)
                             .multiply(BigDecimal(100))
@@ -368,15 +372,20 @@ class AgentTools @Inject constructor(
                 val previousFrom = previousTo.minusDays(lengthDays - 1)
                 val currentTotal = SpendAggregator.total(spendsIn(from, to))
                 // Previous window may already be archived (periods rotate out of the
-                // active table) — include archived rows like CATEGORY_DELTA does.
-                val archivedPreviousTotal = budgetPeriodDao.getAllArchivedNow()
+                // active table) — include archived rows like CATEGORY_DELTA does, but
+                // drop archived copies of rows that still exist active.
+                val previousActive = spendsIn(previousFrom, previousTo)
+                val archivedPrevious = budgetPeriodDao.getAllArchivedNow()
                     .filter { tx ->
                         val day = tx.date.toLocalDate()
-                        !day.isBefore(previousFrom) && !day.isAfter(previousTo) &&
-                            tx.type == TransactionType.SPENT && !tx.isBudgetMarker
+                        !day.isBefore(previousFrom) && !day.isAfter(previousTo)
                     }
-                    .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
-                val previousTotal = SpendAggregator.total(spendsIn(previousFrom, previousTo)) +
+                    .map { it.toTransaction() }
+                val archivedPreviousTotal =
+                    archivedWithoutActiveCopies(previousActive, archivedPrevious)
+                        .filter { it.type == TransactionType.SPENT && !it.isBudgetMarker }
+                        .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                val previousTotal = SpendAggregator.total(previousActive) +
                     archivedPreviousTotal
                 val percentChange = if (previousTotal > BigDecimal.ZERO) {
                     currentTotal.subtract(previousTotal)
@@ -465,9 +474,13 @@ class AgentTools @Inject constructor(
                     LocalDate.of(year, 1, 1).startMillis(), 
                     LocalDate.of(year, 12, 31).endMillis(), 
                 ).filter { !it.isBudgetMarker } 
-                val archived = budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() } 
-                    .filter { it.date.toLocalDate().year == year } 
-                val review = SpendAggregator.yearReview(spends + incomes + archived, year)
+                val active = spends + incomes
+                val archived = budgetPeriodDao.getAllArchivedNow().map { it.toTransaction() }
+                    .filter { it.date.toLocalDate().year == year }
+                val review = SpendAggregator.yearReview(
+                    active + archivedWithoutActiveCopies(active, archived),
+                    year,
+                )
                 val facts = JSONObject()
                     .put("year", review.year)
                     .put("totalSpent", review.totalSpent.asMoneyString())

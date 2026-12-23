@@ -152,7 +152,11 @@ object SpendAggregator {
     )
 
     fun yearReview(transactions: List<Transaction>, year: Int): YearReview {
-        val inYear = transactions.filter { it.date.toLocalDate().year == year }
+        // Budget-marker rows are synthetic period income, not real money movement:
+        // they must not inflate income totals or the transaction count (BIZ-04).
+        val inYear = transactions.filter {
+            it.date.toLocalDate().year == year && !it.isBudgetMarker
+        }
         val yearSpends = spends(inYear)
         val monthly = (1..12).map { month ->
             total(yearSpends.filter { it.date.toLocalDate().monthValue == month })

@@ -12,11 +12,11 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.ceil
 
 const val DAY = 24 * 60 * 60 * 1000
 
@@ -39,13 +39,10 @@ fun countDaysToToday(fromDate: Date): Int {
 }
 
 fun countDays(toDate: Date, fromDate: Date): Int {
-    val fromDateRound = roundToDay(fromDate)
-    val toDateRound = roundToDay(toDate)
-
-    val daysFrom = ceil(fromDateRound.time / DAY.toDouble()).toInt()
-    val daysTo = ceil(toDateRound.time / DAY.toDouble()).toInt()
-
-    return daysTo - daysFrom + 1
+    // Calendar arithmetic, not epoch-millis: a DST day is 23 or 25 hours long and the
+    // millis/86400000 division shifted the count by a whole day around the transition.
+    val days = ChronoUnit.DAYS.between(fromDate.toLocalDate(), toDate.toLocalDate()).toInt()
+    return days + 1
 }
 
 fun isToday(date: Date): Boolean {

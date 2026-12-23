@@ -92,11 +92,18 @@ fun VoiceAiSettingsSheet(
     var geminiTestResult by remember { mutableStateOf<AiRouterResult?>(null) }
     var geminiTesting by remember { mutableStateOf(false) }
 
+    // Load persisted values only on the first composition: rememberSaveable
+    // restores the user's unsaved edits on rotation/process death, and the
+    // one-shot read must not overwrite them. (Re-collecting the DataStore flow
+    // would also fight the local edit state.)
+    var loaded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (loaded) return@LaunchedEffect
         val prefs = context.settingsDataStore.data.first()
         apiKey = SecurePreferences.decrypt(prefs[voiceAiApiKeyStoreKey])
         providerUrl = prefs[voiceAiProviderUrlStoreKey].orEmpty()
         geminiApiKey = SecurePreferences.decrypt(prefs[geminiApiKeyStoreKey])
+        loaded = true
     }
 
     fun runTest() {

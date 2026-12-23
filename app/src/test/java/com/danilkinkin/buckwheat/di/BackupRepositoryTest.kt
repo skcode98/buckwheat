@@ -12,6 +12,8 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
 import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.appLockEnabledStoreKey
+import com.danilkinkin.buckwheat.data.appLockPinHashStoreKey
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
@@ -165,6 +167,26 @@ class BackupRepositoryTest {
 
         assertEquals("500.00", context.budgetDataStore.data.first()[budgetStoreKey])
         assertEquals(true, context.settingsDataStore.data.first()[debugStoreKey])
+    }
+
+    @Test
+    fun replaceRestoreKeepsLocalAppLockConfiguration() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pinHash = "local-pin-hash"
+        context.settingsDataStore.edit {
+            it[appLockEnabledStoreKey] = true
+            it[appLockPinHashStoreKey] = pinHash
+        }
+
+        val json = backupRepository.exportBackup()
+        // The exported file never contains app-lock keys; restoring it in REPLACE mode
+        // must not disable the lock that protects this device.
+        val restored = backupRepository.restoreBackup(json)
+        assertTrue(restored is RestoreResult.Success)
+
+        val prefs = context.settingsDataStore.data.first()
+        assertEquals(true, prefs[appLockEnabledStoreKey])
+        assertEquals(pinHash, prefs[appLockPinHashStoreKey])
     }
 
     @Test

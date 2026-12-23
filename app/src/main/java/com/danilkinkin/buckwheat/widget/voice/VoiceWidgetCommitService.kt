@@ -31,6 +31,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.coroutines.resume
@@ -48,6 +49,9 @@ class VoiceWidgetCommitService : Service() {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var handling = false
     private val WHITESPACE = Regex("\\s+")
+
+    // SpeechRecognizer can stop delivering callbacks; never hold the mic forever.
+    private val RECOGNITION_TIMEOUT_MS = 20_000L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -138,57 +142,61 @@ class VoiceWidgetCommitService : Service() {
 
     // Holds the recognition session open until the recognizer delivers a result or an error.
     // The callback runs on the main thread, so this is only ever invoked from Dispatchers.Main.
+    // A recognizer can silently stop delivering callbacks, so the wait is bounded.
     private suspend fun recognize(context: Context): RecognitionOutcome =
-        suspendCancellableCoroutine { continuation ->
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onResults(results: Bundle) {
-                    val transcript = results
-                        .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                    recognizer.destroy()
-                    if (continuation.isActive) {
-                        continuation.resume(RecognitionOutcome(transcript, SpeechRecognizer.ERROR_NO_MATCH))
+        withTimeoutOrNull(RECOGNITION_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onResults(results: Bundle) {
+                        val transcript = results
+                            .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                        recognizer.destroy()
+                        if (continuation.isActive) {
+                            continuation.resume(RecognitionOutcome(transcript, SpeechRecognizer.ERROR_NO_MATCH))
+                        }
                     }
-                }
 
-                override fun onError(error: Int) {
-                    recognizer.destroy()
-                    if (continuation.isActive) {
-                        continuation.resume(RecognitionOutcome(null, error))
+                    override fun onError(error: Int) {
+                        recognizer.destroy()
+                        if (continuation.isActive) {
+                            continuation.resume(RecognitionOutcome(null, error))
+                        }
                     }
-                }
 
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            try {
-                recognizer.startListening(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(
-                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                        )
-                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-                    }
-                )
-            } catch (e: Exception) {
-                // e.g. recognizer busy: resume with an error instead of hanging forever.
-                recognizer.destroy()
-                if (continuation.isActive) {
-                    continuation.resume(
-                        RecognitionOutcome(null, SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+                // Registered before startListening so a throw or timeout still destroys it.
+                continuation.invokeOnCancellation { recognizer.destroy() }
+                try {
+                    recognizer.startListening(
+                        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(
+                                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                            )
+                            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                        }
                     )
+                } catch (e: Exception) {
+                    // e.g. recognizer busy: resume with an error instead of hanging forever.
+                    recognizer.destroy()
+                    if (continuation.isActive) {
+                        continuation.resume(
+                            RecognitionOutcome(null, SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+                        )
+                    }
                 }
             }
-            continuation.invokeOnCancellation { recognizer.destroy() }
-        }
+        } ?: RecognitionOutcome(null, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
 
     private fun errorMessage(context: Context, errorCode: Int): String {
         val resId = when (errorCode) {
@@ -248,13 +256,27 @@ class VoiceWidgetCommitService : Service() {
             return
         }
 
-        transactions.forEach { databaseRepository.addSpent(it) }
+        // Only count writes that actually landed: a BLOCK rule or a missing budget period
+        // makes addSpent a no-op, and the widget must not claim success for those.
+        val committed = transactions.filter { transaction ->
+            val result = databaseRepository.addSpent(transaction)
+            !result.blocked && transaction.uid != 0
+        }
+        if (committed.isEmpty()) {
+            setVoiceFeedbackState(context, VoiceFeedbackState.IDLE)
+            VoiceWidgetNotifications.post(
+                context,
+                context.getString(R.string.voice_widget_failed),
+                aiNote ?: context.getString(R.string.voice_couldnt_understand),
+            )
+            return
+        }
         VoiceWidgetReceiver.requestUpdateData(context)
 
         val currency = runCatching { databaseRepository.getCurrency().first() }.getOrNull()
             ?: ExtendCurrency.none()
-        val text = if (transactions.size == 1) {
-            val transaction = transactions.first()
+        val text = if (committed.size == 1) {
+            val transaction = committed.first()
             val formatted = numberFormat(context, transaction.value, currency)
             if (transaction.comment.isBlank()) {
                 context.getString(R.string.voice_widget_added, formatted)
@@ -262,7 +284,7 @@ class VoiceWidgetCommitService : Service() {
                 context.getString(R.string.voice_widget_added_comment, formatted, transaction.comment)
             }
         } else {
-            context.getString(R.string.voice_widget_added_many, transactions.size)
+            context.getString(R.string.voice_widget_added_many, committed.size)
         }
         val note = aiNote?.let { context.getString(R.string.voice_widget_ai_off, it) }
         val feedback = note?.let { "$text · $it" } ?: text

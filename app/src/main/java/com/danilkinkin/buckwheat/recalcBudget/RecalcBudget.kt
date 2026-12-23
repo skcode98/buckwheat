@@ -51,6 +51,7 @@ fun RecalcBudget(
 
     val howMuchNotSpent by recalcBudgetViewModel.howMuchNotSpent.collectAsState()
     val isLastDay by recalcBudgetViewModel.isLastDay.collectAsState()
+    val isCalculating by recalcBudgetViewModel.isCalculating.collectAsState()
     // NONE currency has value == null by design; observe so the sheet recomposes on change.
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
 
@@ -175,7 +176,11 @@ fun RecalcBudget(
                         .padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (isLastDay) {
+                    if (isCalculating) {
+                        // The displayed numbers are still their ZERO defaults; applying
+                        // them here would set a zero daily budget.
+                        CircularProgressIndicator(Modifier.padding(24.dp))
+                    } else if (isLastDay) {
                         StartLastDayButton {
                             onClose()
                         }

@@ -105,4 +105,17 @@ class SpendAggregatorTest {
         assertEquals(1, found.size)
         assertEquals("random", found.single().comment)
     }
+
+    @Test
+    fun yearReviewIgnoresBudgetMarkerIncome() {
+        val txs = listOf(
+            tx(day1, "10"),
+            tx(day1, "500", type = TransactionType.INCOME),
+            tx(day1, "1000", type = TransactionType.INCOME).copy(isBudgetMarker = true),
+        )
+        val review = SpendAggregator.yearReview(txs, 2026)
+
+        assertEquals(0, BigDecimal("500").compareTo(review.totalIncome))
+        assertEquals(2, review.transactionCount)
+    }
 }

@@ -105,8 +105,17 @@ fun rememberImportCSV(
                     return@launch
                 }
 
-                spendsViewModel.importTransactions(transactions)
-                appViewModel.showSnackbar(snackBarImportSuccess)
+                // Report only what actually happened: the import is asynchronous and
+                // returns the number of rows it inserted (0 = all duplicates/skipped).
+                spendsViewModel.importTransactions(transactions) { result ->
+                    appViewModel.showSnackbar(
+                        when {
+                            result.isFailure -> snackBarImportFailed
+                            result.getOrDefault(0) == 0 -> snackBarImportEmpty
+                            else -> snackBarImportSuccess
+                        }
+                    )
+                }
             } catch (e: Exception) {
                 context.errorForReport = e.stackTraceToString()
                 appViewModel.showSnackbar(snackBarImportFailed)

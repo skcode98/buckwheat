@@ -17,8 +17,8 @@ import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
 // screen. Taps open the notification detail page, which links to the matching sheet.
 object LocalAiNotifier {
     const val CHANNEL_ID = "local_ai"
-    const val NOTIFICATION_ID_ANSWER = 1101
-    const val NOTIFICATION_ID_MODEL = 1102
+    const val NOTIFICATION_ID_ANSWER = NotificationIds.LOCAL_AI_ANSWER
+    const val NOTIFICATION_ID_MODEL = NotificationIds.LOCAL_AI_MODEL
     private const val PREVIEW_CHARS = 160
 
     fun notifyAnswerReady(context: Context, answer: String) {

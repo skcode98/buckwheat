@@ -30,7 +30,6 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.di.aiIntelligenceEnabledStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.util.combineColors
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // Master switch for every AI-powered feature (voice-AI parsing and AI spend categorization).
@@ -41,9 +40,12 @@ fun AiIntelligenceSetting() {
     val coroutineScope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(true) }
 
+    // Observe the store instead of reading once: a toggle racing the first read
+    // must not be overwritten by the stale stored value.
     LaunchedEffect(Unit) {
-        val prefs = context.settingsDataStore.data.first()
-        enabled = prefs[aiIntelligenceEnabledStoreKey] ?: true
+        context.settingsDataStore.data.collect { prefs ->
+            enabled = prefs[aiIntelligenceEnabledStoreKey] ?: true
+        }
     }
 
     fun setEnabled(value: Boolean) {

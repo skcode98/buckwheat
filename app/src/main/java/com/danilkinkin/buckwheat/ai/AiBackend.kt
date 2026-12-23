@@ -252,8 +252,10 @@ internal suspend fun receiptEndpoint(context: Context, direct: Boolean = false):
 
 internal fun chooseReceiptModel(models: JSONArray, selected: String): String? {
     val available = mutableSetOf<String>()
+    var sawCapabilityMetadata = false
     for (index in 0 until models.length()) {
         val entry = models.optJSONObject(index) ?: continue
+        if (entry.has("provider") || entry.has("meta")) sawCapabilityMetadata = true
         if (!entry.optBoolean("enabled") || entry.optString("provider") != "gemini") continue
         val modality = entry.optJSONObject("meta")?.optString("modality").orEmpty()
         if (!modality.contains("image", ignoreCase = true)) continue
@@ -262,6 +264,10 @@ internal fun chooseReceiptModel(models: JSONArray, selected: String): String? {
             available.add("gemini/$name")
         }
     }
+    // A plain OpenAI-compatible /models listing has no provider or modality metadata.
+    // There is nothing to verify image support against, so trust the user's configured
+    // model instead of disabling receipt vision entirely.
+    if (!sawCapabilityMetadata) return selected.takeIf { it.isNotBlank() }
     val current = if ('/' in selected) selected else "gemini/$selected"
     if (current in available) return current
     return listOf("gemini/gemini-3.5-flash", "gemini/gemini-2.5-flash",
@@ -281,7 +287,11 @@ internal suspend fun receiptModel(config: AiBackendConfig): String? = withContex
         if (config.url != GOOGLE_RECEIPT_URL) conn.setRequestProperty("X-API-Key", config.apiKey)
         if (conn.responseCode !in 200..299) return@withContext null
         val body = conn.inputStream.bufferedReader().use { it.readText() }
-        val models = JSONObject(body).optJSONArray("models") ?: return@withContext null
+        val json = JSONObject(body)
+        // HomAIe proxies answer {"models":[...]}; plain OpenAI-compatible servers answer
+        // {"object":"list","data":[...]}.
+        val models = json.optJSONArray("models") ?: json.optJSONArray("data")
+            ?: return@withContext null
         chooseReceiptModel(models, config.model)
     } finally {
         conn.disconnect()

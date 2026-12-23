@@ -597,7 +597,13 @@ fun Keyboard(
                     text = strVoiceListening,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(start = 8.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Weighted (fill = false): measured after the fixed keys, so a long
+                    // label ellipsizes instead of pushing them off narrow screens.
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .weight(1f, fill = false),
                 )
             }
             voiceStatus?.let { status ->
@@ -609,7 +615,11 @@ fun Keyboard(
                     } else {
                         MaterialTheme.colorScheme.error
                     },
-                    modifier = Modifier.padding(start = 8.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .weight(1f, fill = false),
                 )
             }
             Spacer(Modifier.weight(1F))
@@ -961,6 +971,9 @@ fun Keyboard(
                                 debugProgress = 0
 
                                 if (editorViewModel.canCommitEditingSpent()) {
+                                         // Synchronous guard: a second tap sees COMMITTING_SPENT
+                                         // and does nothing instead of inserting a duplicate.
+                                         editorViewModel.commitStarted()
                                          if (mode == EditMode.EDIT) {
                                              val edited = editorViewModel.editedTransaction ?: return@KeyboardButton
                                              val newVersionOfSpent =
@@ -979,6 +992,7 @@ fun Keyboard(
                                                  learnMerchant = editorViewModel.rememberMerchant.value,
                                              ) { result ->
                                                  if (!result.blocked) editorViewModel.resetEditingSpent()
+                                                 else editorViewModel.commitFinished()
                                              }
                                          } else {
                                             spendsViewModel.addSpent(
@@ -996,6 +1010,8 @@ fun Keyboard(
                                                 if (!result.blocked) {
                                                     appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
                                                     editorViewModel.resetEditingSpent()
+                                                } else {
+                                                    editorViewModel.commitFinished()
                                                 }
                                             }
                                         }

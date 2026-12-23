@@ -31,7 +31,9 @@ import com.danilkinkin.buckwheat.agent.tools.toLocalDate
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.toTransaction
+import com.danilkinkin.buckwheat.di.RemovedEntry
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
@@ -170,8 +172,10 @@ class ChatViewModel @Inject constructor(
 
     // Stack of chat-deleted transactions (newest last). A second delete must never
     // destroy the first one's undo — each Undo tap restores one, newest first.
-    private val undoableDeletedStackState = MutableStateFlow<List<Transaction>>(emptyList())
-    val undoableDeletedStack: StateFlow<List<Transaction>> = undoableDeletedStackState
+    // Restored exactly (same row uid + counters) by undoRemove, so an undo cannot be
+    // blocked by rules or silently fail like a re-insert through addSpent could.
+    private val undoableDeletedStackState = MutableStateFlow<List<RemovedEntry>>(emptyList())
+    val undoableDeletedStack: StateFlow<List<RemovedEntry>> = undoableDeletedStackState
 
     // Why the last turn produced no assistant message (AI off / not downloaded /
     // failed / rejected). Pure-AI chat: the UI shows this only as a transient
@@ -600,9 +604,9 @@ class ChatViewModel @Inject constructor(
         if (pending.conversationId != selectedId.value || !pendingDeleteState.compareAndSet(pending, null)) return
         val target = pending.transaction
         viewModelScope.launch(Dispatchers.IO) {
-            spendsRepository.removeSpent(target)
+            val removed = spendsRepository.removeSpent(target) ?: return@launch
             undoableDeletedStackState.value =
-                undoableDeletedStackState.value + target
+                undoableDeletedStackState.value + removed
             val label = listOf(moneyStr(target.value), target.comment.trim())
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
@@ -628,8 +632,7 @@ class ChatViewModel @Inject constructor(
         val deleted = stack.lastOrNull() ?: return
         undoableDeletedStackState.value = stack.dropLast(1)
         viewModelScope.launch(Dispatchers.IO) {
-            // copy() drops the old uid (body property), so the restore inserts a fresh row.
-            spendsRepository.addSpent(deleted.copy())
+            spendsRepository.undoRemove(deleted)
         }
     }
 
@@ -727,10 +730,15 @@ class ChatViewModel @Inject constructor(
                 }
             }
 
-            // Archived periods count too (same numbers as the chat YEAR_REVIEW tool).
+            // Archived periods count too (same numbers as the chat YEAR_REVIEW tool), but an
+            // archived copy of a row that still exists active must not be counted twice.
+            val active = transactionDao.getAllNow()
             val archived = spendsRepository.getAllArchivedTransactions().first()
                 .map { it.toTransaction() }
-            val review = SpendAggregator.yearReview(transactionDao.getAllNow() + archived, year)
+            val review = SpendAggregator.yearReview(
+                active + archivedWithoutActiveCopies(active, archived),
+                year,
+            )
             val text = buildString {
                 append("Your $year in review: spent ${moneyStr(review.totalSpent)}, ")
                 append("income ${moneyStr(review.totalIncome)}, ")

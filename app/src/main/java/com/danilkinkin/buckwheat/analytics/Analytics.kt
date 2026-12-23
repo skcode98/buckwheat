@@ -1,5 +1,6 @@
 ﻿package com.danilkinkin.buckwheat.analytics
 
+import android.util.Log
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,10 @@ import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
 import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.errorForReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.danilkinkin.buckwheat.settings.ANALYTICS_CARD_DEFAULT_ORDER
 import com.danilkinkin.buckwheat.settings.AnalyticsCard
 import com.danilkinkin.buckwheat.settings.CardLayout
@@ -435,18 +442,40 @@ fun Analytics(
                         income = stringResource(R.string.report_income),
                         categories = stringResource(R.string.report_categories),
                     )
+                    val coroutineScope = rememberCoroutineScope()
+                    var exportingPdf by remember { mutableStateOf(false) }
+                    val pdfExportSaved = stringResource(R.string.report_pdf_saved)
+                    val pdfExportFailed = stringResource(R.string.report_pdf_failed)
                     val pdfExportLaunch = rememberLauncherForActivityResult(
                         ActivityResultContracts.CreateDocument("application/pdf"),
                     ) { uri ->
-                        if (uri != null) {
-                            val report = periodReport(
-                                transactions = transactions,
-                                budget = wholeBudget,
-                                start = startPeriodDate,
-                                end = finishPeriodDate,
-                            )
-                            reportContext.contentResolver.openOutputStream(uri)?.use { stream ->
-                                PdfReportWriter.write(stream, report, reportLabels)
+                        if (uri != null && !exportingPdf) {
+                            exportingPdf = true
+                            // Generation and writing can be slow and used to run on the main
+                            // thread inside this callback, with no error handling at all.
+                            coroutineScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val report = periodReport(
+                                            transactions = transactions,
+                                            budget = wholeBudget,
+                                            start = startPeriodDate,
+                                            end = finishPeriodDate,
+                                        )
+                                        val stream = reportContext.contentResolver
+                                            .openOutputStream(uri)
+                                            ?: error("Cannot open output stream for $uri")
+                                        stream.use { PdfReportWriter.write(it, report, reportLabels) }
+                                    }
+                                }
+                                exportingPdf = false
+                                result.exceptionOrNull()?.let { e ->
+                                    Log.e("Analytics", "PDF report export failed", e)
+                                    reportContext.errorForReport = e.stackTraceToString()
+                                }
+                                appViewModel.showSnackbar(
+                                    if (result.isSuccess) pdfExportSaved else pdfExportFailed,
+                                )
                             }
                         }
                     }
@@ -477,6 +506,7 @@ fun Analytics(
                         }
                         OutlinedButton(
                             onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
+                            enabled = !exportingPdf,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 56.dp),

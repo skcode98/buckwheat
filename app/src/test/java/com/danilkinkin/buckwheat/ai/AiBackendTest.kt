@@ -54,6 +54,17 @@ class AiBackendTest {
     }
 
     @Test
+    fun receiptSelectionTrustsConfiguredModelWhenListingHasNoCapabilityMetadata() {
+        // Plain OpenAI-compatible /models listing: no provider/modality fields.
+        val generic = org.json.JSONArray("""[
+            {"id":"gpt-4o-mini","object":"model"},
+            {"id":"text-embedding-3-small","object":"model"}
+        ]""")
+        assertEquals("gpt-4o-mini", chooseReceiptModel(generic, "gpt-4o-mini"))
+        assertNull(chooseReceiptModel(generic, ""))
+    }
+
+    @Test
     fun imageRequestUsesOneInlineImageAndKeepsKeyOutOfBody() {
         val payload = JSONObject(buildRequestBody(config(), "system", "scan", "YWJj"))
         val parts = payload.getJSONArray("messages").getJSONObject(1).getJSONArray("content")

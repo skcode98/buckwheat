@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -192,7 +193,7 @@ fun AppLockScreen(
                 ),
                 keyboardActions = KeyboardActions(onDone = { viewModel.verifyPin() }),
                 isError = viewModel.unlockError != null,
-                enabled = viewModel.lockoutSecondsLeft <= 0,
+                enabled = viewModel.lockoutSecondsLeft <= 0 && !viewModel.verifying,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(pinFocusRequester),
@@ -216,6 +217,26 @@ fun AppLockScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            // Visible Unlock control: the IME Done action is not available with hardware
+            // keyboards or IMEs without an action key, and accessibility input needs a
+            // real button.
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { viewModel.verifyPin() },
+                enabled = viewModel.pinInput.isNotBlank() &&
+                    viewModel.lockoutSecondsLeft <= 0 &&
+                    !viewModel.verifying,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (viewModel.verifying) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(stringResource(R.string.app_lock_unlock))
+                }
             }
             if (viewModel.showBiometricButton && canUseBiometric) {
                 Spacer(Modifier.height(24.dp))

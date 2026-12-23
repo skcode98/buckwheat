@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -77,6 +79,7 @@ fun StatementImportSheet(
     val excludedIndexes by importViewModel.excludedIndexes.collectAsStateWithLifecycle()
     val spendsOnly by importViewModel.spendsOnly.collectAsStateWithLifecycle()
     val saveClosingBalance by importViewModel.saveClosingBalance.collectAsStateWithLifecycle()
+    val isImporting by importViewModel.isImporting.collectAsStateWithLifecycle()
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -304,16 +307,25 @@ fun StatementImportSheet(
                         }
                         Spacer(Modifier.weight(1f))
                         Button(
-                            enabled = selectedCount > 0,
+                            enabled = selectedCount > 0 && !isImporting,
                             onClick = {
                                 coroutineScope.launch {
-                                    importViewModel.confirm()
-                                    appViewModel.closeSheet(STATEMENT_IMPORT_SHEET)
-                                    appViewModel.showSnackbar(snackbarSuccess)
+                                    // null = a previous confirm() is still running (double tap).
+                                    if (importViewModel.confirm() != null) {
+                                        appViewModel.closeSheet(STATEMENT_IMPORT_SHEET)
+                                        appViewModel.showSnackbar(snackbarSuccess)
+                                    }
                                 }
                             },
                         ) {
-                            Text(stringResource(R.string.statement_import_confirm))
+                            if (isImporting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text(stringResource(R.string.statement_import_confirm))
+                            }
                         }
                     }
                 }

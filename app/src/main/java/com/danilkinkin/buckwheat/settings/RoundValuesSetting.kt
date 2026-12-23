@@ -18,7 +18,6 @@ import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.di.roundValuesStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -27,8 +26,11 @@ fun RoundValuesSetting() {
     val coroutineScope = rememberCoroutineScope()
     var roundValues by remember { mutableStateOf(false) }
 
+    // Observe the store: a one-shot read could race a quick toggle and overwrite it.
     LaunchedEffect(Unit) {
-        roundValues = context.settingsDataStore.data.first()[roundValuesStoreKey] ?: false
+        context.settingsDataStore.data.collect { prefs ->
+            roundValues = prefs[roundValuesStoreKey] ?: false
+        }
     }
 
     fun setRoundValues(value: Boolean) {

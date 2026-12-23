@@ -431,22 +431,26 @@ fun ScreenshotImportSheet(
                                     val amount = parseAmountToBigDecimal(drafts[safeIndex].amountText) ?: return@Button
                                     if (amount <= BigDecimal.ZERO) return@Button
                                     val current = drafts[safeIndex]
-                                    spendsViewModel.addSpent(
-                                        Transaction(
-                                            type = TransactionType.SPENT,
-                                            value = amount,
-                                            date = current.date,
-                                            comment = current.comment.trim(),
-                                        )
+                                    val tx = Transaction(
+                                        type = TransactionType.SPENT,
+                                        value = amount,
+                                        date = current.date,
+                                        comment = current.comment.trim(),
                                     )
-                                    committedCount += 1
-                                    preview = null
-                                    otherReading = emptyList()
-                                    drafts.removeAt(safeIndex)
-                                    if (drafts.isEmpty()) {
-                                        stage = ImportStage.DONE
-                                    } else if (currentIndex >= drafts.size) {
-                                        currentIndex = drafts.lastIndex
+                                    // Only drop the draft once the spend is actually saved:
+                                    // a blocked rule or a failed write keeps it for retry.
+                                    spendsViewModel.addSpent(tx) { result ->
+                                        if (result.blocked || tx.uid == 0) return@addSpent
+                                        committedCount += 1
+                                        preview = null
+                                        otherReading = emptyList()
+                                        val index = drafts.indexOf(current)
+                                        if (index >= 0) drafts.removeAt(index)
+                                        if (drafts.isEmpty()) {
+                                            stage = ImportStage.DONE
+                                        } else if (currentIndex >= drafts.size) {
+                                            currentIndex = drafts.lastIndex
+                                        }
                                     }
                                 },
                                 enabled = commitEnabled,

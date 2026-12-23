@@ -99,6 +99,19 @@ class GoalsViewModel @Inject constructor(
             _allocationErrors.tryEmit(appContext.getString(com.danilkinkin.buckwheat.R.string.goal_allocate_insufficient_budget))
             return
         }
+        // Record the spend first: crediting the goal before the row exists would claim
+        // savings that never left the budget when the write fails or is blocked.
+        val spend = Transaction(
+            type = TransactionType.SPENT,
+            value = amount,
+            date = Date(),
+            comment = "\u2192 ${goal.name}",
+        )
+        val result = spendsRepository.addSpent(spend)
+        if (result.blocked || spend.uid == 0) {
+            _allocationErrors.tryEmit(appContext.getString(com.danilkinkin.buckwheat.R.string.goal_allocate_failed))
+            return
+        }
         val newAmount = goal.currentAmount + amount
         val completed = newAmount >= goal.targetAmount
         val updatedGoal = goal.copy(currentAmount = newAmount, completed = completed)
@@ -106,14 +119,6 @@ class GoalsViewModel @Inject constructor(
         if (completed && !goal.completed) {
             _goalCompletedEvents.tryEmit(updatedGoal)
         }
-        spendsRepository.addSpent(
-            Transaction(
-                type = TransactionType.SPENT,
-                value = amount,
-                date = Date(),
-                comment = "\u2192 ${goal.name}",
-            )
-        )
         notifyMilestone(goal.id, updatedGoal)
     }
 
