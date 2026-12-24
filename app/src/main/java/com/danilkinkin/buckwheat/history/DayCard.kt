@@ -48,6 +48,7 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.ui.motionSpec
 import com.danilkinkin.buckwheat.util.isToday
@@ -115,7 +116,7 @@ fun DayCard(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = featureCardShape,
         color = DayCardContainerColor,
         border = BorderStroke(
             width = 1.dp,
@@ -256,12 +257,16 @@ private fun DayCardHeader(
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
             Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End,
+            ) {
                 Text(
                     text = stringResource(R.string.total_per_day),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = numberFormat(context, dayTotal, currency = currency)

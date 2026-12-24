@@ -23,6 +23,8 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.featureCardShape
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,9 +33,10 @@ fun SpendsCountCard(
     count: Int,
     appViewModel: AppViewModel = hiltViewModel(),
 ) {
+    val spacing = LocalAppearance.current.spacing
     Card(
         modifier = modifier.height(IntrinsicSize.Min),
-        shape = CircleShape,
+        shape = featureCardShape,
         onClick = {
             appViewModel.openSheet(PathState(VIEWER_HISTORY_SHEET))
         }
@@ -42,18 +45,15 @@ fun SpendsCountCard(
 
         Row(
             modifier = Modifier
-                .padding(24.dp, 0.dp)
+                .padding(horizontal = spacing.gutter, vertical = 12.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(modifier = Modifier.width(24.dp))
-
             Column(
                 Modifier
-                    .padding(14.dp, 8.dp)
                     .weight(1f),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.Start,
             ) {
                 Text(
                     text = count.toString(),
@@ -61,19 +61,18 @@ fun SpendsCountCard(
                     fontSize = MaterialTheme.typography.titleLarge.fontSize,
 
                     overflow = TextOverflow.Ellipsis,
-                    softWrap = true,
-                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 Text(
                     text = stringResource(R.string.count_spends),
                     style = MaterialTheme.typography.labelMedium,
-                    color = textColor.copy(alpha = 0.6f),
-                    softWrap = false,
-                    textAlign = TextAlign.Center,
+                    color = textColor.copy(alpha = 0.82f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(4.dp))
             }
-
+            Spacer(Modifier.width(12.dp))
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_forward),
                 contentDescription = null,

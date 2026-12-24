@@ -61,6 +61,7 @@ fun StatCard(
                     softWrap = false,
                     lineHeight = TextUnit(1.2f, TextUnitType.Em),
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = label,
                     style = labelFontStyle,
