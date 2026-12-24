@@ -39,6 +39,7 @@ import kotlin.math.ceil
 @Composable
 fun BackgroundProgress(
     harmonizedColor: HarmonizedColorPalette,
+    modifier: Modifier = Modifier,
     restBudgetPillViewModel: RestBudgetPillViewModel = hiltViewModel(),
 ) {
     val percentWithNewSpent by restBudgetPillViewModel.percentWithNewSpent.collectAsStateWithLifecycle()
@@ -77,7 +78,7 @@ fun BackgroundProgress(
         anim()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier) {
         AnimatedVisibility(
             visible = percentWithNewSpent != percentWithoutNewSpent,
             enter = fadeIn(),
@@ -121,7 +122,7 @@ fun BackgroundProgress(
             )
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier) {
         Box(
             modifier = Modifier
                 .background(
