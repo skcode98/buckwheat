@@ -44,8 +44,6 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.danilkinkin.buckwheat.base.balloon.BalloonProvider
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
-import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
-import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -56,7 +54,6 @@ import com.danilkinkin.buckwheat.di.landingScreenStoreKey
 import com.danilkinkin.buckwheat.home.MainScreen
 import com.danilkinkin.buckwheat.notifications.NOTIFICATION_DETAIL_SHEET
 import com.danilkinkin.buckwheat.notifications.NotificationRoute
-import com.danilkinkin.buckwheat.overlay.BubbleLauncher
 import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.AppLockScreen
@@ -130,22 +127,9 @@ class MainActivity : FragmentActivity() {
 
     private val appViewModel: AppViewModel by viewModels()
 
-    // Notification auto-capture deep link: tapping the "spend detected" notification
-    // routes straight to the pending-captures sheet. Handles both cold start and the
-    // already-running case (onNewIntent). Returns true when a sheet was opened, so the
-    // cold-start landing screen can yield to an explicit deep link.
-    private fun handlePendingCaptureIntent(source: Intent?): Boolean {
-        if (source?.getBooleanExtra(PendingCaptureNotifier.EXTRA_OPEN_PENDING_CAPTURES, false) == true) {
-            source.removeExtra(PendingCaptureNotifier.EXTRA_OPEN_PENDING_CAPTURES)
-            appViewModel.openSheet(PathState(PENDING_CAPTURES_SHEET))
-            return true
-        }
-        return false
-    }
-
     // Widget deep link: tapping a widget's data area starts MainActivity with an "open"
     // extra instead of a generic launch. Routes to the matching sheet, cold start and
-    // already-running alike (same pattern as the pending-capture link).
+    // already-running alike.
     private fun handleWidgetIntent(source: Intent?): Boolean {
         val open = source?.getStringExtra(WidgetIntents.EXTRA_OPEN) ?: return false
         source.removeExtra(WidgetIntents.EXTRA_OPEN)
@@ -175,22 +159,12 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handlePendingCaptureIntent(intent)
         handleWidgetIntent(intent)
         handleNotificationIntent(intent)
     }
 
     private val micPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-            val showBubble = intent?.getBooleanExtra(
-                BubbleLauncher.EXTRA_SHOW_AFTER_MIC_PERMISSION,
-                false,
-            ) == true
-            intent?.removeExtra(BubbleLauncher.EXTRA_SHOW_AFTER_MIC_PERMISSION)
-            if (showBubble && permissions[Manifest.permission.RECORD_AUDIO] == true) {
-                BubbleLauncher.show(this)
-            }
-        }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     override fun onStart() {
         super.onStart()
@@ -238,10 +212,9 @@ class MainActivity : FragmentActivity() {
             micPermissionLauncher.launch(permissions.toTypedArray())
         }
 
-        val pendingCaptureOpened = handlePendingCaptureIntent(intent)
         val widgetOpened = handleWidgetIntent(intent)
         val notificationOpened = handleNotificationIntent(intent)
-        val openedFromIntent = pendingCaptureOpened || widgetOpened || notificationOpened
+        val openedFromIntent = widgetOpened || notificationOpened
 
         // Cold start only: a rotation, process restore or resume has a saved state and
         // must leave the user where they were. Deep links from the intent above already

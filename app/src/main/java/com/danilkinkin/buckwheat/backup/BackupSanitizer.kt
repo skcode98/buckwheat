@@ -9,7 +9,7 @@ object BackupSanitizer {
 
     // String preferences that are functional settings rather than user content.
     // Everything else string-shaped is dropped in MASKED/ANONYMOUS (a profile name,
-    // a merchant list or a capture salt must never leak into a shared backup).
+    // or a merchant list must never leak into a shared backup).
     private val FUNCTIONAL_STRING_PREFERENCE_KEYS = setOf(
         "currency",
         "budgetCurrency",

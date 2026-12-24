@@ -14,7 +14,7 @@ import java.util.Locale
 // conveniences and are never applied to amount entry or confirmation surfaces.
 // Those call `numberFormat(..., exact = true)`: the amount editor input
 // (visualTransformationAsCurrency / TextFieldWithPaddings), transaction
-// confirmations (RecurringChargeConfirmSheet, PendingCapturesSheet). Statement
+// confirmations (RecurringChargeConfirmSheet). Statement
 // import and bill breakdown render amounts with toPlainString() and never go
 // through this formatter at all. Grouping is exact (only separators change) and
 // stays active even for exact surfaces.

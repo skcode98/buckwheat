@@ -8,7 +8,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -27,7 +25,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ButtonRow
-import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.util.findActivity
 
 private fun hasPermission(context: Context, permission: String): Boolean =
@@ -45,15 +42,15 @@ private fun openAppNotificationSettings(context: Context) {
     }
 }
 
-private fun openOverlaySettings(context: Context) {
+private fun openAppInfoSettings(context: Context) {
     try {
         context.startActivity(
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(android.net.Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     } catch (_: Exception) {
-        openAppInfoSettings(context)
+        // No settings activity available; leave the current screen untouched.
     }
 }
 
@@ -74,8 +71,6 @@ fun PermissionsAccessSetting() {
     var microphoneGranted by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.RECORD_AUDIO))
     }
-    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var notificationsRequested by rememberSaveable { mutableStateOf(false) }
     var microphoneRequested by rememberSaveable { mutableStateOf(false) }
 
@@ -83,8 +78,6 @@ fun PermissionsAccessSetting() {
         notificationsGranted = !notificationsSupported ||
             hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
         microphoneGranted = hasPermission(context, Manifest.permission.RECORD_AUDIO)
-        overlayGranted = Settings.canDrawOverlays(context)
-        listenerEnabled = isNotificationListenerEnabled(context)
     }
 
     // Most of these are granted outside the app, so re-read every status when
@@ -161,33 +154,4 @@ fun PermissionsAccessSetting() {
         },
     )
 
-    ButtonRow(
-        icon = painterResource(R.drawable.ic_widgets),
-        text = stringResource(R.string.permission_overlay_title),
-        description = stringResource(R.string.permission_overlay_desc),
-        endCaption = stringResource(
-            if (overlayGranted) R.string.permission_status_on else R.string.permission_status_off,
-        ),
-        endIcon = painterResource(R.drawable.ic_arrow_right),
-        onClick = { openOverlaySettings(context) },
-    )
-
-    ButtonRow(
-        icon = painterResource(R.drawable.ic_notifications),
-        text = stringResource(R.string.permission_notification_access_title),
-        description = stringResource(R.string.permission_notification_access_desc),
-        endCaption = stringResource(
-            if (listenerEnabled) R.string.permission_status_on else R.string.permission_status_off,
-        ),
-        endIcon = painterResource(R.drawable.ic_arrow_right),
-        onClick = { openNotificationListenerSettings(context) },
-    )
-
-    if (!listenerEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        TextRow(
-            icon = painterResource(R.drawable.ic_settings),
-            text = stringResource(R.string.permission_restricted_hint),
-            modifier = Modifier.clickable { openAppInfoSettings(context) },
-        )
-    }
 }

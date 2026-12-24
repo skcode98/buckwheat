@@ -73,8 +73,6 @@ fun NotificationToggleSetting(
     var showTimePicker by remember { mutableStateOf(false) }
     val hasTime = hourKey != null && minuteKey != null
 
-    // Observe the store instead of reading once: the capture source card can flip the same
-    // key (Disconnect), and the switch must reflect that without leaving the sheet.
     LaunchedEffect(Unit) {
         context.settingsDataStore.data.collect { prefs ->
             enabled = prefs[enabledKey] ?: false

@@ -33,7 +33,6 @@ object NotificationRoute {
         SPEND_DIGEST,
         PERIOD_FINISH,
         AUTO_EXPORT,
-        PENDING_CAPTURE,
         AI_RESULT,
         AI_INSIGHT,
         MODEL_DOWNLOAD,

@@ -29,7 +29,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -130,7 +129,7 @@ class AppLockViewModelTest {
         viewModel.refresh()
         assertFalse(viewModel.isLocked)
         assertFalse(viewModel.hasPin)
-        assertFalse(viewModel.biometricEnabled)
+        assertFalse(viewModel.appLockEnabled)
     }
 
     @Test
@@ -318,43 +317,4 @@ class AppLockViewModelTest {
         assertEquals(0, repository.getFailedAttempts())
     }
 
-    @Test
-    fun unlockWithBiometric_clearsLockout() = runBlocking {
-        repository.setPinHash("v1\$salt\$hash")
-        repository.setEnabled(true)
-        repository.setFailedAttempts(5)
-        repository.setLockoutUntil(System.currentTimeMillis() + 60_000)
-        viewModel.refresh()
-        assertTrue(viewModel.isLocked)
-
-        viewModel.unlockWithBiometric()
-
-        awaitUntil("biometric unlock did not unlock the view model") { !viewModel.isLocked }
-        assertFalse(viewModel.isLocked)
-        assertEquals(0, repository.getFailedAttempts())
-        assertEquals(0L, repository.getLockoutUntil())
-    }
-
-    @Test
-    fun disableBiometric_clearsState() = runBlocking {
-        // refresh() only reports biometricEnabled when a real AndroidKeyStore key exists, which a
-        // JVM unit test cannot create, so exercise the clearing behaviour directly instead.
-        repository.setBiometricEnabled(true)
-        repository.setBiometricSecret("iv", "secret")
-
-        // Join the write coroutine: leaving it suspended in DataStore while teardown
-        // clears the store makes it throw an uncaught IOException in the next test.
-        viewModel.disableBiometric().join()
-
-        awaitUntil("biometric state was not cleared") {
-            !viewModel.biometricEnabled &&
-                !repository.isBiometricEnabled().first() &&
-                repository.getBiometricIv() == null &&
-                repository.getBiometricSecret() == null
-        }
-        assertFalse(viewModel.biometricEnabled)
-        assertFalse(repository.isBiometricEnabled().first())
-        assertNull(repository.getBiometricIv())
-        assertNull(repository.getBiometricSecret())
-    }
 }

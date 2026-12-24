@@ -11,13 +11,12 @@ import androidx.core.content.ContextCompat
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
-import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.settings.GOALS_SHEET
 import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 
 // "Smart" notifications that are not tied to one instant event (period start, a
-// subscription due tomorrow, unreviewed captures, a goal milestone, a no-spend
-// streak). ProactiveAlertsWorker decides *when* each one fires and keeps the
+// subscription due tomorrow, a goal milestone, a no-spend streak).
+// ProactiveAlertsWorker decides *when* each one fires and keeps the
 // anti-spam markers; this object only owns the channel and the rendering.
 object ProactiveAlerts {
     const val CHANNEL_ID = "proactive_alerts"
@@ -25,7 +24,6 @@ object ProactiveAlerts {
     private const val ID_PERIOD_STARTED = NotificationIds.PROACTIVE_PERIOD_STARTED
     private const val ID_RECURRING_TOMORROW = NotificationIds.PROACTIVE_RECURRING_TOMORROW
     private const val ID_BACKUP_REMINDER = NotificationIds.PROACTIVE_BACKUP_REMINDER
-    private const val ID_PENDING_CAPTURES = NotificationIds.PROACTIVE_PENDING_CAPTURES
     private const val ID_NO_SPEND_STREAK = NotificationIds.PROACTIVE_NO_SPEND_STREAK
     private const val ID_MODEL_MISSING = 1107
     private const val ID_LOW_STORAGE = 1108
@@ -105,19 +103,6 @@ object ProactiveAlerts {
                 kind = NotificationRoute.Kind.GENERIC,
                 title = context.getString(R.string.proactive_backup_title),
                 text = context.getString(R.string.proactive_backup_text, days),
-            ),
-        )
-    }
-
-    fun pendingCaptures(context: Context, count: Int) {
-        post(
-            context,
-            ID_PENDING_CAPTURES,
-            NotificationRoute.payload(
-                kind = NotificationRoute.Kind.PENDING_CAPTURE,
-                title = context.getString(R.string.proactive_pending_captures_title),
-                text = context.getString(R.string.proactive_pending_captures_text, count),
-                actionSheet = PENDING_CAPTURES_SHEET,
             ),
         )
     }

@@ -17,7 +17,6 @@ object VoiceWidgetNotifications {
     const val CHANNEL_ID = "voice_widget"
     const val NOTIFICATION_ID_LISTENING = NotificationIds.VOICE_LISTENING
     const val NOTIFICATION_ID_RESULT = NotificationIds.VOICE_RESULT
-    // Distinct from the bubble overlay's ongoing-notification request code (4001).
     private const val PERMISSION_REQUEST_CODE = 4002
     const val EXTRA_REQUEST_MIC_PERMISSION = "request_mic_permission"
 

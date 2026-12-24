@@ -1,8 +1,5 @@
 package com.danilkinkin.buckwheat.ui
 
-import android.os.Build
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.imePadding
@@ -26,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -34,111 +30,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppLockViewModel
-import com.danilkinkin.buckwheat.util.AppLockBiometricKey
-import androidx.biometric.BiometricPrompt.CryptoObject
 
 // Full-screen gate shown while the app is locked. Renders instead of the main screen so no
-// app content is reachable until the PIN (or biometrics) unlocks it.
+// app content is reachable until the PIN unlocks it.
 @Composable
 fun AppLockScreen(
     viewModel: AppLockViewModel,
 ) {
-    val context = LocalContext.current
     val pinFocusRequester = remember { FocusRequester() }
-
-    val allowedAuthenticators = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            BiometricManager.Authenticators.BIOMETRIC_STRONG
-        } else {
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
-        }
-    }
-    val canUseBiometric = remember(allowedAuthenticators) {
-        BiometricManager.from(context).canAuthenticate(allowedAuthenticators) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-    }
-
-    val biometricPrompt = remember {
-        val activity = context as? FragmentActivity
-        activity?.let { host ->
-            BiometricPrompt(
-                host,
-                ContextCompat.getMainExecutor(host),
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(
-                        result: BiometricPrompt.AuthenticationResult,
-                    ) {
-                        val cipher = result.cryptoObject?.cipher
-                        val secret = viewModel.biometricSecret
-                        if (cipher != null &&
-                            secret != null &&
-                            AppLockBiometricKey.verifySecret(cipher, secret)
-                        ) {
-                            viewModel.unlockWithBiometric()
-                        } else {
-                            viewModel.disableBiometric(keyLost = true)
-                        }
-                    }
-
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        // User-initiated cancellation (tapped "Use PIN" button, swiped away,
-                        // or pressed back) should NOT disable biometric — they'll want it next
-                        // time. Only fatal errors (key lost, hardware unavailable) disable it.
-                        when (errorCode) {
-                            BiometricPrompt.ERROR_USER_CANCELED,
-                            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-                            BiometricPrompt.ERROR_CANCELED,
-                            -> { /* user cancelled — do nothing */ }
-                            else -> viewModel.disableBiometric()
-                        }
-                    }
-
-                    override fun onAuthenticationFailed() {
-                        // Wrong fingerprint/face — prompt stays open, no action needed.
-                    }
-                },
-            )
-        }
-    }
-
-    fun buildPromptInfo(): BiometricPrompt.PromptInfo {
-        return BiometricPrompt.PromptInfo.Builder()
-            .setTitle(context.getString(R.string.app_lock_biometric_prompt_title))
-            .setSubtitle(context.getString(R.string.app_lock_biometric_prompt_subtitle))
-            .setAllowedAuthenticators(allowedAuthenticators)
-            .setNegativeButtonText(context.getString(R.string.app_lock_biometric_prompt_cancel))
-            .build()
-    }
-
-    fun promptBiometric() {
-        val iv = viewModel.biometricIv ?: run {
-            viewModel.disableBiometric(keyLost = true)
-            return
-        }
-        val cipher = AppLockBiometricKey.createDecryptCipher(iv)
-        if (cipher == null) {
-            viewModel.disableBiometric(keyLost = true)
-            return
-        }
-        biometricPrompt?.authenticate(buildPromptInfo(), CryptoObject(cipher))
-    }
 
     LaunchedEffect(Unit) {
         pinFocusRequester.requestFocus()
-        if (viewModel.showBiometricButton && canUseBiometric && viewModel.biometricIv != null) {
-            promptBiometric()
-        }
     }
 
     Box(
@@ -237,30 +147,6 @@ fun AppLockScreen(
                 } else {
                     Text(stringResource(R.string.app_lock_unlock))
                 }
-            }
-            if (viewModel.showBiometricButton && canUseBiometric) {
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = { promptBiometric() }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_fingerprint),
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(stringResource(R.string.app_lock_biometric_title))
-                }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { viewModel.hideBiometricButton() }) {
-                    Text(stringResource(R.string.app_lock_biometric_prompt_cancel))
-                }
-            }
-            if (viewModel.biometricKeyLost) {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.app_lock_biometric_key_lost),
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

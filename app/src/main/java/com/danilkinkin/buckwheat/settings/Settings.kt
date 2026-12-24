@@ -21,11 +21,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,13 +49,9 @@ import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.ui.LocalAppearance
-import com.danilkinkin.buckwheat.capture.CAPTURE_LOG_SHEET
-import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
-import com.danilkinkin.buckwheat.capture.PendingCapturesViewModel
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
-import com.danilkinkin.buckwheat.di.CAPTURE_RETENTION_DEFAULT_DAYS
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
@@ -66,8 +60,6 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.wallet.CURRENCY_EDITOR
 import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 import com.danilkinkin.buckwheat.wallet.rememberImportCSV
-import kotlinx.coroutines.launch
-
 const val SETTINGS_SHEET = "settings"
 const val SETTINGS_SECTION_SHEET = "settingsSection"
 
@@ -84,7 +76,7 @@ enum class SettingsSection(
     FEEDBACK("feedback", R.string.settings_section_feedback, R.string.settings_feedback_desc, R.drawable.ic_keyboard),
     BUDGET("budget", R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet),
     ACCOUNTS("accounts", R.string.settings_section_accounts, R.string.settings_accounts_desc, R.drawable.ic_currency),
-    CAPTURE("capture", R.string.settings_section_capture, R.string.settings_capture_desc, R.drawable.ic_widgets),
+    NOTIFICATIONS("notifications", R.string.notifications_title, R.string.settings_notifications_desc, R.drawable.ic_notifications),
     AI("ai", R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment),
     DATA("data", R.string.settings_section_data, R.string.settings_data_desc, R.drawable.ic_file_download),
     APPEARANCE("appearance", R.string.settings_section_appearance, R.string.settings_appearance_desc, R.drawable.ic_dark_mode),
@@ -101,7 +93,6 @@ enum class SettingsSection(
 fun Settings(
     appViewModel: AppViewModel = hiltViewModel(),
     appLockViewModel: AppLockViewModel = hiltViewModel(),
-    pendingCapturesViewModel: PendingCapturesViewModel = hiltViewModel(),
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     onTriedWidget: () -> Unit = {},
     activityResultRegistryOwner: androidx.activity.result.ActivityResultRegistryOwner? = null,
@@ -110,17 +101,7 @@ fun Settings(
 ) {
     val context = LocalContext.current
     val settingsRepo = remember { SettingsRepository(context) }
-    val scope = rememberCoroutineScope()
-    val pendingCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
-    val autoCaptureEnabled by remember { settingsRepo.isNotificationAutoCaptureEnabled() }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val captureRetentionDays by remember { settingsRepo.getCaptureRetentionDays() }
-        .collectAsStateWithLifecycle(initialValue = CAPTURE_RETENTION_DEFAULT_DAYS)
-    var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
-    LaunchedEffect(Unit) {
-        listenerEnabled = isNotificationListenerEnabled(context)
-    }
     val profileFlow = remember { settingsRepo.getProfile() }
     val profile by profileFlow.collectAsStateWithLifecycle(initialValue = ProfileSettings())
     var settingsQuery by rememberSaveable { mutableStateOf("") }
@@ -309,39 +290,7 @@ fun Settings(
                     }
                 }
 
-                Group(SettingsSection.CAPTURE) { showAll ->
-                    if (showAll || visible(stringResource(R.string.capture_source_title))) {
-                        CaptureSourceCard(
-                            listenerEnabled = listenerEnabled,
-                            autoCaptureEnabled = autoCaptureEnabled,
-                            pendingCount = pendingCaptureCount,
-                            onConnect = { openNotificationListenerSettings(context) },
-                            onRecheck = { listenerEnabled = isNotificationListenerEnabled(context) },
-                            onInspect = { appViewModel.openSheet(PathState(CAPTURE_LOG_SHEET)) },
-                            onDisconnect = {
-                                scope.launch { settingsRepo.switchNotificationAutoCaptureEnabled(false) }
-                            },
-                        )
-                    }
-                    if (showAll || visible(stringResource(R.string.notification_auto_capture_title))) {
-                        NotificationAutoCaptureSetting(
-                            onOpenLog = { appViewModel.openSheet(PathState(CAPTURE_LOG_SHEET)) },
-                        )
-                    }
-                    if (showAll || visible(stringResource(R.string.pending_captures_title))) {
-                        TextRow(icon = painterResource(R.drawable.ic_notifications), text = stringResource(R.string.pending_captures_title), endCaption = pendingCaptureCount.takeIf { it > 0 }?.toString(), modifier = Modifier.clickable { appViewModel.openSheet(com.danilkinkin.buckwheat.data.PathState(PENDING_CAPTURES_SHEET)) }, endIcon = painterResource(R.drawable.ic_arrow_right))
-                    }
-                    if (showAll || visible(stringResource(R.string.capture_retention_title))) {
-                        CaptureRetentionSetting(
-                            retentionDays = captureRetentionDays,
-                            onRetentionChange = { days ->
-                                scope.launch {
-                                    settingsRepo.setCaptureRetentionDays(days)
-                                    pendingCapturesViewModel.pruneByRetention(days)
-                                }
-                            },
-                        )
-                    }
+                Group(SettingsSection.NOTIFICATIONS) { showAll ->
                     if (showAll || visible(stringResource(R.string.notifications_title))) {
                         OpenRow(R.drawable.ic_notifications, R.string.notifications_title, NOTIFICATIONS_SHEET)
                     }
@@ -357,7 +306,6 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.voice_ai_title))) {
                         OpenRow(R.drawable.ic_mic, R.string.voice_ai_title, VOICE_AI_SETTINGS_SHEET)
                     }
-                    if (showAll || visible(stringResource(R.string.bubble_setting_title))) BubbleOverlaySetting()
                     if (showAll || visible(stringResource(R.string.ai_insight_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.ai_insight_title, AI_INSIGHT_SHEET)
                     }
@@ -416,8 +364,6 @@ fun Settings(
                             stringResource(R.string.settings_section_permissions),
                             stringResource(R.string.permission_notifications_title),
                             stringResource(R.string.permission_microphone_title),
-                            stringResource(R.string.permission_overlay_title),
-                            stringResource(R.string.permission_notification_access_title),
                         )
                     ) PermissionsAccessSetting()
                 }

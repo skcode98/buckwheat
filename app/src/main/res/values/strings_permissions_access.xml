@@ -3,15 +3,10 @@
     <string name="settings_section_permissions">Permissions</string>
     <string name="settings_permissions_desc">Everything the app can access and why</string>
     <string name="permission_notifications_title">Notifications</string>
-    <string name="permission_notifications_desc">Reminders, bank captures and widget results.</string>
+    <string name="permission_notifications_desc">Reminders, alerts and widget results.</string>
     <string name="permission_microphone_title">Microphone</string>
-    <string name="permission_microphone_desc">Voice input, chat and the floating bubble.</string>
-    <string name="permission_overlay_title">Display over other apps</string>
-    <string name="permission_overlay_desc">Shows the floating voice bubble.</string>
-    <string name="permission_notification_access_title">Notification access</string>
-    <string name="permission_notification_access_desc">Reads bank alerts for auto-capture.</string>
+    <string name="permission_microphone_desc">Voice input and chat.</string>
     <string name="permission_status_on">Allowed</string>
     <string name="permission_status_off">Off</string>
     <string name="permission_status_blocked">Blocked</string>
-    <string name="permission_restricted_hint">Greyed out? Allow restricted settings in App info.</string>
 </resources>

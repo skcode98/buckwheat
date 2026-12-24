@@ -20,7 +20,6 @@ import com.danilkinkin.buckwheat.notifications.RecurringPaymentAlertReceiver
 import com.danilkinkin.buckwheat.notifications.AutoExportReceiver
 import com.danilkinkin.buckwheat.notifications.PeriodFinishReceiver
 import com.danilkinkin.buckwheat.notifications.SpendDigestReceiver
-import com.danilkinkin.buckwheat.capture.PendingCaptureNotifier
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.parseMoneyFormatConfig
 import com.danilkinkin.buckwheat.widget.extend.ExtendWidgetReceiver
@@ -103,8 +102,8 @@ class Application : Application(), Configuration.Provider {
         }
 
         WidgetRefreshScheduler.schedule(this)
-        // One daily smart-reminder check (period start, due tomorrow, capture backlog,
-        // savings milestones, streaks, model missing / low storage). Each alert has its
+        // One daily smart-reminder check (period start, due tomorrow, savings milestones,
+        // streaks, model missing / low storage). Each alert has its
         // own once-per-day/period gate inside the worker, so this is cheap and quiet.
         ProactiveAlertsWorker.enqueue(this)
 
@@ -261,22 +260,6 @@ class Application : Application(), Configuration.Provider {
             )
             notificationManager.createNotificationChannel(proactiveChannel)
 
-            val bubbleChannel = NotificationChannel(
-                "bubble_overlay",
-                getString(R.string.bubble_channel_name),
-                NotificationManager.IMPORTANCE_MIN,
-            )
-            bubbleChannel.setShowBadge(false)
-            notificationManager.createNotificationChannel(bubbleChannel)
-
-            val moneyCaptureChannel = NotificationChannel(
-                PendingCaptureNotifier.CHANNEL_ID,
-                getString(R.string.pending_capture_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = getString(R.string.pending_capture_channel_description)
-            }
-            notificationManager.createNotificationChannel(moneyCaptureChannel)
         }
     }
 }

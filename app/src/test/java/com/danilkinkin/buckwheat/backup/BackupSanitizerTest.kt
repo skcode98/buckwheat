@@ -80,7 +80,7 @@ class BackupSanitizerTest {
             "appearance_roundness" to BackupValue.Str("ROUNDED"),
             "appearance_key_shape" to BackupValue.Str("PILL"),
             "categoryOverrides" to BackupValue.Str("""{"FOOD":{"color":2}}"""),
-            "homeCards" to BackupValue.Str("BUDGET:1,CAPTURE_REVIEW:0"),
+            "homeCards" to BackupValue.Str("BUDGET:1"),
             "analyticsCards" to BackupValue.Str("HERO_SUMMARY:1,INSIGHTS:0"),
             "landingScreen" to BackupValue.Str("ANALYTICS"),
             "keyboardStartMode" to BackupValue.Str("CALCULATOR"),

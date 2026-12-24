@@ -68,7 +68,7 @@ data class Transaction(
     val deletedAt: Date? = null,
 
     // True only when the user set the category explicitly (editor save, bulk dialog,
-    // capture confirm). AI/keyword assignment leaves it false, and every auto-assignment
+    // import confirm). AI/keyword assignment leaves it false, and every auto-assignment
     // path must skip locked rows. Backfilled merchant rows stay unlocked.
     @ColumnInfo(name = "category_locked", defaultValue = "0")
     val categoryLocked: Boolean = false,

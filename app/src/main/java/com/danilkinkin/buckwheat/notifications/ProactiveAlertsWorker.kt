@@ -86,8 +86,6 @@ class ProactiveAlertsWorker(
         if (db != null) {
             runCatching { checkRecurringTomorrow(context, db, markers) }
                 .onFailure { Log.w(TAG, "Recurring check failed", it) }
-            runCatching { checkPendingCaptures(context, db, markers) }
-                .onFailure { Log.w(TAG, "Pending capture check failed", it) }
             runCatching { checkSavingsMilestones(context, db, markers) }
                 .onFailure { Log.w(TAG, "Savings check failed", it) }
             runCatching { checkNoSpendStreak(context, db, markers) }
@@ -145,21 +143,6 @@ class ProactiveAlertsWorker(
         if (markers.getString(KEY_RECURRING_DAY, null) == day) return
         ProactiveAlerts.recurringDueTomorrow(context, count)
         markers.edit().putString(KEY_RECURRING_DAY, day).apply()
-    }
-
-    // Unreviewed captures: at most one nudge every three days while any are open.
-    private suspend fun checkPendingCaptures(
-        context: Context,
-        db: DatabaseModule,
-        markers: SharedPreferences,
-    ) {
-        val count = db.pendingCaptureDao().getOpenCount().first()
-        if (count == 0) return
-
-        val now = System.currentTimeMillis()
-        if (now - markers.getLong(KEY_PENDING_AT, 0L) < PENDING_INTERVAL_MS) return
-        ProactiveAlerts.pendingCaptures(context, count)
-        markers.edit().putLong(KEY_PENDING_AT, now).apply()
     }
 
     // Savings milestones (25/50/75/100). Per goal we remember the highest milestone
@@ -296,11 +279,9 @@ class ProactiveAlertsWorker(
         private const val MARKERS_PREFS = "proactive_alerts_alerts"
         private const val KEY_PERIOD_START = "period_start"
         private const val KEY_RECURRING_DAY = "recurring_day"
-        private const val KEY_PENDING_AT = "pending_at"
         private const val KEY_STREAK = "no_spend_streak"
         private const val KEY_MODEL_DAY = "model_hint_day"
         private const val KEY_BACKUP_AT = "backup_at"
-        private const val PENDING_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
         private const val BACKUP_REMINDER_DAYS = 14
         private const val BACKUP_REMINDER_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
         private val SAVINGS_MILESTONES = listOf(25, 50, 75, 100)

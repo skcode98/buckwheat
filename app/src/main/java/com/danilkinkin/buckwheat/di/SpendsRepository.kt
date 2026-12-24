@@ -820,12 +820,12 @@ class SpendsRepository @Inject constructor(
     }
 
     // Automation rules run before any DataStore mutation: a BLOCK must never move
-    // the budget counters. The result tells the editor/capture UI why a save was
+    // the budget counters. The result tells the editor why a save was
     // refused; applied rule names feed the audit list.
     //
     // learnMerchant is opt-in (the editor's "Remember for merchant" toggle): a user-picked
     // category on a new spend becomes a locked USER rule and backfills unlocked siblings.
-    // Imports/captures keep the default and never learn silently.
+    // Imports keep the default and never learn silently.
     suspend fun addSpent(
         newTransaction: Transaction,
         learnMerchant: Boolean = false,
@@ -1515,7 +1515,7 @@ class SpendsRepository @Inject constructor(
         return backfillMerchant(pattern, target)
     }
 
-    // Capture confirm with an explicitly picked category is a user correction too.
+    // An explicitly picked category on an existing row is a user correction too.
     suspend fun rememberMerchantCategory(comment: String, category: String?): Int {
         val target = category?.trim()?.takeIf { it.isNotBlank() } ?: return 0
         learnMerchantRule(comment, target, lockedByUser = true, source = MerchantRuleSource.USER)

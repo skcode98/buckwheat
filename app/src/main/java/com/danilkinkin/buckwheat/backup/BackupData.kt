@@ -120,9 +120,9 @@ data class BackupData(
 )
 
 // Deliberately excluded from the payload: balance_snapshots (its shape is owned by the
-// account slice), pending_captures and agent_* rows (device-local working state, not
-// user data worth restoring), rule_applications (device-local automation history; the
-// rules themselves are backed up) and soft-deleted transaction tombstones (never restored).
+// account slice) and agent_* rows (device-local working state, not user data worth
+// restoring), rule_applications (device-local automation history; the rules themselves
+// are backed up) and soft-deleted transaction tombstones (never restored).
 
 // ---------- Serialization ----------
 

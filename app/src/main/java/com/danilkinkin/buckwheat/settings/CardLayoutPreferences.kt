@@ -77,12 +77,9 @@ data class CardLayout<T : Enum<T>>(
 enum class HomeCard {
     /** Whole-budget card at the bottom of the Home history column. */
     BUDGET,
-
-    /** Pending-capture review banner above the budget card. */
-    CAPTURE_REVIEW,
 }
 
-val HOME_CARD_DEFAULT_ORDER = listOf(HomeCard.CAPTURE_REVIEW, HomeCard.BUDGET)
+val HOME_CARD_DEFAULT_ORDER = listOf(HomeCard.BUDGET)
 
 // ── Analytics ──────────────────────────────────────────────────────────────────
 

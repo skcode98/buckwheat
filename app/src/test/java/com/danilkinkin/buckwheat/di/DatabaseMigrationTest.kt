@@ -232,7 +232,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun version25To32AddsSoftDeleteColumnsAndPreservesTransactions() {
+    fun version25To33AddsSoftDeleteColumnsAndPreservesTransactions() {
         helper.createDatabase(testDb, 25).apply {
             execSQL(
                 "INSERT INTO transactions (type, value, date, comment) " +
@@ -243,7 +243,7 @@ class DatabaseMigrationTest {
 
         // Starts at 25 (the newest committed schema) and validates against the current
         // schema: only the current version is exported, so intermediate JSONs may not exist.
-        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+        helper.runMigrationsAndValidate(testDb, 33, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
             query(
                 "SELECT value, comment, is_deleted, deleted_at FROM transactions",
             ).use { cursor ->
@@ -259,7 +259,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun version25To32AddsRuleTablesAndKeepsTransactions() {
+    fun version25To33AddsRuleTablesAndKeepsTransactions() {
         helper.createDatabase(testDb, 25).apply {
             execSQL(
                 "INSERT INTO transactions (type, value, date, comment) " +
@@ -268,7 +268,7 @@ class DatabaseMigrationTest {
             close()
         }
 
-        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+        helper.runMigrationsAndValidate(testDb, 33, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
             query("SELECT COUNT(*) FROM rules").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals(0, cursor.getInt(0))
@@ -299,7 +299,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun version25To32AddsMerchantLearningAndKeepsTransactions() {
+    fun version25To33AddsMerchantLearningAndKeepsTransactions() {
         // Starts at 25 (the newest committed schema) so the whole chain through the
         // current version runs and the final schema is validated. Retargeted from 29
         // when F12 moved DB_VERSION to 30, then to 31 when F13 added category provenance:
@@ -321,7 +321,7 @@ class DatabaseMigrationTest {
             close()
         }
 
-        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+        helper.runMigrationsAndValidate(testDb, 33, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
             query("SELECT comment, category_locked, category_source FROM transactions").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Starbucks", cursor.getString(0))
@@ -368,7 +368,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun version25To32AddsRecurringLifecycleColumnsAndKeepsTemplates() {
+    fun version25To33AddsRecurringLifecycleColumnsAndKeepsTemplates() {
         helper.createDatabase(testDb, 25).apply {
             execSQL(
                 "INSERT INTO recurring_templates (amount, comment, day_of_month, enabled) " +
@@ -377,7 +377,7 @@ class DatabaseMigrationTest {
             close()
         }
 
-        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+        helper.runMigrationsAndValidate(testDb, 33, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
             query(
                 "SELECT amount, comment, day_of_month, enabled, cadence, anchor_date, " +
                     "next_payment_date, last_paid_date, state, source, mandate_key, category " +
@@ -411,7 +411,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun version25To32DefaultsBudgetPeriodScope() {
+    fun version25To33DefaultsBudgetPeriodScope() {
         helper.createDatabase(testDb, 25).apply {
             execSQL(
                 "INSERT INTO budget_periods " +
@@ -421,7 +421,7 @@ class DatabaseMigrationTest {
             close()
         }
 
-        helper.runMigrationsAndValidate(testDb, 32, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+        helper.runMigrationsAndValidate(testDb, 33, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
             query(
                 "SELECT period_type, track_type, budget_type, account_ids, paused FROM budget_periods",
             ).use { cursor ->

@@ -3,18 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- No RECEIVE_SMS / READ_SMS: Google Play treats SMS permissions as restricted and
-         rejects/blocks most apps declaring them without a core-functionality declaration.
-         Bank alerts arrive as notifications, captured via the notification listener only. -->
+         rejects/blocks most apps declaring them without a core-functionality declaration. -->
 
     <queries>
         <intent>
@@ -163,21 +163,6 @@
             android:name=".widget.voice.VoiceWidgetCommitService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-
-        <service
-            android:name=".overlay.BubbleOverlayService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
-
-        <service
-            android:name=".capture.MoneyNotificationListenerService"
-            android:exported="true"
-            android:label="@string/pending_capture_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
 
         <activity
             android:name=".widget.voice.VoiceWidgetConfigureActivity"

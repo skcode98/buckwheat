@@ -48,11 +48,6 @@ import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.screenshotimport.ScreenshotImportSheet
 import com.danilkinkin.buckwheat.statementimport.STATEMENT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.StatementImportSheet
-import com.danilkinkin.buckwheat.capture.CAPTURE_LOG_SHEET
-import com.danilkinkin.buckwheat.capture.CaptureListFilter
-import com.danilkinkin.buckwheat.capture.CaptureLogSheet
-import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
-import com.danilkinkin.buckwheat.capture.PendingCapturesSheet
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
 import com.danilkinkin.buckwheat.billbreakdown.ui.BillAnalyticsSheet
@@ -518,22 +513,6 @@ fun BottomSheets(
                 }
             },
         )
-    }
-
-    BottomSheetWrapper(
-        name = PENDING_CAPTURES_SHEET,
-    ) { state ->
-        PendingCapturesSheet(
-            initialFilter = CaptureListFilter.entries
-                .firstOrNull { it.name == state.args["filter"] }
-                ?: CaptureListFilter.OPEN,
-        )
-    }
-
-    BottomSheetWrapper(
-        name = CAPTURE_LOG_SHEET,
-    ) {
-        CaptureLogSheet()
     }
 
     BottomSheetWrapper(

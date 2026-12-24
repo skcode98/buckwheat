@@ -502,8 +502,7 @@ class AgentOrchestrator @Inject constructor(
         """.trimIndent() 
     }
 
-    // Hard cap prompt payload so Gemma (1280 ctx) and default Qwen keep room
-    // for the question + answer. Structured trim only — never cut raw JSON text,
+    // Hard cap prompt payload so the structured trim only never cuts raw JSON text,
     // which produced invalid JSON the small model then misread.
     private fun cappedFactsJson(facts: org.json.JSONObject): String =
         PromptFactCap.capped(facts, MAX_FACTS_CHARS)

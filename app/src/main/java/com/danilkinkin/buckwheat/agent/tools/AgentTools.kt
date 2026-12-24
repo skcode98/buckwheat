@@ -555,7 +555,6 @@ class AgentTools @Inject constructor(
 
     // Snapshot of user's real DB for model context. Uses full DB for totals/balances
     // (read-only DAOs) but keeps prompt payload bounded (counts/top-N/recent-N) so
-    // small on-device models (Gemma 1280 ctx) stay fast and within context.
     private suspend fun contextPack(today: LocalDate): JSONObject {
         val budget = spendsRepository.getBudget().first()
         val spent = spendsRepository.getPeriodSpent().first()

@@ -42,7 +42,6 @@ import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.ModalBottomSheetValue
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.base.rememberModalBottomSheetState
-import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
@@ -232,7 +231,6 @@ private fun actionLabelRes(sheet: String): Int = when (sheet) {
     RECURRING_PAYMENTS_SHEET -> R.string.notification_action_recurring
     GOALS_SHEET -> R.string.notification_action_goals
     CATEGORY_CAPS_SHEET -> R.string.notification_action_category_caps
-    PENDING_CAPTURES_SHEET -> R.string.notification_action_capture
     AGENT_CHAT_SHEET -> R.string.notification_action_chat
     LOCAL_AI_SETTINGS_SHEET -> R.string.notification_action_local_ai
     PATTERN_INSIGHTS_SHEET -> R.string.notification_action_insights
@@ -251,7 +249,6 @@ private fun NotificationRoute.Kind.iconRes(): Int = when (this) {
     NotificationRoute.Kind.SPEND_DIGEST -> R.drawable.ic_receipt
     NotificationRoute.Kind.PERIOD_FINISH -> R.drawable.ic_calendar
     NotificationRoute.Kind.AUTO_EXPORT -> R.drawable.ic_file_upload
-    NotificationRoute.Kind.PENDING_CAPTURE -> R.drawable.ic_money
     NotificationRoute.Kind.AI_RESULT -> R.drawable.ic_analytics
     NotificationRoute.Kind.AI_INSIGHT -> R.drawable.ic_analytics
     NotificationRoute.Kind.MODEL_DOWNLOAD -> R.drawable.ic_file_download

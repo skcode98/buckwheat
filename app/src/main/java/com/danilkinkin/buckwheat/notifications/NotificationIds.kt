@@ -14,7 +14,6 @@ object NotificationIds {
     const val PROACTIVE_PERIOD_STARTED = 1101
     const val PROACTIVE_RECURRING_TOMORROW = 1102
     const val PROACTIVE_BACKUP_REMINDER = 1103
-    const val PROACTIVE_PENDING_CAPTURES = 1104
     const val PROACTIVE_NO_SPEND_STREAK = 1106
 
     // One id per goal so a milestone on one goal does not replace another goal's.

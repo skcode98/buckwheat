@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="notification_access_help_title">Turn on notification access</string>
-    <string name="notification_access_help_step_open">1. Open notification access settings and enable Buckwheat.</string>
-    <string name="notification_access_help_step_restricted">2. Toggle greyed out? Open App info, tap the ⋮ menu, then choose &quot;Allow restricted settings&quot;.</string>
-    <string name="notification_access_help_step_return">3. Come back here - the status updates automatically.</string>
-    <string name="notification_auto_capture_open_app_info">Open app info</string>
-</resources>

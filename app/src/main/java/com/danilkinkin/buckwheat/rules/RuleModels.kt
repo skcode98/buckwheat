@@ -138,7 +138,7 @@ data class RuleTx(
 }
 
 // Result of running rules over one transaction, returned by the repository so
-// callers (editor, capture confirm) can react to a BLOCK without guessing.
+// callers (editor, imports) can react to a BLOCK without guessing.
 data class RuleApplyResult(
     val blockedByRuleName: String? = null,
     val appliedRuleNames: List<String> = emptyList(),

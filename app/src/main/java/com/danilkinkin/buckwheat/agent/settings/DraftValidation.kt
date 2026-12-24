@@ -25,7 +25,7 @@ sealed interface DraftValidationResult {
 }
 
 // Pure validation for the chat write-action card. Nothing is persisted until
-// confirmDraft passes this: the amount must be plausible (shared cap with capture
+// confirmDraft passes this: the amount must be plausible (shared cap with statement
 // parsing), the date ISO-parsable, and the category consistent with the direction
 // and with the categories that actually exist in the app.
 internal object DraftValidation {

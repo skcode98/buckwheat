@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.danilkinkin.buckwheat.capture.CaptureSalt
 import com.danilkinkin.buckwheat.backup.BackupMode
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
 import com.danilkinkin.buckwheat.data.ProfileSettings
@@ -115,20 +114,11 @@ val profileColorStoreKey = intPreferencesKey("profileColor")
 // hides account UI — account rows and transaction account ids are preserved.
 val multiAccountEnabledStoreKey = booleanPreferencesKey("multiAccountEnabled")
 val lastUsedAccountIdStoreKey = longPreferencesKey("lastUsedAccountId")
-// Hugging Face access token for gated model downloads (e.g. Gemma). Stored only in
+
 // this app's private DataStore on-device; sent as Authorization: Bearer to HF only.
-val hfTokenStoreKey = stringPreferencesKey("hfToken")
+
 val autoExportEnabledStoreKey = booleanPreferencesKey("autoExportEnabled")
 val recurringAutoApplyModeStoreKey = stringPreferencesKey("recurringAutoApplyMode")
-// Notification auto-capture (Item 1). Off by default: the listener service ignores every
-// notification until the user enables this AND grants notification-listener access in
-// system settings. Parsed captures stay pending until the user confirms them.
-val notificationAutoCaptureEnabledStoreKey = booleanPreferencesKey("notificationAutoCaptureEnabled")
-// How long capture rows are kept before pruning (F17). One int key, no Room change.
-val captureRetentionDaysStoreKey = intPreferencesKey("captureRetentionDays")
-// Per-install HMAC salt for capture body fingerprints (F2). Key material, not content:
-// generated once with SecureRandom, never logged, shown or exported.
-val captureFingerprintSaltStoreKey = stringPreferencesKey("captureFingerprintSalt")
 // App lock keys moved to AppLockRepository (com.danilkinkin.buckwheat.data)
 
 const val RECURRING_ALERT_DEFAULT_HOUR = 9
@@ -136,16 +126,6 @@ const val RECURRING_ALERT_DEFAULT_MINUTE = 0
 
 const val SPEND_DIGEST_DEFAULT_HOUR = 20
 const val SPEND_DIGEST_DEFAULT_MINUTE = 0
-
-// Capture retention options offered in Settings (F17). The default matches the old
-// hardcoded 30-day window, so behavior is unchanged until the user picks another value.
-const val CAPTURE_RETENTION_DEFAULT_DAYS = 30
-val CAPTURE_RETENTION_OPTIONS_DAYS = listOf(7, 30, 90)
-
-// Unknown or out-of-range stored values fall back to the default window instead of
-// silently pruning everything (0 days) or keeping rows forever.
-fun normalizeCaptureRetentionDays(days: Int?): Int =
-    days?.takeIf { it in CAPTURE_RETENTION_OPTIONS_DAYS } ?: CAPTURE_RETENTION_DEFAULT_DAYS
 
 // Master gate for every AI-powered feature. Defaults to enabled; a saved `false` turns AI off
 // app-wide (voice parsing and spend categorization then use their offline fallbacks).
@@ -453,14 +433,6 @@ class SettingsRepository @Inject constructor(
         it[periodFinishEnabledStoreKey] ?: false
     }
 
-    fun isNotificationAutoCaptureEnabled() = context.settingsDataStore.data.map {
-        it[notificationAutoCaptureEnabledStoreKey] ?: false
-    }
-
-    fun getCaptureRetentionDays(): Flow<Int> = context.settingsDataStore.data.map {
-        normalizeCaptureRetentionDays(it[captureRetentionDaysStoreKey])
-    }
-
     fun isMultiAccountEnabled() = context.settingsDataStore.data.map {
         it[multiAccountEnabledStoreKey] ?: false
     }
@@ -497,10 +469,6 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    fun getHfToken() = context.settingsDataStore.data.map {
-        it[hfTokenStoreKey]?.let { stored -> SecurePreferences.decrypt(stored) } ?: ""
-    }
-
     // How due recurring payments are recorded. Defaults to SILENT to preserve the historical
     // auto-apply behavior until the user opts into Ask/Off from the Recurring Payments sheet.
     fun getRecurringAutoApplyMode() = context.settingsDataStore.data.map {
@@ -533,35 +501,6 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    suspend fun switchNotificationAutoCaptureEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit {
-            it[notificationAutoCaptureEnabledStoreKey] = enabled
-        }
-    }
-
-    /**
-     * Per-install HMAC salt for capture fingerprints, created once with SecureRandom
-     * (32 bytes). Read and create happen inside one DataStore edit, so two concurrent
-     * ingests can never race two different salts. The value is never logged or exported.
-     *
-     * @return the salt, or an empty array if the stored value is unreadable (callers then
-     * fall back to the parser's timestamp-bucketed key).
-     */
-    suspend fun getOrCreateCaptureFingerprintSalt(): ByteArray {
-        val prefs = context.settingsDataStore.edit { prefs ->
-            if (CaptureSalt.decode(prefs[captureFingerprintSaltStoreKey]) == null) {
-                prefs[captureFingerprintSaltStoreKey] = CaptureSalt.encode(CaptureSalt.generate())
-            }
-        }
-        return CaptureSalt.decode(prefs[captureFingerprintSaltStoreKey]) ?: ByteArray(0)
-    }
-
-    suspend fun setCaptureRetentionDays(days: Int) {
-        context.settingsDataStore.edit {
-            it[captureRetentionDaysStoreKey] = normalizeCaptureRetentionDays(days)
-        }
-    }
-
     suspend fun switchMultiAccountEnabled(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[multiAccountEnabledStoreKey] = enabled
@@ -571,13 +510,6 @@ class SettingsRepository @Inject constructor(
     suspend fun setLastUsedAccountId(accountId: Long) {
         context.settingsDataStore.edit {
             it[lastUsedAccountIdStoreKey] = accountId
-        }
-    }
-
-    suspend fun setHfToken(token: String) {
-        val trimmed = token.trim()
-        context.settingsDataStore.edit {
-            if (trimmed.isEmpty()) it.remove(hfTokenStoreKey) else it[hfTokenStoreKey] = SecurePreferences.encrypt(trimmed)
         }
     }
 

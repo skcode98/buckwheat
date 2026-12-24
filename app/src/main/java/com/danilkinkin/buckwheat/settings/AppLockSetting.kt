@@ -1,10 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
-import android.os.Build
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,14 +16,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme as M3Theme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,24 +37,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.util.APP_LOCK_PIN_MAX_LENGTH
 import com.danilkinkin.buckwheat.util.APP_LOCK_PIN_MIN_LENGTH
-import com.danilkinkin.buckwheat.util.AppLockBiometricKey
 import com.danilkinkin.buckwheat.util.appLockLockoutMillis
-import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.generatePinHash
 import com.danilkinkin.buckwheat.util.isLegacyPinHash
 import com.danilkinkin.buckwheat.util.verifyPinHash
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private enum class AppLockDialog { SETUP, MENU, CHANGE, REMOVE }
 
@@ -80,12 +67,9 @@ private val smartTimeoutOptions = listOf(
 fun AppLockSetting(
     viewModel: AppLockViewModel,
 ) {
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val repository = viewModel.repository
     var hasPin by remember { mutableStateOf(false) }
-    var biometricEnabled by remember { mutableStateOf(false) }
-    var biometricKeyLost by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<AppLockDialog?>(null) }
 
     var smartTimeoutEnabled by remember { mutableStateOf(true) }
@@ -93,29 +77,9 @@ fun AppLockSetting(
 
     LaunchedEffect(Unit) {
         hasPin = repository.getPinHash() != null
-        biometricEnabled = repository.isBiometricEnabled().first()
-        biometricKeyLost = repository.isBiometricKeyLost()
         smartTimeoutEnabled = repository.getSmartTimeoutEnabled().first()
         smartTimeoutSeconds = repository.getSmartTimeoutSeconds().first()
     }
-
-    val canUseBiometric = remember {
-        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            BiometricManager.Authenticators.BIOMETRIC_STRONG
-        } else {
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
-        }
-        BiometricManager.from(context).canAuthenticate(authenticators) ==
-            BiometricManager.BIOMETRIC_SUCCESS
-    }
-
-    val iconTint = contentColorFor(
-        combineColors(
-            M3Theme.colorScheme.secondaryContainer,
-            M3Theme.colorScheme.surfaceVariant,
-            angle = 0.3F,
-        )
-    )
 
     TextRow(
         icon = painterResource(R.drawable.ic_lock),
@@ -128,116 +92,6 @@ fun AppLockSetting(
     )
 
     if (hasPin) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .padding(end = 16.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_fingerprint),
-                    tint = iconTint,
-                    contentDescription = null,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.app_lock_biometric_title),
-                    style = M3Theme.typography.bodyLarge,
-                )
-                Text(
-                    text = stringResource(R.string.app_lock_biometric_description),
-                    style = M3Theme.typography.bodyMedium,
-                    color = M3Theme.colorScheme.onSurfaceVariant,
-                )
-            }
-                    Switch(
-                    checked = biometricEnabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled) {
-                            val activity = context as? FragmentActivity
-                            if (activity == null) {
-                                biometricEnabled = false
-                                return@Switch
-                            }
-                            coroutineScope.launch {
-                                withContext(Dispatchers.IO) {
-                                    AppLockBiometricKey.createKey()
-                                }
-                                val cipher = withContext(Dispatchers.IO) {
-                                    AppLockBiometricKey.createEncryptCipher()
-                                }
-                                if (cipher == null) {
-                                    biometricEnabled = false
-                                    return@launch
-                                }
-                                val cryptoObject = BiometricPrompt.CryptoObject(cipher)
-                                val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                                    .setTitle(context.getString(R.string.app_lock_biometric_prompt_title))
-                                    .setSubtitle(context.getString(R.string.app_lock_biometric_prompt_subtitle))
-                                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                                    .setNegativeButtonText(context.getString(R.string.app_lock_biometric_prompt_cancel))
-                                    .build()
-                                val biometricPrompt = BiometricPrompt(
-                                    activity,
-                                    ContextCompat.getMainExecutor(activity),
-                                    object : BiometricPrompt.AuthenticationCallback() {
-                                        override fun onAuthenticationSucceeded(
-                                            result: BiometricPrompt.AuthenticationResult,
-                                        ) {
-                                            coroutineScope.launch {
-                                                val pair = withContext(Dispatchers.IO) {
-                                                    AppLockBiometricKey.encryptWithCipher(cipher)
-                                                }
-                                                if (pair != null) {
-                                                    repository.setBiometricSecret(pair.first, pair.second)
-                                                    repository.setBiometricEnabled(true)
-                                                    biometricEnabled = true
-                                                    biometricKeyLost = false
-                                                } else {
-                                                    biometricEnabled = false
-                                                }
-                                            }
-                                        }
-
-                                        override fun onAuthenticationError(
-                                            errorCode: Int,
-                                            errString: CharSequence,
-                                        ) {
-                                            biometricEnabled = false
-                                        }
-                                    },
-                                )
-                                biometricPrompt.authenticate(promptInfo, cryptoObject)
-                            }
-                        } else {
-                            AppLockBiometricKey.deleteKey()
-                            coroutineScope.launch {
-                                repository.setBiometricEnabled(false)
-                            }
-                            biometricEnabled = false
-                        }
-                    },
-                    enabled = canUseBiometric,
-                )
-        }
-
-        if (biometricKeyLost) {
-            Text(
-                text = stringResource(R.string.app_lock_biometric_key_lost),
-                style = M3Theme.typography.bodyMedium,
-                color = M3Theme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
         // Smart timeout config
         Row(
             modifier = Modifier
@@ -309,7 +163,6 @@ fun AppLockSetting(
             repository = repository,
             onDone = {
                 hasPin = true
-                biometricEnabled = false
                 activeDialog = null
                 coroutineScope.launch { viewModel.refresh() }
             },
@@ -355,13 +208,11 @@ fun AppLockSetting(
             text = { Text(stringResource(R.string.app_lock_remove_message)) },
             confirmButton = {
                 TextButton(onClick = {
-                    AppLockBiometricKey.deleteKey()
                     coroutineScope.launch {
                         repository.setPinHash(null)
                         repository.setEnabled(false)
                     }
                     hasPin = false
-                    biometricEnabled = false
                     activeDialog = null
                     coroutineScope.launch { viewModel.refresh() }
                 }) {
@@ -447,7 +298,6 @@ private fun PinSetupDialog(
                 coroutineScope.launch {
                     repository.setPinHash(hash)
                     repository.setEnabled(true)
-                    repository.setBiometricEnabled(false)
                     onDone()
                 }
                         }

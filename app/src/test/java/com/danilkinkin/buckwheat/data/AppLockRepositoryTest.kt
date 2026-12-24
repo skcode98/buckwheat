@@ -1,7 +1,9 @@
 package com.danilkinkin.buckwheat.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.settingsDataStore
 import kotlinx.coroutines.flow.first
@@ -47,34 +49,22 @@ class AppLockRepositoryTest {
     }
 
     @Test
-    fun setPinHash_null_removesHashAndBiometricData() = runTest {
+    fun setPinHash_null_removesHashAndLegacyBiometricData() = runTest {
         repo.setPinHash("v1\$salt\$hash")
-        repo.setBiometricEnabled(true)
-        repo.setBiometricSecret("iv", "secret")
+        writeLegacyBiometricData()
 
         repo.setPinHash(null)
 
         assertNull(repo.getPinHash())
-        assertFalse(repo.isBiometricEnabled().first())
-        assertNull(repo.getBiometricIv())
-        assertNull(repo.getBiometricSecret())
+        assertFalse(hasLegacyBiometricData())
     }
 
     @Test
-    fun setEnabled_cascade_disablesBiometric() = runTest {
-        repo.setBiometricEnabled(true)
+    fun setEnabled_false_clearsLegacyBiometricData() = runTest {
+        writeLegacyBiometricData()
         repo.setEnabled(false)
 
-        assertFalse(repo.isBiometricEnabled().first())
-    }
-
-    @Test
-    fun setBiometricEnabled_false_removesIVAndSecret() = runTest {
-        repo.setBiometricSecret("iv", "secret")
-        repo.setBiometricEnabled(false)
-
-        assertNull(repo.getBiometricIv())
-        assertNull(repo.getBiometricSecret())
+        assertFalse(hasLegacyBiometricData())
     }
 
     @Test
@@ -113,8 +103,8 @@ class AppLockRepositoryTest {
     @Test
     fun clearAll_removesEverything() = runTest {
         repo.setPinHash("hash")
-        repo.setBiometricEnabled(true)
-        repo.setBiometricSecret("iv", "secret")
+        repo.setEnabled(true)
+        writeLegacyBiometricData()
         repo.setFailedAttempts(5)
         repo.setLockoutUntil(99999L)
         repo.setLastBackgroundTime(11111L)
@@ -123,28 +113,25 @@ class AppLockRepositoryTest {
 
         assertNull(repo.getPinHash())
         assertFalse(repo.isAppLockEnabled().first())
-        assertFalse(repo.isBiometricEnabled().first())
+        assertFalse(hasLegacyBiometricData())
         assertEquals(0, repo.getFailedAttempts())
         assertEquals(0L, repo.getLockoutUntil())
         assertEquals(0L, repo.getLastBackgroundTime())
     }
 
-    @Test
-    fun biometricKeyLost_roundTripAndClearsOnNewEnrollment() = runTest {
-        repo.setBiometricKeyLost(true)
-        assertTrue(repo.isBiometricKeyLost())
-
-        repo.setBiometricEnabled(true)
-
-        assertFalse(repo.isBiometricKeyLost())
+    private suspend fun writeLegacyBiometricData() {
+        context.settingsDataStore.edit {
+            it[booleanPreferencesKey("appLockBiometricEnabled")] = true
+            it[stringPreferencesKey("appLockBiometricIv")] = "iv"
+            it[stringPreferencesKey("appLockBiometricSecret")] = "secret"
+            it[booleanPreferencesKey("appLockBiometricKeyLost")] = true
+        }
     }
 
-    @Test
-    fun clearAll_removesBiometricKeyLostNotice() = runTest {
-        repo.setBiometricKeyLost(true)
-        repo.clearAll()
-        assertFalse(repo.isBiometricKeyLost())
-    }
+    private suspend fun hasLegacyBiometricData(): Boolean =
+        context.settingsDataStore.data.first().asMap().keys.any {
+            it.name.startsWith("appLockBiometric")
+        }
 
     @Test
     fun backgroundLockFlag_roundTripAndCleared() = runTest {

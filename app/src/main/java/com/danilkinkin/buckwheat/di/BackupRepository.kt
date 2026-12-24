@@ -56,11 +56,8 @@ import com.danilkinkin.buckwheat.notifications.SpendDigestScheduler
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.data.appLockEnabledStoreKey
 import com.danilkinkin.buckwheat.data.appLockPinHashStoreKey
-import com.danilkinkin.buckwheat.data.appLockBiometricEnabledStoreKey
 import com.danilkinkin.buckwheat.data.appLockFailedAttemptsStoreKey
 import com.danilkinkin.buckwheat.data.appLockLockoutUntilStoreKey
-import com.danilkinkin.buckwheat.data.appLockBiometricIvStoreKey
-import com.danilkinkin.buckwheat.data.appLockBiometricSecretStoreKey
 import com.danilkinkin.buckwheat.data.appLockSmartTimeoutEnabledStoreKey
 import com.danilkinkin.buckwheat.data.appLockSmartTimeoutSecondsStoreKey
 import com.danilkinkin.buckwheat.data.appLockLastBackgroundTimeStoreKey
@@ -214,7 +211,6 @@ class BackupRepository @Inject constructor(
                     // Device-local tables the backup does not carry: after a REPLACE they
                     // would point at accounts/transactions that no longer exist.
                     database.balanceSnapshotDao().deleteAll()
-                    database.pendingCaptureDao().deleteAll()
                     accountDao.deleteAll()
                     budgetPeriodDao.deleteAll()
                     // Audit rows are device-local history (not backed up); wiping the
@@ -450,14 +446,17 @@ class BackupRepository @Inject constructor(
 private fun String.isAppLockBackupKey(): Boolean =
     this == appLockPinHashStoreKey.name ||
         this == appLockEnabledStoreKey.name ||
-        this == appLockBiometricEnabledStoreKey.name ||
         this == appLockFailedAttemptsStoreKey.name ||
         this == appLockLockoutUntilStoreKey.name ||
-        this == appLockBiometricIvStoreKey.name ||
-        this == appLockBiometricSecretStoreKey.name ||
         this == appLockSmartTimeoutEnabledStoreKey.name ||
         this == appLockSmartTimeoutSecondsStoreKey.name ||
-        this == appLockLastBackgroundTimeStoreKey.name
+        this == appLockLastBackgroundTimeStoreKey.name ||
+        // Legacy biometric keys: never export or accept from a backup, and preserve
+        // across REPLACE so old device-local entries are not wiped into an inconsistent state.
+        this == "appLockBiometricEnabled" ||
+        this == "appLockBiometricIv" ||
+        this == "appLockBiometricSecret" ||
+        this == "appLockBiometricKeyLost"
 
 // Keys that must never be written to a backup file NOR accepted from one: AI/provider
 // secrets and the endpoint they talk to (a crafted backup could otherwise point the AI
@@ -465,11 +464,8 @@ private fun String.isAppLockBackupKey(): Boolean =
 // flags without a hash would lock the user out).
 private fun String.isSensitiveBackupKey(): Boolean =
     this == voiceAiApiKeyStoreKey.name ||
-        this == geminiApiKeyStoreKey.name ||
-        this == captureFingerprintSaltStoreKey.name ||
         endsWith(".apiKey") ||
         this == voiceAiProviderUrlStoreKey.name ||
-        this == hfTokenStoreKey.name ||
         isAppLockBackupKey()
 
 // Budget counters are stored as strings and parsed with toBigDecimal() in flows

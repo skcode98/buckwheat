@@ -3,9 +3,7 @@ package com.danilkinkin.buckwheat.keyboard
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -62,8 +60,6 @@ import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.editor.EditMode
 import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
-import com.danilkinkin.buckwheat.overlay.BubbleLauncher
-import com.danilkinkin.buckwheat.overlay.bubbleSettings
 import com.danilkinkin.buckwheat.settings.KeyboardStartMode
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.KeyboardKeyShape
@@ -81,7 +77,6 @@ import com.danilkinkin.buckwheat.util.tryConvertStringToNumber
 import java.math.BigDecimal
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 val BUTTON_GAP = 6.dp
@@ -555,36 +550,6 @@ fun Keyboard(
                     contentDescription = strVoiceInput,
                     tint = if (isListening) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(UTILITY_ICON_SIZE),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .size(UTILITY_BUTTON_SIZE)
-                    .clip(utilityShape)
-                    .background(colorButton)
-                    .clickable {
-                        coroutineScope.launch {
-                            if (!bubbleSettings(context).isEnabled().first()) return@launch
-                            if (Settings.canDrawOverlays(context)) {
-                                BubbleLauncher.show(context)
-                            } else {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:${context.packageName}"),
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_widgets),
-                    contentDescription = stringResource(R.string.bubble_setting_title),
-                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }

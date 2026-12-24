@@ -118,45 +118,4 @@ class CompactLayoutTest {
         assertTrue(nameBounds.right < edit.left)
         preview("profile")
     }
-
-    @Test
-    fun captureSourceCardFitsCompactWidth() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        compose.setContent {
-            BuckwheatTheme(darkTheme = false) {
-                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(320.dp)) {
-                    CaptureSourceCard(
-                        listenerEnabled = true,
-                        autoCaptureEnabled = true,
-                        pendingCount = 12,
-                        onConnect = {},
-                        onRecheck = {},
-                        onInspect = {},
-                        onDisconnect = {},
-                    )
-                }
-            }
-        }
-        compose.onNodeWithText(context.getString(R.string.capture_source_title)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.capture_source_stats_parsed)).assertIsDisplayed()
-        compose.onNodeWithText("12").assertIsDisplayed()
-        preview("capture-source")
-    }
-
-    @Test
-    fun captureRetentionRowFitsCompactWidth() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        compose.setContent {
-            BuckwheatTheme(darkTheme = false) {
-                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(320.dp)) {
-                    CaptureRetentionSetting(retentionDays = 30, onRetentionChange = {})
-                }
-            }
-        }
-        compose.onNodeWithText(context.getString(R.string.capture_retention_title)).assertIsDisplayed()
-        compose.onNodeWithText(
-            context.resources.getQuantityString(R.plurals.days_count, 30, 30),
-        ).assertIsDisplayed()
-        preview("capture-retention")
-    }
 }

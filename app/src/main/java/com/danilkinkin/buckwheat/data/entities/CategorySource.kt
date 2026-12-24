@@ -5,7 +5,7 @@ package com.danilkinkin.buckwheat.data.entities
 // locked merchant rule. A null source means unknown/legacy: rows written before this
 // column existed are never treated as a user choice.
 enum class CategorySource {
-    // The user picked the category for this row (editor, bulk dialog, capture confirm).
+    // The user picked the category for this row (editor, bulk dialog, import confirm).
     USER,
 
     // The deterministic on-device classifier (seed keywords, import heuristics).

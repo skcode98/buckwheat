@@ -82,7 +82,6 @@ fun CardsSettingsSheet() {
                         stringResource(
                             when (card) {
                                 HomeCard.BUDGET -> R.string.cards_home_budget
-                                HomeCard.CAPTURE_REVIEW -> R.string.cards_home_capture_review
                             }
                         )
                     },

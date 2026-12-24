@@ -2,7 +2,6 @@ package com.danilkinkin.buckwheat.history
 
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,7 +16,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,9 +30,6 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
-import com.danilkinkin.buckwheat.capture.CaptureListFilter
-import com.danilkinkin.buckwheat.capture.PENDING_CAPTURES_SHEET
-import com.danilkinkin.buckwheat.capture.PendingCapturesViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
@@ -70,7 +65,6 @@ fun History(
     spendsViewModel: SpendsViewModel = viewModel(),
     appViewModel: AppViewModel = viewModel(),
     editorViewModel: EditorViewModel = viewModel(),
-    pendingCapturesViewModel: PendingCapturesViewModel = hiltViewModel(),
     readOnly: Boolean = false,
     onClose: () -> Unit = {},
     searchQuery: String = "",
@@ -118,8 +112,6 @@ fun History(
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val allAccounts by spendsViewModel.allAccounts.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
-    val openCaptureCount by pendingCapturesViewModel.count.collectAsStateWithLifecycle()
-    val needsReviewCaptureCount by pendingCapturesViewModel.needsReviewCount.collectAsStateWithLifecycle()
     // Archived accounts keep their names too (their spends stay labelled in history).
     val accountNames = remember(allAccounts) { allAccounts.associate { it.id to it.name } }
 
@@ -436,32 +428,6 @@ fun History(
                                 )
                             }
 
-                            HomeCard.CAPTURE_REVIEW -> if (openCaptureCount > 0 || needsReviewCaptureCount > 0) {
-                                item("capture-review-banner") {
-                                    CaptureReviewBanner(
-                                        count = if (needsReviewCaptureCount > 0) {
-                                            needsReviewCaptureCount
-                                        } else {
-                                            openCaptureCount
-                                        },
-                                        needsReview = needsReviewCaptureCount > 0,
-                                        onClick = {
-                                            appViewModel.openSheet(
-                                                PathState(
-                                                    PENDING_CAPTURES_SHEET,
-                                                    mapOf(
-                                                        "filter" to if (needsReviewCaptureCount > 0) {
-                                                            CaptureListFilter.NEEDS_REVIEW.name
-                                                        } else {
-                                                            CaptureListFilter.OPEN.name
-                                                        },
-                                                    ),
-                                                ),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -578,57 +544,6 @@ fun History(
                         Text(stringResource(R.string.cancel))
                     }
                 },
-            )
-        }
-    }
-}
-
-@Composable
-private fun CaptureReviewBanner(
-    count: Int,
-    needsReview: Boolean,
-    onClick: () -> Unit,
-) {
-    val container = if (needsReview) {
-        MaterialTheme.colorScheme.tertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val content = if (needsReview) {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    }
-    Surface(
-        color = container,
-        contentColor = content,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_notifications),
-                contentDescription = null,
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = pluralStringResource(
-                    R.plurals.history_capture_review_banner,
-                    count,
-                    count,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_right),
-                contentDescription = null,
             )
         }
     }

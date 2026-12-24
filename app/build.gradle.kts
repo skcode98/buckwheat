@@ -217,7 +217,6 @@ dependencies {
 
     // Core
     implementation(libs.core.splashscreen)
-    implementation(libs.biometric)
 
     // Accompanist
     implementation(libs.accompanist.systemuicontroller)

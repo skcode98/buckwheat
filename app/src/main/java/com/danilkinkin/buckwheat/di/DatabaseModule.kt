@@ -9,10 +9,8 @@ import com.danilkinkin.buckwheat.data.dao.AgentArtifactDao
 import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
 import com.danilkinkin.buckwheat.data.dao.AgentMessageDao
 import com.danilkinkin.buckwheat.data.dao.BalanceSnapshotDao
-import com.danilkinkin.buckwheat.data.dao.CaptureRejectionDao
 import com.danilkinkin.buckwheat.data.dao.CategoryKeywordRuleDao
 import com.danilkinkin.buckwheat.data.dao.MerchantRuleDao
-import com.danilkinkin.buckwheat.data.dao.PendingCaptureDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.RuleDao
@@ -29,10 +27,8 @@ import com.danilkinkin.buckwheat.data.entities.AgentArtifact
 import com.danilkinkin.buckwheat.data.entities.AgentConversation
 import com.danilkinkin.buckwheat.data.entities.AgentMessage
 import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
-import com.danilkinkin.buckwheat.data.entities.CaptureRejection
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
 import com.danilkinkin.buckwheat.data.entities.MerchantRule
-import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
@@ -45,7 +41,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionRule
 
 // Database schema version used by the backup header (schemaVersion).
 // Keep in sync with @Database(version = ...) below.
-const val DB_VERSION = 32
+const val DB_VERSION = 33
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -644,9 +640,18 @@ val Migration31to32: Migration = object : Migration(31, 32) {
     }
 }
 
+// Notification auto-capture removal (v32 → v33): drop the device-local capture tables
+// and their indexes. Historical migrations stay intact so older databases still reach v32.
+val Migration32to33: Migration = object : Migration(32, 33) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("DROP TABLE IF EXISTS `pending_captures`")
+        database.execSQL("DROP TABLE IF EXISTS `capture_rejections`")
+    }
+}
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, PendingCapture::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, CaptureRejection::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
-    version = 32,
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
+    version = 33,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -684,10 +689,6 @@ abstract class DatabaseModule : RoomDatabase() {
 
     abstract fun agentArtifactDao(): AgentArtifactDao
 
-    abstract fun pendingCaptureDao(): PendingCaptureDao
-
-    abstract fun captureRejectionDao(): CaptureRejectionDao
-
     abstract fun accountDao(): AccountDao
 
     abstract fun billDetailDao(): BillDetailDao
@@ -703,7 +704,8 @@ abstract class DatabaseModule : RoomDatabase() {
             AutoMigration13to14, AutoMigration14to15, AutoMigration15to16, AutoMigration18to19,
             AutoMigration19to20, AutoMigration20to21, AutoMigration21to22, AutoMigration22to23,
             Migration23to24, Migration24to25, Migration25to26, Migration26to27, Migration27to28,
-            Migration28to29, Migration29to30, Migration30to31, Migration31to32
+            Migration28to29, Migration29to30, Migration30to31, Migration31to32,
+            Migration32to33
         )
     }
 }

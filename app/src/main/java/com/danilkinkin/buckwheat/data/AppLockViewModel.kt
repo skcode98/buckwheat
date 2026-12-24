@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.util.APP_LOCK_PIN_MAX_LENGTH
-import com.danilkinkin.buckwheat.util.AppLockBiometricKey
 import com.danilkinkin.buckwheat.util.appLockLockoutMillis
 import com.danilkinkin.buckwheat.util.generatePinHash
 import com.danilkinkin.buckwheat.util.isLegacyPinHash
@@ -35,10 +34,6 @@ class AppLockViewModel @Inject constructor(
         private set
     var appLockEnabled by mutableStateOf(false)
         private set
-    var biometricEnabled by mutableStateOf(false)
-        private set
-    var biometricKeyLost by mutableStateOf(false)
-        private set
     var pinInput by mutableStateOf("")
         private set
     var unlockError by mutableStateOf<String?>(null)
@@ -46,12 +41,6 @@ class AppLockViewModel @Inject constructor(
     var lockoutSecondsLeft by mutableStateOf(0)
         private set
     var verifying by mutableStateOf(false)
-        private set
-    var biometricIv by mutableStateOf<String?>(null)
-        private set
-    var biometricSecret by mutableStateOf<String?>(null)
-        private set
-    var showBiometricButton by mutableStateOf(false)
         private set
 
     private var storedPinHash: String? = null
@@ -77,23 +66,6 @@ class AppLockViewModel @Inject constructor(
     suspend fun refresh() {
         storedPinHash = repository.getPinHash()
         hasPin = storedPinHash != null
-        biometricIv = repository.getBiometricIv()
-        biometricSecret = repository.getBiometricSecret()
-        val enroll = repository.isBiometricEnabled().first()
-        val keystoreKeyAvailable = AppLockBiometricKey.hasKey()
-        biometricEnabled = enroll &&
-            biometricIv != null &&
-            biometricSecret != null &&
-            keystoreKeyAvailable
-        showBiometricButton = biometricEnabled
-        if (enroll && !biometricEnabled) {
-            repository.setBiometricEnabled(false)
-            repository.setBiometricSecret(null, null)
-            // Explain the opt-out instead of silently dropping biometrics: the keystore
-            // key can disappear after a backup restore or a factory reset of secure data.
-            if (!keystoreKeyAvailable) repository.setBiometricKeyLost(true)
-        }
-        biometricKeyLost = repository.isBiometricKeyLost()
         val enabled = repository.isAppLockEnabled().first()
         appLockEnabled = enabled
         isLocked = enabled && hasPin
@@ -221,30 +193,4 @@ class AppLockViewModel @Inject constructor(
         }
     }
 
-    fun unlockWithBiometric() {
-        viewModelScope.launch {
-            repository.setFailedAttempts(0)
-            repository.setLockoutUntil(0L)
-            lockoutUntilMillis = 0L
-            lockoutSecondsLeft = 0
-            isLocked = false
-            pinInput = ""
-            unlockError = null
-        }
-    }
-
-    fun disableBiometric(keyLost: Boolean = false) = viewModelScope.launch {
-        biometricEnabled = false
-        showBiometricButton = false
-        repository.setBiometricEnabled(false)
-        repository.setBiometricSecret(null, null)
-        if (keyLost) {
-            repository.setBiometricKeyLost(true)
-            biometricKeyLost = true
-        }
-    }
-
-    fun hideBiometricButton() {
-        showBiometricButton = false
-    }
 }
