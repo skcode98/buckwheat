@@ -1,4 +1,4 @@
-﻿package com.danilkinkin.buckwheat.analytics
+package com.danilkinkin.buckwheat.analytics
 
 import android.util.Log
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -480,48 +480,53 @@ fun Analytics(
                         }
                     }
 
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = spacing.gutter, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
-                            onClick = { exportCSVLaunch() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 56.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_file_download),
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.export_to_csv),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
-                            enabled = !exportingPdf,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 56.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.report_pdf),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            OutlinedButton(
+                                onClick = { exportCSVLaunch() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_file_download),
+                                    contentDescription = null,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.export_to_csv),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
+                                enabled = !exportingPdf,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.report_pdf),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         FilledTonalButton(
                             onClick = { shareSummaryLaunch() },
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .heightIn(min = 56.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                         ) {

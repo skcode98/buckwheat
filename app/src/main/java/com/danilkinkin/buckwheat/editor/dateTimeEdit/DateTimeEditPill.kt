@@ -43,59 +43,72 @@ fun DateTimeEditPill(
     // Hide custom keyboard when opening date/time pickers
     val hideKeyboard = { appViewModel.showSystemKeyboard.value = false }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        // "Safe today ₹X" shares this row (left) instead of owning a full-width row
-        // in the editor column below the pill.
-        Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-            com.danilkinkin.buckwheat.editor.SafeTodayText()
+        val compact = maxWidth < 400.dp
+        Column {
+            if (compact) {
+                Box(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
+                    com.danilkinkin.buckwheat.editor.SafeTodayText()
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                // Keep the summary beside the pickers when there is room.
+                // On narrow screens it sits above them.
+                if (!compact) {
+                    Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                        com.danilkinkin.buckwheat.editor.SafeTodayText()
+                    }
+                }
+                AssistChip(
+                    onClick = {
+                        hideKeyboard()
+                        isPickDate = true
+                    },
+                    label = {
+                        Text(
+                            text = prettyDate(cachedDate, forceShowDate = true, showTime = false),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_calendar),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier.widthIn(max = 156.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                AssistChip(
+                    onClick = {
+                        hideKeyboard()
+                        isPickTime = true
+                    },
+                    label = { Text(prettyDate(cachedDate, forceHideDate = true)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_clock),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    ),
+                )
+            }
         }
-        AssistChip(
-            onClick = {
-                hideKeyboard()
-                isPickDate = true
-            },
-            label = {
-                Text(
-                    text = prettyDate(cachedDate, forceShowDate = true, showTime = false),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_calendar),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-            ),
-            modifier = Modifier.widthIn(max = 156.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        AssistChip(
-            onClick = {
-                hideKeyboard()
-                isPickTime = true
-            },
-            label = { Text(prettyDate(cachedDate, forceHideDate = true)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_clock),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-            ),
-        )
     }
 
     if (isPickTime) {

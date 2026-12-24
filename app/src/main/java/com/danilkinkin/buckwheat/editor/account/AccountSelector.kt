@@ -70,14 +70,14 @@ fun AccountSelector(
     if (accounts.size <= 1 || !multiAccountEnabled) return
 
     Box(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             accounts.forEachIndexed { index, account ->
-                if (index > 0) Spacer(Modifier.width(6.dp))
+                if (index > 0) Spacer(Modifier.width(8.dp))
                 val isSelected = account.id == effectiveId
                 val accountColor = AccountColors.colorForAccount(account)
                 Surface(
@@ -96,23 +96,23 @@ fun AccountSelector(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.height(22.dp),
+                    modifier = Modifier.height(32.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             painter = painterResource(AccountColors.iconForAccount(account)),
                             contentDescription = null,
                             tint = accountColor,
-                            modifier = Modifier.size(11.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = shortAccountName(account.name),
                             softWrap = false,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                         )
                     }
