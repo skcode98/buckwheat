@@ -61,6 +61,7 @@ import com.danilkinkin.buckwheat.editor.EditMode
 import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.settings.KeyboardStartMode
+import com.danilkinkin.buckwheat.settings.NOTIFICATIONS_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.KeyboardKeyShape
 import com.danilkinkin.buckwheat.ui.LocalAppearance
@@ -588,32 +589,20 @@ fun Keyboard(
                 )
             }
             Spacer(Modifier.weight(1F))
-            Box(
+            KeyboardButton(
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(UTILITY_BUTTON_SIZE)
-                    .clip(utilityShape)
-                    .background(
-                        if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
-                        else colorButton
-                    )
-                    .semantics {
-                        contentDescription = strCalculator
-                    }
-                    .clickable {
-                        calculatorModeOverride = !calculatorMode
-                        expression = ""
-                        keyFeedback(HapticFeedbackType.TextHandleMove)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "=",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = if (calculatorMode) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-            }
+                    .size(UTILITY_BUTTON_SIZE),
+                type = if (calculatorMode) KeyboardButtonType.PRIMARY else KeyboardButtonType.DEFAULT,
+                shape = keyShape ?: CircleShape,
+                text = "=",
+                contentDescription = strCalculator,
+                onClick = {
+                    calculatorModeOverride = !calculatorMode
+                    expression = ""
+                    keyFeedback(HapticFeedbackType.TextHandleMove)
+                },
+            )
             Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
@@ -633,6 +622,24 @@ fun Keyboard(
                 Icon(
                     painter = painterResource(R.drawable.ic_receipt),
                     contentDescription = stringResource(R.string.bill_sheet_title),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(UTILITY_ICON_SIZE),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(UTILITY_BUTTON_SIZE)
+                    .clip(utilityShape)
+                    .background(colorButton)
+                    .clickable {
+                        appViewModel.openSheet(PathState(NOTIFICATIONS_SHEET))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_notifications),
+                    contentDescription = stringResource(R.string.notifications_title),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )

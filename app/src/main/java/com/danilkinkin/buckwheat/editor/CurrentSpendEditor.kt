@@ -137,7 +137,7 @@ fun CurrentSpendEditor(
     BoxWithConstraints(modifier) {
         Box(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterEnd,
+            contentAlignment = Alignment.Center,
         ) {
             if (!hide) {
                 EditableTextWithLabel(
