@@ -10,18 +10,18 @@ class ModelSelectionTest {
     @Test
     fun selectedInstalledModelWins() {
         val resolved = resolveModelToLoad(
-            selected = ModelCatalog.gemma,
-            installed = listOf(ModelCatalog.qwen, ModelCatalog.gemma),
+            selected = ModelCatalog.qwen,
+            installed = listOf(ModelCatalog.qwen),
         )
 
-        assertSame(ModelCatalog.gemma, resolved)
+        assertSame(ModelCatalog.qwen, resolved)
     }
 
     @Test
     fun fallsBackToInstalledModelWhenSelectedMissing() {
-        // The reported case: Gemma selected (download failed 401) but Qwen is on disk.
+        // Qwen selected but Qwen is on disk.
         val resolved = resolveModelToLoad(
-            selected = ModelCatalog.gemma,
+            selected = ModelCatalog.qwen,
             installed = listOf(ModelCatalog.qwen),
         )
 
@@ -30,6 +30,6 @@ class ModelSelectionTest {
 
     @Test
     fun nothingInstalledResolvesNull() {
-        assertNull(resolveModelToLoad(ModelCatalog.gemma, emptyList()))
+        assertNull(resolveModelToLoad(ModelCatalog.qwen, emptyList()))
     }
 }

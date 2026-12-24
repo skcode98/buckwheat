@@ -93,22 +93,6 @@ class LocalAiViewModel @Inject constructor(
     private val downloadState = MutableStateFlow<DownloadUiState>(DownloadUiState.Idle)
     private var downloadJob: Job? = null
 
-    // Only ever exposed as saved/not-saved to the UI — the token itself stays in
-    // DataStore and is read by the download worker, never shown back in a field.
-    val hfTokenSaved: StateFlow<Boolean> = settingsRepository.getHfToken()
-        .map { it.isNotBlank() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    fun saveHfToken(token: String) {
-        viewModelScope.launch {
-            settingsRepository.setHfToken(token)
-            // A fresh token may unblock a gated download: clear the stale 401 text.
-            if (downloadState.value is DownloadUiState.Failed) {
-                downloadState.value = DownloadUiState.Idle
-            }
-        }
-    }
-
     private val deviceCheck = DeviceSupport.check(context)
     private val deviceSupported: Boolean = deviceCheck.supported
     private val recommendedModelId: String =
@@ -170,8 +154,6 @@ class LocalAiViewModel @Inject constructor(
     fun selectModel(modelId: String) {
         val model = ModelCatalog.byId(modelId)
         if (model.id != modelId) return
-        // Switching models dismisses any stale download error (e.g. the old Gemma 401
-        // text lingering after the user moved to the downloaded Qwen).
         downloadState.value = DownloadUiState.Idle
         viewModelScope.launch {
             settingsRepository.setLocalAiModelId(model.id)
@@ -290,9 +272,9 @@ class LocalAiViewModel @Inject constructor(
     //
     // The previous flow called selectModel() + acceptLicense() (each its own async
     // launch) and then downloadSelected() synchronously, which read the stale uiState:
-    // tapping Gemma's Download could enqueue Qwen (or fail the license check), and any
-    // throw from WorkManager.getInstance() in the click handler crashed the app with no
-    // way to cancel. Everything here is caught and reported as Failed instead.
+    // tapping a gated model's Download could fail — the previous model is restored
+    // so chat keeps using the working downloaded model instead of pointing at a
+    // file that does not exist. Everything here is caught and reported as Failed instead.
     fun downloadModel(modelId: String, acceptLicenseNow: Boolean = false) {
         val model = ModelCatalog.byId(modelId)
         if (model.id != modelId) {
@@ -302,7 +284,7 @@ class LocalAiViewModel @Inject constructor(
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
             // Remember the previous selection: if this download fails (e.g. the
-            // gated Gemma 401) and the previous model is installed, restore it so
+
             // chat keeps using the working downloaded model instead of pointing
             // at a file that does not exist.
             val previousModelId = settingsRepository.getLocalAiModelId().first()

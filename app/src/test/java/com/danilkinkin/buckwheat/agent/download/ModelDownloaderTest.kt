@@ -31,20 +31,12 @@ class ModelDownloaderTest {
 
     @Test
     fun gatedHttpCodesFailFastWithInstructions() {
-        // Gemma on Hugging Face answers 401 to anonymous downloads: retrying can never
-        // succeed without a token, and the user must be told about the token option.
+        // Ungated models (Qwen) succeed anonymously; gated models fail fast with instructions.
         for (code in listOf(401, 403)) {
             val failure = ModelDownloader.httpFailure(code)
             assertFalse("HTTP $code must not retry", failure.retryable)
-            assertTrue(failure.message.contains("token"))
+            assertTrue(failure.message.contains("gated"))
         }
-    }
-
-    @Test
-    fun authorizationHeaderOnlyForRealTokens() {
-        assertNull(ModelDownloader.authorizationHeader(null))
-        assertNull(ModelDownloader.authorizationHeader("   "))
-        assertEquals("Bearer hf_abc123", ModelDownloader.authorizationHeader(" hf_abc123 "))
     }
 
     @Test

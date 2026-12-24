@@ -65,8 +65,6 @@ fun LocalAiSettingsSheet(
     viewModel: LocalAiViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
-    val hfTokenSaved by viewModel.hfTokenSaved.collectAsState()
-    var hfTokenText by remember { mutableStateOf("") }
     val context = LocalContext.current
     val notificationsPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -251,61 +249,7 @@ fun LocalAiSettingsSheet(
                 )
             }
 
-            // Gated models (Gemma) refuse anonymous downloads (HTTP 401). The user's own
-            // Hugging Face read token unlocks them; it never leaves this phone except
-            // as the Authorization header to huggingface.co itself.
-            SectionTitle(
-                stringResource(R.string.hf_token_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = LocalAppearance.current.spacing.gutter, top = 20.dp, bottom = 4.dp),
-            )
-            Column(Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 4.dp)) {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.large,
-                    value = hfTokenText,
-                    onValueChange = { hfTokenText = it },
-                    label = { Text(stringResource(R.string.hf_token_hint)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (hfTokenSaved) {
-                    Text(
-                        text = stringResource(R.string.hf_token_saved),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.hf_token_help),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Button(
-                    onClick = {
-                        viewModel.saveHfToken(hfTokenText)
-                        hfTokenText = ""
-                    },
-                    enabled = hfTokenText.isNotBlank(),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    Text(stringResource(R.string.hf_token_save))
-                }
-                if (hfTokenSaved) {
-                    TextButton(
-                        onClick = { viewModel.saveHfToken("") },
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.hf_token_remove),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
+
 
             SectionTitle(
                 stringResource(R.string.local_ai_backend_section),

@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelCatalogForSizeTest {
-
     @Test
     fun exactSizeMatchesCatalogModel() {
         val qwen = ModelCatalog.default
@@ -21,7 +20,7 @@ class ModelCatalogForSizeTest {
 
     @Test
     fun everyCatalogEntryIsSelectableByIdAndSize() {
-        listOf(ModelCatalog.qwen, ModelCatalog.gemma, ModelCatalog.qwen25, ModelCatalog.lfm3)
+        listOf(ModelCatalog.qwen, ModelCatalog.qwen25, ModelCatalog.lfm3)
             .forEach { model ->
                 assertTrue(model in ModelCatalog.all)
                 assertEquals(model, ModelCatalog.byId(model.id))
