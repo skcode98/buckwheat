@@ -54,5 +54,9 @@ scripts/e2e/output/
 *.log
 $log
 
+# Revyl local runtime session state (keep config/tests)
+.revyl/device-sessions.json
+.revyl/device-sessions.lock
+
 # Local agent rules (auto-loaded from disk, never commit)
 AGENTS.md

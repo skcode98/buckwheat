@@ -68,11 +68,12 @@ fun Editor(
         var bottomRowsHeight by remember { mutableStateOf(0.dp) }
         // Guarantee the amount a usable band: when the fixed rows no longer fit
         // (short screen, large font scale) the region scrolls instead of the
-        // weighted amount collapsing to zero height. The isFinite guard only
-        // matters for unbounded hosts (none in production - the sheet passes
-        // requiredHeight - and would otherwise yield an infinite minimum.
+        // weighted amount collapsing to zero height. Use the fill-space minimum
+        // only after both row groups are measured; before that 0.dp measurements
+        // would make availableForAmount == maxHeight and push bottom rows offscreen.
         val availableForAmount = maxHeight - topRowsHeight - bottomRowsHeight
-        val amountMinHeight = if (availableForAmount.value.isFinite()) {
+        val rowsMeasured = topRowsHeight.value > 0f && bottomRowsHeight.value > 0f
+        val amountMinHeight = if (rowsMeasured && availableForAmount.value.isFinite()) {
             maxOf(140.dp, availableForAmount)
         } else {
             140.dp
