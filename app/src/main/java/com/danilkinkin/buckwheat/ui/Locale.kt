@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
@@ -15,6 +16,8 @@ import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.systemLocale
 import kotlinx.coroutines.flow.first
 import java.util.Locale
+
+val localeStoreKey = stringPreferencesKey("locale")
 
 class ContextWithUpdatedResources(
     private val resources: Context,
@@ -46,12 +49,17 @@ fun OverrideLocalize(content: @Composable () -> Unit) {
 
         config.setLocales(LocaleList(*(locales.toTypedArray())))
         config.setLayoutDirection(overrideLocale)
-        Locale.setDefault(overrideLocale)
 
         Pair(
             ContextWithUpdatedResources(LocalContext.current.createConfigurationContext(config), localContext),
             config,
         )
+    }
+
+    // Locale.setDefault mutates a JVM-wide default: do it after composition instead of
+    // during it. Only the pre-Tiramisu path still needs the default locale.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        SideEffect { Locale.setDefault(overrideLocale) }
     }
 
     CompositionLocalProvider(
@@ -65,9 +73,9 @@ fun OverrideLocalize(content: @Composable () -> Unit) {
 suspend fun switchOverrideLocale(context: Context, localeCode: String?) {
     context.settingsDataStore.edit {
         if (localeCode != null) {
-            it[stringPreferencesKey("locale")] = localeCode
+            it[localeStoreKey] = localeCode
         } else {
-            it.minusAssign(stringPreferencesKey("locale"))
+            it.minusAssign(localeStoreKey)
         }
     }
 
@@ -81,7 +89,7 @@ suspend fun syncOverrideLocale(context: Context) {
 
     val currentValue = context.settingsDataStore.data.first()
 
-    val localeCode = currentValue[stringPreferencesKey("locale")]
+    val localeCode = currentValue[localeStoreKey]
 
     val locale = if (localeCode !== null) {
         Locale.forLanguageTag(localeCode)
