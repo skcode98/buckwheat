@@ -432,6 +432,22 @@ object NumberGuard {
         return text
     }
 
+    // Like guardOrNull, but the allowed set is every number that appears in the source
+    // text the model was given (the prompt). Used by the insight/pattern reports where
+    // the prompt — not a FactSheet — is the ground truth: a number absent from the
+    // prompt was invented and the report is rejected.
+    fun guardAgainstSource(modelText: String, sourceText: String): String? {
+        val text = modelText.trim()
+        if (text.isEmpty()) return null
+        val allowed = linkedSetOf<Double>()
+        NUMBER_TOKEN.findAll(sourceText).forEach { match ->
+            parseToken(match.value)?.let { parsed ->
+                if (parsed.isFinite()) allowed += parsed
+            }
+        }
+        return if (allAllowed(text, allowed)) text else null
+    }
+
     fun allAllowed(text: String, allowed: Set<Double>): Boolean {
         return NUMBER_TOKEN.findAll(text).all { match ->
             val parsed = parseToken(match.value) ?: return false

@@ -67,6 +67,11 @@ private class FakePendingCaptureDao : PendingCaptureDao {
         flow.value = stored.toList()
     }
 
+    override suspend fun deleteAll() {
+        stored.clear()
+        flow.value = emptyList()
+    }
+
     // New F2/F3/F15 DAO surface: not exercised by this ingestor test. The dedicated
     // PendingCaptureDao Room test covers these; this fake only keeps the interface
     // compiling for the ingestor tests above.

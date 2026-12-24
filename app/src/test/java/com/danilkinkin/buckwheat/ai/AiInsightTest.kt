@@ -1,8 +1,10 @@
 package com.danilkinkin.buckwheat.ai
 
 import com.danilkinkin.buckwheat.ai.WindowSpend
+import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -95,7 +97,8 @@ class AiInsightTest {
         assertTrue(prompt.contains("1 Aug 2026 to 31 Aug 2026"))
         assertTrue(prompt.contains("Previous period spent: 8500"))
         assertTrue(prompt.contains("FOOD: 3000 (50%)"))
-        assertTrue(prompt.contains("rent (2500)"))
+        // Amount only: free-text spend comments stay out of the prompt.
+        assertTrue(prompt.contains("Biggest expense: 2500"))
         assertTrue(prompt.contains("Overspending days: 2"))
     }
 
@@ -107,6 +110,29 @@ class AiInsightTest {
         assertTrue(prompt.contains("Category breakdown:\n  none"))
         assertTrue(prompt.contains("Overspending days: 0"))
         assertTrue(prompt.contains("Remaining: 10000"))
+    }
+
+    // --- NumberGuard.guardAgainstSource (grounded AI for AI reports) ---
+
+    @Test
+    fun `ai report with an invented total is rejected`() {
+        val prompt = buildAiInsightUserPrompt(summary())
+        val invented = "You spent 6000 and managed to save 999999 this period."
+        assertNull(NumberGuard.guardAgainstSource(invented, prompt))
+    }
+
+    @Test
+    fun `ai report built only from prompt numbers passes`() {
+        val prompt = buildAiInsightUserPrompt(summary())
+        val faithful = "Overview: you spent 6000 of 10000, with 4000 remaining."
+        assertEquals(faithful, NumberGuard.guardAgainstSource(faithful, prompt))
+    }
+
+    @Test
+    fun `user prompt states the days remaining the model may quote`() {
+        val prompt = buildAiInsightUserPrompt(summary())
+        // Period ends 31 Aug, today is 15 Aug -> 16 days left.
+        assertTrue(prompt.contains("Days remaining: 16"))
     }
 
     // --- overspendDayCount ---

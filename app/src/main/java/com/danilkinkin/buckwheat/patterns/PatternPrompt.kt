@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.patterns
 
 import android.content.Context
+import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import com.danilkinkin.buckwheat.ai.AiInsightResult
 import com.danilkinkin.buckwheat.ai.AiRouterResult
 import com.danilkinkin.buckwheat.ai.callAi
@@ -236,14 +237,19 @@ internal fun buildPatternAiUserPrompt(summary: PatternAiSummary): String {
 internal fun parsePatternAiReport(raw: String): String = parseAiInsightReport(raw)
 
 // Maps a backend result to the page's result type. Pure so it is unit-testable; a Success with
-// an empty (post-cleanup) report is treated as a Failure.
-internal fun mapPatternAiResult(result: AiRouterResult): AiInsightResult = when (result) {
+// an empty (post-cleanup) report is treated as a Failure. When [userPrompt] is given, every
+// number in the report must appear in it — invented totals fail as a grounded-AI violation.
+internal fun mapPatternAiResult(
+    result: AiRouterResult,
+    userPrompt: String = "",
+): AiInsightResult = when (result) {
     is AiRouterResult.Success -> {
         val report = parsePatternAiReport(result.text)
-        if (report.isEmpty()) {
-            AiInsightResult.Failure("response contained no analysis")
-        } else {
-            AiInsightResult.Success(report)
+        when {
+            report.isEmpty() -> AiInsightResult.Failure("response contained no analysis")
+            userPrompt.isNotBlank() && NumberGuard.guardAgainstSource(report, userPrompt) == null ->
+                AiInsightResult.Failure("response contained numbers that are not in the data")
+            else -> AiInsightResult.Success(report)
         }
     }
     is AiRouterResult.Failure -> AiInsightResult.Failure(result.message)
@@ -255,8 +261,14 @@ internal fun mapPatternAiResult(result: AiRouterResult): AiInsightResult = when 
 suspend fun generatePatternAiInsight(
     context: Context,
     summary: PatternAiSummary,
-): AiInsightResult = mapPatternAiResult(callAi(
-    context = context,
-    systemPrompt = buildPatternAiSystemPrompt(),
-    userPrompt = buildPatternAiUserPrompt(summary),
-))
+): AiInsightResult {
+    val userPrompt = buildPatternAiUserPrompt(summary)
+    return mapPatternAiResult(
+        callAi(
+            context = context,
+            systemPrompt = buildPatternAiSystemPrompt(),
+            userPrompt = userPrompt,
+        ),
+        userPrompt,
+    )
+}

@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.ai
 
 import android.content.Context
+import com.danilkinkin.buckwheat.agent.tools.NumberGuard
 import com.danilkinkin.buckwheat.util.roundToDay
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -81,6 +82,10 @@ internal fun buildAiInsightUserPrompt(summary: SpendInsightSummary): String {
         append("\nSpent so far: ${insightAmount(summary.spent)}")
         append("\nRemaining: ${insightAmount(remaining)}")
         append("\nElapsed: $elapsedDays days")
+        val daysRemaining = ChronoUnit.DAYS.between(summary.today, summary.endDate)
+            .toInt()
+            .coerceAtLeast(0)
+        append("\nDays remaining: $daysRemaining")
         append("\nAverage spend per day: ${insightAmount(average)}")
         append("\nTransactions: ${summary.transactionCount}")
         append("\nOverspending days: ${summary.overspendDays}")
@@ -267,19 +272,25 @@ internal fun overspendDayCount(
 suspend fun generateAiInsight(
     context: Context,
     summary: SpendInsightSummary,
-): AiInsightResult = when (val result = callAi(
-    context = context,
-    systemPrompt = buildAiInsightSystemPrompt(),
-    userPrompt = buildAiInsightUserPrompt(summary),
-)) {
-    is AiRouterResult.Success -> {
-        val report = parseAiInsightReport(result.text)
-        if (report.isEmpty()) {
-            AiInsightResult.Failure("response contained no analysis")
-        } else {
-            AiInsightResult.Success(report)
+): AiInsightResult {
+    val userPrompt = buildAiInsightUserPrompt(summary)
+    return when (val result = callAi(
+        context = context,
+        systemPrompt = buildAiInsightSystemPrompt(),
+        userPrompt = userPrompt,
+    )) {
+        is AiRouterResult.Success -> {
+            val report = parseAiInsightReport(result.text)
+            when {
+                report.isEmpty() -> AiInsightResult.Failure("response contained no analysis")
+                // Grounded AI: numbers outside the prompt were invented — drop the AI
+                // report and let the caller keep the deterministic offline one.
+                NumberGuard.guardAgainstSource(report, userPrompt) == null ->
+                    AiInsightResult.Failure("response contained numbers that are not in the data")
+                else -> AiInsightResult.Success(report)
+            }
         }
+        is AiRouterResult.Failure -> AiInsightResult.Failure(result.message)
+        AiRouterResult.NotConfigured -> AiInsightResult.NotConfigured
     }
-    is AiRouterResult.Failure -> AiInsightResult.Failure(result.message)
-    AiRouterResult.NotConfigured -> AiInsightResult.NotConfigured
 }

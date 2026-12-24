@@ -49,6 +49,7 @@ import com.danilkinkin.buckwheat.agent.model.LocalModel
 import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.base.SectionTitle
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.ui.LocalAppearance
@@ -114,7 +115,12 @@ fun LocalAiSettingsSheet(
                 onCheckedChange = viewModel::setEnabled,
             )
 
-            SectionTitle(stringResource(R.string.local_ai_model_section))
+            SectionTitle(
+                stringResource(R.string.local_ai_model_section),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = LocalAppearance.current.spacing.gutter, top = 20.dp, bottom = 4.dp),
+            )
             ModelCatalog.all.forEach { model ->
                 val installed = model.id in state.installedModelIds
                 val downloading = (state.download as? DownloadUiState.Running)?.let { running ->
@@ -248,7 +254,12 @@ fun LocalAiSettingsSheet(
             // Gated models (Gemma) refuse anonymous downloads (HTTP 401). The user's own
             // Hugging Face read token unlocks them; it never leaves this phone except
             // as the Authorization header to huggingface.co itself.
-            SectionTitle(stringResource(R.string.hf_token_title))
+            SectionTitle(
+                stringResource(R.string.hf_token_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = LocalAppearance.current.spacing.gutter, top = 20.dp, bottom = 4.dp),
+            )
             Column(Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 4.dp)) {
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
@@ -296,7 +307,12 @@ fun LocalAiSettingsSheet(
                 }
             }
 
-            SectionTitle(stringResource(R.string.local_ai_backend_section))
+            SectionTitle(
+                stringResource(R.string.local_ai_backend_section),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = LocalAppearance.current.spacing.gutter, top = 20.dp, bottom = 4.dp),
+            )
             AgentBackend.entries.forEach { backend ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -547,16 +563,6 @@ fun LocalAiSettingsSheet(
             },
         )
     }
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = LocalAppearance.current.spacing.gutter, top = 20.dp, bottom = 4.dp),
-    )
 }
 
 @Composable

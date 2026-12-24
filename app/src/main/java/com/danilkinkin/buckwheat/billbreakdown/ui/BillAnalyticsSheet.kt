@@ -34,6 +34,7 @@ import com.danilkinkin.buckwheat.billbreakdown.BillAnalyticsData
 import com.danilkinkin.buckwheat.billbreakdown.BillAnalyticsViewModel
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.base.SectionTitle
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -125,7 +126,11 @@ fun BillAnalyticsSheet(
             SummaryCard(analytics)
 
             if (analytics.categories.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.bill_analytics_categories))
+                SectionTitle(
+                    stringResource(R.string.bill_analytics_categories),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 val max = analytics.categories.firstOrNull()?.total ?: BigDecimal.ZERO
                 analytics.categories.forEach { row ->
                     LabeledAmountRow(
@@ -138,7 +143,11 @@ fun BillAnalyticsSheet(
             }
 
             if (analytics.frequent.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.bill_analytics_frequent))
+                SectionTitle(
+                    stringResource(R.string.bill_analytics_frequent),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 analytics.frequent.forEach { row ->
                     LabeledAmountRow(
                         label = row.name,
@@ -149,7 +158,11 @@ fun BillAnalyticsSheet(
             }
 
             if (analytics.merchants.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.bill_analytics_merchants))
+                SectionTitle(
+                    stringResource(R.string.bill_analytics_merchants),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 analytics.merchants.forEach { row ->
                     LabeledAmountRow(
                         label = row.merchant.ifEmpty { stringResource(R.string.bill_analytics_no_merchant) },
@@ -160,7 +173,11 @@ fun BillAnalyticsSheet(
             }
 
             if (analytics.months.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.bill_analytics_months))
+                SectionTitle(
+                    stringResource(R.string.bill_analytics_months),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 analytics.months.forEach { row ->
                     LabeledAmountRow(
                         label = row.yearMonth,
@@ -224,16 +241,6 @@ private fun Caption(label: String, value: String, modifier: Modifier = Modifier)
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp),
-    )
 }
 
 @Composable

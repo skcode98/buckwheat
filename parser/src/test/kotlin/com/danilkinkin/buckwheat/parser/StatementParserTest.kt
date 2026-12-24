@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.parser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -122,6 +123,49 @@ class StatementParserTest {
         val date = StatementParser.parseStatementDate("45658")
 
         assertEquals(LocalDate.of(2025, 1, 1), date?.toLocalDate())
+    }
+
+    @Test
+    fun slashDateOrderFollowsFileEvidence() {
+        // A day > 12 in either slot proves the file's order; the ambiguous case
+        // resolves by the caller's decision instead of a fixed pattern order.
+        assertEquals(
+            LocalDate.of(2025, 4, 13),
+            StatementParser.parseStatementDate("13/04/2025", dayFirst = true)?.toLocalDate(),
+        )
+        assertEquals(
+            LocalDate.of(2025, 3, 13),
+            StatementParser.parseStatementDate("03/13/2025", dayFirst = false)?.toLocalDate(),
+        )
+        assertEquals(
+            LocalDate.of(2025, 4, 3),
+            StatementParser.parseStatementDate("03/04/2025", dayFirst = true)?.toLocalDate(),
+        )
+        assertEquals(
+            LocalDate.of(2025, 3, 4),
+            StatementParser.parseStatementDate("03/04/2025", dayFirst = false)?.toLocalDate(),
+        )
+    }
+
+    @Test
+    fun slashDateOrderDetectionReadsEvidenceFromSamples() {
+        assertEquals(true, detectSlashDateDayFirst(sequenceOf("13/01/2026 GOODS")))
+        assertEquals(false, detectSlashDateDayFirst(sequenceOf("01/13/2026 GOODS")))
+        assertNull(detectSlashDateDayFirst(sequenceOf("03/04/2025", "05/06/2025")))
+    }
+
+    @Test
+    fun parseCsvDisambiguatesMonthFirstFiles() {
+        // 13 in the second slot can only be a US-style month-first file.
+        val csv = """
+            Date,Description,Amount
+            03/13/2025,US GROCERIES,-10.00
+        """.trimIndent()
+
+        val result = StatementParser.parseCsv(csv)
+
+        assertEquals(1, result.rows.size)
+        assertEquals(LocalDate.of(2025, 3, 13), result.rows[0].date.toLocalDate())
     }
 
     @Test

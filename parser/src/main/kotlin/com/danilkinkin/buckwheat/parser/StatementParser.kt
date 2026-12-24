@@ -121,6 +121,7 @@ object StatementParser {
     // balance-carried lines and date-without-amount lines count as skipped. The import
     // preview screen lets the user verify rows before anything is written.
     fun parseTextLines(lines: List<String>): StatementParseResult {
+        val dayFirst = detectSlashDateDayFirst(lines.asSequence()) ?: defaultSlashDateDayFirst()
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
         var closingBalance: BigDecimal? = null
@@ -139,7 +140,7 @@ object StatementParser {
                 }
                 continue
             }
-            val date = parseStatementDate(dateMatch.value)
+            val date = parseStatementDate(dateMatch.value, dayFirst = dayFirst)
             if (date == null) {
                 skipped++
                 continue
@@ -212,6 +213,12 @@ object StatementParser {
             if (index < 0 || index >= row.size) "" else row[index].trim()
 
         val headerRow = table[mapping.headerRowIndex]
+        // Detect the slash-date order from the date column before parsing rows.
+        val dayFirst = detectSlashDateDayFirst(
+            table.asSequence()
+                .drop(mapping.headerRowIndex + 1)
+                .map { row -> row.getOrNull(mapping.dateIndex) ?: "" },
+        ) ?: defaultSlashDateDayFirst()
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
         var closingBalance: BigDecimal? = null
@@ -232,7 +239,7 @@ object StatementParser {
                     ?.let { closingBalance = it }
             }
 
-            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904) ?: run {
+            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904, dayFirst) ?: run {
                 skipped++
                 return@run null
             } ?: continue
@@ -553,7 +560,11 @@ object StatementParser {
         return if (negative) -value else value
     }
 
-    internal fun parseStatementDate(raw: String, excel1904: Boolean = false): Date? {
+    internal fun parseStatementDate(
+        raw: String,
+        excel1904: Boolean = false,
+        dayFirst: Boolean = defaultSlashDateDayFirst(),
+    ): Date? {
         val text = normalizeMonthCase(raw.trim())
         if (text.isEmpty()) return null
 
@@ -568,14 +579,14 @@ object StatementParser {
             }
         }
 
-        for (pattern in DATE_TIME_PATTERNS) {
+        for (pattern in dateTimePatterns(dayFirst)) {
             try {
                 val parsed = LocalDateTime.parse(text, formatter(pattern))
                 return Date.from(parsed.atZone(ZoneId.systemDefault()).toInstant())
             } catch (_: DateTimeParseException) {
             }
         }
-        for (pattern in DATE_PATTERNS) {
+        for (pattern in datePatterns(dayFirst)) {
             try {
                 val parsed = LocalDate.parse(text, formatter(pattern))
                 return dateToDate(parsed)
@@ -602,23 +613,61 @@ object StatementParser {
     private fun formatter(pattern: String): DateTimeFormatter =
         DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH)
 
+    // Ambiguous slash dates (dd/MM vs MM/dd): the order is decided per file by
+    // detectSlashDateDayFirst, falling back to the device locale. The pairs are
+    // tried first because both members match the same strings.
+    private fun dateTimePatterns(dayFirst: Boolean): List<String> {
+        val slash = if (dayFirst) {
+            DAY_FIRST_DATE_TIME_PATTERNS + MONTH_FIRST_DATE_TIME_PATTERNS
+        } else {
+            MONTH_FIRST_DATE_TIME_PATTERNS + DAY_FIRST_DATE_TIME_PATTERNS
+        }
+        return slash + DATE_TIME_PATTERNS
+    }
+
+    private fun datePatterns(dayFirst: Boolean): List<String> {
+        val slash = if (dayFirst) {
+            DAY_FIRST_DATE_PATTERNS + MONTH_FIRST_DATE_PATTERNS
+        } else {
+            MONTH_FIRST_DATE_PATTERNS + DAY_FIRST_DATE_PATTERNS
+        }
+        return slash + DATE_PATTERNS
+    }
+
+    private val DAY_FIRST_DATE_TIME_PATTERNS = listOf(
+        "dd/MM/yyyy HH:mm:ss",
+        "dd/MM/yyyy HH:mm",
+        "dd/MM/yy HH:mm",
+        "dd/MM/yy, h:mm a",
+    )
+
+    private val MONTH_FIRST_DATE_TIME_PATTERNS = listOf(
+        "MM/dd/yyyy HH:mm:ss",
+        "MM/dd/yyyy HH:mm",
+        "MM/dd/yy HH:mm",
+        "MM/dd/yy, h:mm a",
+    )
+
     private val DATE_TIME_PATTERNS = listOf(
         "yyyy-MM-dd HH:mm:ss",
         "yyyy-MM-dd HH:mm",
         "yyyy-MM-dd'T'HH:mm:ss",
-        "dd/MM/yyyy HH:mm:ss",
-        "dd/MM/yyyy HH:mm",
         "dd-MM-yyyy HH:mm:ss",
         "dd-MM-yyyy HH:mm",
-        "MM/dd/yyyy HH:mm",
         "dd MMM yyyy HH:mm",
-        "dd/MM/yy HH:mm",
-        "dd/MM/yy, h:mm a",
-        "MM/dd/yy, h:mm a",
+    )
+
+    private val DAY_FIRST_DATE_PATTERNS = listOf(
+        "dd/MM/yyyy",
+        "dd/MM/yy",
+    )
+
+    private val MONTH_FIRST_DATE_PATTERNS = listOf(
+        "MM/dd/yyyy",
+        "MM/dd/yy",
     )
 
     private val DATE_PATTERNS = listOf(
-        "dd/MM/yyyy",
         "dd-MM-yyyy",
         "yyyy-MM-dd",
         "yyyy/MM/dd",
@@ -629,7 +678,33 @@ object StatementParser {
         "dd-MMM-yy",
         "MMM dd, yyyy",
         "MMMM dd, yyyy",
-        "dd/MM/yy",
-        "MM/dd/yyyy",
     )
 }
+
+/**
+ * Decide the slash-date order for a statement from its own cells: any token with a
+ * first component > 12 proves day-first, any with a second component > 12 proves
+ * month-first. Returns null when the samples are all ambiguous.
+ */
+fun detectSlashDateDayFirst(samples: Sequence<String>): Boolean? {
+    for (sample in samples) {
+        for (match in SLASH_DATE_TOKEN_REGEX.findAll(sample)) {
+            val first = match.groupValues[1].toIntOrNull() ?: continue
+            val second = match.groupValues[2].toIntOrNull() ?: continue
+            if (first > 12 && second <= 12) return true
+            if (second > 12 && first <= 12) return false
+        }
+    }
+    return null
+}
+
+/** Fallback when a file gives no decisive date: the device locale's convention. */
+fun defaultSlashDateDayFirst(): Boolean =
+    Locale.getDefault().country !in MONTH_FIRST_COUNTRIES
+
+private val SLASH_DATE_TOKEN_REGEX = Regex("""(\d{1,2})/(\d{1,2})/(\d{2,4})""")
+
+// Countries that write months before days.
+private val MONTH_FIRST_COUNTRIES = setOf(
+    "US", "PH", "MY", "BO", "SV", "HN", "NI", "PA", "EC", "PR", "GT",
+)

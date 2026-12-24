@@ -14,6 +14,8 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.errorForReport
+import com.danilkinkin.buckwheat.parser.defaultSlashDateDayFirst
+import com.danilkinkin.buckwheat.parser.detectSlashDateDayFirst
 import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
 import kotlinx.coroutines.launch
 import org.apache.commons.csv.CSVFormat
@@ -66,17 +68,26 @@ fun rememberImportCSV(
                     .parse(reader)
 
                 val transactions = mutableListOf<Transaction>()
+                val records = parser.toList()
+                // Decide dd/MM vs MM/dd from the file itself; the locale only
+                // breaks ties, so a US export is not re-dated on an EU device.
+                val dayFirst = detectSlashDateDayFirst(
+                    records.asSequence().map { it["commit_time"] ?: "" },
+                ) ?: defaultSlashDateDayFirst()
+                val slashPatterns = if (dayFirst) {
+                    listOf("dd/MM/yyyy HH:mm", "dd/MM/yy, h:mm a", "dd/MM/yy HH:mm", "MM/dd/yy, h:mm a")
+                } else {
+                    listOf("MM/dd/yyyy HH:mm", "MM/dd/yy, h:mm a", "MM/dd/yy HH:mm", "dd/MM/yy, h:mm a")
+                }
+                // Explicit patterns first: the locale-sensitive SHORT formatter
+                // would otherwise win ambiguous dates with the wrong order.
                 val dateFormatters = listOf(
-                    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT),
                     DateTimeFormatter.ISO_LOCAL_DATE_TIME,
                     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
-                    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"),
-                    DateTimeFormatter.ofPattern("dd/MM/yy, h:mm a"),
-                    DateTimeFormatter.ofPattern("dd/MM/yy HH:mm"),
-                    DateTimeFormatter.ofPattern("MM/dd/yy, h:mm a"),
-                )
+                ) + slashPatterns.map { DateTimeFormatter.ofPattern(it) } +
+                    listOf(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT))
 
-                for (record in parser) {
+                for (record in records) {
                     val amountStr = record["amount"] ?: continue
                     val comment = record["comment"] ?: ""
                     val dateStr = record["commit_time"] ?: continue

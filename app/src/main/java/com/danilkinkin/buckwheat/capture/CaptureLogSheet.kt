@@ -31,6 +31,7 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.base.SectionTitle
 import com.danilkinkin.buckwheat.data.entities.CaptureRejection
 import com.danilkinkin.buckwheat.data.entities.PendingCapture
 import com.danilkinkin.buckwheat.ui.featureCardShape
@@ -91,7 +92,10 @@ fun CaptureLogSheet(
                     }
                 }
                 if (showRejections) {
-                    SectionTitle(stringResource(R.string.capture_log_rejections_title))
+                    SectionTitle(
+                        stringResource(R.string.capture_log_rejections_title),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                    )
                     if (rejections.isEmpty()) {
                         EmptyLine(stringResource(R.string.capture_log_rejections_empty))
                     } else {
@@ -107,7 +111,10 @@ fun CaptureLogSheet(
                     }
                 }
                 if (showResolved) {
-                    SectionTitle(stringResource(R.string.capture_log_resolved_title))
+                    SectionTitle(
+                        stringResource(R.string.capture_log_resolved_title),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                    )
                     if (resolvedCaptures.isEmpty()) {
                         EmptyLine(stringResource(R.string.capture_log_resolved_empty))
                     } else {
@@ -130,15 +137,6 @@ private fun CaptureLogFilter.labelRes(): Int = when (this) {
     CaptureLogFilter.ALL -> R.string.capture_log_filter_all
     CaptureLogFilter.REJECTED -> R.string.capture_log_filter_rejected
     CaptureLogFilter.RESOLVED -> R.string.capture_log_filter_resolved
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-    )
 }
 
 @Composable
