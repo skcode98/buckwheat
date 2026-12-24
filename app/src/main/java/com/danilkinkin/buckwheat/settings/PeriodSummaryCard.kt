@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -219,7 +220,12 @@ private fun SummaryHeader(summary: PeriodSummary, onEditDates: () -> Unit) {
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    // The chip is a touch target: keep the full 48dp minimum even though
+                    // the pill's padding only sizes it to its content (~28dp). The row
+                    // grows and centers its content, so the Surface grows with it.
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(

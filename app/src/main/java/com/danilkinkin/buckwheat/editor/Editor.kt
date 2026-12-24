@@ -3,20 +3,28 @@ package com.danilkinkin.buckwheat.editor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -51,7 +59,25 @@ fun Editor(
     val focusController = remember { FocusController() }
     val openHistoryLabel = stringResource(R.string.history_title)
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        // Heights of the fixed rows above/below the amount region. They decide how
+        // much room the amount needs so the layout stays identical when everything
+        // fits (rows stay bottom-pinned, the amount absorbs the slack).
+        var topRowsHeight by remember { mutableStateOf(0.dp) }
+        var bottomRowsHeight by remember { mutableStateOf(0.dp) }
+        // Guarantee the amount a usable band: when the fixed rows no longer fit
+        // (short screen, large font scale) the region scrolls instead of the
+        // weighted amount collapsing to zero height. The isFinite guard only
+        // matters for unbounded hosts (none in production - the sheet passes
+        // requiredHeight - and would otherwise yield an infinite minimum.
+        val availableForAmount = maxHeight - topRowsHeight - bottomRowsHeight
+        val amountMinHeight = if (availableForAmount.value.isFinite()) {
+            maxOf(140.dp, availableForAmount)
+        } else {
+            140.dp
+        }
+
         Column(
             Modifier
                 .fillMaxHeight()
@@ -72,22 +98,44 @@ fun Editor(
                     indication = null
                 ) { focusController.focus() }
         ) {
-            HomeGreeting()
-            EditorToolbar()
-            DateTimeEditPill()
-            CurrentSpendEditor(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                focusController = focusController,
-            )
-            TaggingToolbar(editorFocusController = focusController)
-            Spacer(Modifier.height(8.dp))
-            CategorySelector()
-            // AccountSelector renders nothing with a single account (no choice to make),
-            // so it carries its own spacing instead of fixed spacers here.
-            AccountSelector()
-            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.onSizeChanged { topRowsHeight = with(density) { it.height.toDp() } },
+            ) {
+                HomeGreeting()
+                EditorToolbar()
+                DateTimeEditPill()
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                // Scrollable fallback: when the content exceeds the region (measure
+                // pass on a short screen) everything below stays reachable.
+                Column(
+                    Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    CurrentSpendEditor(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = amountMinHeight),
+                        focusController = focusController,
+                    )
+                    Column(
+                        Modifier.onSizeChanged { bottomRowsHeight = with(density) { it.height.toDp() } },
+                    ) {
+                        TaggingToolbar(editorFocusController = focusController)
+                        Spacer(Modifier.height(8.dp))
+                        CategorySelector()
+                        // AccountSelector renders nothing with a single account (no choice to make),
+                        // so it carries its own spacing instead of fixed spacers here.
+                        AccountSelector()
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+            }
         }
     }
 }

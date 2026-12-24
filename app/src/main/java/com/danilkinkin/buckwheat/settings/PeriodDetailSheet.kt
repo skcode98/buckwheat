@@ -55,6 +55,7 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
 import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.export.buildAutoExportFileName
 import com.danilkinkin.buckwheat.history.categoryLabelFor
@@ -188,8 +189,9 @@ fun PeriodDetailSheet(
                         .padding(bottom = navigationBarHeight),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                 ) {
-                    // Summary/charts respect the plan's account scope; the full row list and
-                    // the exported report below keep every transaction.
+                    // Summary/charts respect the plan's account scope; the exported
+                    // report is scoped the same way (income rows are always kept), and
+                    // only the full row list below shows every transaction.
                     val periodScope = parseAccountIds(p.accountIds)
                     val defaultAccountId = if (periodScope.isEmpty()) {
                         null
@@ -273,7 +275,18 @@ fun PeriodDetailSheet(
                                     spends = summarySpends,
                                 ),
                                 // Reports include income rows too; summarySpends is SPENT-only.
-                                spends = reportTransactions.map { it.toTransaction() },
+                                // Income is never account-scoped, so keep every INCOME row
+                                // and scope only the spends - totals then match the
+                                // category list above.
+                                spends = reportTransactions.map { it.toTransaction() }
+                                    .filter {
+                                        it.type == TransactionType.INCOME ||
+                                            isAccountInBudgetScope(
+                                                it.accountId,
+                                                periodScope,
+                                                defaultAccountId,
+                                            )
+                                    },
                                 accountNames = accounts.associate { it.id to it.name },
                                 currencyCode = p.currencyCode,
                             )

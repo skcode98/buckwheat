@@ -60,6 +60,8 @@ fun Wallet(
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
+    val budgetSaveFailedMsg = context.getString(R.string.budget_save_failed)
+    val onBudgetError: (Throwable) -> Unit = { appViewModel.showSnackbar(budgetSaveFailedMsg) }
 
     val budget by spendsViewModel.budget.collectAsStateWithLifecycle()
     // Re-key on the loaded flow values: at cold start they are still null/zero, and
@@ -503,6 +505,7 @@ fun Wallet(
                                             currentDateToValue,
                                             newStartDate,
                                             scopeCache,
+                                            onError = onBudgetError,
                                         )
                                     } else {
                                         spendsViewModel.setBudget(
@@ -510,6 +513,7 @@ fun Wallet(
                                             currentDateToValue,
                                             newStartDate,
                                             scopeCache,
+                                            onError = onBudgetError,
                                         )
                                         appViewModel.activateTutorial(TUTORS.OPEN_WALLET)
                                     }

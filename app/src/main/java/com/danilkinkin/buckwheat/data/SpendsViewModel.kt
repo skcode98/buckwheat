@@ -313,6 +313,9 @@ class SpendsViewModel @Inject constructor(
     // only the latest one, so the current UX is unchanged.
     val undoStack: MutableStateFlow<List<UndoRemoval>> = MutableStateFlow(emptyList())
     var pendingRecurringCharges: MutableStateFlow<List<Transaction>> = MutableStateFlow(emptyList())
+    // The template/date mapping behind pendingRecurringCharges (same order), so a
+    // confirmed charge can advance only the template it came from.
+    private var pendingChargePlan: List<DueRecurringCharge> = emptyList()
 
     private val changeDayMutex = Mutex()
 
@@ -335,16 +338,22 @@ class SpendsViewModel @Inject constructor(
         requireReapplyBudget.value = false
     }
 
+    // A failed save must reach the caller: both functions report through onError
+    // (the wallet shows a snackbar) instead of failing silently or crashing the
+    // coroutine, and only a successful save resets the pending-budget state.
     fun setBudget(
         newBudget: BigDecimal,
         newFinishDate: Date,
         newStartDate: Date? = null,
         scope: BudgetScope = BudgetScope(),
+        onError: (Throwable) -> Unit = {},
     ) {
         viewModelScope.launch {
             try {
                 spendsRepository.setBudget(newBudget, newFinishDate, newStartDate, scope)
             } catch (e: Exception) {
+                Log.e("SpendsViewModel", "setBudget failed", e)
+                onError(e)
                 return@launch
             }
 
@@ -360,9 +369,16 @@ class SpendsViewModel @Inject constructor(
         newFinishDate: Date,
         newStartDate: Date? = null,
         scope: BudgetScope? = null,
+        onError: (Throwable) -> Unit = {},
     ) {
         viewModelScope.launch {
-            spendsRepository.changeBudget(newBudget, newFinishDate, newStartDate, scope)
+            try {
+                spendsRepository.changeBudget(newBudget, newFinishDate, newStartDate, scope)
+            } catch (e: Exception) {
+                Log.e("SpendsViewModel", "changeBudget failed", e)
+                onError(e)
+                return@launch
+            }
 
             requireSetBudget.value = false
             requireReapplyBudget.value = false
@@ -715,31 +731,47 @@ class SpendsViewModel @Inject constructor(
 
         when (mode) {
             RecurringAutoApplyMode.SILENT -> {
-                // Charge and mark ONE template at a time. Generated rows carry no
-                // idempotency key, so a process death can still re-charge the single
-                // template in flight - but never every template in the window, which is
-                // what happened when all inserts ran before all markers.
+                // Charge and mark ONE template at a time, and only advance templates
+                // whose charge was actually inserted: a BLOCK-rule-blocked charge must
+                // not move next_payment_date or the occurrence disappears. Failed
+                // templates stay queued (the window does not advance either), so they
+                // regenerate and are retried on the next run.
+                var allInserted = true
                 dueCharges.groupBy { it.template.id }.forEach { (_, charges) ->
-                    charges.forEach { charge ->
-                        spendsRepository.addSpent(
-                            Transaction(
-                                type = TransactionType.SPENT,
-                                value = charge.template.amount,
-                                date = charge.date.toDate(),
-                                comment = charge.template.comment,
-                            ),
+                    val inserted = charges.filter { charge ->
+                        val tx = Transaction(
+                            type = TransactionType.SPENT,
+                            value = charge.template.amount,
+                            date = charge.date.toDate(),
+                            comment = charge.template.comment,
                         )
+                        val result = spendsRepository.addSpent(tx)
+                        val ok = !result.blocked && tx.uid != 0
+                        if (!ok) {
+                            allInserted = false
+                            Log.w(
+                                "SpendsViewModel",
+                                "Recurring charge ${charge.date} not recorded" +
+                                    (result.blockedByRuleName?.let { " (blocked by rule $it)" } ?: ""),
+                            )
+                        }
+                        ok
                     }
-                    recordChargedTemplates(charges)
+                    if (inserted.isNotEmpty()) {
+                        recordChargedTemplates(inserted)
+                    }
                 }
-                spendsRepository.setLastRecurringAppliedDate(today)
+                if (allInserted) {
+                    spendsRepository.setLastRecurringAppliedDate(today)
+                }
             }
 
             RecurringAutoApplyMode.ASK -> {
-                // The queue survives only while the app is running; a dismissed or skipped
-                // sheet simply drops the pending payments for that day, so advance now.
-                advanceQueuedTemplates(dueCharges)
-                spendsRepository.setLastRecurringAppliedDate(today)
+                // Advancing is deferred to confirm/skip so a charge the user confirms
+                // but a BLOCK rule refuses is not lost: unadvanced templates regenerate
+                // and re-queue on the next run. A dismissed sheet still advances via
+                // skipRecurringCharges, so nothing back-charges later.
+                pendingChargePlan = dueCharges
                 pendingRecurringCharges.value = dueTransactions
             }
 
@@ -785,14 +817,50 @@ class SpendsViewModel @Inject constructor(
     fun confirmRecurringCharges() {
         val pending = pendingRecurringCharges.value.orEmpty()
         if (pending.isEmpty()) return
+        val plan = pendingChargePlan
+        pendingChargePlan = emptyList()
         pendingRecurringCharges.value = emptyList()
         viewModelScope.launch {
-            pending.forEach { spendsRepository.addSpent(it) }
+            if (plan.isEmpty() || plan.size != pending.size) {
+                pending.forEach { spendsRepository.addSpent(it) }
+                return@launch
+            }
+            // Advance only templates whose charge was actually inserted: a BLOCK rule
+            // must not move next_payment_date, so failures regenerate and re-queue
+            // on the next run instead of disappearing.
+            val inserted = plan.filterIndexed { index, charge ->
+                val tx = pending[index]
+                val result = spendsRepository.addSpent(tx)
+                val ok = !result.blocked && tx.uid != 0
+                if (!ok) {
+                    Log.w(
+                        "SpendsViewModel",
+                        "Confirmed recurring charge ${charge.date} not recorded" +
+                            (result.blockedByRuleName?.let { " (blocked by rule $it)" } ?: ""),
+                    )
+                }
+                ok
+            }
+            if (inserted.isNotEmpty()) {
+                recordChargedTemplates(inserted)
+            }
+            if (inserted.size == plan.size) {
+                spendsRepository.setLastRecurringAppliedDate(roundToDay(Date()))
+            }
         }
     }
 
     fun skipRecurringCharges() {
+        val plan = pendingChargePlan
+        pendingChargePlan = emptyList()
         pendingRecurringCharges.value = emptyList()
+        if (plan.isEmpty()) return
+        viewModelScope.launch {
+            // Skipping drops the queued occurrences on purpose, so advance them (and the
+            // window) exactly like the OFF mode does - nothing back-charges later.
+            advanceQueuedTemplates(plan)
+            spendsRepository.setLastRecurringAppliedDate(roundToDay(Date()))
+        }
     }
 
     private fun filterByPeriod(

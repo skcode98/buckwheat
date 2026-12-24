@@ -64,6 +64,7 @@
   <string name="days_must_greater_zero">Calculate the budget for at least one day</string>
   <string name="apply">Apply</string>
   <string name="change_budget">Change budget</string>
+  <string name="budget_save_failed">Couldn\'t save the budget. Try again.</string>
   <string name="select_currency_title">Select currency</string>
   <string name="search_currency_placeholder">Currency code or name</string>
   <string name="currency_not_found">No matching currencies</string>
