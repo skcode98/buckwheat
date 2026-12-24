@@ -35,7 +35,7 @@ internal fun SettingsGroup(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.gap),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.gutter),
     ) {
         TextRow(
             text = title,

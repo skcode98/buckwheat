@@ -48,7 +48,7 @@ internal fun ProfileSummary(
                 .clickable(role = Role.Button, onClickLabel = editLabel, onClick = onEdit)
                 .padding(
                     start = spacing.gutter,
-                    end = spacing.gap,
+                    end = spacing.gutter,
                     top = spacing.rowPadding,
                     bottom = spacing.rowPadding,
                 ),
@@ -110,6 +110,8 @@ internal fun ProfilePrivacyChip(modifier: Modifier = Modifier) {
                 text = stringResource(R.string.profile_on_device),
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
