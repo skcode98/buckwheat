@@ -10,8 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,18 +37,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,8 +55,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.LocalWindowSize
@@ -69,6 +62,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.base.SwipeableSnackbarHost
 import com.danilkinkin.buckwheat.base.TopSheetLayout
+import com.danilkinkin.buckwheat.notifications.NotificationDetailHost
 import com.danilkinkin.buckwheat.base.TopSheetValue
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -77,22 +71,17 @@ import com.danilkinkin.buckwheat.data.SystemBarState
 import com.danilkinkin.buckwheat.editor.Editor
 import com.danilkinkin.buckwheat.history.History
 import com.danilkinkin.buckwheat.keyboard.Keyboard
-import com.danilkinkin.buckwheat.notifications.NotificationDetailHost
 import com.danilkinkin.buckwheat.onboarding.ON_BOARDING_SHEET
 import com.danilkinkin.buckwheat.recalcBudget.RECALCULATE_DAILY_BUDGET_SHEET
 import com.danilkinkin.buckwheat.settings.RECURRING_CHARGE_CONFIRM_SHEET
-import com.danilkinkin.buckwheat.settingsDataStore
-import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorBackground
 import com.danilkinkin.buckwheat.ui.colorEditor
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.setSystemStyle
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-private val KEYBOARD_HEIGHT_DP_KEY = floatPreferencesKey("keyboardHeightDp")
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -220,32 +209,12 @@ fun MainScreen(
             .coerceAtMost(with(localDensity) { 400.dp.toPx() })
             .coerceAtMost(contentHeight * 0.4f)
         var keyboardHeightOverride by remember { mutableFloatStateOf(0f) }
-        var isDraggingKeyboardHandle by remember { mutableStateOf(false) }
-        val minKeyboardHeight = with(localDensity) { 200.dp.toPx() }
-        val maxKeyboardHeight = minOf(
-            with(localDensity) { 380.dp.toPx() },
-            maxOf(minKeyboardHeight, contentHeight * 0.55f),
-        )
-        val defaultKeyboardHeight = with(localDensity) { 270.dp.toPx() }.coerceIn(minKeyboardHeight, maxKeyboardHeight)
-        val compactKeyboardHeight = with(localDensity) { 215.dp.toPx() }.coerceIn(minKeyboardHeight, maxKeyboardHeight)
-        val tallKeyboardHeight = with(localDensity) { 345.dp.toPx() }.coerceIn(minKeyboardHeight, maxKeyboardHeight)
+        val minKeyboardHeight = with(localDensity) { 220.dp.toPx() }
+        val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.55f)
         val adjustableKeyboardHeight = if (keyboardHeightOverride == 0f) {
             internalKeyboardHeight
         } else {
             keyboardHeightOverride.coerceIn(minKeyboardHeight, maxKeyboardHeight)
-        }
-        val latestKeyboardHeightPx by rememberUpdatedState(adjustableKeyboardHeight)
-        val keyboardHeightPresetLabel = when {
-            adjustableKeyboardHeight < with(localDensity) { 240.dp.toPx() } -> "Compact"
-            adjustableKeyboardHeight >= with(localDensity) { 312.dp.toPx() } -> "Tall"
-            else -> "Normal"
-        }
-
-        LaunchedEffect(Unit) {
-            val savedDp = context.settingsDataStore.data.first()[KEYBOARD_HEIGHT_DP_KEY]
-            if (savedDp != null && savedDp > 0f) {
-                keyboardHeightOverride = with(localDensity) { savedDp.dp.toPx() }
-            }
         }
 
         val isShowSystemKeyboard =
@@ -347,91 +316,31 @@ fun MainScreen(
                         contentAlignment = Alignment.BottomCenter,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (isDraggingKeyboardHandle) {
-                                Text(
-                                    text = "${with(localDensity) { adjustableKeyboardHeight.toDp().value.toInt() }}dp",
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                    color = colorOnEditor.copy(alpha = 0.75f),
-                                    modifier = Modifier.padding(bottom = 4.dp),
-                                )
-                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(28.dp),
+                                    .height(24.dp)
+                                    .pointerInput(contentHeight, internalKeyboardHeight) {
+                                        detectVerticalDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            keyboardHeightOverride =
+                                                ((keyboardHeightOverride.takeIf { it != 0f }
+                                                    ?: internalKeyboardHeight) - dragAmount)
+                                                    .coerceIn(minKeyboardHeight, maxKeyboardHeight)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .fillMaxWidth()
-                                        .height(28.dp)
-                                        .pointerInput(contentHeight, internalKeyboardHeight, minKeyboardHeight, maxKeyboardHeight) {
-                                            detectVerticalDragGestures(
-                                                onDragStart = { isDraggingKeyboardHandle = true },
-                                                onDragEnd = {
-                                                    isDraggingKeyboardHandle = false
-                                                    val dp = with(localDensity) { latestKeyboardHeightPx.toDp().value }
-                                                    coroutineScope.launch {
-                                                        context.settingsDataStore.edit { prefs ->
-                                                            prefs[KEYBOARD_HEIGHT_DP_KEY] = dp
-                                                        }
-                                                    }
-                                                },
-                                                onDragCancel = {
-                                                    isDraggingKeyboardHandle = false
-                                                    val dp = with(localDensity) { latestKeyboardHeightPx.toDp().value }
-                                                    coroutineScope.launch {
-                                                        context.settingsDataStore.edit { prefs ->
-                                                            prefs[KEYBOARD_HEIGHT_DP_KEY] = dp
-                                                        }
-                                                    }
-                                                },
-                                            ) { change, dragAmount ->
-                                                change.consume()
-                                                keyboardHeightOverride =
-                                                    ((keyboardHeightOverride.takeIf { it != 0f }
-                                                        ?: internalKeyboardHeight) - dragAmount)
-                                                        .coerceIn(minKeyboardHeight, maxKeyboardHeight)
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .width(if (isDraggingKeyboardHandle) 48.dp else 40.dp)
-                                            .height(4.dp)
-                                            .background(
-                                                colorOnEditor.copy(alpha = if (isDraggingKeyboardHandle) 0.9f else 0.55f),
-                                                RoundedCornerShape(50),
-                                            ),
-                                    )
-                                }
-                                Text(
-                                    text = keyboardHeightPresetLabel,
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                    color = colorOnEditor.copy(alpha = 0.72f),
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 8.dp)
-                                        .clickable {
-                                            val next = when (keyboardHeightPresetLabel) {
-                                                "Compact" -> defaultKeyboardHeight
-                                                "Normal" -> tallKeyboardHeight
-                                                else -> compactKeyboardHeight
-                                            }
-                                            keyboardHeightOverride = next
-                                            coroutineScope.launch {
-                                                context.settingsDataStore.edit { prefs ->
-                                                    prefs[KEYBOARD_HEIGHT_DP_KEY] = with(localDensity) { next.toDp().value }
-                                                }
-                                            }
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    Modifier
+                                        .width(40.dp)
+                                        .height(4.dp)
+                                        .background(colorOnEditor.copy(alpha = 0.55f), RoundedCornerShape(50)),
                                 )
                             }
                             Keyboard(
                                 modifier = Modifier
-                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 28.dp)
+                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 24.dp)
                                     .fillMaxWidth()
                             )
                         }

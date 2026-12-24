@@ -57,7 +57,7 @@ fun EditableTextWithLabel(
         InterceptPlatformTextInput(keyboardHandler) {
             Box(
                 Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.CenterEnd,
             ) {
                 TextFieldWithPaddings(
                     value = value,

@@ -132,7 +132,6 @@ fun KeyboardButton(
                     // while the glyph is fitted smaller clips the key at high font scale.
                     lineHeight = fontSize,
                     maxLines = 1,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
             if (icon !== null) {

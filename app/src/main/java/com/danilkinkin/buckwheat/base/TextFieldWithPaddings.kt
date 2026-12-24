@@ -189,7 +189,7 @@ fun TextFieldWithPaddings(
                     )
                 } else if (valueSize.width < containerWidth) {
                     scrollState.animateScrollTo(
-                        0, tween(
+                        containerWidth + gapEnd, tween(
                             durationMillis = motionDuration(reduceMotion, 240),
                             easing = EaseInOutQuad,
                         )
@@ -216,7 +216,7 @@ fun TextFieldWithPaddings(
                     )
                 } else {
                     scrollState.animateScrollTo(
-                        0, tween(
+                        containerWidth + gapStart, tween(
                             durationMillis = motionDuration(reduceMotion, 240),
                             easing = EaseInOutQuad,
                         )
@@ -261,7 +261,7 @@ fun TextFieldWithPaddings(
                     }
                 },
                 onTextLayout = { restoreScrollPosition() },
-                textStyle = textStyle.copy(textAlign = TextAlign.Center),
+                textStyle = textStyle.copy(textAlign = TextAlign.End),
                 singleLine = true,
                 cursorBrush = cursorBrush,
                 visualTransformation = visualTransformation,
@@ -280,11 +280,11 @@ fun TextFieldWithPaddings(
                             .onGloballyPositioned {
                                 inputWidth = it.size.width
                             },
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.CenterEnd
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.CenterEnd
                         ) {
                             input()
                         }
