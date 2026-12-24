@@ -49,6 +49,7 @@ import com.danilkinkin.buckwheat.ui.motionDuration
 
 @Composable
 fun TaggingToolbar(
+    modifier: Modifier = Modifier,
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     editorViewModel: EditorViewModel = hiltViewModel(),
     editorFocusController: FocusController
@@ -78,116 +79,50 @@ fun TaggingToolbar(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = maxWidth - 48.dp
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                // Collapse entirely when tag chips are hidden (ADD mode): a fixed
-                // 44dp minimum left a blank row squeezing the amount editor.
-                .heightIn(if (showAddComment) 44.dp else 0.dp)
-                .horizontalScroll(
-                    state = rememberScrollState(),
-                    enabled = !isEdit,
-                    reverseScrolling = true,
-                )
-                .padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
-            tags.take(5).reversed().forEach { tag ->
-                val isSelected = tag == currentComment
-                AnimatedVisibility(
-                    visible = showAddComment,
-                    enter = fadeIn(
-                        tween(
-                            durationMillis = motionDuration(150),
-                            easing = EaseInOutQuad,
-                        )
-                    ) + slideInHorizontally(
-                        tween(
-                            durationMillis = motionDuration(150),
-                            easing = EaseInOutQuad,
-                        )
-                    ) { with(localDensity) { 30.dp.toPx().toInt() } },
-                    exit = fadeOut(
-                        tween(
-                            durationMillis = motionDuration(150),
-                            easing = EaseInOutQuad,
-                        )
-                    ) + slideOutHorizontally(
-                        tween(
-                            durationMillis = motionDuration(150),
-                            easing = EaseInOutQuad,
-                        )
-                    ) { with(localDensity) { 30.dp.toPx().toInt() } },
-                ) {
+    Row(
+        modifier = modifier.heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+    ) {
+        if (showAddComment && !isEdit) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tags.take(5).reversed().forEach { tag ->
                     Tag(value = tag, onClick = {
-                        if (isSelected) {
-                            editorViewModel.currentComment.value = ""
-                        } else {
-                            editorViewModel.currentComment.value = tag
-                        }
+                        editorViewModel.currentComment.value =
+                            if (tag == currentComment) "" else tag
                     })
                 }
-            }
-            Spacer(modifier = Modifier.width(24.dp))
-            if (showAddComment && filteredSuggestions.isNotEmpty()) {
                 filteredSuggestions.forEach { suggestion ->
-                    val isSelected = suggestion.tag == currentComment
                     TagSuggestionChip(
                         tag = suggestion.tag,
                         reasonRes = suggestion.reasonRes,
                         reasonArgs = suggestion.reasonArgs,
-                        isSelected = isSelected,
+                        isSelected = suggestion.tag == currentComment,
                         onClick = {
-                            if (isSelected) {
-                                editorViewModel.currentComment.value = ""
-                            } else {
-                                editorViewModel.currentComment.value = suggestion.tag
-                            }
+                            editorViewModel.currentComment.value =
+                                if (suggestion.tag == currentComment) "" else suggestion.tag
                         },
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
             }
-            AnimatedVisibility(
-                visible = showAddComment,
-                enter = fadeIn(
-                    tween(
-                        durationMillis = motionDuration(150),
-                        easing = EaseInOutQuad,
-                    )
-                ) + slideInHorizontally(
-                    tween(
-                        durationMillis = motionDuration(150),
-                        easing = EaseInOutQuad,
-                    )
-                ) { with(localDensity) { 30.dp.toPx().toInt() } },
-                exit = fadeOut(
-                    tween(
-                        durationMillis = motionDuration(150),
-                        easing = EaseInOutQuad,
-                    )
-                ) + slideOutHorizontally(
-                    tween(
-                        durationMillis = motionDuration(150),
-                        easing = EaseInOutQuad,
-                    )
-                ) { with(localDensity) { 30.dp.toPx().toInt() } },
-            ) {
-                CustomTag(
-                    onlyIcon = tags.isNotEmpty(),
-                    editorFocusController = editorFocusController,
-                    extendWidth = width,
-                    onEdit = { isEdit = it },
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+        } else if (isEdit) {
+            Spacer(Modifier.weight(1f))
         }
+        CustomTag(
+            onlyIcon = !isEdit,
+            editorFocusController = editorFocusController,
+            extendWidth = 240.dp,
+            onEdit = { isEdit = it },
+        )
     }
 }
-
 @Composable
 private fun TagSuggestionChip(
     tag: String,

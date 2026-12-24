@@ -35,6 +35,7 @@ import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 // categorization).
 @Composable
 fun CategorySelector(
+    modifier: Modifier = Modifier,
     editorViewModel: EditorViewModel = hiltViewModel(),
     appViewModel: AppViewModel = hiltViewModel(),
     categoriesViewModel: CategoriesManagementViewModel = hiltViewModel(),
@@ -50,9 +51,7 @@ fun CategorySelector(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 4.dp),
+        modifier = modifier,
         contentAlignment = Alignment.CenterStart,
     ) {
         AssistChip(

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,9 +129,17 @@ fun Editor(
                     Column(
                         Modifier.onSizeChanged { bottomRowsHeight = with(density) { it.height.toDp() } },
                     ) {
-                        TaggingToolbar(editorFocusController = focusController)
-                        Spacer(Modifier.height(8.dp))
-                        CategorySelector()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CategorySelector()
+                            TaggingToolbar(
+                                modifier = Modifier.weight(1f),
+                                editorFocusController = focusController,
+                            )
+                        }
                         // AccountSelector renders nothing with a single account (no choice to make),
                         // so it carries its own spacing instead of fixed spacers here.
                         AccountSelector()

@@ -246,7 +246,7 @@ fun CustomTag(
                                 },
                                 onApply = { close() }
                             )
-                        } else if (!onlyIcon || value.text.isNotEmpty()) {
+                        } else if (!onlyIcon) {
                             Text(
                                 modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, end = 16.dp),
                                 text = value.text.ifEmpty { stringResource(R.string.add_comment) },

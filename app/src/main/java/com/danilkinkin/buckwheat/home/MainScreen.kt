@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,10 +43,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.coerceAtLeast
@@ -204,6 +208,14 @@ fun MainScreen(
         }
             .coerceAtMost(with(localDensity) { 400.dp.toPx() })
             .coerceAtMost(contentHeight * 0.4f)
+        var keyboardHeightOverride by remember { mutableFloatStateOf(0f) }
+        val minKeyboardHeight = with(localDensity) { 220.dp.toPx() }
+        val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.55f)
+        val adjustableKeyboardHeight = if (keyboardHeightOverride == 0f) {
+            internalKeyboardHeight
+        } else {
+            keyboardHeightOverride.coerceIn(minKeyboardHeight, maxKeyboardHeight)
+        }
 
         val isShowSystemKeyboard =
             systemKeyboardHeight != 0.dp && appViewModel.showSystemKeyboard.value
@@ -213,7 +225,7 @@ fun MainScreen(
         val currentKeyboardHeight = if (isShowSystemKeyboard) {
             with(localDensity) { systemKeyboardHeight.toPx() }
         } else {
-            internalKeyboardHeight
+            adjustableKeyboardHeight
         }
 
         val editorHeight by remember(
@@ -303,11 +315,35 @@ fun MainScreen(
                             .padding(bottom = keyboardAdditionalOffset),
                         contentAlignment = Alignment.BottomCenter,
                     ) {
-                        Keyboard(
-                            modifier = Modifier
-                                .height(with(localDensity) { internalKeyboardHeight.toDp() })
-                                .fillMaxWidth()
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(24.dp)
+                                    .pointerInput(contentHeight, internalKeyboardHeight) {
+                                        detectVerticalDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            keyboardHeightOverride =
+                                                ((keyboardHeightOverride.takeIf { it != 0f }
+                                                    ?: internalKeyboardHeight) - dragAmount)
+                                                    .coerceIn(minKeyboardHeight, maxKeyboardHeight)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(40.dp)
+                                        .height(4.dp)
+                                        .background(colorOnEditor.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                                )
+                            }
+                            Keyboard(
+                                modifier = Modifier
+                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 24.dp)
+                                    .fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
