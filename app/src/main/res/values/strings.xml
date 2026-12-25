@@ -1304,4 +1304,6 @@
   <string name="proactive_low_storage_text">Downloading a model needs about %1$s free, but only %2$s is available.</string>
   <string name="insights_channel_name">Local AI insights</string>
   <string name="insights_more_in_app">%1$s (+%2$d more in the app)</string>
+  <string name="editor_hint_tap_keypad">Tap keypad or pick a quick tag below</string>
+  <string name="keyboard_height_normal">Normal</string>
 </resources>

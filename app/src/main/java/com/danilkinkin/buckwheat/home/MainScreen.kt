@@ -36,7 +36,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +46,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -216,6 +220,8 @@ fun MainScreen(
         } else {
             keyboardHeightOverride.coerceIn(minKeyboardHeight, maxKeyboardHeight)
         }
+        var isDraggingKeyboard by remember { mutableStateOf(false) }
+        val currentKeyboardHeightDp = with(localDensity) { adjustableKeyboardHeight.toDp() }
 
         val isShowSystemKeyboard =
             systemKeyboardHeight != 0.dp && appViewModel.showSystemKeyboard.value
@@ -315,13 +321,22 @@ fun MainScreen(
                             .padding(bottom = keyboardAdditionalOffset),
                         contentAlignment = Alignment.BottomCenter,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                .background(colorEditor, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(24.dp)
+                                    .height(32.dp)
                                     .pointerInput(contentHeight, internalKeyboardHeight) {
-                                        detectVerticalDragGestures { change, dragAmount ->
+                                        detectVerticalDragGestures(
+                                            onDragStart = { isDraggingKeyboard = true },
+                                            onDragEnd = { isDraggingKeyboard = false },
+                                            onDragCancel = { isDraggingKeyboard = false },
+                                        ) { change, dragAmount ->
                                             change.consume()
                                             keyboardHeightOverride =
                                                 ((keyboardHeightOverride.takeIf { it != 0f }
@@ -331,16 +346,59 @@ fun MainScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    Modifier
-                                        .width(40.dp)
-                                        .height(4.dp)
-                                        .background(colorOnEditor.copy(alpha = 0.55f), RoundedCornerShape(50)),
-                                )
+                                if (!isDraggingKeyboard) {
+                                    Box(
+                                        Modifier
+                                            .width(40.dp)
+                                            .height(4.dp)
+                                            .background(colorOnEditor.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                                    )
+                                }
+                                if (isDraggingKeyboard) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        shape = RoundedCornerShape(percent = 50),
+                                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = "${currentKeyboardHeightDp.value.toInt()}dp",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        val nextHeightDp = when {
+                                            currentKeyboardHeightDp < 240.dp -> 270.dp
+                                            currentKeyboardHeightDp > 312.dp -> 215.dp
+                                            else -> 345.dp
+                                        }
+                                        keyboardHeightOverride = with(localDensity) { nextHeightDp.toPx() }
+                                            .coerceIn(minKeyboardHeight, maxKeyboardHeight)
+                                    },
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    shape = RoundedCornerShape(percent = 50),
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            when {
+                                                currentKeyboardHeightDp < 240.dp -> R.string.appearance_compact
+                                                currentKeyboardHeightDp > 312.dp -> R.string.appearance_tall
+                                                else -> R.string.keyboard_height_normal
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                             Keyboard(
                                 modifier = Modifier
-                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 24.dp)
+                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 32.dp)
                                     .fillMaxWidth()
                             )
                         }

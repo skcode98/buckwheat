@@ -44,7 +44,7 @@ fun DateTimeEditPill(
     val hideKeyboard = { appViewModel.showSystemKeyboard.value = false }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         val compact = maxWidth < 400.dp
         Column {

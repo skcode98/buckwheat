@@ -61,7 +61,7 @@ fun KeyboardButton(
     val radius = animateDpAsState(
         targetValue = when {
             isPressed.value -> 12.dp
-            type == KeyboardButtonType.DEFAULT -> 20.dp
+            type == KeyboardButtonType.DEFAULT -> 16.dp
             else -> minSize / 2
         },
         animationSpec = motionSpec(spring()),

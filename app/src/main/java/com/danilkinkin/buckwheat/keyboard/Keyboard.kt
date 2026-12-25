@@ -79,7 +79,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-val BUTTON_GAP = 6.dp
+val BUTTON_GAP = 8.dp
 
 // Utility-row controls are touch targets first: keep the circles at the 48dp
 // minimum instead of the old 40dp so the top of the keyboard is easier to hit.
@@ -553,41 +553,11 @@ fun Keyboard(
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.weight(1f))
             AssistantShortcut(compact = isListening || voiceStatus != null) {
                 appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
             }
-            if (isListening) {
-                Text(
-                    text = strVoiceListening,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    // Weighted (fill = false): measured after the fixed keys, so a long
-                    // label ellipsizes instead of pushing them off narrow screens.
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .weight(1f, fill = false),
-                )
-            }
-            voiceStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (status == strVoiceProcessing) {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .weight(1f, fill = false),
-                )
-            }
-            Spacer(Modifier.weight(1F))
+            Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
@@ -637,6 +607,36 @@ fun Keyboard(
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
+        }
+        if (isListening) {
+            Text(
+                text = strVoiceListening,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 4.dp),
+            )
+        }
+        voiceStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (status == strVoiceProcessing) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 4.dp),
+            )
         }
         if (calculatorMode) {
             Row(

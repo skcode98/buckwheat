@@ -172,8 +172,8 @@ fun CustomTag(
     ExposedDropdownMenuBox(expanded = isShowSuggestions, onExpandedChange = {}) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .menuAnchor()
                 .clip(CircleShape)

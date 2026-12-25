@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledTonalIconButton
@@ -86,6 +87,7 @@ fun EditorToolbar(
         if (isDebug.value) {
             FilledTonalIconButton(
                 onClick = { appViewModel.openSheet(PathState(DEBUG_MENU_SHEET)) },
+                modifier = Modifier.size(44.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_developer_mode),
@@ -104,6 +106,7 @@ fun EditorToolbar(
             onClick = {
                 appViewModel.openSheet(PathState(SETTINGS_SHEET))
             },
+            modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_settings),
