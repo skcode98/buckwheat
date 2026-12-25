@@ -16,6 +16,7 @@ import com.danilkinkin.buckwheat.appCategoryOverrides
 import com.danilkinkin.buckwheat.appTheme
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.harmonize.palettes.CorePalette
+import com.danilkinkin.buckwheat.util.combineColors
 import kotlinx.coroutines.flow.first
 
 
@@ -44,12 +45,12 @@ fun darkColorScheme(seed: Color = colorSeed): ColorScheme {
         surfaceDim = Color(palette.n1.tone(6)),
         surfaceBright = Color(palette.n1.tone(24)),
         surfaceContainerLowest = Color(palette.n1.tone(4)),
-        surfaceContainerLow = Color(palette.n1.tone(12)),
-        surfaceContainer = Color(palette.n1.tone(16)),
-        surfaceContainerHigh = Color(palette.n1.tone(22)),
-        surfaceContainerHighest = Color(palette.n1.tone(28)),
+        surfaceContainerLow = tinted(palette, 12, 0.08f),
+        surfaceContainer = tinted(palette, 16, 0.10f),
+        surfaceContainerHigh = tinted(palette, 22, 0.10f),
+        surfaceContainerHighest = tinted(palette, 28, 0.10f),
         onSurface = Color(palette.n1.tone(90)),
-        surfaceVariant = Color(palette.n1.tone(30)),
+        surfaceVariant = tinted(palette, 30, 0.12f),
         onSurfaceVariant = Color(palette.n1.tone(80)),
         surfaceTint = Color(palette.a1.tone(80)),
         inverseSurface = Color(palette.n1.tone(90)),
@@ -87,12 +88,12 @@ fun lightColorScheme(seed: Color = colorSeed): ColorScheme {
         surfaceDim = Color(palette.n1.tone(87)),
         surfaceBright = Color(palette.n1.tone(99)),
         surfaceContainerLowest = Color(palette.n1.tone(100)),
-        surfaceContainerLow = Color(palette.n1.tone(96)),
-        surfaceContainer = Color(palette.n1.tone(94)),
-        surfaceContainerHigh = Color(palette.n1.tone(92)),
-        surfaceContainerHighest = Color(palette.n1.tone(90)),
+        surfaceContainerLow = tinted(palette, 96, 0.10f),
+        surfaceContainer = tinted(palette, 94, 0.12f),
+        surfaceContainerHigh = tinted(palette, 92, 0.14f),
+        surfaceContainerHighest = tinted(palette, 90, 0.16f),
         onSurface = Color(palette.n1.tone(10)),
-        surfaceVariant = Color(palette.n1.tone(90)),
+        surfaceVariant = tinted(palette, 90, 0.16f),
         onSurfaceVariant = Color(palette.n1.tone(30)),
         surfaceTint = Color(palette.a1.tone(40)),
         inverseSurface = Color(palette.n1.tone(20)),
@@ -106,6 +107,14 @@ fun lightColorScheme(seed: Color = colorSeed): ColorScheme {
         scrim = Color(palette.n1.tone(90)), //
     )
 }
+
+/**
+ * Subtle accent cast on neutral surface roles: cards, sheets and chips pick up a whisper
+ * of the seed hue instead of flat grey, so the whole app reads fresh and branded. The
+ * blend is same-tone, which keeps luminance — and therefore text contrast — intact.
+ */
+private fun tinted(palette: CorePalette, tone: Int, amount: Float): Color =
+    combineColors(Color(palette.n1.tone(tone)), Color(palette.a1.tone(tone)), amount)
 
 
 @Composable
