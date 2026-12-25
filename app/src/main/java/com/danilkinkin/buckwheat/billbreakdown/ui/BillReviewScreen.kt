@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,7 +76,7 @@ fun BillReviewScreen(
                 Text(
                     text = state.parent?.comment?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.bill_sheet_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

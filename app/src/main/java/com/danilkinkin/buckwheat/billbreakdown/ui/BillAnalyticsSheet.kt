@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,7 +64,7 @@ fun BillAnalyticsSheet(
         ) {
             Text(
                 text = stringResource(R.string.bill_analytics_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onClose) {

@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -121,7 +123,7 @@ fun BillItemSearchSheet(
         ) {
             Text(
                 text = stringResource(R.string.bill_items_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.weight(1f),
             )
             if (onOpenAnalytics != null) {

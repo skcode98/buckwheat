@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -35,7 +37,7 @@ fun ReceiptPreviewDialog(imageFile: File, onDismiss: () -> Unit) {
             ) {
                 Text(
                     stringResource(R.string.bill_preview_receipt),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Spacer(Modifier.height(12.dp))
                 if (bitmap != null) {

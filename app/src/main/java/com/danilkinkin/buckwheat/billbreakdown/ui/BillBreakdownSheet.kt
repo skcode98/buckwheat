@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -165,7 +167,7 @@ private fun BillIdleContent(
         state.parent?.let { parent ->
             Text(
                 text = parent.comment.takeIf { it.isNotBlank() } ?: stringResource(R.string.bill_parent),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Text(
                 text = parent.value.toPlainString(),
