@@ -94,6 +94,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -322,7 +323,7 @@ fun AgentChatSheet(
             if (modelBanner != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 ) {
                     Column(
@@ -735,7 +736,7 @@ internal fun ChatHeader(
         ) {
             Text(
                 text = chatTitle,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -746,7 +747,7 @@ internal fun ChatHeader(
             ) {
                 Text(
                     text = pillText,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
@@ -763,7 +764,7 @@ internal fun ChatHeader(
 private fun DrawerSectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
     )
@@ -789,7 +790,7 @@ private fun ChatDrawerSheet(
         Column(Modifier.padding(16.dp)) {
             Text(
                 text = stringResource(R.string.local_ai_chats),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(12.dp))
             Button(
@@ -944,7 +945,7 @@ private fun ConversationDrawerRow(
                     }
                     Text(
                         text = conversation.title,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                         color = if (selected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
@@ -1286,13 +1287,13 @@ private fun PendingDeleteCard(
     }
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(
                 stringResource(R.string.local_ai_delete_title),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
             Text(
@@ -1327,13 +1328,13 @@ private fun PendingDraftCard(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(
                 stringResource(R.string.local_ai_draft_title),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
