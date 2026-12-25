@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -222,7 +224,7 @@ private fun CategoryCapCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = categoryDisplayName(name),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

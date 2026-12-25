@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -281,7 +283,7 @@ private fun Section(title: Int, supporting: Int? = null, content: @Composable ()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(title),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.semantics { heading() },
         )
         content()
@@ -680,7 +682,7 @@ private fun ToggleSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(title),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.semantics { heading() },
         )
         Surface(

@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -69,7 +71,7 @@ internal fun CategoryOverrideDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = categoryDisplayName(name),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Text(
                     text = stringResource(R.string.categories_override_color),

@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -180,7 +182,7 @@ private fun PastPeriodCard(
                         prettyDate(period.startDate, showTime = false, forceShowDate = true),
                         prettyDate(period.finishDate, showTime = false, forceShowDate = true),
                     ),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                 )
                 if (period.paused) {

@@ -495,7 +495,7 @@ fun AccountsSheet(
                     text = stringResource(
                         if (editingId == null) R.string.account_add else R.string.account_edit,
                     ),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )

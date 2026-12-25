@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -196,7 +198,7 @@ private fun MoneyFormatSection(title: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(title),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.semantics { heading() },
         )
         content()

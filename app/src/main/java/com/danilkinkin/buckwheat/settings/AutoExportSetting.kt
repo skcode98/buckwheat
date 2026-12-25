@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -129,7 +131,7 @@ fun AutoExportSetting() {
         }
         Text(
             text = stringResource(R.string.auto_export_setting_title),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.weight(1f),
         )
         Switch(

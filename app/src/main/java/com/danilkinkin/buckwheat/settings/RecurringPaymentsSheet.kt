@@ -170,7 +170,7 @@ fun RecurringPaymentsSheet(
                         ) {
                             Text(
                                 text = stringResource(R.string.recurring_auto_apply_title),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(

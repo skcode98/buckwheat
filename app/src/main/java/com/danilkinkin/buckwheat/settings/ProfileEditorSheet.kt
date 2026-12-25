@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -231,7 +233,7 @@ private fun ProfilePreview(name: String, avatarId: Int, color: Int) {
         )
         Text(
             text = name.ifBlank { stringResource(R.string.settings_profile_title) },
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
         )
         ProfilePrivacyChip()
@@ -242,7 +244,7 @@ private fun ProfilePreview(name: String, avatarId: Int, color: Int) {
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         modifier = Modifier.fillMaxWidth().semantics { heading() },
     )
 }

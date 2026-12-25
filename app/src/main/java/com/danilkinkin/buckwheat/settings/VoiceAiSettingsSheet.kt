@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.layout.heightIn
 import com.danilkinkin.buckwheat.base.SheetHeading
 
@@ -251,7 +253,7 @@ private fun AiBackendCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.ai_backend_connection),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
                         text = stringResource(R.string.ai_backend_hint),
@@ -292,7 +294,7 @@ private fun AiBackendCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.gemini_section_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
                         text = stringResource(R.string.gemini_api_key_hint),
@@ -417,7 +419,7 @@ private fun ReceiptImageMaskingSetting() {
         ) {
             Text(
                 text = stringResource(R.string.receipt_ai_masking_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.weight(1f),
             )
             Switch(checked = enabled, onCheckedChange = { setEnabled(it) })

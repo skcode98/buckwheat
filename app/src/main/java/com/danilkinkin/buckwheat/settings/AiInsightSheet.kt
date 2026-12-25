@@ -303,7 +303,7 @@ private fun ReportStatusCard(summary: SpendInsightSummary) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.monthly_report_summary),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(

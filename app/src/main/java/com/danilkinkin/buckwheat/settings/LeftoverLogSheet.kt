@@ -459,7 +459,7 @@ private fun LeftoverTankCard(
             ) {
                 Text(
                     text = dateText,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Text(
                     text = stringResource(R.string.leftover_log_leftover_label),

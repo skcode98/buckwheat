@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -197,7 +199,7 @@ fun RulesManagementSheet(
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     Text(
                         text = stringResource(R.string.rules_audit_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
                     if (applications.isEmpty()) {

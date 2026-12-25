@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -149,7 +151,7 @@ fun NotificationToggleSetting(
         }
         Text(
             text = stringResource(titleRes),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.weight(1f),
         )
         Switch(
