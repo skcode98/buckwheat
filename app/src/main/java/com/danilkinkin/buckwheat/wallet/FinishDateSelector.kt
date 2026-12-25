@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.wallet
 
+import androidx.compose.ui.text.font.FontWeight
+
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -163,7 +165,7 @@ private fun FinishDateSelectorTopAppBar(
                         } else {
                             selectedDatesFormatted(calendarState)
                         },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     val days = if (calendarState.calendarUiState.value.hasSelectedDates) {
                         countDays(

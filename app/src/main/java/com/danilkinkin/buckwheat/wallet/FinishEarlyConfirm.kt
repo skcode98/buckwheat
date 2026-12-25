@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.wallet
 
+import androidx.compose.ui.text.font.FontWeight
+
 import OverrideLocalize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +58,7 @@ fun ConfirmFinishEarly(
             }
             Text(
                 text = stringResource(R.string.confirm_finish_budget_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 24.dp)

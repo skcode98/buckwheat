@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -38,6 +39,7 @@ import com.danilkinkin.buckwheat.data.budget.BudgetScope
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.util.*
@@ -156,7 +158,7 @@ fun Wallet(
                     } else {
                         stringResource(R.string.wallet_title)
                     },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
@@ -180,7 +182,7 @@ fun Wallet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = featureCardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
@@ -211,7 +213,7 @@ fun Wallet(
                         ) {
                             Text(
                                 text = activeAccount.name,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
@@ -260,7 +262,7 @@ fun Wallet(
             if (showAccountPicker) {
                 AlertDialog(
                     onDismissRequest = { showAccountPicker = false },
-                    title = { Text(stringResource(R.string.account_switch_title)) },
+                    title = { Text(stringResource(R.string.account_switch_title), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)) },
                     text = {
                         Column(
                             modifier = Modifier
@@ -294,7 +296,9 @@ fun Wallet(
                                     headlineContent = {
                                         Text(
                                             text = account.name,
-                                            style = MaterialTheme.typography.bodyLarge,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
+                                            ),
                                         )
                                     },
                                     supportingContent = {
@@ -537,7 +541,7 @@ fun Wallet(
                                 } else {
                                     stringResource(R.string.apply)
                                 },
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             )
                             Spacer(Modifier.width(8.dp))
                             Icon(

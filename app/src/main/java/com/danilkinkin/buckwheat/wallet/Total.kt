@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.wallet
 
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +34,7 @@ fun Total(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.total_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.padding(start = 64.dp, end = 16.dp)
             )
             Spacer(Modifier.height(4.dp))

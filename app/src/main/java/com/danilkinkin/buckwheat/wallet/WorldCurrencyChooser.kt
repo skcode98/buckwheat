@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.wallet
 
+import androidx.compose.ui.text.font.FontWeight
+
 import OverrideLocalize
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.layout.Arrangement
@@ -117,7 +119,7 @@ fun WorldCurrencyChooserContent(
         Column {
             Text(
                 text = stringResource(R.string.select_currency_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.padding(16.dp)
             )
             val containerColor = combineColors(

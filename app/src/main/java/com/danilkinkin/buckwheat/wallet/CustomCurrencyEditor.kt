@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.wallet
 
+import androidx.compose.ui.text.font.FontWeight
+
 import OverrideLocalize
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.layout.*
@@ -53,7 +55,7 @@ fun CustomCurrencyEditorContent(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(
                 text = stringResource(R.string.currency_custom_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.padding(24.dp).fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )
