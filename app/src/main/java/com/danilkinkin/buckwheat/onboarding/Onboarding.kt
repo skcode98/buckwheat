@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -28,6 +29,7 @@ import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.settings.restoreBackupFlow
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 const val ON_BOARDING_SHEET = "onBoarding"
 
@@ -90,7 +92,7 @@ fun Onboarding(
                         } else {
                             stringResource(R.string.onboarding_hello_name, displayName)
                         },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -105,7 +107,7 @@ fun Onboarding(
             Spacer(Modifier.height(spacing.gutter))
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
+                shape = featureCardShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -114,7 +116,7 @@ fun Onboarding(
                 ) {
                     Text(
                         text = stringResource(R.string.onboarding_name_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -153,7 +155,7 @@ fun Onboarding(
                 ) {
                     Text(
                         text = stringResource(R.string.set_period_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
@@ -178,7 +180,7 @@ fun Onboarding(
             Spacer(Modifier.height(spacing.gutter))
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
+                shape = featureCardShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -205,13 +207,13 @@ fun Onboarding(
             Spacer(Modifier.height(spacing.gutter))
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(20.dp),
+                shape = featureCardShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
                         text = stringResource(R.string.onboarding_optional_title),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
