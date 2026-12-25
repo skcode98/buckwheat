@@ -38,12 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -610,7 +604,7 @@ fun AgentChatSheet(
                             },
                         ) {
                             Icon(
-                                Icons.Filled.Send,
+                                painterResource(R.drawable.ic_send),
                                 contentDescription = stringResource(R.string.local_ai_chat_send),
                             )
                         }
@@ -728,7 +722,7 @@ internal fun ChatHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onMenu) {
-            Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.local_ai_chats))
+            Icon(painterResource(R.drawable.ic_menu), contentDescription = stringResource(R.string.local_ai_chats))
         }
         Column(
             modifier = Modifier.weight(1f),
@@ -755,7 +749,7 @@ internal fun ChatHeader(
             }
         }
         IconButton(onClick = onNewChat) {
-            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.local_ai_new_chat))
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.local_ai_new_chat))
         }
     }
 }
@@ -965,7 +959,7 @@ private fun ConversationDrawerRow(
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
-                        Icons.Filled.MoreVert,
+                        painterResource(R.drawable.ic_more_vert),
                         contentDescription = stringResource(
                             R.string.local_ai_conversation_options,
                             conversation.title,
@@ -1250,7 +1244,7 @@ internal fun MessageBubble(
                 if (onRegenerate != null) {
                     TextButton(onClick = onRegenerate, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(
-                            Icons.Filled.Refresh,
+                            painterResource(R.drawable.ic_refresh),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

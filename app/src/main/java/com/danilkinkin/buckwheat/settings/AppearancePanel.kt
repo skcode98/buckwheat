@@ -14,8 +14,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -436,7 +435,7 @@ private fun AccentOption(value: Accent, label: Int, selected: Boolean, onClick: 
             )
             if (selected) {
                 Icon(
-                    Icons.Filled.Check,
+                    painterResource(R.drawable.ic_apply),
                     contentDescription = null,
                     tint = if (seed != null) profileInk(seed) else Color.White,
                     modifier = Modifier.size(18.dp),
