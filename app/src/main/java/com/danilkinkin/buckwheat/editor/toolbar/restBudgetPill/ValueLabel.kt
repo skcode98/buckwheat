@@ -8,7 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.base.AnimatedNumber
 import com.danilkinkin.buckwheat.util.HarmonizedColorPalette
@@ -31,7 +33,8 @@ fun ValueLabel(
                 AnimatedNumber(
                     value = todayBudget,
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = MaterialTheme.typography.headlineMedium.fontSize
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
                     ),
                 )
             }
@@ -40,11 +43,12 @@ fun ValueLabel(
                 AnimatedNumber(
                     value = newDailyBudget,
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = MaterialTheme.typography.headlineMedium.fontSize
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
                     ),
                 )
             }
         }
     }
-    Spacer(modifier = Modifier.width(16.dp))
+    Spacer(modifier = Modifier.width(20.dp))
 }

@@ -55,7 +55,7 @@ fun StatusLabel(
         ) {
             val textStartOffset by animateDpAsState(
                 label = "textStartOffset",
-                targetValue = if (budgetState === DaileBudgetState.OVERDRAFT || budgetState === DaileBudgetState.BUDGET_END) 44.dp else 18.dp,
+                targetValue = if (budgetState === DaileBudgetState.OVERDRAFT || budgetState === DaileBudgetState.BUDGET_END) 44.dp else 20.dp,
                 animationSpec = TweenSpec(motionDuration(250)),
             )
 
@@ -73,7 +73,7 @@ fun StatusLabel(
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(18.dp))
         }
         AnimatedVisibility(
             visible = budgetState === DaileBudgetState.OVERDRAFT || budgetState === DaileBudgetState.BUDGET_END,

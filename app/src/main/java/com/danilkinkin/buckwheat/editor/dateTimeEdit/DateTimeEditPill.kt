@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.editor.dateTimeEdit
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -87,6 +88,7 @@ fun DateTimeEditPill(
                     colors = AssistChipDefaults.assistChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     ),
+                    shape = CircleShape,
                     modifier = Modifier.widthIn(max = 156.dp),
                 )
                 Spacer(Modifier.width(6.dp))
@@ -106,6 +108,7 @@ fun DateTimeEditPill(
                     colors = AssistChipDefaults.assistChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     ),
+                    shape = CircleShape,
                 )
             }
         }

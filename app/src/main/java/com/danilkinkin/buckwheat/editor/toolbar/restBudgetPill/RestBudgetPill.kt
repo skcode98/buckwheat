@@ -147,7 +147,7 @@ fun RowScope.RestBudgetPill(
                     .weight(1F)
                     // Min height, not fixed: the amount uses a 36sp line height and
                     // clipped at fontScale >= 1.4.
-                    .heightIn(min = 50.dp),
+                    .heightIn(min = 52.dp),
                 shape = CircleShape,
                 colors = CardDefaults.cardColors(
                     containerColor = harmonizedColor.container,
@@ -158,7 +158,7 @@ fun RowScope.RestBudgetPill(
                     appViewModel.openSheet(PathState(WALLET_SHEET))
                 }
             ) {
-                // Wrap the text height (min 50.dp comes from the Card above) instead of
+                // Wrap the text height (min 52.dp comes from the Card above) instead of
                 // filling the incoming max height: fillMaxHeight/fillMaxSize children
                 // expanded the pill to the whole editor height once the Card lost its
                 // fixed height. The background fills the measured pill via matchParentSize.
@@ -170,7 +170,7 @@ fun RowScope.RestBudgetPill(
                         modifier = Modifier.matchParentSize(),
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).drawWithLayer {
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).drawWithLayer {
                             drawContent()
                             val leftOffset = size.width - 20.dp.toPx()
                             drawRect(
