@@ -331,8 +331,8 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.ai_intelligence_title))) {
                         AiIntelligenceSetting()
                     }
-                    if (showAll || visible(stringResource(R.string.voice_ai_title))) {
-                        OpenRow(R.drawable.ic_mic, R.string.voice_ai_title, VOICE_AI_SETTINGS_SHEET)
+                    if (showAll || visible(stringResource(R.string.ai_engine_title))) {
+                        OpenRow(R.drawable.ic_mic, R.string.ai_engine_title, VOICE_AI_SETTINGS_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.ai_insight_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.ai_insight_title, AI_INSIGHT_SHEET)

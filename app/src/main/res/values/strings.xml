@@ -189,7 +189,6 @@
   <string name="ai_intelligence_description">Master switch for all AI features. When off, offline parsing and keyword classification are used instead.</string>
   <string name="notifications_title">Notifications</string>
   <string name="voice_ai_optional">Voice AI (optional)</string>
-  <string name="voice_ai_title">Voice AI</string>
   <string name="voice_ai_api_key">API key</string>
   <string name="gemini_api_key_title">Google Gemini API key (optional)</string>
   <string name="gemini_section_title">Gemini</string>
@@ -282,7 +281,7 @@
   <string name="month_over_month_point">%1$s · %2$s of %3$s (%4$d%% of budget)</string>
   <string name="month_over_month_point_over">%1$s · %2$s, over budget by %3$s</string>
   <string name="month_over_month_point_plain">%1$s · %2$s</string>
-  <string name="voice_ai_error_prefix">Voice AI error: </string>
+  <string name="voice_ai_error_prefix">AI error: </string>
   <string name="voice_input">Voice input</string>
   <string name="voice_listening">Listening…</string>
   <string name="voice_processing">Understanding…</string>
@@ -873,7 +872,7 @@
     <string name="vision_direct">Direct Gemini</string>
     <string name="vision_google_setup">Enable AI in settings before using direct Gemini.</string>
     <string name="vision_key">Google Gemini API key</string>
-    <string name="vision_key_note">Saved in Voice AI settings and used only for this request.</string>
+    <string name="vision_key_note">Saved in AI engine settings and used only for this request.</string>
     <string name="vision_retry">Retry with AI</string>
     <string name="vision_enable">Gemini for this receipt</string>
     <string name="vision_enable_note">Choose a provider and check the masked preview before sending.</string>
@@ -881,9 +880,9 @@
     <string name="vision_title">Check the masked image</string>
     <string name="vision_review">Review AI results</string>
     <string name="vision_consent">Send this price preview once to %1$s using %2$s? The provider may retain it. Masking can miss details. Cancel if you see private information.</string>
-    <string name="vision_setup">Enable AI and configure an HTTPS HomAIe endpoint with an enabled Gemini vision model in Voice AI settings.</string>
+    <string name="vision_setup">Enable AI and configure an HTTPS HomAIe endpoint with an enabled Gemini vision model in AI engine settings.</string>
     <string name="vision_send">Send preview</string>
-    <string name="vision_failed">No usable result. Check the connection and Voice AI settings. Your drafts are unchanged.</string>
+    <string name="vision_failed">No usable result. Check the connection and AI engine settings. Your drafts are unchanged.</string>
     <string name="vision_unavailable">No price regions could be isolated for AI review. Try a clearer photo or add the record manually.</string>
     <string name="vision_check">Using these drafts replaces unsaved edits. Each record still needs your approval.</string>
     <string name="vision_verify">AI suggestion. Check the amount and date against the receipt before adding.</string>
