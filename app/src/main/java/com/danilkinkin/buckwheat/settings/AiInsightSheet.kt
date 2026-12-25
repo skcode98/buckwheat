@@ -53,6 +53,7 @@ import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.isZero
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyDate
@@ -292,7 +293,7 @@ private fun ReportStatusCard(summary: SpendInsightSummary) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
     ) {
         Column(
             Modifier
@@ -403,7 +404,7 @@ private fun StatusValue(
 private fun ReportNarrative(report: AiInsightUiState.Report) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
     ) {
         Column(
             Modifier
