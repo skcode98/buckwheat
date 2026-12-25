@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -49,7 +50,7 @@ fun EmptyState(
         if (!headline.isNullOrBlank()) {
             Text(
                 text = headline,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(6.dp))
@@ -74,12 +75,12 @@ fun EmptyState(
     }
 }
 
-// Soft two-tone disc for empty states that opt into a gradient icon. Callers pass it as
-// EmptyState.iconBackground; the default tonal disc stays untouched everywhere else.
+// Soft two-tone accent disc for empty states that opt into a gradient icon. Callers pass
+// it as EmptyState.iconBackground; the default disc is an accent-tinted primaryContainer.
 @Composable
 fun emptyStateIconGradient(): Brush = Brush.linearGradient(
     colors = listOf(
-        MaterialTheme.colorScheme.secondaryContainer,
+        MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.tertiaryContainer,
     ),
 )
@@ -87,8 +88,8 @@ fun emptyStateIconGradient(): Brush = Brush.linearGradient(
 @Composable
 internal fun StateIcon(
     icon: Painter,
-    background: Color = MaterialTheme.colorScheme.secondaryContainer,
-    tint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    background: Color = MaterialTheme.colorScheme.primaryContainer,
+    tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     brush: Brush? = null,
 ) {
     Box(
