@@ -487,7 +487,7 @@ private fun CategoryBreakdownCard(
         ) {
             Text(
                 text = stringResource(R.string.patterns_category_breakdown),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -614,7 +614,7 @@ private fun DayOfMonthBars(
         ) {
             Text(
                 text = stringResource(R.string.patterns_day_of_month),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(12.dp))
             Canvas(
@@ -702,7 +702,7 @@ private fun ComplianceCard(
         ) {
             Text(
                 text = stringResource(R.string.patterns_compliance),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -795,7 +795,7 @@ private fun AnomaliesCard(
         ) {
             Text(
                 text = stringResource(R.string.patterns_anomalies),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             if (metrics.anomalies.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
@@ -943,7 +943,7 @@ private fun CommentPatternsCard(
         ) {
             Text(
                 text = stringResource(R.string.patterns_comment_patterns),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1282,7 +1282,7 @@ private fun RecurringForecastCard(
         ) {
             Text(
                 text = stringResource(R.string.patterns_recurring_forecast),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1381,7 +1381,7 @@ private fun EnhancedForecastCard(
         ) {
             Text(
                 text = stringResource(R.string.patterns_enhanced_forecast),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
 
             Spacer(Modifier.height(12.dp))
