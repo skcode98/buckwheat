@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,6 +40,7 @@ import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.ui.colorFor
@@ -137,7 +139,7 @@ fun SpendCategoriesCard(
 
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
         colors = CardDefaults.cardColors(
             containerColor = combineColors(
                 MaterialTheme.colorScheme.surface,
@@ -150,7 +152,7 @@ fun SpendCategoriesCard(
             Row(Modifier.fillMaxWidth()) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Spacer(Modifier.weight(1f))
                 if (isCategorizing) {

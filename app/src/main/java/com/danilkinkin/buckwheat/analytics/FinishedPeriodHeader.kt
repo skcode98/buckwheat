@@ -85,12 +85,14 @@ fun FinishedPeriodHeader(
                 Text(
                     text = stringResource(R.string.period_summary_no_spends_title),
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             } else {
                 Text(
                     text = stringResource(R.string.period_summary_title),
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }

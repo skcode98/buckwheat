@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
@@ -64,7 +65,7 @@ fun StatCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = label,
-                    style = labelFontStyle,
+                    style = labelFontStyle.copy(fontWeight = FontWeight.SemiBold),
                     color = textColor.copy(alpha = 0.82f),
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,

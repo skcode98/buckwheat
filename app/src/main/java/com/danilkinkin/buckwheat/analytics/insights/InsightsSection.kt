@@ -24,10 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.emptyStateIconGradient
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 // The offline insights card for the analytics sheet: rules-based findings with a
 // dismiss action per row. Dismissals are remembered for the period only.
@@ -57,7 +59,7 @@ fun InsightsSection(inputs: InsightInputs?, modifier: Modifier = Modifier) {
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(
@@ -66,7 +68,7 @@ fun InsightsSection(inputs: InsightInputs?, modifier: Modifier = Modifier) {
         ) {
             Text(
                 text = stringResource(R.string.insights_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             visible.forEach { insight ->
                 val text = insightText(insight)
