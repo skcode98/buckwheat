@@ -50,6 +50,7 @@ import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.data.AppLockViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
@@ -125,8 +126,10 @@ fun Settings(
         )
     }
 
+    // directOpen lets a group whose section page would hold a single row open its
+    // destination sheet straight from the main page instead of a pointless hop.
     @Composable
-    fun Group(group: SettingsSection, rows: @Composable (Boolean) -> Unit) {
+    fun Group(group: SettingsSection, directOpen: String? = null, rows: @Composable (Boolean) -> Unit) {
         if (section != null && section != group) return
         val label = stringResource(group.title)
         val showContent = section != null || settingsQuery.isNotBlank()
@@ -136,9 +139,13 @@ fun Settings(
             icon = group.icon,
             searching = showContent,
             onOpen = {
-                appViewModel.openSheet(
-                    PathState(SETTINGS_SECTION_SHEET, mapOf("section" to group.key)),
-                )
+                if (directOpen != null) {
+                    appViewModel.openSheet(PathState(directOpen))
+                } else {
+                    appViewModel.openSheet(
+                        PathState(SETTINGS_SECTION_SHEET, mapOf("section" to group.key)),
+                    )
+                }
             },
         ) {
             rows(if (showContent) visible(label) else true)
@@ -223,6 +230,27 @@ fun Settings(
                             )
                         }
                     }
+
+                    // Search history is a frequently used feature, so it stays at the
+                    // top of the page instead of buried at the bottom of Preferences.
+                    if (visible(stringResource(R.string.search_history_title))) {
+                        Surface(
+                            shape = featureCardShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.gutter),
+                        ) {
+                            ButtonRow(
+                                icon = painterResource(R.drawable.ic_search),
+                                text = stringResource(R.string.search_history_title),
+                                endIcon = painterResource(R.drawable.ic_arrow_right),
+                                onClick = {
+                                    appViewModel.openSheet(PathState(SEARCH_HISTORY_SHEET))
+                                },
+                            )
+                        }
+                    }
                 }
 
                 Group(SettingsSection.PREFERENCES) { showAll ->
@@ -238,9 +266,6 @@ fun Settings(
                         OpenRow(R.drawable.ic_widgets, R.string.cards_settings_title, CARDS_SETTINGS_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.app_lock_title))) AppLockSetting(viewModel = appLockViewModel)
-                    if (showAll || visible(stringResource(R.string.search_history_title))) {
-                        OpenRow(R.drawable.ic_search, R.string.search_history_title, SEARCH_HISTORY_SHEET)
-                    }
                 }
 
                 Group(SettingsSection.FEEDBACK) {
@@ -291,7 +316,9 @@ fun Settings(
                     }
                 }
 
-                Group(SettingsSection.NOTIFICATIONS) { showAll ->
+                // The section page only ever held this one row, so the card opens
+                // the notifications sheet directly from the main page.
+                Group(SettingsSection.NOTIFICATIONS, directOpen = NOTIFICATIONS_SHEET) { showAll ->
                     if (showAll || visible(stringResource(R.string.notifications_title))) {
                         OpenRow(R.drawable.ic_notifications, R.string.notifications_title, NOTIFICATIONS_SHEET)
                     }

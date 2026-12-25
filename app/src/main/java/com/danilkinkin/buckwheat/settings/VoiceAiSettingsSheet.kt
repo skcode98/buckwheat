@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.settings
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.layout.heightIn
+import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.compose.foundation.background
@@ -189,7 +190,6 @@ fun VoiceAiSettingsSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = navigationBarHeight)
             ) {
-                AiIntelligenceSetting()
                 ReceiptImageMaskingSetting()
                 CategoryAutoAssignSetting()
                 Text(
@@ -406,31 +406,15 @@ private fun ReceiptImageMaskingSetting() {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.receipt_ai_masking_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(1f),
-            )
+    ButtonRow(
+        icon = painterResource(R.drawable.ic_receipt),
+        text = stringResource(R.string.receipt_ai_masking_title),
+        description = stringResource(R.string.receipt_ai_masking_description),
+        onClick = { setEnabled(!enabled) },
+        endContent = {
             Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
-        }
-        Text(
-            text = stringResource(R.string.receipt_ai_masking_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-    }
+        },
+    )
 }
 
 @Preview(name = "Default")
