@@ -38,6 +38,8 @@ import com.danilkinkin.buckwheat.di.RemovedEntry
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
+import com.danilkinkin.buckwheat.util.AppFeedback
+import com.danilkinkin.buckwheat.util.FeedbackEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -595,6 +597,9 @@ class ChatViewModel @Inject constructor(
                     // the user outside it too (notification opens the chat again).
                     if (!AgentChatVisibility.isVisible) {
                         LocalAiNotifier.notifyAnswerReady(appContext, event.answer.text)
+                    } else {
+                        // The answer (possibly a chart) landed in the open chat: a short pop.
+                        AppFeedback.play(FeedbackEvent.MESSAGE)
                     }
                 }
             }
@@ -698,6 +703,9 @@ class ChatViewModel @Inject constructor(
                 return@launch
             }
             undoableUidState.value = tx.uid
+            // The AI-suggested card was accepted and written: same celebration as a
+            // manual save.
+            AppFeedback.play(FeedbackEvent.SAVE_SUCCESS)
             val convId = draft.conversationId
             if (conversationDao.getByIdNow(convId) != null) {
                 messageDao.insert(

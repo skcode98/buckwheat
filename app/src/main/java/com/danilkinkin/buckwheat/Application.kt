@@ -20,6 +20,7 @@ import com.danilkinkin.buckwheat.notifications.RecurringPaymentAlertReceiver
 import com.danilkinkin.buckwheat.notifications.AutoExportReceiver
 import com.danilkinkin.buckwheat.notifications.PeriodFinishReceiver
 import com.danilkinkin.buckwheat.notifications.SpendDigestReceiver
+import com.danilkinkin.buckwheat.util.AppFeedback
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.parseMoneyFormatConfig
 import com.danilkinkin.buckwheat.widget.extend.ExtendWidgetReceiver
@@ -59,6 +60,10 @@ class Application : Application(), Configuration.Provider {
         CrashLogger.install(this)
 
         super.onCreate()
+
+        // Sound + vibration feedback engine. Everything it plays is gated by the
+        // Settings > Feedback switches, which it keeps in sync from DataStore itself.
+        AppFeedback.init(this)
 
         configScope.launch {
             settingsDataStore.data

@@ -8,7 +8,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
-import android.view.SoundEffectConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -35,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +66,7 @@ import com.danilkinkin.buckwheat.ui.LocalFeedbackPreferences
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
 import com.danilkinkin.buckwheat.ui.colorButton
+import com.danilkinkin.buckwheat.util.AppFeedback
 import com.danilkinkin.buckwheat.util.getFloatDivider
 import com.danilkinkin.buckwheat.util.join
 import com.danilkinkin.buckwheat.util.maxFractionDigits
@@ -111,7 +110,6 @@ fun Keyboard(
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
-    val view = LocalView.current
     val feedbackPreferences = LocalFeedbackPreferences.current
     val reduceMotion = LocalReduceMotion.current
     val appearance = LocalAppearance.current
@@ -155,16 +153,15 @@ fun Keyboard(
         ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR)
     var expression by remember { mutableStateOf("") }
 
-    // One feedback point for keypad presses: sound follows the effective sound switch,
-    // haptics the effective haptics switch (the platform haptics already honour the
-    // Android system setting through LocalHapticFeedback).
+    // One feedback point for keypad presses: sound follows the effective sound switch
+    // (a short custom click played through AppFeedback), haptics the effective haptics
+    // switch (the platform haptics already honour the Android system setting through
+    // LocalHapticFeedback).
     fun keyFeedback(type: HapticFeedbackType) {
         if (feedbackPreferences.isKeyboardHapticsActive) {
             haptic.performHapticFeedback(type)
         }
-        if (feedbackPreferences.isKeyboardSoundActive) {
-            view.playSoundEffect(SoundEffectConstants.CLICK)
-        }
+        AppFeedback.playKeyClick()
     }
 
     var isListening by remember { mutableStateOf(false) }

@@ -40,6 +40,8 @@ import com.danilkinkin.buckwheat.patterns.TagSuggestion
 import com.danilkinkin.buckwheat.patterns.buildTagSuggestions
 import com.danilkinkin.buckwheat.patterns.forecast
 import com.danilkinkin.buckwheat.rules.RuleApplyResult
+import com.danilkinkin.buckwheat.util.AppFeedback
+import com.danilkinkin.buckwheat.util.FeedbackEvent
 import com.danilkinkin.buckwheat.util.countDaysToToday
 import com.danilkinkin.buckwheat.util.isToday
 import com.danilkinkin.buckwheat.util.roundToDay
@@ -361,6 +363,7 @@ class SpendsViewModel @Inject constructor(
             requireReapplyBudget.value = false
             periodFinished.value = false
             syncPeriodFinishAlarm(newFinishDate)
+            AppFeedback.play(FeedbackEvent.BUDGET_START)
         }
     }
 
@@ -384,6 +387,7 @@ class SpendsViewModel @Inject constructor(
             requireReapplyBudget.value = false
             periodFinished.value = false
             syncPeriodFinishAlarm(newFinishDate)
+            AppFeedback.play(FeedbackEvent.BUDGET_CHANGE)
         }
     }
 
@@ -403,6 +407,7 @@ class SpendsViewModel @Inject constructor(
             periodFinished.value = true
             // The period ended now, so the scheduled end-of-period alarm is no longer needed.
             PeriodFinishScheduler.cancel(context)
+            AppFeedback.play(FeedbackEvent.BUDGET_COMPLETE)
         }
     }
 
@@ -429,6 +434,9 @@ class SpendsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = spendsRepository.addSpent(transactionForAdd, learnMerchant)
             result.blockedByRuleName?.let { ruleBlockedBy.value = it }
+            AppFeedback.play(
+                if (result.blocked) FeedbackEvent.SAVE_BLOCKED else FeedbackEvent.SAVE_SUCCESS
+            )
 
             if (!result.blocked) {
                 // A bill draft prepared while creating this expense attaches once
@@ -457,6 +465,9 @@ class SpendsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = spendsRepository.editSpent(oldTransaction, newTransaction, learnMerchant)
             result.blockedByRuleName?.let { ruleBlockedBy.value = it }
+            AppFeedback.play(
+                if (result.blocked) FeedbackEvent.SAVE_BLOCKED else FeedbackEvent.SAVE_SUCCESS
+            )
             onResult(result)
         }
     }
@@ -645,7 +656,12 @@ class SpendsViewModel @Inject constructor(
                     }
 
                     finishTimeReached -> {
-                        periodFinished.value = true
+                        // Celebrate only the transition: this branch is re-evaluated by
+                        // the polling loop while the period stays finished.
+                        if (!periodFinished.value) {
+                            periodFinished.value = true
+                            AppFeedback.play(FeedbackEvent.BUDGET_COMPLETE)
+                        }
                     }
                 }
 
