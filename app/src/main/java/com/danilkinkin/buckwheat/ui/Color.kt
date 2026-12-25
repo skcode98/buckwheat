@@ -24,18 +24,31 @@ val colorBackground
     @ReadOnlyComposable
     get() = MaterialTheme.colorScheme.surface
 
-val colorButton
+val colorButton: Color
     @Composable
     @ReadOnlyComposable
-    get() = combineColors(
-        combineColors(
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.surfaceVariant,
-            0.76F
-        ),
-        MaterialTheme.colorScheme.surface,
-        0.68F
-    )
+    get() {
+        val base = combineColors(
+            combineColors(
+                MaterialTheme.colorScheme.secondaryContainer,
+                MaterialTheme.colorScheme.surfaceVariant,
+                0.76F
+            ),
+            MaterialTheme.colorScheme.surface,
+            0.68F
+        )
+        return if (
+            LocalAppearance.current.amoled &&
+            MaterialTheme.colorScheme.background == Color.Black
+        ) {
+            // AMOLED keeps keypad keys pure neutral grey (no accent cast).
+            base
+        } else {
+            // Subtle accent cast so the most-tapped keys harmonize with the
+            // tinted theme instead of reading as flat grey.
+            combineColors(base, MaterialTheme.colorScheme.primaryContainer, 0.12F)
+        }
+    }
 
 val colorOnButton
     @Composable
