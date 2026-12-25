@@ -55,9 +55,13 @@ val colorEditor
         MaterialTheme.colorScheme.surface
     } else {
         combineColors(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.surfaceVariant,
-            0.56F,
+            combineColors(
+                MaterialTheme.colorScheme.surface,
+                MaterialTheme.colorScheme.surfaceVariant,
+                0.56F,
+            ),
+            MaterialTheme.colorScheme.primaryContainer,
+            0.08F,
         )
     }
 
