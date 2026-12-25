@@ -11,9 +11,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.featureCardShape
 
 // Settings are a two-level menu now: every group is a row that opens its own
 // page. During a search the matching rows render inline instead, so a query can
@@ -33,12 +35,13 @@ internal fun SettingsGroup(
         return
     }
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = featureCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.gutter),
     ) {
         TextRow(
             text = title,
+            textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             icon = painterResource(icon),
             description = summary,
             endIcon = painterResource(R.drawable.ic_arrow_right),
