@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -34,7 +35,10 @@ fun CheckedRow(
         text = text,
         description = description,
         textStyle = if (checked) {
-            MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary)
+            MaterialTheme.typography.titleMedium.copy(
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
         } else {
             MaterialTheme.typography.bodyLarge
         },
