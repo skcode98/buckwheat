@@ -44,6 +44,7 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.harmonize
 import com.danilkinkin.buckwheat.util.isZero
 import com.danilkinkin.buckwheat.util.numberFormat
@@ -72,7 +73,7 @@ fun MultiPeriodTrendCard(
 
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
     ) {
         Column(
             Modifier

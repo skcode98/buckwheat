@@ -37,6 +37,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorMax
 import com.danilkinkin.buckwheat.ui.colorMin
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.getWeek
 import com.danilkinkin.buckwheat.util.harmonize
@@ -117,7 +118,7 @@ fun SpendsWeekdayCard(
 
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
     ) {
         Column(
             Modifier

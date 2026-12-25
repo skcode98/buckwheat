@@ -55,6 +55,7 @@ import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorEditor
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.getWeek
 import com.danilkinkin.buckwheat.util.harmonize
@@ -134,7 +135,7 @@ fun SpendsCalendar(
 
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = featureCardShape,
         colors = CardDefaults.cardColors(
             containerColor = combineColors(
                 MaterialTheme.colorScheme.surface,

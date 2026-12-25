@@ -31,6 +31,7 @@ import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -124,12 +125,12 @@ fun RestAndSpentBudgetCard(
 
     Box(
         modifier = modifier
-            .clip(shape = MaterialTheme.shapes.extraLarge)
+            .clip(shape = featureCardShape)
             .clickable { appViewModel.setShowSpentCardByDefault(!showSpentCard) }
     ) {
         Card(
             modifier = modifier,
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = featureCardShape,
             colors = CardDefaults.cardColors(
                 containerColor = harmonizedColor.container,
                 contentColor = harmonizedColor.onContainer,

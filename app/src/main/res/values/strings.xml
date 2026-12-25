@@ -188,7 +188,6 @@
   <string name="ai_intelligence_title">AI Intelligence</string>
   <string name="ai_intelligence_description">Master switch for all AI features. When off, offline parsing and keyword classification are used instead.</string>
   <string name="notifications_title">Notifications</string>
-  <string name="voice_ai_optional">Voice AI (optional)</string>
   <string name="voice_ai_api_key">API key</string>
   <string name="gemini_api_key_title">Google Gemini API key (optional)</string>
   <string name="gemini_section_title">Gemini</string>
@@ -868,7 +867,7 @@
 
   <!-- Screenshot spend import -->
   <string name="screenshot_import_title">Import from screenshot</string>
-    <string name="vision_homaie">HomAIe</string>
+    <string name="vision_cloud_ai">Cloud AI</string>
     <string name="vision_direct">Direct Gemini</string>
     <string name="vision_google_setup">Enable AI in settings before using direct Gemini.</string>
     <string name="vision_key">Google Gemini API key</string>
@@ -880,7 +879,7 @@
     <string name="vision_title">Check the masked image</string>
     <string name="vision_review">Review AI results</string>
     <string name="vision_consent">Send this price preview once to %1$s using %2$s? The provider may retain it. Masking can miss details. Cancel if you see private information.</string>
-    <string name="vision_setup">Enable AI and configure an HTTPS HomAIe endpoint with an enabled Gemini vision model in AI engine settings.</string>
+    <string name="vision_setup">Enable AI and configure an HTTPS endpoint with an enabled Gemini vision model in AI engine settings.</string>
     <string name="vision_send">Send preview</string>
     <string name="vision_failed">No usable result. Check the connection and AI engine settings. Your drafts are unchanged.</string>
     <string name="vision_unavailable">No price regions could be isolated for AI review. Try a clearer photo or add the record manually.</string>
@@ -898,7 +897,7 @@
   <string name="screenshot_import_local_note">Parsed on device — image text stayed on this device.</string>
   <string name="screenshot_import_local_ai_note">Parsed with on-device AI — image text stayed on this device.</string>
   <string name="screenshot_import_gemini_note">Parsed with Gemini — sensitive fields and unmasked areas were hidden.</string>
-  <string name="screenshot_import_homaie_note">Parsed with HomAIe — sensitive fields and unmasked areas were hidden.</string>
+  <string name="screenshot_import_cloud_ai_note">Parsed with Cloud AI — sensitive fields and unmasked areas were hidden.</string>
   <string name="screenshot_import_ai_used_note">Parsed with AI using redacted text — card, account, phone, email and ID numbers were hidden.</string>
   <string name="screenshot_import_pick">Pick image</string>
   <string name="screenshot_import_capture">Take photo</string>

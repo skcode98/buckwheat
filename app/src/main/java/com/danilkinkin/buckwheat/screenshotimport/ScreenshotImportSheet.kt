@@ -275,7 +275,7 @@ fun ScreenshotImportSheet(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.FilterChip(
                                     selected = !directGoogle, onClick = { directGoogle = false },
-                                    label = { Text(stringResource(R.string.vision_homaie)) },
+                                    label = { Text(stringResource(R.string.vision_cloud_ai)) },
                                 )
                                 androidx.compose.material3.FilterChip(
                                     selected = directGoogle, onClick = { directGoogle = true },
@@ -364,8 +364,8 @@ fun ScreenshotImportSheet(
                                             if (maskImages) R.string.screenshot_import_gemini_note
                                             else R.string.screenshot_import_gemini_note_unmasked
                                         usedVision ->
-                                            if (maskImages) R.string.screenshot_import_homaie_note
-                                            else R.string.screenshot_import_homaie_note_unmasked
+                                            if (maskImages) R.string.screenshot_import_cloud_ai_note
+                                            else R.string.screenshot_import_cloud_ai_note_unmasked
                                         usedLocalAi -> R.string.screenshot_import_local_ai_note
                                         usedAi -> R.string.screenshot_import_ai_used_note
                                         else -> R.string.screenshot_import_local_note

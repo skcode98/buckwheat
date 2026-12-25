@@ -12,5 +12,5 @@
 
     <string name="screenshot_import_description_unmasked">Two offline scans check the receipt. Installed local AI can review anonymous price codes. Retry with AI lets you inspect and approve the receipt image before cloud review.</string>
     <string name="screenshot_import_gemini_note_unmasked">Parsed with Gemini.</string>
-    <string name="screenshot_import_homaie_note_unmasked">Parsed with HomAIe.</string>
+    <string name="screenshot_import_cloud_ai_note_unmasked">Parsed with Cloud AI.</string>
 </resources>
