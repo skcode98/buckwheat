@@ -2,18 +2,27 @@ package com.danilkinkin.buckwheat.editor.category
 
 import com.danilkinkin.buckwheat.base.SheetHeading
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -26,7 +35,10 @@ import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryItem
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.ui.colorFor
+import com.danilkinkin.buckwheat.ui.isNightMode
 
 const val CATEGORY_SELECTOR_SHEET = "categorySelector"
 
@@ -48,6 +60,9 @@ fun CategorySelectorSheet(
     val comment by editorViewModel.currentComment.collectAsStateWithLifecycle()
     val rememberMerchant by editorViewModel.rememberMerchant.collectAsStateWithLifecycle()
     val merchant = remember(comment) { MerchantCategoryMemory.normalizeMerchant(comment) }
+
+    val darkTheme = isNightMode()
+    val highContrast = LocalAppearance.current.highContrast
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -95,17 +110,42 @@ fun CategorySelectorSheet(
                     text = stringResource(R.string.category_auto),
                 )
                 entries.forEach { item ->
+                    val isSelected = selected == item.name
+                    val itemColor = overrides.colorFor(item.name, darkTheme, highContrast)
                     CheckedRow(
-                        checked = selected == item.name,
+                        checked = isSelected,
                         onValueChange = {
                             editorViewModel.currentCategory.value = item.name
                             onClose()
                         },
                         text = "${overrides.emoji(item.name, SpendCategory.emojiFor(item.name, item.emoji))}  " +
                             categoryDisplayName(item.name),
+                        startContent = { CategoryColorDot(itemColor, isSelected) },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CategoryColorDot(color: Color, selected: Boolean) {
+    Box(
+        modifier = Modifier.size(40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+            )
         }
     }
 }

@@ -25,6 +25,7 @@ fun TextRow(
     endContent: @Composable (() -> Unit)? = null,
     endCaption: String? = null,
     iconInset: Boolean = true,
+    startContent: @Composable (() -> Unit)? = null,
     text: String,
     wrapMainText: Boolean = true,
     description: String? = null,
@@ -58,6 +59,7 @@ fun TextRow(
             }
         },
         leadingContent = when {
+            startContent != null -> startContent
             icon != null -> {
                 {
                     if (iconTint == null) {

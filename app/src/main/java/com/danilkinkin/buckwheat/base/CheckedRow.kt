@@ -22,6 +22,7 @@ fun CheckedRow(
     description: String? = null,
     endContent: @Composable (() -> Unit)? = null,
     endCaption: String? = null,
+    startContent: @Composable (() -> Unit)? = null,
 ) {
     TextRow(
         modifier = modifier
@@ -44,6 +45,7 @@ fun CheckedRow(
         },
         endContent = endContent,
         endCaption = endCaption,
+        startContent = startContent,
     )
 }
 
