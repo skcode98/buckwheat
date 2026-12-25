@@ -1,4 +1,5 @@
 package com.danilkinkin.buckwheat.settings
+import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -92,7 +93,7 @@ fun LeftoverLogSheet(
         ) {
             Text(
                 text = stringResource(R.string.leftover_log_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onClose) {

@@ -1,4 +1,5 @@
 package com.danilkinkin.buckwheat.settings
+import androidx.compose.ui.text.font.FontWeight
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.*
@@ -65,7 +66,7 @@ fun RecurringChargeConfirmSheet(
                 Spacer(Modifier.height(24.dp))
                 Text(
                     text = stringResource(R.string.recurring_charge_confirm_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(16.dp))

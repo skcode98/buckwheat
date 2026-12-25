@@ -189,7 +189,7 @@ fun BottomSheetWrapper(
                         Box(
                             Modifier
                                 .height(4.dp)
-                                .width(36.dp)
+                                .width(40.dp)
                                 .background(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                                         alpha = 0.4f,
