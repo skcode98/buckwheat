@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.settings
+﻿package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -25,7 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.DismissState
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -643,7 +643,7 @@ private fun GoalCard(
     currency: ExtendCurrency,
     onAllocate: () -> Unit,
     onAutoAllocate: () -> Unit,
-    state: DismissState,
+    state: SwipeToDismissBoxState,
 ) {
     val context = LocalContext.current
     val progress = if (goal.targetAmount > BigDecimal.ZERO) {
@@ -729,7 +729,7 @@ private fun GoalCard(
 
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${stringResource(R.string.goal_deadline_format, dateFormat.format(deadline))} · $deadlineLabel",
+                        text = "${stringResource(R.string.goal_deadline_format, dateFormat.format(deadline))} Â· $deadlineLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = deadlineColor,
                     )

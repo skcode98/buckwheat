@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.settings
+﻿package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.ui.text.font.FontWeight
 
@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.DismissState
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -189,7 +189,7 @@ private fun CategoryCapCard(
     isEditing: Boolean,
     onSetEditing: (Boolean) -> Unit,
     onSave: (BigDecimal) -> Unit,
-    state: DismissState,
+    state: SwipeToDismissBoxState,
 ) {
     val context = LocalContext.current
     val capDisplay = cap

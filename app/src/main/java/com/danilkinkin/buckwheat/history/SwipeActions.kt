@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.history
+﻿package com.danilkinkin.buckwheat.history
 
 import android.view.MotionEvent
 import androidx.compose.animation.*
@@ -7,8 +7,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -21,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalDensity
@@ -62,7 +68,6 @@ val DefaultSwipeActionsConfig = SwipeActionsConfig(
 )
 
 @OptIn(
-    ExperimentalMaterialApi::class,
     ExperimentalComposeUiApi::class,
 )
 @Composable
@@ -72,25 +77,25 @@ fun SwipeActions(
     endActionsConfig: SwipeActionsConfig = DefaultSwipeActionsConfig,
     onTried: () -> Unit = {},
     showTutorial: Boolean = false,
-    content: @Composable (DismissState) -> Unit,
+    content: @Composable (SwipeToDismissBoxState) -> Unit,
 ) = BoxWithConstraints(modifier) {
     val width = constraints.maxWidth.toFloat()
-    val height = constraints.maxHeight.toFloat()
 
-    var willDismissDirection: DismissDirection? by remember {
+    var willDismissDirection: SwipeToDismissBoxValue? by remember {
         mutableStateOf(null)
     }
 
-    val state = rememberDismissState(
-        confirmStateChange = {
+    val state = rememberSwipeToDismissBoxState(
+        positionalThreshold = { totalDistance -> totalDistance * startActionsConfig.threshold },
+        confirmValueChange = {
             onTried()
-            if (willDismissDirection == DismissDirection.StartToEnd
-                && it == DismissValue.DismissedToEnd
+            if (willDismissDirection == SwipeToDismissBoxValue.StartToEnd
+                && it == SwipeToDismissBoxValue.StartToEnd
             ) {
                 startActionsConfig.onDismiss()
                 startActionsConfig.stayDismissed
-            } else if (willDismissDirection == DismissDirection.EndToStart &&
-                it == DismissValue.DismissedToStart
+            } else if (willDismissDirection == SwipeToDismissBoxValue.EndToStart &&
+                it == SwipeToDismissBoxValue.EndToStart
             ) {
                 endActionsConfig.onDismiss()
                 endActionsConfig.stayDismissed
@@ -104,36 +109,37 @@ fun SwipeActions(
         mutableStateOf(showTutorial)
     }
 
-    if (showingTutorial && !LocalReduceMotion.current) {
-        val infiniteTransition = rememberInfiniteTransition()
-        val x by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = width * (startActionsConfig.threshold) / 2f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(500, easing = FastOutSlowInEasing, delayMillis = 1000),
-                repeatMode = RepeatMode.Reverse
-            )
-        )
-        val dir by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(4000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            )
-        )
-
-        LaunchedEffect(key1 = x, block = {
-            state.performDrag(x * (if (dir > 0.5f) 1f else -1f) - state.offset.value)
-        })
+    val infiniteTransition = rememberInfiniteTransition(label = "swipeTutorial")
+    val tutorialX by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = width * (startActionsConfig.threshold) / 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(500, easing = FastOutSlowInEasing, delayMillis = 1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "swipeTutorialX",
+    )
+    val tutorialDir by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(4000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "swipeTutorialDir",
+    )
+    val tutorialOffset = if (showingTutorial && !LocalReduceMotion.current) {
+        tutorialX * (if (tutorialDir > 0.5f) 1f else -1f)
+    } else {
+        0f
     }
 
     LaunchedEffect(key1 = Unit, block = {
-        snapshotFlow { state.offset.value }
+        snapshotFlow { runCatching { state.requireOffset() }.getOrDefault(0f) }
             .collect {
                 willDismissDirection = when {
-                    it > width * startActionsConfig.threshold -> DismissDirection.StartToEnd
-                    it < -width * endActionsConfig.threshold -> DismissDirection.EndToStart
+                    it > width * startActionsConfig.threshold -> SwipeToDismissBoxValue.StartToEnd
+                    it < -width * endActionsConfig.threshold -> SwipeToDismissBoxValue.EndToStart
                     else -> null
                 }
             }
@@ -146,16 +152,10 @@ fun SwipeActions(
         }
     })
 
-    val dismissDirections by remember(startActionsConfig, endActionsConfig) {
-        derivedStateOf {
-            mutableSetOf<DismissDirection>().apply {
-                if (startActionsConfig != DefaultSwipeActionsConfig) add(DismissDirection.StartToEnd)
-                if (endActionsConfig != DefaultSwipeActionsConfig) add(DismissDirection.EndToStart)
-            }
-        }
-    }
+    val enableStartToEnd = startActionsConfig != DefaultSwipeActionsConfig
+    val enableEndToStart = endActionsConfig != DefaultSwipeActionsConfig
 
-    SwipeToDismiss(
+    SwipeToDismissBox(
         state = state,
         modifier = Modifier
             .pointerInteropFilter {
@@ -164,13 +164,9 @@ fun SwipeActions(
                 }
                 false
             },
-        directions = dismissDirections,
-        dismissThresholds = {
-            if (it == DismissDirection.StartToEnd)
-                FractionalThreshold(startActionsConfig.threshold)
-            else FractionalThreshold(endActionsConfig.threshold)
-        },
-        background = {
+        enableDismissFromStartToEnd = enableStartToEnd,
+        enableDismissFromEndToStart = enableEndToStart,
+        backgroundContent = {
             AnimatedContent(
                 targetState = Pair(state.dismissDirection, willDismissDirection != null),
                 transitionSpec = {
@@ -211,8 +207,8 @@ fun SwipeActions(
                         .fillMaxSize()
                         .background(
                             color = when (direction) {
-                                DismissDirection.StartToEnd -> startActionsConfig.background
-                                DismissDirection.EndToStart -> endActionsConfig.background
+                                SwipeToDismissBoxValue.StartToEnd -> startActionsConfig.background
+                                SwipeToDismissBoxValue.EndToStart -> endActionsConfig.background
                                 else -> Color.Transparent
                             },
                         )
@@ -223,13 +219,13 @@ fun SwipeActions(
                             .clip(
                                 CirclePath(
                                     revealSize.value,
-                                    direction == DismissDirection.StartToEnd
+                                    direction == SwipeToDismissBoxValue.StartToEnd
                                 )
                             )
                             .background(
                                 color = when (direction) {
-                                    DismissDirection.StartToEnd -> startActionsConfig.backgroundActive
-                                    DismissDirection.EndToStart -> endActionsConfig.backgroundActive
+                                    SwipeToDismissBoxValue.StartToEnd -> startActionsConfig.backgroundActive
+                                    SwipeToDismissBoxValue.EndToStart -> endActionsConfig.backgroundActive
                                     else -> Color.Transparent
                                 },
                             )
@@ -238,7 +234,7 @@ fun SwipeActions(
                         modifier = Modifier
                             .align(
                                 when (direction) {
-                                    DismissDirection.StartToEnd -> Alignment.CenterStart
+                                    SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
                                     else -> Alignment.CenterEnd
                                 }
                             )
@@ -248,7 +244,7 @@ fun SwipeActions(
                         contentAlignment = Alignment.Center
                     ) {
                         when (direction) {
-                            DismissDirection.StartToEnd -> {
+                            SwipeToDismissBoxValue.StartToEnd -> {
                                 if (startActionsConfig.icon !== null) {
                                     Image(
                                         painter = startActionsConfig.icon,
@@ -257,7 +253,7 @@ fun SwipeActions(
                                     )
                                 }
                             }
-                            DismissDirection.EndToStart -> {
+                            SwipeToDismissBoxValue.EndToStart -> {
                                 if (endActionsConfig.icon !== null) {
                                     Image(
                                         painter = endActionsConfig.icon,
@@ -273,7 +269,15 @@ fun SwipeActions(
             }
         }
     ) {
-        content(state)
+        Box(
+            modifier = if (showingTutorial) {
+                Modifier.graphicsLayer { translationX = tutorialOffset }
+            } else {
+                Modifier
+            }
+        ) {
+            content(state)
+        }
     }
 }
 
@@ -307,7 +311,6 @@ class CirclePath(private val progress: Float, private val start: Boolean) : Shap
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Preview(widthDp = 300)
 @Composable
 private fun PreviewDefault() {
@@ -340,19 +343,19 @@ private fun PreviewDefault() {
                 java.lang.Float.max(
                     java.lang.Float.min(
                         16.dp.toPx(),
-                        abs(state.offset.value)
+                        abs(state.requireOffset())
                     ), 0f
                 ).toDp()
             }
 
             val animateCorners by remember {
                 derivedStateOf {
-                    state.offset.value.absoluteValue > 30
+                    state.requireOffset().absoluteValue > 30
                 }
             }
             val startCorners by animateDpAsState(
                 targetValue = when {
-                    state.dismissDirection == DismissDirection.StartToEnd &&
+                    state.dismissDirection == SwipeToDismissBoxValue.StartToEnd &&
                             animateCorners -> 8.dp
                     else -> 0.dp
                 },
@@ -360,7 +363,7 @@ private fun PreviewDefault() {
             )
             val endCorners by animateDpAsState(
                 targetValue = when {
-                    state.dismissDirection == DismissDirection.EndToStart &&
+                    state.dismissDirection == SwipeToDismissBoxValue.EndToStart &&
                             animateCorners -> 8.dp
                     else -> 0.dp
                 },

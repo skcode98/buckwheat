@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.settings
+﻿package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.DismissState
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -252,7 +252,7 @@ fun RecurringPaymentsSheet(
                                             suggestion.dayOfMonth?.let {
                                                 stringResource(R.string.recurring_suggestion_day, it)
                                             },
-                                        ).joinToString(" · "),
+                                        ).joinToString(" Â· "),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -264,7 +264,7 @@ fun RecurringPaymentsSheet(
                                             ),
                                             stringResource(R.string.recurring_suggestion_overdue)
                                                 .takeIf { suggestion.isOverdue },
-                                        ).joinToString(" · "),
+                                        ).joinToString(" Â· "),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (suggestion.isOverdue) {
                                             MaterialTheme.colorScheme.error
@@ -494,7 +494,7 @@ private fun RecurringPaymentCard(
     template: RecurringTemplate,
     currency: ExtendCurrency,
     onToggle: () -> Unit,
-    state: DismissState,
+    state: SwipeToDismissBoxState,
 ) {
     val context = LocalContext.current
     val alpha = if (template.enabled) 1f else 0.5f
@@ -562,7 +562,7 @@ private fun RecurringPaymentCard(
                         } else {
                             null
                         },
-                    ).joinToString(" · "),
+                    ).joinToString(" Â· "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

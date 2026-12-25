@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.history
+﻿package com.danilkinkin.buckwheat.history
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -14,9 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.DismissDirection
-import androidx.compose.material.DismissState
-import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,7 +67,7 @@ val DayCardContainerColor: Color
     @ReadOnlyComposable
     get() = MaterialTheme.colorScheme.surfaceContainerLow
 
-// History secondary-line label: plain account name, or "From → To" for transfers.
+// History secondary-line label: plain account name, or "From â†’ To" for transfers.
 // Hidden entirely in single-account mode (multi-account toggle off).
 private fun Transaction.accountLabel(
     accountNames: Map<Long, String>,
@@ -78,13 +77,12 @@ private fun Transaction.accountLabel(
     return if (type == TransactionType.TRANSFER) {
         val from = accountId?.let { accountNames[it] } ?: "?"
         val to = toAccountId?.let { accountNames[it] } ?: "?"
-        "$from → $to"
+        "$from â†’ $to"
     } else {
         accountId?.let { accountNames[it] }
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun DayCard(
     day: LocalDate,
@@ -286,28 +284,27 @@ private fun DayCardHeader(
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun SwipeRowSheet(
-    state: DismissState,
+    state: SwipeToDismissBoxState,
     content: @Composable () -> Unit,
 ) {
     val size = with(LocalDensity.current) {
         java.lang.Float.max(
             java.lang.Float.min(
                 16.dp.toPx(),
-                abs(state.offset.value),
+                abs(state.requireOffset()),
             ), 0f
         ).toDp()
     }
     val animateCorners by remember {
         derivedStateOf {
-            state.offset.value.absoluteValue > 30
+            state.requireOffset().absoluteValue > 30
         }
     }
     val startCorners by animateDpAsState(
         targetValue = when {
-            state.dismissDirection == DismissDirection.StartToEnd &&
+            state.dismissDirection == SwipeToDismissBoxValue.StartToEnd &&
                     animateCorners -> 8.dp
             else -> 0.dp
         },
@@ -315,7 +312,7 @@ private fun SwipeRowSheet(
     )
     val endCorners by animateDpAsState(
         targetValue = when {
-            state.dismissDirection == DismissDirection.EndToStart &&
+            state.dismissDirection == SwipeToDismissBoxValue.EndToStart &&
                     animateCorners -> 8.dp
             else -> 0.dp
         },
