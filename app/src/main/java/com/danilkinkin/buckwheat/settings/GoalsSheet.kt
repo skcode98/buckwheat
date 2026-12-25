@@ -31,7 +31,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenu as ExposedDropdownMenuExt
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -365,10 +367,10 @@ fun GoalsSheet(
                             label = { Text(stringResource(R.string.goal_deadline_hint)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = monthExpanded) },
                             modifier = Modifier
-                                .menuAnchor()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth(),
                         )
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenuExt(
                             expanded = monthExpanded,
                             onDismissRequest = { monthExpanded = false },
                         ) {
@@ -396,10 +398,10 @@ fun GoalsSheet(
                             label = { Text(stringResource(R.string.year)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = yearExpanded) },
                             modifier = Modifier
-                                .menuAnchor()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth(),
                         )
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenuExt(
                             expanded = yearExpanded,
                             onDismissRequest = { yearExpanded = false },
                         ) {
@@ -561,10 +563,10 @@ fun GoalsSheet(
                             label = { Text(stringResource(R.string.goal_deadline_hint)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = monthExpanded) },
                             modifier = Modifier
-                                .menuAnchor()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth(),
                         )
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenuExt(
                             expanded = monthExpanded,
                             onDismissRequest = { monthExpanded = false },
                         ) {
@@ -592,10 +594,10 @@ fun GoalsSheet(
                             label = { Text(stringResource(R.string.year)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = yearExpanded) },
                             modifier = Modifier
-                                .menuAnchor()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth(),
                         )
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenuExt(
                             expanded = yearExpanded,
                             onDismissRequest = { yearExpanded = false },
                         ) {
