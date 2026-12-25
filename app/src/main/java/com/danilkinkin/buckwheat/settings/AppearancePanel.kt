@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import android.os.Build
+
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.BorderStroke
@@ -85,8 +87,8 @@ internal fun AppearancePanel(
                     Section(R.string.theme_label) {
                         ThemeChoices(mode) { mode = it }
                     }
-                    Section(R.string.appearance_accent) {
-                        AccentChoices(accent) { accent = it }
+                    Section(R.string.appearance_accent, supporting = R.string.appearance_accent_help) {
+                        AccentChoices(accent, dark) { accent = it }
                     }
                     Section(R.string.appearance_font) {
                         FontChoices(font) { font = it }
@@ -379,29 +381,39 @@ private fun ThemeChoices(current: ThemeMode, onSelect: (ThemeMode) -> Unit) {
 }
 
 @Composable
-private fun AccentChoices(current: Accent, onSelect: (Accent) -> Unit) {
+private fun AccentChoices(current: Accent, dark: Boolean, onSelect: (Accent) -> Unit) {
     OptionCard {
         Row(
             Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             listOf(
-                Accent.SYSTEM to R.string.appearance_auto,
+                Accent.SYSTEM to R.string.appearance_material_you,
                 Accent.WHEAT to R.string.appearance_wheat,
                 Accent.FOREST to R.string.appearance_forest,
                 Accent.OCEAN to R.string.appearance_ocean,
                 Accent.PLUM to R.string.appearance_plum,
             ).forEach { (value, label) ->
-                AccentOption(value, label, selected = value == current) { onSelect(value) }
+                AccentOption(value, label, dark, selected = value == current) { onSelect(value) }
             }
         }
     }
 }
 
 @Composable
-private fun AccentOption(value: Accent, label: Int, selected: Boolean, onClick: () -> Unit) {
+private fun AccentOption(value: Accent, label: Int, dark: Boolean, selected: Boolean, onClick: () -> Unit) {
     val seed = value.seed
-    // Auto has no single seed: show the accent family as a wheel instead of a false flat colour.
+    val context = LocalContext.current
+    // Material You has no single seed: preview the live wallpaper palette (Android 12+),
+    // falling back to the accent-family wheel on older releases.
+    val dynamicPrimary = if (seed == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        remember(dark) {
+            val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            scheme.primary
+        }
+    } else {
+        null
+    }
     val wheel = remember {
         Brush.sweepGradient(
             listOf(colorSeed, Accent.FOREST.seed!!, Accent.OCEAN.seed!!, Accent.PLUM.seed!!, colorSeed),
@@ -426,10 +438,10 @@ private fun AccentOption(value: Accent, label: Int, selected: Boolean, onClick: 
         ) {
             Box(
                 Modifier.fillMaxSize().then(
-                    if (seed != null) {
-                        Modifier.background(seed, CircleShape)
-                    } else {
-                        Modifier.background(wheel, CircleShape)
+                    when {
+                        seed != null -> Modifier.background(seed, CircleShape)
+                        dynamicPrimary != null -> Modifier.background(dynamicPrimary, CircleShape)
+                        else -> Modifier.background(wheel, CircleShape)
                     },
                 ),
             )
@@ -437,7 +449,11 @@ private fun AccentOption(value: Accent, label: Int, selected: Boolean, onClick: 
                 Icon(
                     painterResource(R.drawable.ic_apply),
                     contentDescription = null,
-                    tint = if (seed != null) profileInk(seed) else Color.White,
+                    tint = when {
+                        seed != null -> profileInk(seed)
+                        dynamicPrimary != null -> profileInk(dynamicPrimary)
+                        else -> Color.White
+                    },
                     modifier = Modifier.size(18.dp),
                 )
             }

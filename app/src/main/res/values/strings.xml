@@ -78,6 +78,7 @@
   <string name="debug_menu_title">Debug menu</string>
   <string name="appearance_summary">Theme, colour, font, text size, spacing, shape and accessibility</string>
   <string name="appearance_accent">Accent colour</string>
+  <string name="appearance_accent_help">Material You colours the whole app from your wallpaper on Android 12 and newer, or pick a fixed accent.</string>
   <string name="appearance_wheat">Wheat</string>
   <string name="appearance_ocean">Ocean</string>
   <string name="appearance_forest">Forest</string>
@@ -98,7 +99,7 @@
   <string name="appearance_preview">Preview</string>
   <string name="appearance_preview_coffee">Coffee</string>
   <string name="appearance_font_sample">Aa</string>
-  <string name="appearance_auto">Auto</string>
+  <string name="appearance_material_you">Material You</string>
   <string name="appearance_spacing_help">Adjusts the space around content. Keyboard keys stay in place.</string>
 <string name="appearance_corners">Corner roundness</string>
 <string name="appearance_corner_sharp">Sharp</string>

@@ -87,7 +87,7 @@ internal fun CategoryOverrideDialog(
                     FilterChip(
                         selected = colorIndex == null,
                         onClick = { colorIndex = null },
-                        label = { Text(stringResource(R.string.appearance_auto)) },
+                        label = { Text(stringResource(R.string.category_auto)) },
                         leadingIcon = {
                             Box(
                                 Modifier
@@ -118,7 +118,7 @@ internal fun CategoryOverrideDialog(
                 )
                 if (emoji != null) {
                     TextButton(onClick = { emoji = null }) {
-                        Text(stringResource(R.string.appearance_auto))
+                        Text(stringResource(R.string.category_auto))
                     }
                 }
             }
