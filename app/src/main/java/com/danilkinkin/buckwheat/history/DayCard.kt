@@ -120,7 +120,7 @@ fun DayCard(
         color = DayCardContainerColor,
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         ),
     ) {
         Column {
@@ -217,7 +217,7 @@ fun DayCard(
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -271,7 +271,7 @@ private fun DayCardHeader(
                 Text(
                     text = numberFormat(context, dayTotal, currency = currency)
                         .let { if (maskAmount) maskAmountText(it) else it },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

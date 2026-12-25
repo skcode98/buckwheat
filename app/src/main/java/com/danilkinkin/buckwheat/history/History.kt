@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -241,6 +242,7 @@ fun History(
                                 numberFormat(context, selectedBulkTotal, currency.value),
                             ),
                             style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
@@ -332,7 +334,7 @@ fun History(
                     state = animatedList.value,
                 ) { _, row ->
                     DayCard(
-                        modifier = Modifier.padding(vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         day = row.day,
                         transactions = row.transactions,
                         dayTotal = row.dayTotal ?: BigDecimal.ZERO,
@@ -448,7 +450,7 @@ fun History(
             ) {
                 FloatingActionButton(
                     modifier = Modifier
-                        .padding(end = 24.dp, bottom = 32.dp)
+                        .padding(end = 16.dp, bottom = 16.dp)
                         .scale(fapScale),
                     onClick = {
                         coroutineScope.launch {

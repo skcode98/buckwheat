@@ -270,8 +270,8 @@ internal fun TimelineRowContent(
         }
         Spacer(Modifier.width(spacing.rowPadding))
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             shape = RoundedCornerShape(14.dp),
         ) {
             Text(
