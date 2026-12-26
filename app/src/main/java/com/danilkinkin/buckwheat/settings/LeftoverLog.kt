@@ -20,7 +20,10 @@ data class LeftoverLog(
 
 // One entry per day from the period start up to today: leftover = daily budget minus
 // that day's spend, floored at zero - an overspent day logs nothing (zero), never a
-// negative. Days without spending log the full daily budget. Future days are skipped.
+// negative. Overspend debt carries forward: it reduces the next days' leftover until
+// it is repaid by under-spending, so the total never exceeds the cumulative daily
+// allowance minus the cumulative spend. Days without spending log the full daily
+// budget (minus any carried debt). Future days are skipped.
 fun buildLeftoverLog(
     dailyBudget: BigDecimal,
     spends: List<Transaction>,
@@ -39,12 +42,16 @@ fun buildLeftoverLog(
 
     val days = mutableListOf<LeftoverDay>()
     var date = start
+    var carryDebt = BigDecimal.ZERO
     while (!date.isAfter(end)) {
         val spent = spentByDay[date] ?: BigDecimal.ZERO
+        val due = spent.add(carryDebt)
+        val leftover = dailyBudget.subtract(due).max(BigDecimal.ZERO)
+        carryDebt = due.subtract(dailyBudget).max(BigDecimal.ZERO)
         days += LeftoverDay(
             date = date.toDate(),
             spent = spent,
-            leftover = dailyBudget.subtract(spent).max(BigDecimal.ZERO),
+            leftover = leftover,
         )
         date = date.plusDays(1)
     }

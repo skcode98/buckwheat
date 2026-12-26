@@ -44,8 +44,23 @@ class LeftoverLogTest {
 
         assertAmount("250", log.days[1].spent)
         assertAmount("0", log.days[1].leftover)
-        // 200 (day 1) + 0 (overspent) + 200 (today) = 400, never negative.
-        assertAmount("400", log.total)
+        // 200 (day 1) + 0 (overspent) + today carries the 50 debt: 200 - 50 = 150.
+        // Total 350 = 3 days allowance (600) - total spend (250). Never negative.
+        assertAmount("150", log.days[2].leftover)
+        assertAmount("350", log.total)
+    }
+
+    @Test
+    fun overspendDebtCarriesForwardUntilRepaid() {
+        // Day 1 overspends by 250 (450 spent on a 200 allowance): that day logs 0 and
+        // the debt eats the next day whole (0) plus half of today (150 left).
+        val log = build(listOf(spend("450", daysAgo = 2)))
+
+        assertAmount("0", log.days[0].leftover)
+        assertAmount("0", log.days[1].leftover)
+        assertAmount("150", log.days[2].leftover)
+        // 600 allowance - 450 spent = 150 true cumulative leftover.
+        assertAmount("150", log.total)
     }
 
     @Test
