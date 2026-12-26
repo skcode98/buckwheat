@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.keyboard
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -83,9 +84,16 @@ fun KeyboardButton(
         KeyboardButtonType.TERTIARY -> MaterialTheme.colorScheme.onTertiaryContainer
         KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.onErrorContainer
     }
+    val borderColor = when (type) {
+        KeyboardButtonType.DEFAULT -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
 
     Surface(
         tonalElevation = 0.dp,
+        shape = keyShape,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned {

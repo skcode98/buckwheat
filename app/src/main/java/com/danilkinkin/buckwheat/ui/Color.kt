@@ -78,6 +78,22 @@ val colorEditor
         )
     }
 
+val colorKeyboard: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = if (
+        LocalAppearance.current.amoled &&
+        MaterialTheme.colorScheme.background == Color.Black
+    ) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        combineColors(
+            MaterialTheme.colorScheme.surfaceContainerLow,
+            MaterialTheme.colorScheme.secondaryContainer,
+            0.10F,
+        )
+    }
+
 val colorOnEditor
     @Composable
     @ReadOnlyComposable

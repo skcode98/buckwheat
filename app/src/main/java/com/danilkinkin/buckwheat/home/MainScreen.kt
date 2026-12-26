@@ -80,6 +80,7 @@ import com.danilkinkin.buckwheat.recalcBudget.RECALCULATE_DAILY_BUDGET_SHEET
 import com.danilkinkin.buckwheat.settings.RECURRING_CHARGE_CONFIRM_SHEET
 import com.danilkinkin.buckwheat.ui.colorBackground
 import com.danilkinkin.buckwheat.ui.colorEditor
+import com.danilkinkin.buckwheat.ui.colorKeyboard
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
@@ -210,11 +211,11 @@ fun MainScreen(
         } else {
             contentWidth / 2f
         }
-            .coerceAtMost(with(localDensity) { 400.dp.toPx() })
-            .coerceAtMost(contentHeight * 0.4f)
+            .coerceAtMost(with(localDensity) { 440.dp.toPx() })
+            .coerceAtMost(contentHeight * 0.45f)
         var keyboardHeightOverride by remember { mutableFloatStateOf(0f) }
-        val minKeyboardHeight = with(localDensity) { 220.dp.toPx() }
-        val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.55f)
+        val minKeyboardHeight = with(localDensity) { 240.dp.toPx() }
+        val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.58f)
         val adjustableKeyboardHeight = if (keyboardHeightOverride == 0f) {
             internalKeyboardHeight
         } else {
@@ -324,7 +325,7 @@ fun MainScreen(
                         Column(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                                .background(colorEditor, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+                                .background(colorKeyboard, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
@@ -371,9 +372,9 @@ fun MainScreen(
                                 Surface(
                                     onClick = {
                                         val nextHeightDp = when {
-                                            currentKeyboardHeightDp < 240.dp -> 270.dp
-                                            currentKeyboardHeightDp > 312.dp -> 215.dp
-                                            else -> 345.dp
+                                            currentKeyboardHeightDp < 285.dp -> 305.dp
+                                            currentKeyboardHeightDp > 340.dp -> 260.dp
+                                            else -> 360.dp
                                         }
                                         keyboardHeightOverride = with(localDensity) { nextHeightDp.toPx() }
                                             .coerceIn(minKeyboardHeight, maxKeyboardHeight)
@@ -386,8 +387,8 @@ fun MainScreen(
                                     Text(
                                         text = stringResource(
                                             when {
-                                                currentKeyboardHeightDp < 240.dp -> R.string.appearance_compact
-                                                currentKeyboardHeightDp > 312.dp -> R.string.appearance_tall
+                                                currentKeyboardHeightDp < 285.dp -> R.string.appearance_compact
+                                                currentKeyboardHeightDp > 340.dp -> R.string.appearance_tall
                                                 else -> R.string.keyboard_height_normal
                                             }
                                         ),
@@ -454,7 +455,7 @@ fun MainScreen(
                     Card(
                         shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = colorEditor,
+                            containerColor = colorKeyboard,
                             contentColor = colorOnEditor,
                         ),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),

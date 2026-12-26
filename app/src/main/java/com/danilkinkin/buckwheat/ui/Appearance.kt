@@ -57,8 +57,8 @@ enum class UiDensity(val rowMinHeight: Dp, val rowPadding: Dp, val sectionPaddin
 
 data class Appearance(
     val mode: ThemeMode = ThemeMode.SYSTEM,
-    // Default accent is the mockup-faithful green; a saved user choice always wins.
-    val accent: Accent = Accent.FOREST,
+    // Default follows phone Material You (dynamic) when available; user choice always wins.
+    val accent: Accent = Accent.SYSTEM,
     val font: AppFont = AppFont.MANROPE,
     val size: TextSize = TextSize.DEFAULT,
     val spacing: LayoutSpacing = LayoutSpacing.STANDARD,

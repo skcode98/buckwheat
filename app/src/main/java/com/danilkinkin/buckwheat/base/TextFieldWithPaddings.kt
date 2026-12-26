@@ -141,6 +141,7 @@ fun TextFieldWithPaddings(
         // displayLarge's 64sp line height would exceed the 104dp cap at high font scale.
         lineHeight = fontSize,
         color = colorOnEditor,
+        textAlign = TextAlign.Center,
     )
 
     val currencyStyle = MaterialTheme.typography.displayLarge.copy(
@@ -261,7 +262,7 @@ fun TextFieldWithPaddings(
                     }
                 },
                 onTextLayout = { restoreScrollPosition() },
-                textStyle = textStyle.copy(textAlign = TextAlign.End),
+                textStyle = textStyle.copy(textAlign = TextAlign.Center),
                 singleLine = true,
                 cursorBrush = cursorBrush,
                 visualTransformation = visualTransformation,
@@ -280,11 +281,11 @@ fun TextFieldWithPaddings(
                             .onGloballyPositioned {
                                 inputWidth = it.size.width
                             },
-                        contentAlignment = Alignment.CenterEnd
+                        contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.CenterEnd
+                            contentAlignment = Alignment.Center
                         ) {
                             input()
                         }
