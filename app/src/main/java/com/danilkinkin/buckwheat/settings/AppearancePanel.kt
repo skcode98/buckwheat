@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -238,7 +240,7 @@ private fun AppearancePreview() {
             }
             Text(number.format(1250.50), style = MaterialTheme.typography.headlineMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+                RowIcon(painterResource(R.drawable.ic_payment_card))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.appearance_preview_coffee),
@@ -250,6 +252,10 @@ private fun AppearancePreview() {
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            var pressed by remember { mutableStateOf(false) }
+            PrimaryAction(onClick = { pressed = !pressed }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (pressed) R.string.preview_pressed else R.string.preview_controls))
             }
             // Mini keypad: same shape/height choices the real keyboard uses.
             Row(
@@ -305,12 +311,21 @@ private fun PreviewChip(text: String, container: Color, content: Color) {
 
 @Composable
 private fun Section(title: Int, supporting: Int? = null, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable(title) { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.semantics { heading() },
-        )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            Icon(painterResource(R.drawable.ic_arrow_right), null,
+                Modifier.size(20.dp).rotate(if (expanded) 90f else 0f))
+        }
+        if (!expanded) return@Column
         content()
         if (supporting != null) {
             Text(

@@ -171,12 +171,7 @@ fun SpendCategoriesCard(
             }
             Spacer(Modifier.height(8.dp))
             if (categories.isNotEmpty()) {
-                DonutChart(
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .size(64.dp),
-                    items = categories.map { it.second },
-                )
+                BreakdownLegend(categories.map { it.second }, currency)
             }
             if (categories.isEmpty()) {
                 Box(Modifier.padding(vertical = 8.dp)) {

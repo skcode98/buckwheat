@@ -103,7 +103,7 @@ fun PeriodDetailSheet(
     ) { uri ->
         val report = pendingReport
         pendingReport = null
-        if (uri == null || report == null) return@rememberLauncherForActivityResult
+        if (uri == null || report == null || com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@rememberLauncherForActivityResult
         coroutineScope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
@@ -123,7 +123,7 @@ fun PeriodDetailSheet(
     ) { uri ->
         val report = pendingReport
         pendingReport = null
-        if (uri == null || report == null) return@rememberLauncherForActivityResult
+        if (uri == null || report == null || com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@rememberLauncherForActivityResult
         coroutineScope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
@@ -264,7 +264,7 @@ fun PeriodDetailSheet(
                             },
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        val reportData = remember(p.id, reportTransactions, accounts) {
+                        val reportData = remember(p, reportTransactions, accounts, summarySpends) {
                             buildPeriodReportData(
                                 title = context.getString(R.string.period_report_title),
                                 summary = buildPeriodSummary(
@@ -296,27 +296,41 @@ fun PeriodDetailSheet(
                             p.startDate.toLocalDate(),
                             p.finishDate.toLocalDate(),
                         )
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = {
-                                    pendingReport = reportData
-                                    pdfExportLauncher.launch("$exportFileName.pdf")
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(R.string.period_report_export_pdf))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    pendingReport = reportData
-                                    xlsxExportLauncher.launch("$exportFileName.xlsx")
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(R.string.period_report_export_excel))
-                            }
-                        }
+                        val share = com.danilkinkin.buckwheat.analytics.rememberShareSummary(
+                            appViewModel = appViewModel,
+                            currency = currency,
+                            report = com.danilkinkin.buckwheat.analytics.report.PeriodReport(
+                                reportData.periodStart, reportData.periodEnd, reportData.budget,
+                                reportData.totalSpent, reportData.totalIncome, emptyList(),
+                            ),
+                            spends = summarySpends,
+                            includeBudget = true,
+                            includeCategories = true,
+                        )
+                        com.danilkinkin.buckwheat.analytics.ReportActions(
+                            onPdf = {
+                                pendingReport = reportData
+                                pdfExportLauncher.launch("$exportFileName.pdf")
+                            },
+                            onPrint = {
+                                runCatching {
+                                    val manager = context.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+                                    val name = "$exportFileName.pdf"
+                                    val printer = com.danilkinkin.buckwheat.analytics.report.ReportPrinter(
+                                        name, PeriodPdfReport.pageCount(reportData), coroutineScope,
+                                    ) { stream, selected ->
+                                        stream.write(PeriodPdfReport.buildPeriodPdf(reportData, selected))
+                                    }
+                                    manager.print(name, printer, null)
+                                }.onFailure { coroutineScope.launch { appViewModel.showSnackbar(exportFailed) } }
+                            },
+                            onShare = share,
+                            spreadsheet = {
+                                pendingReport = reportData
+                                xlsxExportLauncher.launch("$exportFileName.xlsx")
+                            },
+                            spreadsheetLabel = stringResource(R.string.period_report_export_excel),
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { showDeleteDialog = true },

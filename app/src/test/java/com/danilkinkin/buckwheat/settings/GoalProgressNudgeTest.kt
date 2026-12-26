@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
+import com.danilkinkin.buckwheat.util.AMOUNT_MASK
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,7 +17,8 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+// Test the notification formatter independently of the app's asynchronous settings load.
+@Config(sdk = [35], application = android.app.Application::class)
 class GoalProgressNudgeTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val currency = ExtendCurrency.none()
@@ -67,6 +70,20 @@ class GoalProgressNudgeTest {
         assertEquals(25, highestNewlyCrossedMilestone(0, 1))
         assertEquals(75, highestNewlyCrossedMilestone(1, 3))
         assertEquals(100, highestNewlyCrossedMilestone(2, 4))
+    }
+
+    @Test
+    fun privateMilestoneHidesBothAmounts() {
+        val previous = NumberDisplayConfig.maskAmounts
+        try {
+            NumberDisplayConfig.maskAmounts = true
+            val message = buildGoalNudgeMessage(
+                context, goal(BigDecimal("50"), BigDecimal("100")), 50, currency,
+            )
+            assertEquals("You've saved $AMOUNT_MASK of $AMOUNT_MASK — keep going!", message.text)
+        } finally {
+            NumberDisplayConfig.maskAmounts = previous
+        }
     }
 
     @Test

@@ -96,6 +96,7 @@ fun AccountDetailSheet(
     accountId: Long?,
     initialMonth: String? = null,
     initialBalances: Boolean = false,
+    initialRoute: String? = null,
     onClose: () -> Unit,
     onEdit: (Account) -> Unit,
     viewModel: AccountsViewModel = hiltViewModel(),
@@ -113,13 +114,14 @@ fun AccountDetailSheet(
 
     val account = allAccounts.firstOrNull { it.id == accountId }
     val defaultAccountId = AccountBalances.defaultAccountId(allAccounts)
-    val accountRows = remember(payments, accountId, defaultAccountId, month, balanceMode) {
+    var route by rememberSaveable(accountId, initialRoute) { mutableStateOf(initialRoute) }
+    val accountRows = remember(payments, accountId, defaultAccountId, month, balanceMode, route) {
         val start = monthStart(month)
         val end = monthStart(YearMonth.parse(month).plusMonths(1).toString())
         payments.filter { payment ->
             val row = payment.transaction
-            accountId != null && row.date >= start && row.date < end && !row.isBudgetMarker &&
-                (balanceMode || row.type == TransactionType.SPENT) &&
+            accountId != null && row.date >= start && row.date < end && !row.isDeleted && !row.isBudgetMarker &&
+                (balanceMode || (row.type == TransactionType.SPENT && matchesPaymentRoute(route, row.paymentMethod))) &&
                 AccountActivity.involves(row, accountId, defaultAccountId)
         }.sortedByDescending { it.transaction.date }
     }
@@ -159,6 +161,13 @@ fun AccountDetailSheet(
                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
                 PaymentViewSelector(balanceMode, { balanceMode = it }, month, showActivityMonth = true) { month = it }
+                if (!balanceMode && route != null) {
+                    val label = methodLabel(route?.ifEmpty { null })
+                    FilterChip(true, { route = null }, { Text(label) }, trailingIcon = {
+                        Icon(painterResource(R.drawable.ic_close),
+                            stringResource(R.string.remove_selection, label), Modifier.size(18.dp))
+                    })
+                }
                 Surface(
                     color = if (balanceMode) MaterialTheme.colorScheme.surfaceVariant else accent.copy(alpha = 0.12f),
                     shape = featureCardShape,

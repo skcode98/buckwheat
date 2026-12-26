@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.accounts.PaymentGroup
 import com.danilkinkin.buckwheat.accounts.PaymentMethod
+import com.danilkinkin.buckwheat.accounts.AccountColors
+import com.danilkinkin.buckwheat.ui.RowIcon
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
 
@@ -26,7 +28,7 @@ internal fun methodLabel(key: String?): String {
 }
 
 @Composable
-internal fun PaymentSummary(groups: List<PaymentGroup>, onAccount: (Long) -> Unit) {
+internal fun PaymentSummary(groups: List<PaymentGroup>, onAccount: (Long, String) -> Unit) {
     var byMethod by rememberSaveable { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(!byMethod, { byMethod = false }, { Text(stringResource(R.string.method_by_account)) })
@@ -39,29 +41,36 @@ internal fun PaymentSummary(groups: List<PaymentGroup>, onAccount: (Long) -> Uni
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (byMethod) {
             accounts.flatMap { it.lines }.groupBy { it.method }.forEach { (method, lines) ->
-                PaymentSection(PaymentGroup(stringResource(method.label), currency, lines), onAccount)
+                PaymentSection(PaymentGroup(stringResource(method.label), currency, lines), true, onAccount)
             }
         } else {
-            accounts.forEach { group -> PaymentSection(group, onAccount) }
+            accounts.forEach { group -> PaymentSection(group, false, onAccount) }
         }
     }
 }
 
 @Composable
-private fun PaymentSection(group: PaymentGroup, onAccount: (Long) -> Unit) {
+private fun PaymentSection(group: PaymentGroup, byMethod: Boolean, onAccount: (Long, String) -> Unit) {
     var expanded by rememberSaveable(group.name, group.currency) { mutableStateOf(false) }
     Card(colors = featureCardColors(), shape = featureCardShape,
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
+            val first = group.lines.first()
+            RowIcon(painterResource(if (byMethod) routeIcon(first.method)
+                else AccountColors.iconForAccount(first.account)))
+            Spacer(Modifier.width(10.dp))
             Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             Text(paymentAmount(group.total, group.currency), style = MaterialTheme.typography.titleMedium)
             Icon(painterResource(R.drawable.ic_arrow_right), null,
                 Modifier.padding(start = 8.dp).size(18.dp).rotate(if (expanded) 90f else 0f))
         }
         if (expanded) group.lines.forEach { line ->
-            Row(Modifier.fillMaxWidth().clickable { onAccount(line.account.id) }
+            Row(Modifier.fillMaxWidth().clickable { onAccount(line.account.id, line.key.orEmpty()) }
                 .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(routeIcon(PaymentMethod.from(line.key))), null,
+                    Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(methodLabel(line.key), style = MaterialTheme.typography.bodyMedium)
                     Text(line.account.name, style = MaterialTheme.typography.bodySmall,
@@ -71,4 +80,13 @@ private fun PaymentSection(group: PaymentGroup, onAccount: (Long) -> Unit) {
             }
         }
     }
+}
+
+internal fun routeIcon(method: PaymentMethod): Int = when (method) {
+    PaymentMethod.CREDIT, PaymentMethod.DEBIT -> R.drawable.ic_payment_card
+    PaymentMethod.UPI, PaymentMethod.RUPAY_UPI -> R.drawable.ic_payment_mobile
+    PaymentMethod.DIRECT -> R.drawable.ic_payment_bank
+    PaymentMethod.CASH -> R.drawable.ic_money
+    PaymentMethod.WALLET, PaymentMethod.LITE -> R.drawable.ic_balance_wallet
+    PaymentMethod.UNSPECIFIED -> R.drawable.ic_label
 }

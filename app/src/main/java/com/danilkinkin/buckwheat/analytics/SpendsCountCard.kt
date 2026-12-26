@@ -32,6 +32,8 @@ import com.danilkinkin.buckwheat.ui.LocalAppearance
 fun SpendsCountCard(
     modifier: Modifier = Modifier,
     count: Int,
+    period: String? = null,
+    spent: String? = null,
     appViewModel: AppViewModel = hiltViewModel(),
 ) {
     val spacing = LocalAppearance.current.spacing
@@ -56,21 +58,15 @@ fun SpendsCountCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.Start,
             ) {
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-                    fontSize = MaterialTheme.typography.titleLarge.fontSize,
-
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
-                    softWrap = false,
+                if (period != null) Text(period, style = MaterialTheme.typography.labelMedium)
+                if (spent != null) Text(
+                    text = stringResource(R.string.chart_detail, stringResource(R.string.report_spent), spent),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 )
                 Text(
-                    text = stringResource(R.string.count_spends),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    text = androidx.compose.ui.res.pluralStringResource(R.plurals.hero_spends_count, count, count),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = textColor.copy(alpha = 0.82f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(12.dp))

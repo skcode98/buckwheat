@@ -38,6 +38,22 @@ internal fun NotificationSamples(currency: ExtendCurrency = ExtendCurrency.none(
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.preview_alerts), style = MaterialTheme.typography.titleMedium)
+            var picking by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.alert_picker))
+                }
+                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                    samples.forEachIndexed { position, kind ->
+                        val alert = sampleAlert(kind, currency)
+                        DropdownMenuItem(
+                            text = { Text(alert.title) },
+                            leadingIcon = { RowIcon(painterResource(kind.iconRes())) },
+                            onClick = { index = position; picking = false },
+                        )
+                    }
+                }
+            }
             if (details) {
                 NotificationHero(payload)
                 NotificationDetails(payload.details)

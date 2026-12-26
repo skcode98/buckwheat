@@ -6,6 +6,15 @@ import org.junit.Test
 import java.util.Date
 
 class PaymentGroupsTest {
+    @Test fun detailFilterDistinguishesAllUnspecifiedAndNamedCards() {
+        val methods = listOf(null, "DEBIT:Blue", "DEBIT:Gold", "UPI", "RUPAY_UPI")
+        assertEquals(methods, methods.filter { matchesPaymentRoute(null, it) })
+        assertEquals(listOf<String?>(null), methods.filter { matchesPaymentRoute("", it) })
+        for (key in methods.filterNotNull()) {
+            assertEquals(listOf(key), methods.filter { matchesPaymentRoute(key, it) })
+        }
+    }
+
     @Test fun liteAndWalletHaveSeparateBalancesAndMethods() {
         val lite = Account("UPI Lite", AccountType.WALLET, defaultMethod = "LITE").apply { id = 1 }
         val wallet = Account("Paytm", AccountType.WALLET).apply { id = 2 }

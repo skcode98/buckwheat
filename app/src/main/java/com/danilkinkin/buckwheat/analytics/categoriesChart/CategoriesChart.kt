@@ -208,22 +208,30 @@ fun CategoriesChartCard(
                 }
             }
         } else {
-            DonutChart(
-                modifier = Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
-                    .size(64.dp),
-                items = donutTags,
-            )
-            FlowRow(Modifier.padding(4.dp, 4.dp)) {
-                tags.forEach { tag ->
-                    TagAmount(
-                        modifier = Modifier.padding(4.dp, 4.dp),
-                        value = tag.name,
-                        amount = tag.amount,
-                        palette = tag.color,
-                        isSpecial = tag.isSpecial,
-                        currency = currency,
-                    )
+            val selected = remember(donutTags) { androidx.compose.runtime.mutableStateOf<TagUsage?>(null) }
+            Column(Modifier.padding(16.dp)) {
+                Text(stringResource(R.string.chart_tags), style = MaterialTheme.typography.titleMedium)
+                BreakdownLegend(donutTags, currency, selected.value)
+                FlowRow {
+                    donutTags.forEach { tag ->
+                        TagAmount(
+                            modifier = Modifier.padding(4.dp),
+                            value = tag.name,
+                            amount = tag.amount,
+                            palette = tag.color,
+                            isSpecial = tag.isSpecial,
+                            currency = currency,
+                            onClick = { selected.value = tag.takeUnless { it == selected.value } },
+                        )
+                    }
+                }
+                if (selected.value?.isSpecial == true && tags.size > 5) {
+                    tags.filterNot { it in donutTags.take(5) }.forEach { tag ->
+                        Text(stringResource(R.string.chart_detail, tag.name,
+                            com.danilkinkin.buckwheat.util.numberFormat(
+                                androidx.compose.ui.platform.LocalContext.current, tag.amount, currency,
+                            )), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }
@@ -329,5 +337,29 @@ private fun PreviewWithoutTags() {
                 )
             },
         )
+    }
+}
+
+@Composable
+internal fun BreakdownLegend(items: List<TagUsage>, currency: ExtendCurrency, selected: TagUsage? = null) {
+    val total = items.sumOf { it.amount }
+    val focus = selected ?: items.maxByOrNull { it.amount } ?: return
+    val percent = if (total.signum() > 0) java.text.NumberFormat.getPercentInstance().format(
+        focus.amount.divide(total, 6, java.math.RoundingMode.HALF_UP),
+    ) else null
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        DonutChart(modifier = Modifier.size(72.dp), items = items)
+        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+            Text(
+                if (percent == null) focus.name else stringResource(R.string.chart_detail, focus.name, percent),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text(
+                com.danilkinkin.buckwheat.util.numberFormat(
+                    androidx.compose.ui.platform.LocalContext.current, focus.amount, currency,
+                ),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
     }
 }

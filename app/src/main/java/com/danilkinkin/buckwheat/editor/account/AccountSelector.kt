@@ -1,29 +1,20 @@
 package com.danilkinkin.buckwheat.editor.account
 
 import com.danilkinkin.buckwheat.accounts.*
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.ui.text.style.TextOverflow
+import com.danilkinkin.buckwheat.settings.routeIcon
+import com.danilkinkin.buckwheat.ui.RowIcon
+import com.danilkinkin.buckwheat.data.entities.Account
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.settings.methodLabel
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +30,7 @@ import com.danilkinkin.buckwheat.editor.EditorViewModel
 
 // Account and method picker under the category selector. Preselects
 // the last-used account (else the pinned default, else the first account) as soon as
-// accounts load, so commits always store an explicit account. Tapping a chip also
+// accounts load, so commits always store an explicit account. Selecting a method also
 // remembers it as last-used for the next spend.
 @Composable
 fun AccountSelector(
@@ -93,70 +84,83 @@ fun AccountSelector(
     val selected = accounts.find { it.id == effectiveId }
     var expanded by remember(effectiveId) { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+    Surface(
+        onClick = { expanded = true },
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (selected != null && selected.methodChoices().isNotEmpty()) {
-                Box {
-                    TextButton(onClick = { expanded = true }) { Text(methodLabel(method)) }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        (selected.methodChoices() + listOf(null)).forEach { key ->
-                            DropdownMenuItem(text = { Text(methodLabel(key)) }, onClick = {
-                                editorViewModel.currentPaymentMethod.value = key
-                                expanded = false
-                            })
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(selected?.let { AccountColors.iconForAccount(it) }
+                ?: R.drawable.ic_balance_wallet), null, Modifier.size(20.dp))
+            Text(selected?.name ?: stringResource(R.string.account_switch_title), Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+            Text(methodLabel(method), Modifier.weight(1f, fill = false), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+            Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.choose_route), Modifier.size(18.dp))
+        }
+    }
+    if (expanded) RoutePicker(accounts.filterNot { it.archived }, effectiveId, method, { expanded = false }) { id, key ->
+        editorViewModel.currentAccountId.value = id
+        editorViewModel.currentPaymentMethod.value = key
+        spendsViewModel.setLastUsedAccountId(id)
+        expanded = false
+    }
+}
+
+@Composable
+internal fun RoutePicker(
+    accounts: List<Account>,
+    selectedId: Long?,
+    method: String?,
+    dismiss: () -> Unit,
+    choose: (Long, String?) -> Unit,
+) {
+    val groups = remember(accounts) { paymentGroups(accounts, emptyList(), null, "") }
+    var opened by remember(groups, selectedId) {
+        mutableStateOf(groups.indexOfFirst { group -> group.lines.any { it.account.id == selectedId } })
+    }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.choose_route)) },
+        confirmButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                groups.forEachIndexed { index, group ->
+                    val open = index == opened
+                    val first = group.lines.first().account
+                    Surface(onClick = { opened = if (open) -1 else index },
+                        color = if (open) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RowIcon(painterResource(AccountColors.iconForAccount(first)))
+                            Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(group.currency, style = MaterialTheme.typography.labelSmall)
+                            Icon(painterResource(if (open) R.drawable.ic_arrow_down else R.drawable.ic_arrow_right),
+                                stringResource(if (open) R.string.settings_expanded else R.string.settings_collapsed),
+                                Modifier.size(16.dp))
+                        }
+                    }
+                    if (open) group.lines.map { it.account }.distinctBy { it.id }.forEach { account ->
+                        if (account.name != group.name) Text(account.name, style = MaterialTheme.typography.labelLarge)
+                        (account.methodChoices() + listOf(null)).forEach { key ->
+                            DropdownMenuItem(
+                                text = { Text(methodLabel(key)) },
+                                leadingIcon = { Icon(painterResource(routeIcon(PaymentMethod.from(key))), null) },
+                                trailingIcon = {
+                                    if (selectedId == account.id && key == method) {
+                                        Icon(painterResource(R.drawable.ic_apply), null)
+                                    }
+                                },
+                                onClick = { choose(account.id, key) },
+                            )
                         }
                     }
                 }
             }
-            accounts.forEachIndexed { index, account ->
-                if (index > 0) Spacer(Modifier.width(8.dp))
-                val isSelected = account.id == effectiveId
-                val accountColor = AccountColors.colorForAccount(account)
-                Surface(
-                    onClick = {
-                        editorViewModel.currentAccountId.value = account.id
-                        if (!isSelected) editorViewModel.currentPaymentMethod.value = account.preferredMethod()
-                        spendsViewModel.setLastUsedAccountId(account.id)
-                    },
-                    shape = RoundedCornerShape(percent = 50),
-                    color = if (isSelected) {
-                        accountColor.copy(alpha = 0.22f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    },
-                    contentColor = if (isSelected) {
-                        accountColor
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(AccountColors.iconForAccount(account)),
-                            contentDescription = null,
-                            tint = accountColor,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (account.bankGroup.isBlank()) account.name
-                                else stringResource(R.string.method_named, account.bankGroup, account.name),
-                            softWrap = false,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
+        },
+    )
 }

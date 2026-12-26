@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -184,7 +185,36 @@ internal fun HistorySearchControls(
             },
             singleLine = true,
         )
+        if (filters.isActive) {
+            val hidden = com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                if (filters.monthKey.isNotBlank()) ActiveFilter(monthLabel(filters.monthKey)) {
+                    onFiltersChange(filters.copy(monthKey = ""))
+                }
+                filters.category?.let { ActiveFilter(it) { onFiltersChange(filters.copy(category = null)) } }
+                if (filters.minAmount.isNotBlank()) ActiveFilter(
+                    if (hidden) stringResource(R.string.search_amount_min) else "≥ ${filters.minAmount}",
+                ) { onFiltersChange(filters.copy(minAmount = "")) }
+                if (filters.maxAmount.isNotBlank()) ActiveFilter(
+                    if (hidden) stringResource(R.string.search_amount_max) else "≤ ${filters.maxAmount}",
+                ) { onFiltersChange(filters.copy(maxAmount = "")) }
+                if (filters.tagWords.isNotBlank()) ActiveFilter(filters.tagWords) {
+                    onFiltersChange(filters.copy(tagWords = ""))
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun ActiveFilter(label: String, remove: () -> Unit) {
+    androidx.compose.material3.InputChip(
+        selected = true, onClick = remove, modifier = Modifier.padding(end = 6.dp),
+        label = { Text(label.take(40), maxLines = 1) },
+        trailingIcon = {
+            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.remove_selection, label))
+        },
+    )
 }
 
 @Composable

@@ -26,6 +26,7 @@ fun rememberExportCSV(
     appViewModel: AppViewModel = hiltViewModel(),
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     activityResultRegistryOwner: ActivityResultRegistryOwner? = null,
+    selectedFileName: String? = null,
     selectedSpends: List<com.danilkinkin.buckwheat.data.entities.Transaction>? = null,
 ): () -> Unit {
     if (activityResultRegistryOwner === null) return {}
@@ -84,7 +85,7 @@ fun rememberExportCSV(
 
     return {
         try {
-            if (!com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) createHistoryFileLauncher?.launch("$fileName.csv")
+            if (!com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) createHistoryFileLauncher?.launch("${selectedFileName ?: fileName}.csv")
         } catch (e: Exception) {
             context.errorForReport = e.stackTraceToString()
 

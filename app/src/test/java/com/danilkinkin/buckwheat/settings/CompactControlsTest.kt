@@ -144,6 +144,19 @@ class CompactControlsTest {
     }
 
     @Test
+    fun removingCategoryKeepsOtherFilters() {
+        val filters = HistoryFilterValues(category = "Food", tagWords = "coffee")
+        var result = filters
+        compose.setContent {
+            BuckwheatTheme {
+                HistorySearchControls("", {}, filters, { result = it }, listOf("Food"))
+            }
+        }
+        compose.onNodeWithContentDescription(label(R.string.remove_selection, "Food")).performClick()
+        assertEquals(filters.copy(category = null), result)
+    }
+
+    @Test
     fun filtersAreHiddenUntilRequestedAndCanBeCleared() {
         var applied = HistoryFilterValues()
         compose.setContent {

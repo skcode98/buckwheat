@@ -49,8 +49,8 @@ object AccountColors {
 
     fun iconForType(type: AccountType): Int = when (type) {
         AccountType.CASH -> R.drawable.ic_money
-        AccountType.BANK -> R.drawable.ic_currency
-        AccountType.CARD -> R.drawable.ic_currency
+        AccountType.BANK -> R.drawable.ic_payment_bank
+        AccountType.CARD -> R.drawable.ic_payment_card
         AccountType.WALLET -> R.drawable.ic_balance_wallet
         AccountType.OTHER -> R.drawable.ic_label
     }

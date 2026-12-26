@@ -11,6 +11,19 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 class PeriodReportTest {
+    @Test
+    fun printingOnlyTheSecondPageExcludesFirstPageRows() {
+        val sample = sampleReport()
+        val report = sample.copy(transactions = List(70) {
+            sample.transactions.first().copy(comment = "payment-$it-end")
+        })
+        assertEquals(2, PeriodPdfReport.pageCount(report))
+        val pdf = PeriodPdfReport.buildPeriodPdf(report) { it == 1 }.toString(Charsets.ISO_8859_1)
+        assertTrue("payment-69-end" in pdf)
+        assertTrue("payment-0-end" !in pdf)
+        assertTrue("/Count 1" in pdf)
+    }
+
 
     private fun sampleReport(): PeriodReportData {
         val spends = listOf(

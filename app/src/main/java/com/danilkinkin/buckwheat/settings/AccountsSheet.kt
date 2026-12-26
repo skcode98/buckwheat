@@ -26,6 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -175,330 +179,340 @@ fun AccountsSheet(
         16.dp,
     )
 
+    val formScroll = rememberScrollState()
+    val listScroll = rememberScrollState()
+    LaunchedEffect(showForm, editingId) { if (showForm) formScroll.scrollTo(0) }
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            SheetHeading(stringResource(R.string.accounts_title))
+            SheetHeading(stringResource(when {
+                !showForm -> R.string.accounts_title
+                editingId == null -> R.string.account_add
+                else -> R.string.account_edit
+            }))
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
+                    .weight(1f, fill = false)
+                    .verticalScroll(if (showForm) formScroll else listScroll)
                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
-                if (accounts.isEmpty() && !showForm) {
-                    EmptyState(
-                        icon = painterResource(R.drawable.ic_currency),
-                        headline = stringResource(R.string.accounts_empty_title),
-                        description = stringResource(R.string.accounts_empty_description),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                    )
-                }
-                PaymentViewSelector(balanceMode, { balanceMode = it }, month) { month = it }
-                if (!balanceMode) {
-                    val groups = remember(history, allAccounts, month, currency) {
-                        paymentGroups(allAccounts, AccountActivity.thisMonth(history, monthStart(month)),
-                            AccountBalances.defaultAccountId(allAccounts), currency.value.orEmpty())
+                if (!showForm) {
+                    if (accounts.isEmpty()) {
+                        EmptyState(
+                            icon = painterResource(R.drawable.ic_currency),
+                            headline = stringResource(R.string.accounts_empty_title),
+                            description = stringResource(R.string.accounts_empty_description),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                        )
                     }
-                    PaymentSummary(groups) { id ->
-                        appViewModel.openSheet(PathState(ACCOUNT_DETAIL_SHEET,
-                            mapOf("accountId" to id, "month" to month, "balances" to false)))
+                    PaymentViewSelector(balanceMode, { balanceMode = it }, month) { month = it }
+                    if (!balanceMode) {
+                        val groups = remember(history, allAccounts, month, currency) {
+                            paymentGroups(allAccounts, AccountActivity.thisMonth(history, monthStart(month)),
+                                AccountBalances.defaultAccountId(allAccounts), currency.value.orEmpty())
+                        }
+                        PaymentSummary(groups) { id, route ->
+                            appViewModel.openSheet(PathState(ACCOUNT_DETAIL_SHEET,
+                                mapOf("accountId" to id, "month" to month, "route" to route, "balances" to false)))
+                        }
+                        Text(
+                            stringResource(R.string.payment_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
                     }
-                    Text(
-                        stringResource(R.string.payment_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
-                if (balanceMode && allAccounts.isNotEmpty()) {
-                    // Assets - liabilities in the display currency. Other currencies are
-                    // listed as-is: no FX rate is invented.
-                    val netWorth = remember(allAccounts, balances, currency) {
-                        AccountBalances.netWorth(allAccounts, balances, currency.value.orEmpty())
-                    }
-                    Card(
-                        colors = featureCardColors(),
-                        shape = featureCardShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.net_worth_title),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = formatBalance(netWorth.converted.net, netWorth.displayCurrency),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (netWorth.converted.net.signum() < 0) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.net_worth_assets),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = formatBalance(netWorth.converted.assets, netWorth.displayCurrency),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (netWorth.converted.assets.signum() < 0) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.net_worth_liabilities),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = formatBalance(netWorth.converted.liabilities, netWorth.displayCurrency),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (netWorth.converted.liabilities.signum() > 0) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                }
-                            }
-                            if (netWorth.converted.hasOverdrawn) {
+                    if (balanceMode && allAccounts.isNotEmpty()) {
+                        // Assets - liabilities in the display currency. Other currencies are
+                        // listed as-is: no FX rate is invented.
+                        val netWorth = remember(allAccounts, balances, currency) {
+                            AccountBalances.netWorth(allAccounts, balances, currency.value.orEmpty())
+                        }
+                        Card(
+                            colors = featureCardColors(),
+                            shape = featureCardShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                                 Text(
-                                    text = stringResource(
-                                        R.string.net_worth_overdrawn_warning,
-                                        formatBalance(
-                                            netWorth.converted.overdrawn,
-                                            netWorth.displayCurrency,
+                                    text = stringResource(R.string.net_worth_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = formatBalance(netWorth.converted.net, netWorth.displayCurrency),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (netWorth.converted.net.signum() < 0) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.net_worth_assets),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = formatBalance(netWorth.converted.assets, netWorth.displayCurrency),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (netWorth.converted.assets.signum() < 0) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.net_worth_liabilities),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = formatBalance(netWorth.converted.liabilities, netWorth.displayCurrency),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (netWorth.converted.liabilities.signum() > 0) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    }
+                                }
+                                if (netWorth.converted.hasOverdrawn) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.net_worth_overdrawn_warning,
+                                            formatBalance(
+                                                netWorth.converted.overdrawn,
+                                                netWorth.displayCurrency,
+                                            ),
                                         ),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
-                            }
-                            netWorth.excluded.forEach { foreign ->
-                                Text(
-                                    text = stringResource(
-                                        R.string.net_worth_excluded_currency,
-                                        formatBalance(foreign.net, foreign.currencyCode),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
+                                netWorth.excluded.forEach { foreign ->
+                                    Text(
+                                        text = stringResource(
+                                            R.string.net_worth_excluded_currency,
+                                            formatBalance(foreign.net, foreign.currencyCode),
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                if (balanceMode) accounts.forEach { account ->
-                    val accent = AccountColors.colorForAccount(account)
-                    val accountType = stringResource(accountTypeLabel(account.type))
-                    val accountDescription = if (account.last4Digits.isBlank()) {
-                        accountType
-                    } else {
-                        stringResource(
-                            R.string.account_type_ending_in,
-                            accountType,
-                            account.last4Digits,
-                        )
-                    }
-                    Card(
-                        onClick = {
-                            appViewModel.openSheet(
-                                PathState(ACCOUNT_DETAIL_SHEET, mapOf("accountId" to account.id, "month" to month, "balances" to balanceMode)),
+                    if (balanceMode) accounts.forEach { account ->
+                        val accent = AccountColors.colorForAccount(account)
+                        val accountType = stringResource(accountTypeLabel(account.type))
+                        val accountDescription = if (account.last4Digits.isBlank()) {
+                            accountType
+                        } else {
+                            stringResource(
+                                R.string.account_type_ending_in,
+                                accountType,
+                                account.last4Digits,
                             )
-                        },
-                        colors = featureCardColors(),
-                        shape = featureCardShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        }
+                        Card(
+                            onClick = {
+                                appViewModel.openSheet(
+                                    PathState(ACCOUNT_DETAIL_SHEET, mapOf("accountId" to account.id, "month" to month, "balances" to balanceMode)),
+                                )
+                            },
+                            colors = featureCardColors(),
+                            shape = featureCardShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                         ) {
-                            Surface(
-                                color = accent.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.size(46.dp),
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(AccountColors.iconForAccount(account)),
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(23.dp),
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 12.dp, end = 8.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = account.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    if (account.isDefault) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            shape = CircleShape,
-                                            modifier = Modifier.padding(start = 6.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.account_default_badge),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                        }
+                                Surface(
+                                    color = accent.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.size(46.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(AccountColors.iconForAccount(account)),
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(23.dp),
+                                        )
                                     }
                                 }
-                                Text(
-                                    text = accountDescription,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 3.dp),
-                                )
-                                if (balanceMode) AccountBalances.creditCardState(
-                                    account,
-                                    balances[account.id] ?: account.initialBalance,
-                                )?.let { cardState ->
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = 12.dp, end = 8.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = account.name,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (account.isDefault) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = CircleShape,
+                                                modifier = Modifier.padding(start = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.account_default_badge),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
-                                        text = stringResource(
-                                            R.string.account_card_available_of,
-                                            formatBalance(cardState.available, account.currencyCode),
-                                            formatBalance(account.creditLimit, account.currencyCode),
-                                        ),
+                                        text = accountDescription,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp),
+                                        modifier = Modifier.padding(top = 3.dp),
                                     )
+                                    if (balanceMode) AccountBalances.creditCardState(
+                                        account,
+                                        balances[account.id] ?: account.initialBalance,
+                                    )?.let { cardState ->
+                                        Text(
+                                            text = stringResource(
+                                                R.string.account_card_available_of,
+                                                formatBalance(cardState.available, account.currencyCode),
+                                                formatBalance(account.creditLimit, account.currencyCode),
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
                                 }
-                            }
-                            Text(
-                                text = formatBalance(balances[account.id], account.currencyCode),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (balanceMode && (balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_right),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-
-                val archived = allAccounts.filter { it.archived }
-                if (balanceMode && archived.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.account_archived_section),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                    )
-                    archived.forEach { account ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = account.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = formatBalance(balances[account.id], account.currencyCode),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = { viewModel.unarchive(account) }) {
-                                Text(stringResource(R.string.account_unarchive))
-                            }
-                        }
-                    }
-                }
-
-                if (balanceMode && !NumberDisplayConfig.maskAmounts && transfers.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.account_recent_transfers),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                    )
-                    val accountNamesById = allAccounts.associate { it.id to it.name }
-                    transfers.forEach { transfer ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = "${accountNamesById[transfer.accountId] ?: "?"} → " +
-                                        "${accountNamesById[transfer.toAccountId] ?: "?"}",
+                                    text = formatBalance(balances[account.id], account.currencyCode),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (balanceMode && (balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arrow_right),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    val archived = allAccounts.filter { it.archived }
+                    if (balanceMode && archived.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.account_archived_section),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                        )
+                        archived.forEach { account ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = account.name,
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = java.text.DateFormat.getDateInstance(
-                                        java.text.DateFormat.SHORT,
-                                    ).format(transfer.date) +
-                                        " · " + NumberDisplayConfig.displayAmount(transfer.value.setScale(2).toPlainString()),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = formatBalance(balances[account.id], account.currencyCode),
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            }
-                            TextButton(onClick = { transferDeleteTarget = transfer }) {
-                                Text(
-                                    stringResource(R.string.screenshot_import_delete),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+                                TextButton(onClick = { viewModel.unarchive(account) }) {
+                                    Text(stringResource(R.string.account_unarchive))
+                                }
                             }
                         }
                     }
-                }
 
+                    if (balanceMode && !NumberDisplayConfig.maskAmounts && transfers.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.account_recent_transfers),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                        )
+                        val accountNamesById = allAccounts.associate { it.id to it.name }
+                        transfers.forEach { transfer ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${accountNamesById[transfer.accountId] ?: "?"} → " +
+                                            "${accountNamesById[transfer.toAccountId] ?: "?"}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = java.text.DateFormat.getDateInstance(
+                                            java.text.DateFormat.SHORT,
+                                        ).format(transfer.date) +
+                                            " · " + NumberDisplayConfig.displayAmount(transfer.value.setScale(2).toPlainString()),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = { transferDeleteTarget = transfer }) {
+                                    Text(
+                                        stringResource(R.string.screenshot_import_delete),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                }
                 if (NumberDisplayConfig.maskAmounts) {
                     RevealAmounts()
                     return@Column
@@ -531,342 +545,256 @@ fun AccountsSheet(
                     shape = featureCardShape,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 ) {
-                Column(Modifier.padding(20.dp)) {
-                Text(
-                    text = stringResource(
-                        if (editingId == null) R.string.account_add else R.string.account_edit,
-                    ),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-                OutlinedTextField(
-                    value = nameText,
-                    onValueChange = { nameText = it },
-                    label = { Text(stringResource(R.string.account_name)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    shape = MaterialTheme.shapes.large,
-                    singleLine = true,
-                )
-
-                Row(
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AccountType.entries.forEach { accountType ->
-                        FilterChip(
-                            selected = accountType == type,
-                            onClick = { type = accountType },
-                            label = { Text(stringResource(accountTypeLabel(accountType))) },
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                }
-
-                if (type == AccountType.BANK || type == AccountType.CARD) {
-                    OutlinedTextField(bankGroup, { bankGroup = it }, singleLine = true,
-                        label = { Text(stringResource(R.string.method_bank)) },
-                        supportingText = { Text(stringResource(R.string.method_bank_hint)) },
-                        modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        accounts.filter { it.type == AccountType.BANK && it.id != editingId }
-                            .map { it.bankGroup.ifBlank { it.name } }.distinct().forEach { bank ->
-                                FilterChip(bankGroup == bank, { bankGroup = bank }, { Text(bank) },
-                                    modifier = Modifier.padding(end = 8.dp))
-                            }
-                    }
-                }
-                if (type == AccountType.BANK) {
-                    OutlinedTextField(debitCards, { debitCards = it }, singleLine = true,
-                        label = { Text(stringResource(R.string.method_cards)) },
-                        supportingText = { Text(stringResource(R.string.method_cards_hint)) },
-                        isError = cards.split(',').any { card -> card.count { it.isDigit() } > 4 },
-                        modifier = Modifier.fillMaxWidth())
-                }
-                if (type == AccountType.WALLET) {
-                    Text(stringResource(R.string.method_wallet_hint),
-                        style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        listOf("WALLET", "LITE").forEach { key ->
-                            FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
-                                { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
-                        }
-                    }
-                } else if (draft.methodChoices().size > 1) {
-                    Text(stringResource(R.string.method_default), style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(top = 12.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        draft.methodChoices().forEach { key ->
-                            FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
-                                { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
-                        }
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.account_look),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AccountColors.iconNames.forEach { name ->
-                        val selected = iconName == name
-                        Surface(
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .size(40.dp)
-                                .clickable { iconName = if (selected) "" else name },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(AccountColors.iconAt(name) ?: R.drawable.ic_label),
-                                    contentDescription = null,
-                                    tint = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(modifier = Modifier.padding(top = 8.dp)) {
-                    repeat(AccountColors.paletteSize) { index ->
-                        val selected = colorIndex == index
-                        val circleShape = CircleShape
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .size(32.dp)
-                                .clip(circleShape)
-                                .background(AccountColors.colorAt(index))
-                                .clickable { colorIndex = if (selected) -1 else index }
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, circleShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = currencyText,
-                    onValueChange = { currencyText = it },
-                    label = { Text(stringResource(R.string.account_currency_code)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    shape = MaterialTheme.shapes.large,
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = last4Text,
-                    onValueChange = { last4Text = it },
-                    label = { Text(stringResource(R.string.account_last4_digits)) },
-                    isError = !last4Valid,
-                    supportingText = {
-                        if (!last4Valid) Text(stringResource(R.string.account_last4_invalid))
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    shape = MaterialTheme.shapes.large,
-                    singleLine = true,
-                )
-                if (type == AccountType.CARD) {
+                    Column(Modifier.padding(20.dp)) {
                     OutlinedTextField(
-                        value = creditLimitText,
-                        onValueChange = { creditLimitText = it },
-                        label = { Text(stringResource(R.string.account_credit_limit)) },
-                        supportingText = { Text(stringResource(R.string.account_credit_limit_hint)) },
+                        value = nameText,
+                        onValueChange = { nameText = it },
+                        label = { Text(stringResource(R.string.account_name)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp),
                         shape = MaterialTheme.shapes.large,
                         singleLine = true,
                     )
-                }
-                OutlinedTextField(
-                    value = balanceText,
-                    onValueChange = { balanceText = it },
-                    label = {
-                        Text(
-                            stringResource(
-                                if (editingId == null) {
-                                    R.string.account_initial_balance
-                                } else {
-                                    R.string.account_current_balance
-                                },
-                            ),
-                        )
-                    },
-                    supportingText = {
-                        if (editingId != null) Text(stringResource(R.string.account_balance_hint))
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    shape = MaterialTheme.shapes.large,
-                    singleLine = true,
-                )
 
-                // Balance checkpoints: a confirmed real balance supersedes older history.
-                val checkpointAccount = editingId?.let { id -> allAccounts.firstOrNull { it.id == id } }
-                if (checkpointAccount != null) {
-                    val accountSnapshots = balanceSnapshots.filter { it.accountId == checkpointAccount.id }
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        AccountType.entries.forEach { accountType ->
+                            FilterChip(
+                                selected = accountType == type,
+                                onClick = { type = accountType },
+                                label = { Text(stringResource(accountTypeLabel(accountType))) },
+                                leadingIcon = { Icon(painterResource(AccountColors.iconForType(accountType)),
+                                    null, Modifier.size(18.dp)) },
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                        }
+                    }
+
+                    if (type == AccountType.BANK || type == AccountType.CARD) {
+                        OutlinedTextField(bankGroup, { bankGroup = it }, singleLine = true,
+                            label = { Text(stringResource(R.string.method_bank)) },
+                            supportingText = { Text(stringResource(R.string.method_bank_hint)) },
+                            modifier = Modifier.fillMaxWidth())
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            accounts.filter { it.type == AccountType.BANK && it.id != editingId }
+                                .map { it.bankGroup.ifBlank { it.name } }.distinct().forEach { bank ->
+                                    FilterChip(bankGroup == bank, { bankGroup = bank }, { Text(bank) },
+                                        modifier = Modifier.padding(end = 8.dp))
+                                }
+                        }
+                    }
+                    if (type == AccountType.BANK) {
+                        OutlinedTextField(debitCards, { debitCards = it }, singleLine = true,
+                            label = { Text(stringResource(R.string.method_cards)) },
+                            supportingText = { Text(stringResource(R.string.method_cards_hint)) },
+                            isError = cards.split(',').any { card -> card.count { it.isDigit() } > 4 },
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    if (type == AccountType.WALLET) {
+                        Text(stringResource(R.string.method_wallet_hint),
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            listOf("WALLET", "LITE").forEach { key ->
+                                FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
+                                    { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
+                            }
+                        }
+                    } else if (draft.methodChoices().size > 1) {
+                        Text(stringResource(R.string.method_default), style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(top = 12.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            draft.methodChoices().forEach { key ->
+                                FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
+                                    { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
+                            }
+                        }
+                    }
                     Text(
-                        text = stringResource(R.string.account_checkpoints),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 14.dp),
+                        text = stringResource(R.string.account_look),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
                     )
-                    accountSnapshots.forEach { snapshot ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = mediumDateFormat.format(snapshot.date) +
-                                        " · " + NumberDisplayConfig.displayAmount(snapshot.balance.setScale(2).toPlainString()),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (snapshot.note.isNotBlank()) {
-                                    Text(
-                                        text = snapshot.note,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AccountColors.iconNames.forEach { name ->
+                            val selected = iconName == name
+                            Surface(
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .size(40.dp)
+                                    .clickable { iconName = if (selected) "" else name },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(AccountColors.iconAt(name) ?: R.drawable.ic_label),
+                                        contentDescription = null,
+                                        tint = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            TextButton(onClick = { viewModel.deleteBalanceSnapshot(snapshot.id) }) {
-                                Text(
-                                    stringResource(R.string.screenshot_import_delete),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
                         }
                     }
-                    if (accountSnapshots.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.account_checkpoints_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
+                    Row(modifier = Modifier.padding(top = 8.dp)) {
+                        repeat(AccountColors.paletteSize) { index ->
+                            val selected = colorIndex == index
+                            val circleShape = CircleShape
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .size(32.dp)
+                                    .clip(circleShape)
+                                    .background(AccountColors.colorAt(index))
+                                    .clickable { colorIndex = if (selected) -1 else index }
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, circleShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = currencyText,
+                        onValueChange = { currencyText = it },
+                        label = { Text(stringResource(R.string.account_currency_code)) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        shape = MaterialTheme.shapes.large,
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = last4Text,
+                        onValueChange = { last4Text = it },
+                        label = { Text(stringResource(R.string.account_last4_digits)) },
+                        isError = !last4Valid,
+                        supportingText = {
+                            if (!last4Valid) Text(stringResource(R.string.account_last4_invalid))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        shape = MaterialTheme.shapes.large,
+                        singleLine = true,
+                    )
+                    if (type == AccountType.CARD) {
+                        OutlinedTextField(
+                            value = creditLimitText,
+                            onValueChange = { creditLimitText = it },
+                            label = { Text(stringResource(R.string.account_credit_limit)) },
+                            supportingText = { Text(stringResource(R.string.account_credit_limit_hint)) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            shape = MaterialTheme.shapes.large,
+                            singleLine = true,
                         )
                     }
-                    TextButton(
-                        onClick = {
-                            reconcileTarget = checkpointAccount
-                            reconcileBalanceText = (balances[checkpointAccount.id]
-                                ?: checkpointAccount.initialBalance).toPlainString()
-                            reconcileNoteText = ""
-                            reconcileDate = java.util.Date()
+                    OutlinedTextField(
+                        value = balanceText,
+                        onValueChange = { balanceText = it },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (editingId == null) {
+                                        R.string.account_initial_balance
+                                    } else {
+                                        R.string.account_current_balance
+                                    },
+                                ),
+                            )
                         },
-                    ) {
-                        Text(stringResource(R.string.account_reconcile))
-                    }
-                }
+                        supportingText = {
+                            if (editingId != null) Text(stringResource(R.string.account_balance_hint))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        shape = MaterialTheme.shapes.large,
+                        singleLine = true,
+                    )
 
-                Row(
-                    modifier = Modifier.padding(top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PrimaryAction(
-                        onClick = {
-                            val currentId = editingId
-
-                            if (currentId == null) {
-                                viewModel.create(
-                                    nameText, type, currencyText,
-                                    parsedBalance ?: BigDecimal.ZERO, last4Text,
-                                    creditLimit = parsedCreditLimit ?: BigDecimal.ZERO,
-                                    icon = iconName,
-                                    color = colorIndex,
-                                    bankGroup = bankName,
-                                    debitCards = cards,
-                                    defaultMethod = draft.preferredMethod().orEmpty(),
-                                )
-                            } else {
-                                val existing = allAccounts.firstOrNull { it.id == currentId }
-                                if (existing != null) {
-                                    // The field shows the CURRENT balance while editing; store
-                                    // the opening balance that produces exactly that number.
-                                    val initial = parsedBalance?.let { target ->
-                                        AccountBalances.initialForTargetBalance(
-                                            targetBalance = target,
-                                            currentBalance = balances[existing.id]
-                                                ?: existing.initialBalance,
-                                            currentInitial = existing.initialBalance,
+                    // Balance checkpoints: a confirmed real balance supersedes older history.
+                    val checkpointAccount = editingId?.let { id -> allAccounts.firstOrNull { it.id == id } }
+                    if (checkpointAccount != null) {
+                        val accountSnapshots = balanceSnapshots.filter { it.accountId == checkpointAccount.id }
+                        Text(
+                            text = stringResource(R.string.account_checkpoints),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 14.dp),
+                        )
+                        accountSnapshots.forEach { snapshot ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = mediumDateFormat.format(snapshot.date) +
+                                            " · " + NumberDisplayConfig.displayAmount(snapshot.balance.setScale(2).toPlainString()),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    if (snapshot.note.isNotBlank()) {
+                                        Text(
+                                            text = snapshot.note,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                    } ?: existing.initialBalance
-                                    viewModel.update(
-                                        existing.copy(
-                                            name = nameText.trim(),
-                                            type = type,
-                                            currencyCode = currencyText.trim(),
-                                            last4Digits = last4Text.trim(),
-                                            initialBalance = initial,
-                                            creditLimit = parsedCreditLimit ?: existing.creditLimit,
-                                            icon = iconName,
-                                            color = colorIndex,
-                                            bankGroup = bankName,
-                                            debitCards = cards,
-                                            defaultMethod = draft.preferredMethod().orEmpty(),
-                                        ).also { it.id = existing.id },
+                                    }
+                                }
+                                TextButton(onClick = { viewModel.deleteBalanceSnapshot(snapshot.id) }) {
+                                    Text(
+                                        stringResource(R.string.screenshot_import_delete),
+                                        color = MaterialTheme.colorScheme.error,
                                     )
                                 }
                             }
-                            resetForm()
-                        },
-                        enabled = canSave,
-                    ) {
-                        Text(stringResource(R.string.account_save))
-                    }
-                    if (editingId != null) {
-                        TextButton(onClick = { resetForm() }) {
-                            Text(stringResource(R.string.cancel))
                         }
-                        val editingAccount = allAccounts.firstOrNull { it.id == editingId }
-                        if (editingAccount != null && !editingAccount.isDefault && !editingAccount.archived) {
-                            val defaultId = editingId
-                            TextButton(onClick = { if (defaultId != null) viewModel.setDefault(defaultId) }) {
-                                Text(stringResource(R.string.account_set_default))
-                            }
+                        if (accountSnapshots.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.account_checkpoints_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                         TextButton(
                             onClick = {
-                                archiveTarget = allAccounts.firstOrNull { it.id == editingId }
+                                reconcileTarget = checkpointAccount
+                                reconcileBalanceText = (balances[checkpointAccount.id]
+                                    ?: checkpointAccount.initialBalance).toPlainString()
+                                reconcileNoteText = ""
+                                reconcileDate = java.util.Date()
                             },
-                            enabled = accounts.size > 1,
                         ) {
-                            Text(stringResource(R.string.account_archive))
+                            Text(stringResource(R.string.account_reconcile))
                         }
                     }
+
+                    }
+                    }
                 }
-                }
-                }
-                if (showTransfer) {
+                if (showTransfer && !showForm) {
                     val parsedTransferAmount =
                         StatementParser.parseStatementAmount(transferAmountText)
                     val canTransfer = parsedTransferAmount != null &&
@@ -954,8 +882,83 @@ fun AccountsSheet(
                     }
                 }
             }
+            if (showForm && !NumberDisplayConfig.maskAmounts) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp,
+                    bottom = navigationBarHeight), verticalAlignment = Alignment.CenterVertically) {
+                    val editing = allAccounts.firstOrNull { it.id == editingId }
+                    if (editing != null) {
+                        var menu by remember(editing.id) { mutableStateOf(false) }
+                        Box {
+                            IconButton({ menu = true }) {
+                                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.account_actions_more))
+                            }
+                            DropdownMenu(menu, { menu = false }) {
+                                if (!editing.isDefault && !editing.archived) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.account_set_default)) },
+                                        onClick = { menu = false; viewModel.setDefault(editing.id) })
+                                }
+                                DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.account_archive), color = MaterialTheme.colorScheme.error)
+                                }, enabled = accounts.size > 1, onClick = { menu = false; archiveTarget = editing })
+                            }
+                        }
+                    }
+                    TextButton(onClick = { resetForm() }) { Text(stringResource(R.string.cancel)) }
+                    Spacer(Modifier.weight(1f))
+                    PrimaryAction(
+                        onClick = {
+                            val currentId = editingId
+
+                            if (currentId == null) {
+                                viewModel.create(
+                                    nameText, type, currencyText,
+                                    parsedBalance ?: BigDecimal.ZERO, last4Text,
+                                    creditLimit = parsedCreditLimit ?: BigDecimal.ZERO,
+                                    icon = iconName,
+                                    color = colorIndex,
+                                    bankGroup = bankName,
+                                    debitCards = cards,
+                                    defaultMethod = draft.preferredMethod().orEmpty(),
+                                )
+                            } else {
+                                val existing = allAccounts.firstOrNull { it.id == currentId }
+                                if (existing != null) {
+                                    // The field shows the CURRENT balance while editing; store
+                                    // the opening balance that produces exactly that number.
+                                    val initial = parsedBalance?.let { target ->
+                                        AccountBalances.initialForTargetBalance(
+                                            targetBalance = target,
+                                            currentBalance = balances[existing.id]
+                                                ?: existing.initialBalance,
+                                            currentInitial = existing.initialBalance,
+                                        )
+                                    } ?: existing.initialBalance
+                                    viewModel.update(
+                                        existing.copy(
+                                            name = nameText.trim(),
+                                            type = type,
+                                            currencyCode = currencyText.trim(),
+                                            last4Digits = last4Text.trim(),
+                                            initialBalance = initial,
+                                            creditLimit = parsedCreditLimit ?: existing.creditLimit,
+                                            icon = iconName,
+                                            color = colorIndex,
+                                            bankGroup = bankName,
+                                            debitCards = cards,
+                                            defaultMethod = draft.preferredMethod().orEmpty(),
+                                        ).also { it.id = existing.id },
+                                    )
+                                }
+                            }
+                            resetForm()
+                        },
+                        enabled = canSave,
+                    ) {
+                        Text(stringResource(R.string.account_save))
+                    }
+                }
+            }
         }
-    }
     }
 
     if (NumberDisplayConfig.maskAmounts) return

@@ -15,9 +15,12 @@ import java.util.Locale
 // non-ASCII becomes '?'.
 object PeriodPdfReport {
 
-    fun buildPeriodPdf(report: PeriodReportData): ByteArray {
-        val lines = buildLines(report)
-        val pages = lines.chunked(LINES_PER_PAGE)
+    // Seven fixed heading/separator lines plus one line per category and transaction.
+    fun pageCount(report: PeriodReportData): Int =
+        (7 + report.categories.size + report.transactions.size + LINES_PER_PAGE - 1) / LINES_PER_PAGE
+
+    fun buildPeriodPdf(report: PeriodReportData, selected: (Int) -> Boolean = { true }): ByteArray {
+        val pages = buildLines(report).chunked(LINES_PER_PAGE).filterIndexed { index, _ -> selected(index) }
         return MinimalPdf.build(pages)
     }
 

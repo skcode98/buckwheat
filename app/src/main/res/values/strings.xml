@@ -1374,4 +1374,18 @@
   <string name="previous_year">Previous year</string>
   <string name="next_year">Next year</string>
   <string name="amounts_hidden">Amounts hidden</string>
+  <string name="choose_route">Choose payment method</string>
+  <string name="account_actions_more">More account actions</string>
+  <string name="remove_selection">Remove %1$s filter</string>
+  <string name="all_routes">All methods</string>
+  <string name="alert_picker">Choose alert</string>
+  <string name="goal_left_amount">%1$s left to save</string>
+  <string name="goal_monthly_plan">%1$s per month</string>
+  <string name="timeline_paused">Paused payments</string>
+  <string name="timeline_due">Due %1$s</string>
+  <string name="preview_controls">Try button</string>
+  <string name="preview_pressed">Pressed</string>
+  <string name="period_range">%1$s – %2$s</string>
+  <string name="chart_tags">Spending by tag</string>
+  <string name="chart_detail">%1$s · %2$s</string>
 </resources>

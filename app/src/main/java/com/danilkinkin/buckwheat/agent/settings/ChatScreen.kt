@@ -718,6 +718,7 @@ internal fun ChatHeader(
     onMenu: () -> Unit,
     onNewChat: () -> Unit,
 ) {
+    var fullTitle by rememberSaveable(chatTitle) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -726,13 +727,13 @@ internal fun ChatHeader(
             Icon(painterResource(R.drawable.ic_menu), contentDescription = stringResource(R.string.local_ai_chats))
         }
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).clickable { fullTitle = !fullTitle },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = privateChatText(chatTitle),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
+                maxLines = if (fullTitle) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Surface(
@@ -1216,20 +1217,6 @@ internal fun MessageBubble(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                val clipboard = LocalClipboardManager.current
-                IconButton(
-                    onClick = { clipboard.setText(AnnotatedString(visibleContent)) },
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .size(28.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_content_copy),
-                        contentDescription = stringResource(R.string.chat_copy_message),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
                 if (chartSpec != null && !NumberDisplayConfig.maskAmounts) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1244,22 +1231,39 @@ internal fun MessageBubble(
                         }
                     }
                 }
-                if (onListen != null) {
-                    TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
-                        Text(stringResource(R.string.local_ai_listen))
-                    }
-                }
-                if (onRegenerate != null) {
-                    TextButton(onClick = onRegenerate, modifier = Modifier.padding(top = 4.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    val clipboard = LocalClipboardManager.current
+                    IconButton(
+                        onClick = { clipboard.setText(AnnotatedString(visibleContent)) },
+                        modifier = Modifier.size(48.dp),
+                    ) {
                         Icon(
-                            painterResource(R.drawable.ic_refresh),
-                            contentDescription = null,
+                            painter = painterResource(R.drawable.ic_content_copy),
+                            contentDescription = stringResource(R.string.chat_copy_message),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
-                        Text(
-                            stringResource(R.string.local_ai_regenerate),
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
+                    }
+                    if (onListen != null) {
+                        TextButton(onClick = onListen, modifier = Modifier.padding(top = 4.dp)) {
+                            Text(stringResource(R.string.local_ai_listen))
+                        }
+                    }
+                    if (onRegenerate != null) {
+                        TextButton(onClick = onRegenerate, modifier = Modifier.padding(top = 4.dp)) {
+                            Icon(
+                                painterResource(R.drawable.ic_refresh),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                stringResource(R.string.local_ai_regenerate),
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
                     }
                 }
             }

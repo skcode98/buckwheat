@@ -38,6 +38,10 @@ fun Account.preferredMethod(): String? {
     return defaultMethod.takeIf { it in choices } ?: choices.firstOrNull()
 }
 
+// No filter means all payments. An empty route targets legacy, unassigned rows.
+internal fun matchesPaymentRoute(filter: String?, route: String?) =
+    filter == null || filter == route.orEmpty()
+
 internal data class PaymentLine(val account: Account, val key: String?, val amount: BigDecimal) {
     val method = when (val route = PaymentMethod.from(key)) {
         PaymentMethod.RUPAY_UPI -> PaymentMethod.CREDIT

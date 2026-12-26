@@ -90,7 +90,6 @@ import java.text.SimpleDateFormat
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.*
-import java.util.concurrent.TimeUnit
 
 const val GOALS_SHEET = "goals"
 
@@ -648,7 +647,7 @@ private fun GoalCard(
     val context = LocalContext.current
     val progress = if (goal.targetAmount > BigDecimal.ZERO) {
         goal.currentAmount
-            .divide(goal.targetAmount, 2, RoundingMode.HALF_EVEN)
+            .divide(goal.targetAmount, 6, RoundingMode.DOWN)
             .toFloat()
             .coerceIn(0f, 1f)
     } else 0f
@@ -712,6 +711,14 @@ private fun GoalCard(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
 
+                val remaining = goal.targetAmount - goal.currentAmount
+                if (!goal.completed && remaining > BigDecimal.ZERO) {
+                    Text(
+                        stringResource(R.string.goal_left_amount, numberFormat(context, remaining, currency, exact = true)),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 goal.deadline?.let { deadline ->
                     val now = System.currentTimeMillis()
                     val deadlineTime = deadline.time
@@ -733,23 +740,17 @@ private fun GoalCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = deadlineColor,
                     )
-                    if (!goal.completed && daysRemaining > 0) {
-                        val remaining = goal.targetAmount - goal.currentAmount
-                        if (remaining > BigDecimal.ZERO) {
-                            val weeksRemaining = TimeUnit.MILLISECONDS.toDays(deadlineTime - now).toDouble() / 7.0
-                            val perWeek = if (weeksRemaining > 0) {
-                                remaining.divide(
-                                    BigDecimal.valueOf(weeksRemaining),
-                                    2,
-                                    RoundingMode.HALF_UP,
-                                )
-                            } else remaining
-                            Text(
-                                text = stringResource(R.string.goal_per_week, numberFormat(context, perWeek, currency).trim()),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                    if (!goal.completed && remaining > BigDecimal.ZERO && deadlineTime > now) {
+                        val zone = java.time.ZoneId.systemDefault()
+                        val start = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                        val end = deadline.toInstant().atZone(zone).toLocalDate()
+                        val months = java.time.temporal.ChronoUnit.MONTHS.between(start, end)
+                        val payments = (months + if (start.plusMonths(months) < end) 1 else 0).coerceAtLeast(1)
+                        val perMonth = remaining.divide(BigDecimal.valueOf(payments), 2, RoundingMode.UP)
+                        Text(
+                            stringResource(R.string.goal_monthly_plan, numberFormat(context, perMonth, currency, exact = true)),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
 

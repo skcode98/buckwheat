@@ -15,10 +15,15 @@ import kotlinx.coroutines.withContext
 
 internal class ReportPrinter(
     private val filename: String,
-    private val report: PeriodReport,
-    private val labels: ReportLabels,
+    private val pageCount: Int,
     private val scope: CoroutineScope,
+    private val render: (java.io.OutputStream, (Int) -> Boolean) -> Unit,
 ) : PrintDocumentAdapter() {
+    constructor(filename: String, report: PeriodReport, labels: ReportLabels, scope: CoroutineScope) :
+        this(filename, PdfReportWriter.pageCount(report), scope, { stream, selected ->
+            PdfReportWriter.write(stream, report, labels, selected)
+        })
+
     override fun onLayout(
         oldAttributes: PrintAttributes?, newAttributes: PrintAttributes,
         cancellationSignal: CancellationSignal, callback: LayoutResultCallback, extras: Bundle?,
@@ -26,7 +31,7 @@ internal class ReportPrinter(
         if (cancellationSignal.isCanceled || NumberDisplayConfig.maskAmounts) return callback.onLayoutCancelled()
         val info = PrintDocumentInfo.Builder(filename)
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-            .setPageCount(PdfReportWriter.pageCount(report)).build()
+            .setPageCount(pageCount).build()
         callback.onLayoutFinished(info, oldAttributes != newAttributes)
     }
 
@@ -38,7 +43,7 @@ internal class ReportPrinter(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     ParcelFileDescriptor.AutoCloseOutputStream(destination).use { stream ->
-                        PdfReportWriter.write(stream, report, labels) { index ->
+                        render(stream) { index ->
                             cancellationSignal.throwIfCanceled()
                             check(!NumberDisplayConfig.maskAmounts)
                             pages.any { index in it.start..it.end }

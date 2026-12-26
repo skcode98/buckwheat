@@ -307,39 +307,55 @@ fun RecurringPaymentsSheet(
                     }
                 }
 
-                items(templates, key = { it.id }) { template ->
-                    SwipeActions(
-                        startActionsConfig = SwipeActionsConfig(
-                            threshold = 0.4f,
-                            background = MaterialTheme.colorScheme.tertiaryContainer,
-                            backgroundActive = MaterialTheme.colorScheme.tertiary,
-                            iconTint = MaterialTheme.colorScheme.onTertiary,
-                            icon = painterResource(R.drawable.ic_edit),
-                            stayDismissed = false,
-                            onDismiss = {
-                                editingTemplate = template
-                                editAmountText = template.amount.toPlainString()
-                                editCommentText = template.comment
-                                editDayText = template.dayOfMonth.toString()
-                            },
-                        ),
-                        endActionsConfig = SwipeActionsConfig(
-                            threshold = 0.4f,
-                            background = MaterialTheme.colorScheme.errorContainer,
-                            backgroundActive = MaterialTheme.colorScheme.error,
-                            iconTint = MaterialTheme.colorScheme.onError,
-                            icon = painterResource(R.drawable.ic_delete_forever),
-                            stayDismissed = true,
-                            onDismiss = { viewModel.deleteTemplate(template.id) },
-                        ),
-                        modifier = Modifier.animateItem(),
-                    ) { state ->
-                        RecurringPaymentCard(
-                            template = template,
-                            currency = currency,
-                            onToggle = { viewModel.toggleEnabled(template) },
-                            state = state,
+                val today = LocalDate.now()
+                val schedule = templates.groupBy { if (it.enabled) it.resolvedNextPaymentDate(today) else null }
+                schedule.keys.sortedWith(nullsLast()).forEach { date ->
+                    item(key = "due:$date") {
+                        Text(
+                            text = if (date == null) stringResource(R.string.timeline_paused) else
+                                stringResource(R.string.timeline_due, date.format(
+                                    java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM),
+                                )),
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (date != null && date < today) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    items(schedule.getValue(date), key = { it.id }) { template ->
+                        SwipeActions(
+                            startActionsConfig = SwipeActionsConfig(
+                                threshold = 0.4f,
+                                background = MaterialTheme.colorScheme.tertiaryContainer,
+                                backgroundActive = MaterialTheme.colorScheme.tertiary,
+                                iconTint = MaterialTheme.colorScheme.onTertiary,
+                                icon = painterResource(R.drawable.ic_edit),
+                                stayDismissed = false,
+                                onDismiss = {
+                                    editingTemplate = template
+                                    editAmountText = template.amount.toPlainString()
+                                    editCommentText = template.comment
+                                    editDayText = template.dayOfMonth.toString()
+                                },
+                            ),
+                            endActionsConfig = SwipeActionsConfig(
+                                threshold = 0.4f,
+                                background = MaterialTheme.colorScheme.errorContainer,
+                                backgroundActive = MaterialTheme.colorScheme.error,
+                                iconTint = MaterialTheme.colorScheme.onError,
+                                icon = painterResource(R.drawable.ic_delete_forever),
+                                stayDismissed = true,
+                                onDismiss = { viewModel.deleteTemplate(template.id) },
+                            ),
+                            modifier = Modifier.animateItem(),
+                        ) { state ->
+                            RecurringPaymentCard(
+                                template = template,
+                                currency = currency,
+                                onToggle = { viewModel.toggleEnabled(template) },
+                                state = state,
+                            )
+                        }
                     }
                 }
 

@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.editor.account.RoutePicker
 import com.danilkinkin.buckwheat.ui.*
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -28,6 +31,46 @@ class AppearancePanelTest {
 
     private fun option(id: Int) =
         compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id))
+
+    @Test fun routePickerSelectsMethodFromSecondBank() {
+        val banks = listOf(
+            Account("First bank", AccountType.BANK).apply { id = 1 },
+            Account("Second bank", AccountType.BANK).apply { id = 2 },
+        )
+        var chosen: Pair<Long, String?>? = null
+        compose.setContent {
+            BuckwheatTheme {
+                RoutePicker(banks, 1L, "DIRECT", {}) { account, method -> chosen = account to method }
+            }
+        }
+        compose.onNodeWithText("Second bank").performScrollTo().performClick()
+        compose.onNodeWithText("UPI").performScrollTo().performClick()
+        assertEquals(2L to "UPI", chosen)
+    }
+
+    @Test fun controlsPreviewAndCollapsingSectionsKeepPendingStyle() {
+        val applied = mutableListOf<Appearance>()
+        compose.setContent {
+            AppearancePanel(Appearance(mode = ThemeMode.NIGHT, size = TextSize.LARGE), false, false) {
+                applied.add(it)
+            }
+        }
+        option(R.string.preview_controls).performScrollTo().performClick()
+        option(R.string.preview_pressed).assertExists()
+        option(R.string.style_dark).performScrollTo().performClick()
+        option(R.string.style_presets).performScrollTo().performClick()
+        option(R.string.style_dark).assertDoesNotExist()
+        option(R.string.apply).performClick()
+        assertEquals(ControlStyle.DARK, applied.single().buttonStyle)
+    }
+
+    @Test fun notificationPickerJumpsToDuePayments() {
+        compose.setContent { BuckwheatTheme { NotificationSamples() } }
+        option(R.string.alert_picker).performClick()
+        option(R.string.recurring_due_notification_title).performClick()
+        option(R.string.recurring_due_notification_title).assertIsDisplayed()
+        option(R.string.daily_reminder_notification_title).assertDoesNotExist()
+    }
 
     @Test fun presetCanBeOverriddenBeforeApply() {
         val applied = mutableListOf<Appearance>()

@@ -290,6 +290,12 @@ fun Analytics(
                                     SpendsCountCard(
                                         modifier = Modifier.fillMaxWidth(),
                                         count = spends.size,
+                                        period = stringResource(
+                                            R.string.period_range,
+                                            java.text.DateFormat.getDateInstance().format(startPeriodDate),
+                                            java.text.DateFormat.getDateInstance().format(finishPeriodActualDate ?: finishPeriodDate ?: Date()),
+                                        ),
+                                        spent = numberFormat(reportContext, remember(spends) { spends.sumOf { it.value } }, currency),
                                     )
                                     Spacer(modifier = Modifier.height(spacing.gutter + 20.dp))
                                 }
@@ -549,6 +555,7 @@ internal fun CurrentPeriodActions(
     val hasData = spends.isNotEmpty() || rows.any { !it.isBudgetMarker && it.type == TransactionType.INCOME }
     val exportCSVLaunch = rememberExportCSV(
         activityResultRegistryOwner = activityResultRegistryOwner,
+        selectedFileName = month?.let { "buckwheat-$it" },
         selectedSpends = spends,
     )
 
@@ -637,6 +644,13 @@ internal fun CurrentPeriodActions(
                     }
                 }
                 if (hasData) {
+                    report.start?.let { start ->
+                        Text(
+                            stringResource(R.string.period_range, java.text.DateFormat.getDateInstance().format(start),
+                                java.text.DateFormat.getDateInstance().format(report.end ?: Date())),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Text(reportLabels.spent, style = MaterialTheme.typography.labelLarge)
                     Text(
                         numberFormat(reportContext, report.spent, currency, exact = true),
@@ -647,6 +661,13 @@ internal fun CurrentPeriodActions(
                         Text(stringResource(R.string.report_breakdown), modifier = Modifier.weight(1f))
                         Switch(checked = breakdown, onCheckedChange = { breakdown = it })
                     }
+                    if (breakdown) report.categories.forEach { category ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(category.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(numberFormat(reportContext, category.total, currency, exact = true),
+                                style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 } else Text(stringResource(R.string.report_no_rows))
             }
         }
@@ -656,48 +677,59 @@ internal fun CurrentPeriodActions(
         }
         if (!hasData) return@Column
         val filename = "buckwheat-${month ?: "period"}.pdf"
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryAction(
-                onClick = { pdfExportLaunch.launch(filename) },
-                enabled = !exportingPdf,
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-            ) { Text(stringResource(R.string.report_pdf)) }
-            OutlinedButton(
-                onClick = {
-                    runCatching {
-                        val manager = reportContext.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
-                        manager.print(filename, com.danilkinkin.buckwheat.analytics.report.ReportPrinter(
-                            filename, report, reportLabels, coroutineScope,
-                        ), null)
-                    }.onFailure { coroutineScope.launch { appViewModel.showSnackbar(pdfExportFailed) } }
-                },
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-            ) { Text(stringResource(R.string.report_print)) }
-        }
-        if (month == null && spends.isNotEmpty()) {
-            OutlinedButton(onClick = { exportCSVLaunch() }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.export_to_csv))
-            }
-        }
-        FilledTonalButton(
-            onClick = { shareSummaryLaunch() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = null,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.share_summary),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        ReportActions(
+            pdfEnabled = !exportingPdf,
+            onPdf = { pdfExportLaunch.launch(filename) },
+            onPrint = {
+                runCatching {
+                    val manager = reportContext.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+                    manager.print(filename, com.danilkinkin.buckwheat.analytics.report.ReportPrinter(
+                        filename, report, reportLabels, coroutineScope,
+                    ), null)
+                }.onFailure { coroutineScope.launch { appViewModel.showSnackbar(pdfExportFailed) } }
+            },
+            onShare = shareSummaryLaunch,
+            spreadsheet = if (spends.isNotEmpty() && activityResultRegistryOwner != null) exportCSVLaunch else null,
+            spreadsheetLabel = stringResource(R.string.export_to_csv),
+        )
     }
 
     Spacer(modifier = Modifier.height(spacing.gutter))
+}
+
+
+@Composable
+internal fun ReportActions(
+    onPdf: () -> Unit,
+    onPrint: () -> Unit,
+    onShare: () -> Unit,
+    spreadsheet: (() -> Unit)?,
+    spreadsheetLabel: String,
+    pdfEnabled: Boolean = true,
+) {
+    if (NumberDisplayConfig.maskAmounts) {
+        com.danilkinkin.buckwheat.settings.RevealAmounts()
+        return
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryAction(
+                onClick = onPdf, enabled = pdfEnabled,
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) { Text(stringResource(R.string.report_pdf)) }
+            OutlinedButton(
+                onClick = onPrint,
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp),
+            ) { Text(stringResource(R.string.report_print)) }
+        }
+        if (spreadsheet != null) {
+            OutlinedButton(onClick = spreadsheet, modifier = Modifier.fillMaxWidth()) { Text(spreadsheetLabel) }
+        }
+        FilledTonalButton(onClick = onShare, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(painterResource(R.drawable.ic_share), null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.share_summary))
+        }
+    }
 }

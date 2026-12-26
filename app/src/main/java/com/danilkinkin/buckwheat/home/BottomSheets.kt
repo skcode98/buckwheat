@@ -518,6 +518,7 @@ fun BottomSheets(
         AccountDetailSheet(
             initialMonth = state.args["month"] as? String,
             initialBalances = state.args["balances"] == true,
+            initialRoute = state.args["route"] as? String,
             accountId = state.args["accountId"] as? Long,
             onClose = { scope.launch { state.hide() } },
             onEdit = { account ->
