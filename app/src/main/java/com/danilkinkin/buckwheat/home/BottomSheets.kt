@@ -485,7 +485,8 @@ fun BottomSheets(
     BottomSheetWrapper(
         name = MONEY_FORMAT_SHEET,
     ) {
-        MoneyFormatSheet()
+        val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
+        MoneyFormatSheet(currency ?: ExtendCurrency.none())
     }
 
     BottomSheetWrapper(

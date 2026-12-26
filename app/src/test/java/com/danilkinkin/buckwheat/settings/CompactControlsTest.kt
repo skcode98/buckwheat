@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -9,11 +10,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.preferences.core.edit
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.profileBackgroundColors
+import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.keyboard.AssistantShortcut
 import com.danilkinkin.buckwheat.settingsDataStore
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.util.MoneyAmountStyle
+import com.danilkinkin.buckwheat.util.MoneyDecimals
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.util.numberFormat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,6 +37,60 @@ class CompactControlsTest {
 
     private fun label(id: Int, vararg args: Any) =
         RuntimeEnvironment.getApplication().getString(id, *args)
+
+    @Test
+    fun editingCapKeepsExactAmountAndRequiresPositiveValue() {
+        var editing by mutableStateOf(false)
+        var saved = ""
+        compose.setContent {
+            BuckwheatTheme {
+                CategoryCapCard(
+                    name = "Travel", emoji = "", cap = "1250.75".toBigDecimal(),
+                    spent = "1288.25".toBigDecimal(), currency = ExtendCurrency.getInstance("INR"),
+                    isEditing = editing, onSetEditing = { editing = it },
+                    onSave = { saved = it.toPlainString() }, state = rememberSwipeToDismissBoxState(),
+                )
+            }
+        }
+        compose.onNodeWithText(label(R.string.cap_edit)).performClick()
+        val field = compose.onNode(hasSetTextAction())
+        field.assertTextContains("1250.75").performTextReplacement("0")
+        compose.onNodeWithText(label(R.string.cap_save)).assertIsNotEnabled()
+        field.performTextReplacement("1400.25")
+        compose.onNodeWithText(label(R.string.cap_save)).performClick()
+        compose.runOnIdle { assertEquals("1400.25", saved) }
+    }
+
+    @Test
+    fun moneyPreviewRespondsToStyleAndRoundingOnSmallScreens() {
+        val context = RuntimeEnvironment.getApplication()
+        val repo = SettingsRepository(context)
+        val currency = ExtendCurrency.getInstance("INR")
+        runBlocking { context.settingsDataStore.edit { it.clear() } }
+        var preferences by mutableStateOf(false)
+        compose.setContent {
+            BuckwheatTheme {
+                if (preferences) RoundValuesSetting() else MoneyFormatSheet(currency)
+            }
+        }
+        compose.onNodeWithText(label(R.string.money_format_amount_style_compact))
+            .performScrollTo().performClick()
+        compose.waitUntil(5000) { NumberDisplayConfig.moneyFormat.style == MoneyAmountStyle.COMPACT }
+        compose.onNodeWithText(label(R.string.money_format_amount_style_compact)).assertIsSelected()
+        val preview = numberFormat(context, "1234567.89".toBigDecimal(), currency, mask = false).trim()
+        compose.onNodeWithText(preview).assertExists()
+        val decimals = compose.onNodeWithText(label(R.string.money_show_decimals))
+        decimals.performScrollTo().assertIsOn().performClick()
+        compose.waitUntil(5000) { NumberDisplayConfig.moneyFormat.decimals == MoneyDecimals.HIDDEN }
+        decimals.assertIsOff()
+        compose.onNodeWithText(label(R.string.money_format_symbol_after)).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { preferences = true }
+        compose.onNode(isToggleable()).assertIsOn().performClick()
+        compose.waitUntil(5000) { NumberDisplayConfig.moneyFormat.decimals == MoneyDecimals.SHOWN }
+        compose.runOnIdle { preferences = false }
+        decimals.performScrollTo().assertIsOn()
+        assertEquals(MoneyAmountStyle.COMPACT, runBlocking { repo.getMoneyFormat().first().style })
+    }
 
     @Test
     fun profileCardShowsTheEditorChoicesAndOpensTheSheet() {

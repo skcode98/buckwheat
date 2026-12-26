@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,10 +60,8 @@ import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
-import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 const val CATEGORY_CAPS_SHEET = "categoryCaps"
 
@@ -91,40 +88,6 @@ fun CategoryCapsSheet(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.category_caps_title))
-            Text(
-                text = stringResource(R.string.swipe_edit_delete_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
-            Text(
-                text = stringResource(R.string.category_caps_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            Button(
-                onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_autorenew),
-                    contentDescription = null,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.category_caps_auto_assign))
-            }
-            Text(
-                text = stringResource(R.string.category_caps_auto_assign_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -133,6 +96,32 @@ fun CategoryCapsSheet(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(R.string.category_caps_description),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Button(
+                            onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_autorenew), contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.category_caps_auto_assign))
+                        }
+                        Text(
+                            stringResource(R.string.category_caps_auto_assign_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            stringResource(R.string.swipe_edit_delete_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 items(categories, key = { "${it.id}_${it.name}" }) { item ->
                     SwipeActions(
                         startActionsConfig = SwipeActionsConfig(
@@ -180,7 +169,7 @@ fun CategoryCapsSheet(
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
-private fun CategoryCapCard(
+internal fun CategoryCapCard(
     name: String,
     emoji: String,
     cap: BigDecimal?,
@@ -192,11 +181,7 @@ private fun CategoryCapCard(
     state: SwipeToDismissBoxState,
 ) {
     val context = LocalContext.current
-    val capDisplay = cap
-        ?.takeIf { NumberDisplayConfig.roundValues }
-        ?.setScale(0, RoundingMode.HALF_EVEN)
-        ?.toPlainString()
-        ?: cap?.toPlainString()
+    val capDisplay = cap?.toPlainString()
 
     var capText by remember(name, cap) { mutableStateOf(capDisplay ?: "") }
 
@@ -229,12 +214,12 @@ private fun CategoryCapCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (!hasCap && !isEditing) {
+                if (!isEditing) {
                     TextButton(onClick = {
-                        capText = ""
+                        capText = capDisplay.orEmpty()
                         onSetEditing(true)
                     }) {
-                        Text(stringResource(R.string.category_caps_set))
+                        Text(stringResource(if (hasCap) R.string.cap_edit else R.string.category_caps_set))
                     }
                 }
             }
@@ -242,6 +227,8 @@ private fun CategoryCapCard(
             // Progress bar
             if (hasCap && !isEditing) {
                 Spacer(Modifier.height(12.dp))
+                val limit = requireNotNull(cap)
+                val remaining = limit - spent
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.category_caps_spent), style = MaterialTheme.typography.labelMedium)
@@ -250,21 +237,25 @@ private fun CategoryCapCard(
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.category_caps_hint), style = MaterialTheme.typography.labelMedium)
-                        Text(numberFormat(context, cap!!, currency), style = MaterialTheme.typography.titleMedium)
+                        Text(numberFormat(context, limit, currency), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                CapProgressBar(progress = spent, cap = cap!!, modifier = Modifier.fillMaxWidth())
+                CapProgressBar(progress = spent, cap = limit, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                val remaining = cap!! - spent
-                val remainingDisplay = if (remaining > BigDecimal.ZERO) remaining else BigDecimal.ZERO
-                Text(
-                    text = "${numberFormat(context, remainingDisplay, currency)} ${stringResource(R.string.category_caps_left)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val over = remaining.signum() < 0
+                if (remaining.signum() != 0) {
+                    Text(
+                        text = stringResource(
+                            if (over) R.string.cap_over_amount else R.string.cap_left_amount,
+                            numberFormat(context, remaining.abs(), currency, exact = true).trim(),
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             // Edit mode: inline field
@@ -273,56 +264,39 @@ private fun CategoryCapCard(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = if (hasCap) 0.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    val parsed = capText.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                    val save = {
+                        if (parsed != null) {
+                            onSave(parsed)
+                            onSetEditing(false)
+                        }
+                    }
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = capText,
                         onValueChange = { capText = it.filter { c -> c.isDigit() || c == '.' } },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(stringResource(R.string.category_caps_hint)) },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal,
                             imeAction = ImeAction.Done,
                         ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                capText.trim().toBigDecimalOrNull()
-                                    ?.takeIf { it > BigDecimal.ZERO }
-                                    ?.let {
-                                        onSave(it)
-                                        onSetEditing(false)
-                                    }
-                            }
-                        ),
+                        keyboardActions = KeyboardActions(onDone = { save() }),
                     )
-                    Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = {
-                        onSetEditing(false)
-                        capText = capDisplay ?: ""
-                    }) {
-                        Text(stringResource(R.string.cancel))
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) {
+                        TextButton(onClick = { onSetEditing(false) }) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        Button(enabled = parsed != null, onClick = save) {
+                            Text(stringResource(R.string.cap_save))
+                        }
                     }
                 }
-            }
-
-            // No cap: show set prompt inline
-            if (!hasCap && !isEditing) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.category_caps_no_cap),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.clickable {
-                        capText = ""
-                        onSetEditing(true)
-                    },
-                )
             }
         }
     }

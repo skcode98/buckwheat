@@ -231,12 +231,16 @@
   <string name="category_cap_reached_title">Category cap reached</string>
   <string name="category_cap_reached_text">%1$s — you\'ve spent the full cap of %2$s</string>
   <string name="category_caps_title">Category caps</string>
-  <string name="category_caps_description" formatted="false">Set a cap per category. You\'ll get a notification at 80% and 100% of the cap.</string>
+  <string name="category_caps_description" formatted="false">Get alerts at 80% and 100% of each cap.</string>
+  <string name="cap_edit">Edit</string>
+  <string name="cap_save">Save cap</string>
+  <string name="cap_over_amount">%1$s over cap</string>
+  <string name="cap_left_amount">%1$s left</string>
   <string name="category_caps_hint">Cap</string>
   <string name="category_caps_remove">Remove cap</string>
   <string name="category_caps_auto_assign">Auto-assign budget</string>
-  <string name="category_caps_auto_assign_hint">Splits your budget across categories by your typical monthly spending — adjust any cap afterwards.</string>
-  <string name="category_caps_spent">spent</string>
+  <string name="category_caps_auto_assign_hint">Uses your usual monthly spending. You can edit each cap.</string>
+  <string name="category_caps_spent">Spent</string>
   <string name="category_caps_used">used</string>
   <string name="category_caps_left">left</string>
   <string name="category_caps_set">+ Set cap</string>
@@ -380,7 +384,7 @@
   <string name="money_format_symbol_position">Currency symbol</string>
   <string name="money_format_symbol_before">Before</string>
   <string name="money_format_symbol_after">After</string>
-  <string name="money_format_note">Display only. Amount entry and confirmations always show exact values.</string>
+  <string name="money_format_note">Changes how amounts look. Entry, confirmations and calculations keep exact values.</string>
   <string name="forecast_projected">At this pace you\'ll use ~%1$d%% of your budget (%2$s) by %3$s</string>
   <string name="recurring_alert_setting_title">Recurring payment alerts</string>
   <string name="recurring_alert_time">Alert time</string>
@@ -1341,14 +1345,12 @@
   <string name="settings_reports_desc">Monthly summaries, spending patterns, PDF and printing</string>
   <string name="report_print">Print</string>
   <string name="current_period_exports">Current period</string>
-  <string name="preview_full">₹12,500</string>
-  <string name="preview_compact">₹12.5 K</string>
-  <string name="preview_decimals">₹125.75</string>
-  <string name="preview_rounded">₹126</string>
-  <string name="preview_indian">1,23,456</string>
-  <string name="preview_western">123,456</string>
-  <string name="preview_before">₹500</string>
-  <string name="preview_after">500 ₹</string>
+  <string name="money_example">Live preview</string>
+  <string name="money_example_currency">Sample currency: %1$s</string>
+  <string name="money_show_decimals">Show decimals</string>
+  <string name="money_rounding_sync">Round values: %1$s</string>
+  <string name="money_rounding_enabled">On</string>
+  <string name="money_rounding_disabled">Off</string>
   <string name="previous_year">Previous year</string>
   <string name="next_year">Next year</string>
   <string name="amounts_hidden">Amounts hidden</string>

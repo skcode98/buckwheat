@@ -248,14 +248,13 @@ internal fun CapProgressBar(
 
     Column(modifier = modifier) {
         Text(
-            text = if (percent == 100) {
+            text = if (progress.compareTo(cap) == 0) {
                 stringResource(R.string.category_cap_reached_label)
             } else {
                 stringResource(R.string.category_cap_progress, percent)
             },
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = color,
-            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (percent >= 100) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(4.dp))
         LinearProgressIndicator(

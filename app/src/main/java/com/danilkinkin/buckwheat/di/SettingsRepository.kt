@@ -25,6 +25,7 @@ import com.danilkinkin.buckwheat.settings.KeyboardStartMode
 import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.util.MoneyAmountStyle
 import com.danilkinkin.buckwheat.util.MoneyFormatConfig
+import com.danilkinkin.buckwheat.util.MoneyDecimals
 import com.danilkinkin.buckwheat.util.SecurePreferences
 import com.danilkinkin.buckwheat.util.parseMoneyFormatConfig
 import com.danilkinkin.buckwheat.widget.category.CategoryWidgetDesign
@@ -310,17 +311,23 @@ class SettingsRepository @Inject constructor(
 
     // The money display format is display-only: nothing here changes stored
     // amounts, budget math or comparisons.
-    fun getMoneyFormat(): Flow<MoneyFormatConfig> = context.settingsDataStore.data.map {
+    fun getMoneyFormat(): Flow<MoneyFormatConfig> = context.settingsDataStore.data.map { readMoneyFormat(it) }
+
+    private fun readMoneyFormat(it: Preferences) =
         parseMoneyFormatConfig(
             style = it[moneyFormatStyleStoreKey],
             decimals = it[moneyFormatDecimalsStoreKey],
             grouping = it[moneyFormatGroupingStoreKey],
             symbolPosition = it[moneyFormatSymbolPositionStoreKey],
         )
-    }
 
-    suspend fun setMoneyFormat(config: MoneyFormatConfig) {
+    suspend fun setMoneyFormat(config: MoneyFormatConfig) = updateMoneyFormat { config }
+
+    // Both Preferences and Money format edit the latest snapshot, even on rapid taps.
+    suspend fun updateMoneyFormat(change: (MoneyFormatConfig) -> MoneyFormatConfig) {
         context.settingsDataStore.edit {
+            val config = change(readMoneyFormat(it))
+            config.decimals?.let { choice -> it[roundValuesStoreKey] = choice == MoneyDecimals.HIDDEN }
             if (config.style == MoneyAmountStyle.FULL) it.remove(moneyFormatStyleStoreKey)
             else it[moneyFormatStyleStoreKey] = config.style.name
             if (config.decimals == null) it.remove(moneyFormatDecimalsStoreKey)

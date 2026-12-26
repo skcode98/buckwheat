@@ -13,9 +13,7 @@ object NumberDisplayConfig {
     fun displayAmount(text: String): String =
         if (maskAmounts) maskAmountText(text) else text
 
-    @Volatile
-    var roundValues: Boolean = false
+    var roundValues by mutableStateOf(false)
 
-    @Volatile
-    var moneyFormat: MoneyFormatConfig = MoneyFormatConfig()
+    var moneyFormat by mutableStateOf(MoneyFormatConfig())
 }

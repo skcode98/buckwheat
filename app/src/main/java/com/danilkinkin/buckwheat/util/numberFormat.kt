@@ -53,10 +53,10 @@ fun numberFormat(
     minimumFractionDigits: Int = if (forceShowAfterDot) 1 else 0,
     exact: Boolean = false,
     mask: Boolean = NumberDisplayConfig.maskAmounts,
+    moneyFormat: MoneyFormatConfig = NumberDisplayConfig.moneyFormat,
 ): String {
     if (mask) return AMOUNT_MASK
     val locale = Locale.getDefault()
-    val moneyFormat = NumberDisplayConfig.moneyFormat
     val hiddenDecimals = isMoneyDecimalsHidden(
         config = moneyFormat,
         roundValues = NumberDisplayConfig.roundValues,
