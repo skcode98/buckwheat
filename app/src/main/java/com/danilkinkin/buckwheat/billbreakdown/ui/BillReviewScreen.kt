@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -209,14 +209,14 @@ fun BillReviewScreen(
         }
 
         if (state.pendingMode) {
-            Button(onClick = onAttach, modifier = Modifier.fillMaxWidth()) {
+            PrimaryAction(onClick = onAttach, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.bill_attach))
             }
             TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.bill_discard))
             }
         } else {
-            Button(
+            PrimaryAction(
                 onClick = onSave,
                 enabled = !state.saving,
                 modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import android.net.Uri
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -176,7 +176,7 @@ private fun BillIdleContent(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
+        PrimaryAction(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.bill_scan))
         }
         OutlinedButton(onClick = onUpload, modifier = Modifier.fillMaxWidth()) {
@@ -225,7 +225,7 @@ private fun BillMessageContent(title: String, text: String?, action: String, onA
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Button(onClick = onAction, modifier = Modifier.fillMaxWidth()) { Text(action) }
+        PrimaryAction(onClick = onAction, modifier = Modifier.fillMaxWidth()) { Text(action) }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -242,7 +242,7 @@ private fun BillErrorContent(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+        PrimaryAction(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.bill_retry))
         }
         OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {

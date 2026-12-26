@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.agent.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import android.Manifest
 import android.content.Intent
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
@@ -40,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -788,7 +788,7 @@ private fun ChatDrawerSheet(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             )
             Spacer(Modifier.height(12.dp))
-            Button(
+            PrimaryAction(
                 onClick = onNewChat,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1311,7 +1311,7 @@ private fun PendingDeleteCard(
                 TextButton(onClick = onCancel) {
                     Text(stringResource(R.string.local_ai_draft_cancel))
                 }
-                Button(onClick = onConfirm, modifier = Modifier.padding(start = 8.dp)) {
+                PrimaryAction(onClick = onConfirm, modifier = Modifier.padding(start = 8.dp)) {
                     Text(stringResource(R.string.local_ai_delete_confirm))
                 }
             }
@@ -1433,7 +1433,7 @@ private fun PendingDraftCard(
                     Text(stringResource(R.string.local_ai_draft_cancel))
                 }
                 val hapticFeedback = LocalHapticFeedback.current
-                Button(
+                PrimaryAction(
                     onClick = {
                         // Tactile confirmation when the draft is applied (Pennywise pattern).
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)

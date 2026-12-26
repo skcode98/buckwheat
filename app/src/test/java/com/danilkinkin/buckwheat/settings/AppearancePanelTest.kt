@@ -29,6 +29,32 @@ class AppearancePanelTest {
     private fun option(id: Int) =
         compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id))
 
+    @Test fun presetCanBeOverriddenBeforeApply() {
+        val applied = mutableListOf<Appearance>()
+        compose.setContent { AppearancePanel(Appearance(), false, false) { applied.add(it) } }
+        option(R.string.style_dark).performScrollTo().performClick()
+        option(R.string.style_customize).performScrollTo().performClick()
+        val outline = RuntimeEnvironment.getApplication().getString(R.string.style_outline)
+        compose.onAllNodesWithText(outline)[2].performScrollTo().performClick()
+        option(R.string.apply).performClick()
+        assertEquals(Appearance(iconStyle = ControlStyle.DARK, buttonStyle = ControlStyle.OUTLINE), applied.single())
+        option(R.string.appearance_reset).performClick()
+        option(R.string.apply).assertIsNotEnabled()
+    }
+
+    @Test fun notificationSamplesOpenAndCloseWithoutAnAccount() {
+        compose.setContent { BuckwheatTheme { NotificationSamples() } }
+        option(R.string.daily_reminder_notification_title).performClick()
+        option(R.string.preview_back).assertExists().performClick()
+        option(R.string.preview_next).performClick()
+        option(R.string.recurring_due_notification_title).assertExists()
+        repeat(7) { option(R.string.preview_next).performClick() }
+        option(R.string.daily_reminder_notification_title).assertExists()
+        option(R.string.preview_previous).performClick()
+        option(R.string.auto_export_notify_title).performClick()
+        option(R.string.notification_detail_file).assertExists()
+    }
+
     @Test fun previewIsLocalUntilApplyAndResetRestoresDefaults() {
         val applied = mutableListOf<Appearance>()
         compose.setContent {

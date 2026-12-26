@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.notifications
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -122,7 +122,7 @@ private fun NotificationDetailSheet(
 }
 
 @Composable
-private fun NotificationHero(payload: NotificationRoute.Payload) {
+internal fun NotificationHero(payload: NotificationRoute.Payload) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -159,7 +159,7 @@ private fun NotificationHero(payload: NotificationRoute.Payload) {
 }
 
 @Composable
-private fun NotificationDetails(details: List<Pair<String, String>>) {
+internal fun NotificationDetails(details: List<Pair<String, String>>) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -203,7 +203,7 @@ private fun NotificationActions(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         payload.actionSheet?.let { sheet ->
-            Button(
+            PrimaryAction(
                 onClick = { appViewModel.openSheet(PathState(sheet)) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -240,7 +240,7 @@ private fun actionLabelRes(sheet: String): Int = when (sheet) {
 }
 
 @DrawableRes
-private fun NotificationRoute.Kind.iconRes(): Int = when (this) {
+internal fun NotificationRoute.Kind.iconRes(): Int = when (this) {
     NotificationRoute.Kind.OVERSPENDING -> R.drawable.ic_priority_high
     NotificationRoute.Kind.DAILY_REMINDER -> R.drawable.ic_clock
     NotificationRoute.Kind.ON_TRACK -> R.drawable.ic_analytics

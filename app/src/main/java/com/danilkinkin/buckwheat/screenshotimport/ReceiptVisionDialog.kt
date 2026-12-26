@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.screenshotimport
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -142,7 +143,7 @@ internal fun ReceiptVisionDialog(
         confirmButton = {
             if (!busy && !failed && endpoint != null && selected != null && image != null) {
                 if (review != null) {
-                    Button(onClick = {
+                    PrimaryAction(onClick = {
                         val total = review.total
                         if (useTotal && total != null) {
                             onUse(listOf(ScreenshotSpendDraft(
@@ -152,7 +153,7 @@ internal fun ReceiptVisionDialog(
                         } else onUse(review.drafts)
                     }) { Text(stringResource(R.string.vision_use)) }
                 } else {
-                    Button(enabled = !direct || googleKey.isNotBlank(), onClick = {
+                    PrimaryAction(enabled = !direct || googleKey.isNotBlank(), onClick = {
                         if (!busy) {
                             busy = true
                             scope.launch {

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.wallet
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import OverrideLocalize
@@ -139,7 +140,7 @@ fun CustomCurrencyEditorContent(
                     Text(text = stringResource(R.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(
+                PrimaryAction(
                     onClick = {
                         onChange(selectCurrency)
                         onClose()

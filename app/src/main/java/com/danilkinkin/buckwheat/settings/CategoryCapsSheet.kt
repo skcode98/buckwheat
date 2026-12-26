@@ -1,5 +1,6 @@
 ﻿package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.animation.AnimatedVisibility
@@ -22,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -102,7 +102,7 @@ fun CategoryCapsSheet(
                             stringResource(R.string.category_caps_description),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Button(
+                        PrimaryAction(
                             onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -292,7 +292,7 @@ internal fun CategoryCapCard(
                         TextButton(onClick = { onSetEditing(false) }) {
                             Text(stringResource(R.string.cancel))
                         }
-                        Button(enabled = parsed != null, onClick = save) {
+                        PrimaryAction(enabled = parsed != null, onClick = save) {
                             Text(stringResource(R.string.cap_save))
                         }
                     }

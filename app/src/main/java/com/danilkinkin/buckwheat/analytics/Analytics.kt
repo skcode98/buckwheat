@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.analytics
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import android.util.Log
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Switch
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.FilledTonalButton
@@ -465,7 +465,7 @@ fun Analytics(
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (periodFinished) {
-                Button(modifier = Modifier
+                PrimaryAction(modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(60.dp)
                     .padding(horizontal = spacing.gutter),
@@ -657,7 +657,7 @@ internal fun CurrentPeriodActions(
         if (!hasData) return@Column
         val filename = "buckwheat-${month ?: "period"}.pdf"
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            PrimaryAction(
                 onClick = { pdfExportLaunch.launch(filename) },
                 enabled = !exportingPdf,
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),

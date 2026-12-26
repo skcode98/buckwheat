@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.statementimport
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -306,7 +306,7 @@ fun StatementImportSheet(
                             Text(stringResource(R.string.cancel))
                         }
                         Spacer(Modifier.weight(1f))
-                        Button(
+                        PrimaryAction(
                             enabled = selectedCount > 0 && !isImporting,
                             onClick = {
                                 coroutineScope.launch {
@@ -409,7 +409,7 @@ private fun ColumnMappingSection(
                 options = columnLabels,
                 onSelect = { draft = draft.copy(typeIndex = it) },
             )
-            Button(
+            PrimaryAction(
                 onClick = { onApply(draft) },
                 enabled = draft.isUsable,
                 modifier = Modifier.padding(top = 8.dp),

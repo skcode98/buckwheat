@@ -10,6 +10,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppearanceTest {
+    @Test fun independentControlStylesSurviveSaveAndReset() {
+        val prefs = mutablePreferencesOf()
+        val mixed = Appearance(iconStyle = ControlStyle.DARK, buttonStyle = ControlStyle.OUTLINE)
+        mixed.write(prefs)
+        assertEquals(mixed, Appearance.read(prefs))
+        prefs[stringPreferencesKey("appearance_icons")] = "unknown"
+        assertEquals(mixed.copy(iconStyle = ControlStyle.MATERIAL), Appearance.read(prefs))
+        Appearance().write(prefs)
+        assertTrue(Appearance.read(prefs).isDefault)
+    }
+
     @Test fun existingNightPreferenceSurvivesUpgrade() {
         val prefs = mutablePreferencesOf(stringPreferencesKey("theme") to "NIGHT")
         assertEquals(Appearance(mode = ThemeMode.NIGHT), Appearance.read(prefs))

@@ -1,5 +1,6 @@
 ﻿package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -28,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -920,7 +920,7 @@ private fun CreateGoalCard(
                     Text(stringResource(R.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = onConfirm) {
+                PrimaryAction(onClick = onConfirm) {
                     Icon(
                         painter = painterResource(R.drawable.ic_add),
                         contentDescription = null,

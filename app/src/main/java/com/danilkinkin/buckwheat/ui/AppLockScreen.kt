@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.ui
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.imePadding
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -132,7 +132,7 @@ fun AppLockScreen(
             // keyboards or IMEs without an action key, and accessibility input needs a
             // real button.
             Spacer(Modifier.height(16.dp))
-            Button(
+            PrimaryAction(
                 onClick = { viewModel.verifyPin() },
                 enabled = viewModel.pinInput.isNotBlank() &&
                     viewModel.lockoutSecondsLeft <= 0 &&

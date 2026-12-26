@@ -217,7 +217,8 @@ fun BottomSheets(
     BottomSheetWrapper(
         name = NOTIFICATIONS_SHEET,
     ) {
-        NotificationsSheet()
+        val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
+        NotificationsSheet(currency ?: ExtendCurrency.none())
     }
 
     BottomSheetWrapper(

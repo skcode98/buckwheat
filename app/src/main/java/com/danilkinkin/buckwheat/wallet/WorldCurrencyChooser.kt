@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.wallet
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import OverrideLocalize
@@ -24,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -236,7 +236,7 @@ fun WorldCurrencyChooserContent(
                     Text(text = stringResource(R.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(
+                PrimaryAction(
                     onClick = {
                         onSelect(selectCurrency.value!!)
                         onClose()

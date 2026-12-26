@@ -1,4 +1,5 @@
 package com.danilkinkin.buckwheat.settings
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import android.text.format.DateFormat
@@ -100,7 +101,7 @@ fun RecurringChargeConfirmSheet(
                 ) {
                     Text(stringResource(R.string.recurring_charge_confirm_skip))
                 }
-                Button(
+                PrimaryAction(
                     onClick = {
                         spendsViewModel.confirmRecurringCharges()
                         onClose()

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.background
@@ -20,7 +21,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -203,7 +203,7 @@ internal fun ProfileEditorSheet(
                 TextButton(onClick = onClose, enabled = !saving) {
                     Text(stringResource(R.string.cancel))
                 }
-                Button(
+                PrimaryAction(
                     onClick = ::save,
                     enabled = !saving,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -272,7 +272,7 @@ private fun PinSetupDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            PrimaryAction(onClick = {
                 when (step) {
                     0 -> {
                         if (pin.length < APP_LOCK_PIN_MIN_LENGTH ||
@@ -365,7 +365,7 @@ private fun PinChangeDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            PrimaryAction(onClick = {
                 when (step) {
                     0 -> {
                         coroutineScope.launch {

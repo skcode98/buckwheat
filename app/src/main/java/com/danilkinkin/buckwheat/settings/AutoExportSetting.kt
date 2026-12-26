@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.RowIcon
 import androidx.compose.ui.text.font.FontWeight
 
 import android.Manifest
@@ -123,11 +124,7 @@ fun AutoExportSetting() {
                 .padding(end = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_calendar),
-                tint = iconTint,
-                contentDescription = null,
-            )
+            RowIcon(painterResource(R.drawable.ic_file_upload), plainTint = iconTint)
         }
         Text(
             text = stringResource(R.string.auto_export_setting_title),

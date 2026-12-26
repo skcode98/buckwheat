@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.screenshotimport
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -301,7 +301,7 @@ fun ScreenshotImportSheet(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(
+                        PrimaryAction(
                             onClick = { pickImageLauncher.launch("image/*") },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -427,10 +427,10 @@ fun ScreenshotImportSheet(
                             }
 
                             val commitEnabled = parseAmountToBigDecimal(draft.amountText)?.let { it > BigDecimal.ZERO } == true
-                            Button(
+                            PrimaryAction(
                                 onClick = {
-                                    val amount = parseAmountToBigDecimal(drafts[safeIndex].amountText) ?: return@Button
-                                    if (amount <= BigDecimal.ZERO) return@Button
+                                    val amount = parseAmountToBigDecimal(drafts[safeIndex].amountText) ?: return@PrimaryAction
+                                    if (amount <= BigDecimal.ZERO) return@PrimaryAction
                                     val current = drafts[safeIndex]
                                     val tx = Transaction(
                                         type = TransactionType.SPENT,
@@ -496,7 +496,7 @@ fun ScreenshotImportSheet(
                             text = stringResource(R.string.screenshot_import_done, committedCount),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        Button(
+                        PrimaryAction(
                             onClick = { resetToIdle() },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.screenshot_import_import_another)) }
@@ -527,7 +527,7 @@ fun ScreenshotImportSheet(
                             ) { Text(stringResource(R.string.screenshot_import_try_again)) }
 
                             if (drafts.isEmpty()) {
-                                Button(
+                                PrimaryAction(
                                     onClick = {
                                         drafts.add(
                                             ScreenshotSpendDraft(

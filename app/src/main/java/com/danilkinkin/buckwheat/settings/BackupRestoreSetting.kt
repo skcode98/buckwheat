@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -194,7 +194,7 @@ fun BackupRestoreSetting(
                 }
             },
             confirmButton = {
-                Button(
+                PrimaryAction(
                     onClick = {
                         pendingPassword = exportPassword
                         showExportPasswordDialog = false

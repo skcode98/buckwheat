@@ -1,5 +1,8 @@
 package com.danilkinkin.buckwheat.keyboard
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
+import com.danilkinkin.buckwheat.ui.palette
+import com.danilkinkin.buckwheat.ui.ControlStyle
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.settings.RevealAmounts
 import com.danilkinkin.buckwheat.settings.SEARCH_HISTORY_SHEET
@@ -26,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -524,6 +526,12 @@ fun Keyboard(
             .fillMaxSize()
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp)
     ) {
+        val iconStyle = LocalAppearance.current.iconStyle
+        val utility = iconStyle.palette(icon = true)
+        val original = iconStyle == ControlStyle.MATERIAL
+        val utilityFill = if (original) colorButton else utility.fill
+        val utilityInk = if (original) MaterialTheme.colorScheme.onSurface else utility.ink
+        val utilityStroke = utility.stroke ?: MaterialTheme.colorScheme.outlineVariant
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -536,12 +544,12 @@ fun Keyboard(
                     .clip(utilityShape)
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        utilityStroke.copy(alpha = 0.55f),
                         utilityShape,
                     )
                     .background(
                         if (isListening) MaterialTheme.colorScheme.primaryContainer
-                        else colorButton
+                        else utilityFill
                     )
                     .clickable {
                         voiceStatus = null
@@ -569,7 +577,7 @@ fun Keyboard(
                     painter = painterResource(R.drawable.ic_mic),
                     contentDescription = strVoiceInput,
                     tint = if (isListening) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
+                    else utilityInk,
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
@@ -578,14 +586,15 @@ fun Keyboard(
                     .padding(start = if (home.isVisible(HomeCard.VOICE)) 8.dp else 0.dp)
                     .size(UTILITY_BUTTON_SIZE)
                     .clip(utilityShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, utilityShape)
-                    .background(colorButton)
+                    .border(1.dp, utilityStroke, utilityShape)
+                    .background(utilityFill)
                     .clickable { appViewModel.openSheet(PathState(SEARCH_HISTORY_SHEET)) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(R.drawable.ic_search),
                     contentDescription = stringResource(R.string.search_history_title),
+                    tint = utilityInk,
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
@@ -603,12 +612,12 @@ fun Keyboard(
                     .clip(utilityShape)
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        utilityStroke.copy(alpha = 0.55f),
                         utilityShape,
                     )
                     .background(
                         if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
-                        else colorButton
+                        else utilityFill
                     )
                     .semantics {
                         contentDescription = strCalculator
@@ -624,7 +633,7 @@ fun Keyboard(
                     text = "=",
                     style = MaterialTheme.typography.titleLarge,
                     color = if (calculatorMode) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
+                    else utilityInk,
                 )
             }
             if (home.isVisible(HomeCard.BILL)) Box(
@@ -634,10 +643,10 @@ fun Keyboard(
                     .clip(utilityShape)
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        utilityStroke.copy(alpha = 0.55f),
                         utilityShape,
                     )
-                    .background(colorButton)
+                    .background(utilityFill)
                     .clickable {
                         val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
                             editorViewModel.editedTransaction?.uid
@@ -651,7 +660,7 @@ fun Keyboard(
                 Icon(
                     painter = painterResource(R.drawable.ic_receipt),
                     contentDescription = stringResource(R.string.bill_sheet_title),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = utilityInk,
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
@@ -1121,7 +1130,7 @@ fun Keyboard(
                 }
             },
             confirmButton = {
-                Button(
+                PrimaryAction(
                     onClick = {
                         voicePending = null
                         commitVoiceRecords(records)

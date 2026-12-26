@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import android.widget.Toast
@@ -20,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -147,7 +147,7 @@ fun RulesManagementSheet(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(onClick = { draft = RuleDraft() }) {
+                        PrimaryAction(onClick = { draft = RuleDraft() }) {
                             Icon(painterResource(R.drawable.ic_add), contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.rules_add))

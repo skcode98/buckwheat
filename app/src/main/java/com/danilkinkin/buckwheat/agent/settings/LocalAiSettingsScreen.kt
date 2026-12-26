@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.agent.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -15,7 +16,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -352,7 +352,7 @@ fun LocalAiSettingsSheet(
             }
 
             Column(Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp)) {
-                Button(
+                PrimaryAction(
                     onClick = {
                         appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
                     },

@@ -1,11 +1,11 @@
 package com.danilkinkin.buckwheat.base
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +50,7 @@ fun ErrorState(
         )
         if (onRetry != null) {
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onRetry) {
+            PrimaryAction(onClick = onRetry) {
                 Text(retryLabel ?: stringResource(R.string.error_state_retry))
             }
         }

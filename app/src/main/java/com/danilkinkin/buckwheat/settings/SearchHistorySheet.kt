@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -294,7 +294,7 @@ internal fun HistoryFilterButton(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            PrimaryAction(onClick = {
                 onApply(
                     HistoryFilterValues(
                         minAmount = lower,
@@ -465,7 +465,7 @@ internal fun MonthPicker(
                             val key = date.toString()
                             val label = date.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
                             if (selected == key) {
-                                Button(
+                                PrimaryAction(
                                     onClick = { choose(key) },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 4.dp),

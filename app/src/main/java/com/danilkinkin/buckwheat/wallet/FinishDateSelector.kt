@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.wallet
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -132,7 +133,7 @@ private fun FinishDateSelectorTopAppBar(
                     )
                 }
                 Spacer(Modifier.weight(1F))
-                Button(
+                PrimaryAction(
                     modifier = Modifier.padding(end = 4.dp),
                     onClick = { onApply() },
                     contentPadding = ButtonDefaults.ButtonWithIconContentPadding,

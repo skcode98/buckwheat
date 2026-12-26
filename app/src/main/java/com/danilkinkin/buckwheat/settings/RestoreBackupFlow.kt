@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -222,9 +222,9 @@ fun restoreBackupFlow(
                 )
             },
             confirmButton = {
-                Button(
+                PrimaryAction(
                     onClick = {
-                        val bytes = pendingEncryptedBytes ?: return@Button
+                        val bytes = pendingEncryptedBytes ?: return@PrimaryAction
                         coroutineScope.launch {
                             try {
                                 val json = withContext(Dispatchers.IO) {
@@ -316,7 +316,7 @@ fun restoreBackupFlow(
                 }
             },
             confirmButton = {
-                Button(
+                PrimaryAction(
                     enabled = !isRestoring,
                     onClick = {
                         val json = pendingRestoreJson

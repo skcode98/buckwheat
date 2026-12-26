@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.RowIcon
 import androidx.compose.ui.text.font.FontWeight
 
 import android.Manifest
@@ -143,11 +144,7 @@ fun NotificationToggleSetting(
                 .padding(end = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                tint = iconTint,
-                contentDescription = null,
-            )
+            RowIcon(painterResource(iconRes), plainTint = iconTint)
         }
         Text(
             text = stringResource(titleRes),

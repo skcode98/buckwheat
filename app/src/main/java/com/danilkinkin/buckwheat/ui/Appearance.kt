@@ -55,6 +55,8 @@ enum class UiDensity(val rowMinHeight: Dp, val rowPadding: Dp, val sectionPaddin
     COMFORTABLE(64.dp, 4.dp, 12.dp),
 }
 
+enum class ControlStyle { MATERIAL, DARK, TONAL, OUTLINE }
+
 data class Appearance(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     // Default follows phone Material You (dynamic) when available; user choice always wins.
@@ -69,6 +71,8 @@ data class Appearance(
     val reduceMotion: Boolean = false,
     val keyShape: KeyboardKeyShape = KeyboardKeyShape.ROUNDED,
     val keyHeight: KeyboardKeyHeight = KeyboardKeyHeight.DEFAULT,
+    val iconStyle: ControlStyle = ControlStyle.MATERIAL,
+    val buttonStyle: ControlStyle = ControlStyle.MATERIAL,
 ) {
     /** True when any choice differs from [saved]; drives the Apply button. */
     fun differsFrom(saved: Appearance): Boolean = this != saved
@@ -89,10 +93,14 @@ data class Appearance(
         prefs[reduceMotionKey] = reduceMotion
         prefs[keyShapeKey] = keyShape.name
         prefs[keyHeightKey] = keyHeight.name
+        prefs[iconsKey] = iconStyle.name
+        prefs[buttonsKey] = buttonStyle.name
     }
 
     companion object {
         private val themeKey = stringPreferencesKey("theme")
+        private val iconsKey = stringPreferencesKey("appearance_icons")
+        private val buttonsKey = stringPreferencesKey("appearance_buttons")
         private val accentKey = stringPreferencesKey("appearance_accent")
         private val fontKey = stringPreferencesKey("appearance_font")
         private val sizeKey = stringPreferencesKey("appearance_size")
@@ -109,6 +117,8 @@ data class Appearance(
             val defaults = Appearance()
             return Appearance(
                 mode = ThemeMode.entries.find { it.name == prefs[themeKey] } ?: defaults.mode,
+                iconStyle = ControlStyle.entries.find { it.name == prefs[iconsKey] } ?: defaults.iconStyle,
+                buttonStyle = ControlStyle.entries.find { it.name == prefs[buttonsKey] } ?: defaults.buttonStyle,
                 accent = Accent.entries.find { it.name == prefs[accentKey] } ?: defaults.accent,
                 font = AppFont.entries.find { it.name == prefs[fontKey] } ?: defaults.font,
                 size = TextSize.entries.find { it.name == prefs[sizeKey] } ?: defaults.size,

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import OverrideLocalize
 import android.Manifest
 import android.content.Context
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -350,7 +350,7 @@ private fun DatabaseRecoveryDialog(
             }
         },
         confirmButton = {
-            Button(onClick = launchRestore) {
+            PrimaryAction(onClick = launchRestore) {
                 Text(stringResource(R.string.database_recovery_restore))
             }
         },

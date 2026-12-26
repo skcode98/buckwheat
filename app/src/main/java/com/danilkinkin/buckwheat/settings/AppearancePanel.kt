@@ -62,9 +62,12 @@ internal fun AppearancePanel(
     var reduceMotion by rememberSaveable { mutableStateOf(initial.reduceMotion) }
     var keyShape by rememberSaveable { mutableStateOf(initial.keyShape) }
     var keyHeight by rememberSaveable { mutableStateOf(initial.keyHeight) }
+    var icons by rememberSaveable { mutableStateOf(initial.iconStyle) }
+    var buttons by rememberSaveable { mutableStateOf(initial.buttonStyle) }
+    var customize by rememberSaveable { mutableStateOf(icons != buttons) }
     val draft = Appearance(
         mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
-        keyShape, keyHeight,
+        keyShape, keyHeight, icons, buttons,
     )
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -84,6 +87,24 @@ internal fun AppearancePanel(
                     verticalArrangement = Arrangement.spacedBy(spacing.gap + density.sectionPadding),
                 ) {
                     AppearancePreview()
+                    Section(R.string.style_presets) {
+                        StyleGrid(icons.takeIf { it == buttons }, showIcon = true, showButton = true) {
+                            icons = it
+                            buttons = it
+                        }
+                        if (icons != buttons) Text(stringResource(R.string.style_custom))
+                        TextButton(onClick = { customize = !customize }) {
+                            Text(stringResource(R.string.style_customize))
+                        }
+                        if (customize) {
+                            Section(R.string.style_icons) {
+                                StyleGrid(icons, showIcon = true, showButton = false) { icons = it }
+                            }
+                            Section(R.string.style_buttons) {
+                                StyleGrid(buttons, showIcon = false, showButton = true) { buttons = it }
+                            }
+                        }
+                    }
                     Section(R.string.theme_label) {
                         ThemeChoices(mode) { mode = it }
                     }
@@ -162,11 +183,14 @@ internal fun AppearancePanel(
                             reduceMotion = defaults.reduceMotion
                             keyShape = defaults.keyShape
                             keyHeight = defaults.keyHeight
+                            icons = defaults.iconStyle
+                            buttons = defaults.buttonStyle
+                            customize = false
                             scope.launch { scroll.scrollTo(0) }
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.appearance_reset)) }
-                    Button(
+                    PrimaryAction(
                         enabled = !saving && draft.differsFrom(initial),
                         onClick = { onApply(draft) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -316,6 +340,47 @@ private fun ChoiceRow(content: @Composable RowScope.() -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
+}
+
+@Composable
+private fun StyleGrid(
+    selected: ControlStyle?,
+    showIcon: Boolean,
+    showButton: Boolean,
+    choose: (ControlStyle) -> Unit,
+) {
+    ControlStyle.entries.chunked(2).forEach { styles ->
+        ChoiceRow {
+            styles.forEach { style ->
+                ChoiceTile(style == selected, { choose(style) }, Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (showIcon) RowIcon(painterResource(R.drawable.ic_home), style)
+                        if (showButton) {
+                            val palette = style.palette()
+                            Surface(
+                                color = palette.fill, shape = CircleShape,
+                                border = palette.stroke?.let { BorderStroke(1.dp, it) },
+                            ) {
+                                Icon(painterResource(R.drawable.ic_apply), null,
+                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).size(18.dp),
+                                    tint = palette.ink)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(when (style) {
+                        ControlStyle.MATERIAL -> R.string.style_material
+                        ControlStyle.DARK -> R.string.style_dark
+                        ControlStyle.TONAL -> R.string.style_tonal
+                        ControlStyle.OUTLINE -> R.string.style_outline
+                    }), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
 }
 
 /** One segment of a choice row: ring + tinted container when selected, radio semantics always. */

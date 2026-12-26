@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.base
 
+import com.danilkinkin.buckwheat.ui.RowIcon
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -62,34 +63,7 @@ fun TextRow(
             startContent != null -> startContent
             icon != null -> {
                 {
-                    if (iconTint == null) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = icon,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier.size(40.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = icon,
-                                tint = iconTint,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
+                    RowIcon(icon, plainTint = iconTint)
                 }
             }
             iconInset -> {

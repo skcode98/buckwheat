@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.onboarding
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -137,7 +138,7 @@ fun Onboarding(
                 }
             }
             Spacer(Modifier.height(spacing.gutter))
-            Button(
+            PrimaryAction(
                 onClick = {
                     saveNameThen {
                         onSetBudget()

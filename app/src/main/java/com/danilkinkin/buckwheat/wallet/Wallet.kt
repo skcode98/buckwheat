@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.wallet
 
+import com.danilkinkin.buckwheat.ui.PrimaryAction
 import com.danilkinkin.buckwheat.accounts.*
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.animation.*
@@ -494,7 +495,7 @@ fun Wallet(
                             days = days,
                             currency = currency ?: ExtendCurrency.none(),
                         )
-                        Button(
+                        PrimaryAction(
                             onClick = {
                                 val currentSpends = spends
                                 val currentDateToValue = dateToValue.value

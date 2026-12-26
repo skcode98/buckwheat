@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.RowIcon
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -122,11 +123,7 @@ fun PeriodFinishSetting() {
                 .padding(end = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_calendar),
-                tint = iconTint,
-                contentDescription = null,
-            )
+            RowIcon(painterResource(R.drawable.ic_calendar), plainTint = iconTint)
         }
         Text(
             text = stringResource(R.string.period_finish_setting_title),
