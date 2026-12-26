@@ -48,7 +48,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.accounts.AccountActivity
 import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.accounts.AccountColors
-import com.danilkinkin.buckwheat.analytics.categoriesChart.CapProgressBar
+import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.entities.Account
@@ -242,64 +242,8 @@ fun AccountDetailSheet(
                         }
                     }
 
-                    val cardState = AccountBalances.creditCardState(
-                        account,
-                        balances[account.id] ?: account.initialBalance,
-                    )
-                    if (cardState != null) {
-                        val percent = (cardState.utilisation ?: BigDecimal.ZERO)
-                            .multiply(BigDecimal(100))
-                            .setScale(0, java.math.RoundingMode.HALF_UP)
-                        Text(
-                            text = stringResource(R.string.account_card_utilisation),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.account_card_available) + " " +
-                                    formatBalance(cardState.available.setScale(2), account.currencyCode),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "$percent%",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (percent >= BigDecimal(80)) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                        CapProgressBar(
-                            progress = cardState.outstanding,
-                            cap = account.creditLimit,
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.account_card_used,
-                                formatBalance(cardState.outstanding.setScale(2), account.currencyCode),
-                                formatBalance(account.creditLimit.setScale(2), account.currencyCode),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                        if (cardState.overpaid) {
-                            Text(
-                                text = stringResource(R.string.account_card_overpaid),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
+                    if (account.type == AccountType.CARD) {
+                        CardCycle(account, balances[account.id] ?: account.initialBalance)
                     }
 
                 } else if (accountRows.isNotEmpty()) {

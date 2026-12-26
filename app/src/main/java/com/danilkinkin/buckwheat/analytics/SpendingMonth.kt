@@ -31,9 +31,10 @@ internal fun SpendingMonth(
 ) {
     if (end < start || NumberDisplayConfig.maskAmounts) return
     val context = LocalContext.current
-    val totals = remember(spends) {
-        spends.groupBy { it.date.toLocalDate() }.mapValues { (_, items) -> items.sumOf { it.value } }
+    val rows = remember(spends, start, end) {
+        spends.groupBy { it.date.toLocalDate() }.filterKeys { it in start..end }
     }
+    val totals = remember(rows) { rows.mapValues { (_, items) -> items.sumOf { it.value } } }
     var selected by remember(start, end) { mutableStateOf(end) }
     val month = YearMonth.from(selected)
     val peak = totals.values.maxOrNull() ?: BigDecimal.ZERO
@@ -65,8 +66,13 @@ internal fun SpendingMonth(
             } else if (selected > start) {
                 Text(stringResource(R.string.day_before, numberFormat(context, total(selected.minusDays(1)), currency)))
             }
-            if (selected in totals) TextButton(onClick = { onOpen(selected) }) {
-                Text(stringResource(R.string.show_activity_day))
+            val count = rows[selected]?.size ?: 0
+            if (count > 0) {
+                FilledTonalButton(onClick = { onOpen(selected) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.show_activity_day_count, count))
+                }
+            } else {
+                Text(stringResource(R.string.no_spending_this_day), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -73,6 +73,7 @@ fun History(
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
     showAllPeriods: Boolean = false,
+    budgetOnly: Boolean = false,
     amountMin: BigDecimal? = null,
     amountMax: BigDecimal? = null,
     dateFrom: LocalDate? = null,
@@ -106,7 +107,8 @@ fun History(
     var isUserTrySwipe by remember { mutableStateOf(false) }
 
     val allSpends by spendsViewModel.spends.collectAsStateWithLifecycle(emptyList())
-    val periodSpends by spendsViewModel.periodSpends.collectAsStateWithLifecycle()
+    val periodSpends by (if (budgetOnly) spendsViewModel.periodBudgetSpends else spendsViewModel.periodSpends)
+        .collectAsStateWithLifecycle()
     val archivedTransactions by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val allAccounts by spendsViewModel.allAccounts.collectAsStateWithLifecycle()
@@ -165,7 +167,7 @@ fun History(
         value = withContext(Dispatchers.IO) {
             loadHistoryRowsSync(
                 periodSpends = sourceSpends,
-                archivedTransactions = filteredArchivedTransactions,
+                archivedTransactions = if (budgetOnly) emptyList() else filteredArchivedTransactions,
                 searchQuery = searchQuery,
                 onlyDay = onlyDay,
                 onlyCategoryKey = onlyCategoryKey,
@@ -343,6 +345,18 @@ fun History(
                         onEdit = { transaction ->
                             editorViewModel.startEditingSpent(transaction)
                             onClose()
+                        },
+                        onRepeat = { transaction ->
+                            val accountId = transaction.accountId
+                            val validAccount = accountId == null || accounts.any { it.id == accountId && !it.archived }
+                            val defaultId = com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
+                            if (!validAccount || (!multiAccountEnabled && accountId != null && accountId != defaultId)) {
+                                appViewModel.showSnackbar(context.getString(R.string.repeat_account_unavailable))
+                            } else if (editorViewModel.repeatExpense(transaction)) {
+                                onClose()
+                            } else {
+                                appViewModel.showSnackbar(context.getString(R.string.repeat_busy))
+                            }
                         },
                         onDelete = { transaction ->
                             spendsViewModel.removeSpent(transaction)

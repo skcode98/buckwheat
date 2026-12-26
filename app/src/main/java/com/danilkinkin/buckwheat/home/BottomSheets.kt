@@ -251,6 +251,7 @@ fun BottomSheets(
     BottomSheetWrapper(name = VIEWER_HISTORY_SHEET) { state ->
         ViewerHistory(
             onlyDay = state.args["onlyDay"] as? LocalDate?,
+            budgetOnly = state.args["budgetOnly"] == true,
             onClose = {
                 coroutineScope.launch { state.hide() }
             }
@@ -260,6 +261,7 @@ fun BottomSheets(
     BottomSheetWrapper(name = CATEGORY_HISTORY_SHEET) { state ->
         ViewerHistory(
             onlyCategoryKey = state.args["onlyCategoryKey"] as? CategoryKey?,
+            budgetOnly = state.args["budgetOnly"] == true,
             showAllPeriods = state.args["showAllPeriods"] as? Boolean ?: false,
             onClose = {
                 coroutineScope.launch { state.hide() }

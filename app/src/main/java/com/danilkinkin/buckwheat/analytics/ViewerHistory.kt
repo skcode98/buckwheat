@@ -41,6 +41,7 @@ fun ViewerHistory(
     onlyDay: LocalDate? = null,
     onlyCategoryKey: CategoryKey? = null,
     showAllPeriods: Boolean = false,
+    budgetOnly: Boolean = false,
     onClose: () -> Unit = {},
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
@@ -89,6 +90,7 @@ fun ViewerHistory(
                 onlyDay = onlyDay,
                 onlyCategoryKey = onlyCategoryKey,
                 showAllPeriods = showAllPeriods,
+                budgetOnly = budgetOnly,
             )
         }
     }

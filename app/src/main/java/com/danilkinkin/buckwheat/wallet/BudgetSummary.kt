@@ -70,19 +70,13 @@ fun BudgetSummary(
                 finishDate = finishPeriodDate,
             )
         }
-        forecastEndOfPeriodSpend(
-            budget = wholeBudget,
-            spent = spent,
-            startDate = startPeriodDate ?: Date(),
-            finishDate = finishPeriodDate ?: Date(),
-            today = Date(),
-        )?.let { forecast ->
-            Spacer(modifier = Modifier.height(16.dp))
-            SpendForecastCard(
-                forecast = forecast,
-                currency = currency,
-                finishDate = finishPeriodDate ?: Date(),
-            )
+        val start = startPeriodDate
+        val finish = finishPeriodDate
+        if (!paused && start != null && finish != null) {
+            forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date())?.let { forecast ->
+                Spacer(modifier = Modifier.height(16.dp))
+                SpendForecastCard(forecast, currency, finish, wholeBudget)
+            }
         }
         budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->
             Spacer(modifier = Modifier.height(8.dp))

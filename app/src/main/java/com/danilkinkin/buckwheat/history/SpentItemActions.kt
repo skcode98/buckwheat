@@ -26,6 +26,18 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.util.numberFormat
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 
 fun buildSpendCopyText(amount: String, comment: String): String =
     if (comment.isBlank()) amount else "$amount — $comment"
@@ -47,10 +59,38 @@ fun SpentItemActions(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
+    onRepeat: (() -> Unit)? = null,
     onOpenBill: (() -> Unit)? = null,
 ) {
-    var actionsMenuExpanded by remember { mutableStateOf(false) }
+    var actionsMenuExpanded by remember(transaction.uid) { mutableStateOf(false) }
+    val hidden = maskAmount || NumberDisplayConfig.maskAmounts
+    var peeking by remember(transaction.uid, transaction.value, hidden) { mutableStateOf(false) }
     val context = LocalContext.current
+    if (peeking) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(lifecycle) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE) peeking = false
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+        LaunchedEffect(transaction.uid) {
+            delay(10_000)
+            peeking = false
+        }
+        AlertDialog(
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            onDismissRequest = { peeking = false },
+            text = {
+                Text(numberFormat(context, transaction.value, currency, exact = true, mask = false),
+                    style = MaterialTheme.typography.headlineSmall)
+            },
+            confirmButton = {
+                TextButton(onClick = { peeking = false }) { Text(stringResource(R.string.hide_now)) }
+            },
+        )
+    }
     val overrides = LocalCategoryOverrides.current
     val category = remember(transaction, categoryEmojis, overrides) {
         categoryLabelFor(context, transaction, categoryEmojis, overrides)
@@ -105,6 +145,8 @@ fun SpentItemActions(
                     onOpenBill = onOpenBill.takeIf { transaction.type == TransactionType.SPENT },
                     onDelete = onDelete,
                     onCopy = onCopy,
+                    onRepeat = onRepeat.takeIf { !hidden && transaction.type == TransactionType.SPENT },
+                    onPeek = if (hidden) ({ peeking = true }) else null,
                 )
             }
         }
@@ -119,8 +161,19 @@ private fun TransactionMenu(
     onOpenBill: (() -> Unit)?,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
+    onRepeat: (() -> Unit)?,
+    onPeek: (() -> Unit)?,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+        if (onPeek != null) DropdownMenuItem(
+            text = { Text(stringResource(R.string.history_peek)) },
+            onClick = { dismiss(); onPeek() },
+        )
+        if (onRepeat != null) DropdownMenuItem(
+            text = { Text(stringResource(R.string.history_repeat_draft)) },
+            onClick = { dismiss(); onRepeat() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_autorenew), null) },
+        )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.history_actions_edit)) },
             onClick = { dismiss(); onEdit() },
@@ -133,7 +186,7 @@ private fun TransactionMenu(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_receipt), null) },
             )
         }
-        DropdownMenuItem(
+        if (onPeek == null) DropdownMenuItem(
             text = { Text(stringResource(R.string.history_actions_copy)) },
             onClick = { dismiss(); onCopy() },
             leadingIcon = { Icon(painterResource(R.drawable.ic_content_copy), null) },

@@ -1,7 +1,9 @@
 package com.danilkinkin.buckwheat.settings
 import androidx.compose.ui.text.font.FontWeight
 
-import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import androidx.compose.ui.platform.LocalContext
+import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.util.numberFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +75,9 @@ fun LeftoverLogSheet(
     viewModel: SpendsViewModel = hiltViewModel(),
 ) {
     val budget by viewModel.budget.collectAsStateWithLifecycle()
+    val budgetCurrency by viewModel.budgetCurrency.collectAsStateWithLifecycle()
+    val displayCurrency by viewModel.currency.collectAsStateWithLifecycle()
+    val currency = if (budgetCurrency.isNullOrBlank()) displayCurrency else ExtendCurrency.getInstance(budgetCurrency)
     val finish by viewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val actualFinish by viewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
     // Budget-scoped: leftover is what the plan's daily allowance has left.
@@ -118,7 +123,7 @@ fun LeftoverLogSheet(
                 Icon(painterResource(R.drawable.ic_close), stringResource(R.string.bill_close))
             }
         }
-        LeftoverTotalCard(log)
+        LeftoverTotalCard(log, currency)
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (log.days.isEmpty()) {
             EmptyState(
@@ -135,6 +140,7 @@ fun LeftoverLogSheet(
                 mutableStateOf<LeftoverDay?>(log.days.lastOrNull())
             }
             LeftoverCalendar(
+                currency = currency,
                 days = log.days,
                 maxLeftover = maxLeftover,
                 selected = selectedDay,
@@ -143,7 +149,7 @@ fun LeftoverLogSheet(
             selectedDay?.let { day ->
                 LeftoverTankCard(
                     day = day,
-                    dailyBudget = day.allowance,
+                    currency = currency,
                     dateText = dayFormat.format(day.date),
                 )
             }
@@ -152,8 +158,9 @@ fun LeftoverLogSheet(
     }
 }
 
-private fun BigDecimal.money(): String =
-    NumberDisplayConfig.displayAmount(setScale(2, RoundingMode.HALF_UP).toPlainString())
+@Composable
+private fun BigDecimal.money(currency: ExtendCurrency): String =
+    numberFormat(LocalContext.current, this, currency, exact = true).trim()
 
 private data class LeftoverStats(
     val average: BigDecimal,
@@ -173,7 +180,7 @@ private fun leftoverStats(log: LeftoverLog): LeftoverStats {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LeftoverTotalCard(log: LeftoverLog) {
+private fun LeftoverTotalCard(log: LeftoverLog, currency: ExtendCurrency) {
     val stats = remember(log) { leftoverStats(log) }
     val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     Card(
@@ -193,7 +200,7 @@ private fun LeftoverTotalCard(log: LeftoverLog) {
                 color = contentColor.copy(alpha = 0.72f),
             )
             Text(
-                text = log.total.money(),
+                text = log.total.money(currency),
                 style = MaterialTheme.typography.headlineMedium.tabularFigures,
             )
             Text(
@@ -208,13 +215,13 @@ private fun LeftoverTotalCard(log: LeftoverLog) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LeftoverStatPill(
-                        stringResource(R.string.leftover_log_average, stats.average.money()),
+                        stringResource(R.string.leftover_log_average, stats.average.money(currency)),
                     )
                     LeftoverStatPill(
                         stringResource(R.string.leftover_log_days_with_leftover, stats.daysWithLeftover),
                     )
                     LeftoverStatPill(
-                        stringResource(R.string.leftover_log_spent, stats.spent.money()),
+                        stringResource(R.string.leftover_log_spent, stats.spent.money(currency)),
                     )
                 }
             }
@@ -242,6 +249,7 @@ private fun LeftoverStatPill(text: String) {
 // day feeds the tank card below.
 @Composable
 private fun LeftoverCalendar(
+    currency: ExtendCurrency,
     days: List<LeftoverDay>,
     maxLeftover: BigDecimal,
     selected: LeftoverDay?,
@@ -305,7 +313,7 @@ private fun LeftoverCalendar(
                                             description = stringResource(
                                                 R.string.leftover_log_day_description,
                                                 fullDateFormat.format(day.date),
-                                                day.leftover.money(),
+                                                day.leftover.money(currency),
                                             ),
                                             maxLeftover = maxLeftover,
                                             selected = selected?.date == day.date,
@@ -439,9 +447,10 @@ private fun LeftoverLegend() {
 @Composable
 private fun LeftoverTankCard(
     day: LeftoverDay,
-    dailyBudget: BigDecimal,
+    currency: ExtendCurrency,
     dateText: String,
 ) {
+    val dailyBudget = day.allowance
     val fraction = remember(day.leftover, dailyBudget) {
         if (dailyBudget > BigDecimal.ZERO) {
             day.leftover.divide(dailyBudget, 4, RoundingMode.HALF_UP)
@@ -470,10 +479,10 @@ private fun LeftoverTankCard(
             LeftoverTank(
                 fraction = fraction,
                 modifier = Modifier
-                    .width(96.dp)
-                    .height(132.dp),
+                    .width(66.dp)
+                    .height(100.dp),
             )
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -488,19 +497,27 @@ private fun LeftoverTankCard(
                     color = contentColor.copy(alpha = 0.72f),
                 )
                 Text(
-                    text = day.leftover.money(),
+                    text = day.leftover.money(currency),
                     style = MaterialTheme.typography.headlineSmall.tabularFigures,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.leftover_log_spent, day.spent.money()),
+                    text = stringResource(R.string.leftover_log_daily_budget, dailyBudget.money(currency)),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    text = stringResource(R.string.leftover_log_daily_budget, dailyBudget.money()),
+                    text = stringResource(R.string.leftover_log_spent, day.spent.money(currency)),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor.copy(alpha = 0.72f),
                 )
+                if (day.debtIn.signum() > 0) {
+                    Text(stringResource(R.string.leftover_debt_in, day.debtIn.money(currency)),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (day.debtOut.signum() > 0) {
+                    Text(stringResource(R.string.leftover_debt_out, day.debtOut.money(currency)),
+                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

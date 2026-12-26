@@ -18,6 +18,12 @@ import androidx.work.WorkerParameters
 import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.agent.model.ModelStore
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.di.blurRecentsAmounts
+import com.danilkinkin.buckwheat.settings.ACCOUNTS_SHEET
+import com.danilkinkin.buckwheat.settings.cardReminderDue
+import com.danilkinkin.buckwheat.util.AMOUNT_MASK
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.resolvedNextPaymentDate
 import com.danilkinkin.buckwheat.di.DatabaseModule
@@ -84,6 +90,8 @@ class ProactiveAlertsWorker(
             .onFailure { Log.w(TAG, "Period check failed", it) }
 
         if (db != null) {
+            runCatching { checkCardDates(context, db, markers) }
+                .onFailure { Log.w(TAG, "Card date check failed", it) }
             runCatching { checkRecurringTomorrow(context, db, markers) }
                 .onFailure { Log.w(TAG, "Recurring check failed", it) }
             runCatching { checkSavingsMilestones(context, db, markers) }
@@ -120,9 +128,28 @@ class ProactiveAlertsWorker(
 
         ProactiveAlerts.periodStarted(
             context = context,
-            budgetText = moneyText(budget, prefs[currencyStoreKey]),
+            budgetText = if (blurRecentsAmounts(context.settingsDataStore.data.first())) AMOUNT_MASK
+                else moneyText(budget, prefs[currencyStoreKey]),
             finishText = dateText(finish),
         )
+    }
+
+    private suspend fun checkCardDates(context: Context, db: DatabaseModule, markers: SharedPreferences) {
+        val tomorrow = LocalDate.now().plusDays(1)
+        val marker = "card_due_date"
+        if (markers.getString(marker, null) == tomorrow.toString()) return
+        val prefs = context.settingsDataStore.data.first()
+        val due = db.accountDao().getAllNow().any {
+            !it.archived && it.type == AccountType.CARD && cardReminderDue(it, prefs, tomorrow)
+        }
+        if (!due) return
+        ProactiveAlerts.post(context, NotificationIds.PROACTIVE_CARD_DUE, NotificationRoute.payload(
+            kind = NotificationRoute.Kind.GENERIC,
+            title = context.getString(R.string.card_due_title),
+            text = context.getString(R.string.card_due_text),
+            actionSheet = ACCOUNTS_SHEET,
+        ))
+        markers.edit().putString(marker, tomorrow.toString()).apply()
     }
 
     // Recurring payments due tomorrow (same Room templates the due-alert receiver

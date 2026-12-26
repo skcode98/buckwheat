@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.wallet
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,8 +30,11 @@ fun SpendForecastCard(
     forecast: SpendForecast,
     currency: ExtendCurrency,
     finishDate: Date,
+    budget: java.math.BigDecimal,
 ) {
     val context = LocalContext.current
+    val remaining = (budget - forecast.projectedTotal).setScale(2, java.math.RoundingMode.HALF_UP)
+    val over = remaining.signum() < 0
 
     Card(
         shape = featureCardShape,
@@ -47,17 +51,26 @@ fun SpendForecastCard(
                 tint = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(
-                    R.string.forecast_projected,
-                    forecast.projectedPercent.setScale(0, java.math.RoundingMode.HALF_UP)
-                        .coerceIn(java.math.BigDecimal.valueOf(Int.MIN_VALUE.toLong()), java.math.BigDecimal.valueOf(Int.MAX_VALUE.toLong()))
-                        .toInt(),
-                    numberFormat(context, forecast.projectedTotal, currency),
-                    prettyDate(finishDate, pattern = "dd MMM"),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Column {
+                Text(
+                    stringResource(
+                        if (over) R.string.forecast_over else R.string.forecast_left,
+                        numberFormat(context, remaining.abs(), currency, exact = true),
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.forecast_projected,
+                        forecast.projectedPercent.setScale(0, java.math.RoundingMode.HALF_UP)
+                            .coerceAtMost(java.math.BigDecimal.valueOf(Int.MAX_VALUE.toLong())).toInt(),
+                        numberFormat(context, forecast.projectedTotal, currency),
+                        prettyDate(finishDate, pattern = "dd MMM"),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }

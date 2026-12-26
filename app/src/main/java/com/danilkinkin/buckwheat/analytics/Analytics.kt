@@ -310,7 +310,7 @@ fun Analytics(
                                             minOf(LocalDate.now(), (finishPeriodActualDate ?: finishPeriodDate!!).toLocalDate()),
                                         ) { day ->
                                             appViewModel.openSheet(PathState(name = VIEWER_HISTORY_SHEET,
-                                                args = mapOf("onlyDay" to day.toDate())))
+                                                args = mapOf("onlyDay" to day, "budgetOnly" to true)))
                                         }
                                         Spacer(Modifier.height(spacing.gutter))
                                         SpendsCalendar(
@@ -349,7 +349,7 @@ fun Analytics(
                                             appViewModel.openSheet(
                                                 PathState(
                                                     name = CATEGORY_HISTORY_SHEET,
-                                                    args = mapOf("onlyCategoryKey" to key),
+                                                    args = mapOf("onlyCategoryKey" to key, "budgetOnly" to true),
                                                 )
                                             )
                                         },

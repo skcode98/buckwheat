@@ -401,7 +401,10 @@ fun AccountsSheet(
                                         balances[account.id] ?: account.initialBalance,
                                     )?.let { cardState ->
                                         Text(
-                                            text = stringResource(
+                                            text = if (cardState.available.signum() < 0) stringResource(
+                                                R.string.card_above_limit,
+                                                formatBalance(cardState.available.abs(), account.currencyCode),
+                                            ) else stringResource(
                                                 R.string.account_card_available_of,
                                                 formatBalance(cardState.available, account.currencyCode),
                                                 formatBalance(account.creditLimit, account.currencyCode),

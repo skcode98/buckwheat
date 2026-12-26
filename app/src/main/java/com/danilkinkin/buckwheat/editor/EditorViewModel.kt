@@ -55,6 +55,26 @@ class EditorViewModel @Inject constructor(
         mode.value = EditMode.EDIT
     }
 
+    // Reuse only the editable fields. No source UID, receipt, rule or original date.
+    fun repeatExpense(transaction: Transaction): Boolean {
+        if (stage.value != EditStage.IDLE || pendingBillDraftStore.peek() != null ||
+            currentComment.value.isNotBlank() || currentCategory.value != null ||
+            transaction.type != com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT ||
+            transaction.isBudgetMarker || transaction.isDeleted || transaction.value.signum() <= 0
+        ) return false
+        mode.value = EditMode.ADD
+        editedTransaction = null
+        currentDate = Date()
+        currentComment.value = transaction.comment
+        currentCategory.value = transaction.category
+        currentAccountId.value = transaction.accountId
+        currentPaymentMethod.value = transaction.paymentMethod
+        rememberMerchant.value = false
+        rawSpentValue.value = transaction.value.stripTrailingZeros().toPlainString()
+        modifyEditingSpent(transaction.value)
+        return true
+    }
+
     fun startCreatingSpent() {
         pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO

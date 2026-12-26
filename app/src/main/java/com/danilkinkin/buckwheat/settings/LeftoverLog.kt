@@ -12,6 +12,8 @@ data class LeftoverDay(
     val spent: BigDecimal,
     val leftover: BigDecimal,
     val allowance: BigDecimal,
+    val debtIn: BigDecimal,
+    val debtOut: BigDecimal,
 )
 
 data class LeftoverLog(
@@ -44,7 +46,8 @@ fun buildLeftoverLog(
     var carryDebt = BigDecimal.ZERO
     while (!date.isAfter(end)) {
         val spent = spentByDay[date] ?: BigDecimal.ZERO
-        val due = spent.add(carryDebt)
+        val debtIn = carryDebt
+        val due = spent.add(debtIn)
         // Daily snapshots can already include redistributed savings. Use the
         // original plan, distributing indivisible cents to the earliest days.
         val allowance = if (days.size < extraPennies) dailyBudget + BigDecimal("0.01") else dailyBudget
@@ -55,6 +58,8 @@ fun buildLeftoverLog(
             spent = spent,
             leftover = leftover,
             allowance = allowance,
+            debtIn = debtIn,
+            debtOut = carryDebt,
         )
         date = date.plusDays(1)
     }
