@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -673,8 +674,11 @@ private fun GoalCard(
         ) {
             GoalRing(
                 progress = progress,
+                percent = goalProgressPercent(goal),
                 color = ringColor,
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(with(LocalDensity.current) {
+                    (14.sp.toDp() * 3.2f + 20.dp).coerceAtLeast(64.dp)
+                }),
             )
 
             Spacer(Modifier.width(16.dp))
@@ -786,6 +790,7 @@ private fun GoalCard(
 @Composable
 private fun GoalRing(
     progress: Float,
+    percent: Int,
     color: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -794,7 +799,7 @@ private fun GoalRing(
     val sweepAngle = progress * 360f
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxWidth()) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             val stroke = strokeWidth.toPx()
             val diameter = size.minDimension - stroke
             val topLeft = Offset(stroke / 2f, stroke / 2f)
@@ -822,7 +827,7 @@ private fun GoalRing(
             }
         }
         Text(
-            text = "${(progress * 100).toInt()}%",
+            text = stringResource(R.string.category_battery_percent, percent),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,

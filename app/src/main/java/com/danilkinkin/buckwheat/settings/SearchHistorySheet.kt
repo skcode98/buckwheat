@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -210,7 +211,9 @@ internal fun HistorySearchControls(
 private fun ActiveFilter(label: String, remove: () -> Unit) {
     androidx.compose.material3.InputChip(
         selected = true, onClick = remove, modifier = Modifier.padding(end = 6.dp),
-        label = { Text(label.take(40), maxLines = 1) },
+        label = {
+            Text(label, modifier = Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
         trailingIcon = {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.remove_selection, label))
         },

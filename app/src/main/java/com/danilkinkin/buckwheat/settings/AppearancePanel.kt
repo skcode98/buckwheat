@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -312,9 +313,12 @@ private fun PreviewChip(text: String, container: Color, content: Color) {
 @Composable
 private fun Section(title: Int, supporting: Int? = null, content: @Composable () -> Unit) {
     var expanded by rememberSaveable(title) { mutableStateOf(true) }
+    val sectionState = stringResource(if (expanded) R.string.settings_expanded else R.string.settings_collapsed)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { expanded = !expanded },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { stateDescription = sectionState }
+                .clickable(role = Role.Button) { expanded = !expanded },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

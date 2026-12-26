@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
@@ -52,16 +54,21 @@ internal fun PaymentSummary(groups: List<PaymentGroup>, onAccount: (Long, String
 @Composable
 private fun PaymentSection(group: PaymentGroup, byMethod: Boolean, onAccount: (Long, String) -> Unit) {
     var expanded by rememberSaveable(group.name, group.currency) { mutableStateOf(false) }
+    val sectionState = stringResource(if (expanded) R.string.settings_expanded else R.string.settings_collapsed)
     Card(colors = featureCardColors(), shape = featureCardShape,
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(14.dp),
+        Row(Modifier.fillMaxWidth().semantics { stateDescription = sectionState }
+            .clickable { expanded = !expanded }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val first = group.lines.first()
             RowIcon(painterResource(if (byMethod) routeIcon(first.method)
                 else AccountColors.iconForAccount(first.account)))
             Spacer(Modifier.width(10.dp))
-            Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            Text(paymentAmount(group.total, group.currency), style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(group.name, style = MaterialTheme.typography.titleSmall)
+                Text(paymentAmount(group.total, group.currency), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+            }
             Icon(painterResource(R.drawable.ic_arrow_right), null,
                 Modifier.padding(start = 8.dp).size(18.dp).rotate(if (expanded) 90f else 0f))
         }
@@ -71,12 +78,13 @@ private fun PaymentSection(group: PaymentGroup, byMethod: Boolean, onAccount: (L
                 Icon(painterResource(routeIcon(PaymentMethod.from(line.key))), null,
                     Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(methodLabel(line.key), style = MaterialTheme.typography.bodyMedium)
                     Text(line.account.name, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(paymentAmount(line.amount, group.currency), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold)
                 }
-                Text(paymentAmount(line.amount, group.currency), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -87,6 +95,7 @@ internal fun routeIcon(method: PaymentMethod): Int = when (method) {
     PaymentMethod.UPI, PaymentMethod.RUPAY_UPI -> R.drawable.ic_payment_mobile
     PaymentMethod.DIRECT -> R.drawable.ic_payment_bank
     PaymentMethod.CASH -> R.drawable.ic_money
-    PaymentMethod.WALLET, PaymentMethod.LITE -> R.drawable.ic_balance_wallet
+    PaymentMethod.WALLET -> R.drawable.ic_balance_wallet
+    PaymentMethod.LITE -> R.drawable.ic_payment_mobile
     PaymentMethod.UNSPECIFIED -> R.drawable.ic_label
 }

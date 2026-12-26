@@ -59,5 +59,9 @@ object AccountColors {
 
     // User-chosen icon wins; otherwise the one derived from the account type.
     fun iconForAccount(account: Account): Int =
-        iconSet[account.icon] ?: iconForType(account.type)
+        iconSet[account.icon] ?: if (account.type == AccountType.WALLET && account.defaultMethod == "LITE") {
+            R.drawable.ic_payment_mobile
+        } else {
+            iconForType(account.type)
+        }
 }

@@ -7,8 +7,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -77,14 +79,43 @@ internal fun NotificationSamples(currency: ExtendCurrency = ExtendCurrency.none(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { index = (index + samples.lastIndex) % samples.size },
-                    modifier = Modifier.weight(1f)) { Text(stringResource(R.string.preview_previous)) }
-                Text(stringResource(R.string.preview_index, index + 1, samples.size),
-                    style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = { index = (index + 1) % samples.size },
-                    modifier = Modifier.weight(1f)) { Text(stringResource(R.string.preview_next)) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val previous = stringResource(R.string.preview_previous)
+                val next = stringResource(R.string.preview_next)
+                val position = stringResource(R.string.preview_index, index + 1, samples.size)
+                val measure = rememberTextMeasurer()
+                val buttonStyle = MaterialTheme.typography.labelLarge
+                val indexStyle = MaterialTheme.typography.labelMedium
+                val widest = maxOf(
+                    measure.measure(previous, style = buttonStyle).size.width,
+                    measure.measure(next, style = buttonStyle).size.width,
+                )
+                val textWidth = widest * 2 + measure.measure(position, style = indexStyle).size.width
+                val compact = maxWidth < with(LocalDensity.current) { textWidth.toDp() } + 48.dp
+                val goBack = { index = (index + samples.lastIndex) % samples.size }
+                val goForward = { index = (index + 1) % samples.size }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    if (compact) {
+                        IconButton(onClick = goBack) {
+                            Icon(painterResource(R.drawable.ic_arrow_back), previous)
+                        }
+                    } else {
+                        TextButton(onClick = goBack, modifier = Modifier.weight(1f)) {
+                            Text(previous, style = buttonStyle)
+                        }
+                    }
+                    Text(position, style = indexStyle)
+                    if (compact) {
+                        IconButton(onClick = goForward) {
+                            Icon(painterResource(R.drawable.ic_arrow_forward), next)
+                        }
+                    } else {
+                        TextButton(onClick = goForward, modifier = Modifier.weight(1f)) {
+                            Text(next, style = buttonStyle)
+                        }
+                    }
+                }
             }
         }
     }

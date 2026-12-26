@@ -560,13 +560,31 @@ fun AccountsSheet(
                     FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         AccountType.entries.forEach { accountType ->
                             FilterChip(
-                                selected = accountType == type,
-                                onClick = { type = accountType },
+                                selected = accountType == type &&
+                                    (accountType != AccountType.WALLET || defaultMethod != "LITE"),
+                                onClick = {
+                                    type = accountType
+                                    if (accountType == AccountType.WALLET) defaultMethod = "WALLET"
+                                },
                                 label = { Text(stringResource(accountTypeLabel(accountType))) },
                                 leadingIcon = { Icon(painterResource(AccountColors.iconForType(accountType)),
                                     null, Modifier.size(18.dp)) },
                                 modifier = Modifier.padding(end = 8.dp),
                             )
+                            if (accountType == AccountType.WALLET) {
+                                FilterChip(
+                                    selected = type == AccountType.WALLET && defaultMethod == "LITE",
+                                    onClick = {
+                                        type = AccountType.WALLET
+                                        defaultMethod = "LITE"
+                                    },
+                                    label = { Text(stringResource(R.string.method_lite)) },
+                                    leadingIcon = {
+                                        Icon(painterResource(R.drawable.ic_payment_mobile), null, Modifier.size(18.dp))
+                                    },
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
                         }
                     }
 
@@ -593,12 +611,6 @@ fun AccountsSheet(
                     if (type == AccountType.WALLET) {
                         Text(stringResource(R.string.method_wallet_hint),
                             style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            listOf("WALLET", "LITE").forEach { key ->
-                                FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
-                                    { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
-                            }
-                        }
                     } else if (draft.methodChoices().size > 1) {
                         Text(stringResource(R.string.method_default), style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.padding(top = 12.dp))
