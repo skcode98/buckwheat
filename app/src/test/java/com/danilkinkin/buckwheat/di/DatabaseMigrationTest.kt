@@ -38,6 +38,22 @@ class DatabaseMigrationTest {
     )
 
     @Test
+    fun paymentMethodsPreserveUnclassifiedHistory() {
+        helper.createDatabase(testDb, 33).apply {
+            execSQL("INSERT INTO transactions (type, value, date, comment) VALUES ('SPENT','10',123,'Tea')")
+            close()
+        }
+        helper.runMigrationsAndValidate(testDb, 34, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT value, payment_method FROM transactions WHERE comment='Tea'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("10", it.getString(0))
+                assertTrue(it.isNull(1))
+            }
+            close()
+        }
+    }
+
+    @Test
     fun migratesFromVersion1To23AndPreservesLegacyTransaction() {
         helper.createDatabase(testDb, 1).apply {
             execSQL("INSERT INTO Spent (value, date, deleted) VALUES ('1234.56', 1700000000000, 0)")

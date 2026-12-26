@@ -20,6 +20,20 @@ class ShareSummaryTest {
     private val formatMoney: (BigDecimal) -> String = { "$$it" }
 
     @Test
+    fun calendarMonthOmitsUnrelatedPeriodBudget() {
+        val text = buildShareSummary(
+            periodLabel = "December", budget = BigDecimal(9000), spent = BigDecimal(110),
+            dailyAverage = BigDecimal(11), transactionsCount = 2, categories = emptyList(),
+            labels = labels, includeBudget = false, incomeLine = "Income: $250",
+            formatMoney = formatMoney,
+        )
+        assertTrue(text.contains("Spent: $110"))
+        assertTrue(text.contains("Income: $250"))
+        assertFalse(text.contains("Budget"))
+        assertFalse(text.contains("Remaining"))
+    }
+
+    @Test
     fun `summary contains period, totals, average and count`() {
         val text = buildShareSummary(
             periodLabel = "01.08.2026 — 31.08.2026",

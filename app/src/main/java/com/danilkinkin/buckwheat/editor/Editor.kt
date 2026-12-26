@@ -151,7 +151,14 @@ fun Editor(
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    CurrentSpendEditor(
+                    if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
+                        Text(
+                            text = com.danilkinkin.buckwheat.util.AMOUNT_MASK,
+                            style = MaterialTheme.typography.headlineLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        )
+                    } else CurrentSpendEditor(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = amountMinHeight),
@@ -160,7 +167,7 @@ fun Editor(
                     Column(
                         Modifier.onSizeChanged { bottomRowsHeight = with(density) { it.height.toDp() } },
                     ) {
-                        if (currentComment.isBlank()) {
+                        if (currentComment.isBlank() && !com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
                             Text(
                                 text = stringResource(R.string.editor_hint_tap_keypad),
                                 style = MaterialTheme.typography.bodySmall,

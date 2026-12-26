@@ -16,10 +16,17 @@ import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import kotlinx.coroutines.launch
 
-/**
- * Privacy row: masks money amounts in passive recent-transaction lists (history, home
- * recents). The editor, confirmation sheets and amount entry keep exact values.
- */
+@Composable
+internal fun RevealAmounts() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    androidx.compose.material3.TextButton(onClick = {
+        scope.launch { SettingsRepository(context).switchBlurRecentsAmounts(false) }
+    }) {
+        androidx.compose.material3.Text(stringResource(R.string.privacy_reveal))
+    }
+}
+
 @Composable
 fun BlurAmountsSetting() {
     val context = LocalContext.current

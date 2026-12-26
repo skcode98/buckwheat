@@ -68,6 +68,7 @@ fun NotificationDetailHost(appViewModel: AppViewModel) {
     )
     BottomSheetWrapper(
         name = NOTIFICATION_DETAIL_SHEET,
+        requiresAmounts = true,
         appViewModel = appViewModel,
         state = sheetState,
     ) { state ->

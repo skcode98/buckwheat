@@ -26,6 +26,7 @@ fun rememberExportCSV(
     appViewModel: AppViewModel = hiltViewModel(),
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     activityResultRegistryOwner: ActivityResultRegistryOwner? = null,
+    selectedSpends: List<com.danilkinkin.buckwheat.data.entities.Transaction>? = null,
 ): () -> Unit {
     if (activityResultRegistryOwner === null) return {}
 
@@ -58,6 +59,7 @@ fun rememberExportCSV(
         createHistoryFileLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/csv")
         ) { uri ->
+            if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@rememberLauncherForActivityResult
             if (uri === null) {
                 coroutineScope.launch {
                     appViewModel.showSnackbar(snackBarExportToCSVFailed)
@@ -68,7 +70,7 @@ fun rememberExportCSV(
 
             coroutineScope.launch {
                 val csv = buildPeriodCsv(
-                    spendsViewModel.periodSpends.value ?: emptyList(),
+                    selectedSpends ?: spendsViewModel.periodSpends.value,
                 )
 
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
@@ -82,7 +84,7 @@ fun rememberExportCSV(
 
     return {
         try {
-            createHistoryFileLauncher?.launch("$fileName.csv")
+            if (!com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) createHistoryFileLauncher?.launch("$fileName.csv")
         } catch (e: Exception) {
             context.errorForReport = e.stackTraceToString()
 

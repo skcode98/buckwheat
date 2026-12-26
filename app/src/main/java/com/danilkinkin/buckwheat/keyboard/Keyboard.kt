@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.keyboard
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.settings.RevealAmounts
 import com.danilkinkin.buckwheat.settings.SEARCH_HISTORY_SHEET
 import com.danilkinkin.buckwheat.ui.LocalHomeLayout
 import com.danilkinkin.buckwheat.settings.HomeCard
@@ -111,6 +113,16 @@ fun Keyboard(
     appViewModel: AppViewModel = hiltViewModel(),
     editorViewModel: EditorViewModel = hiltViewModel(),
 ) {
+    if (NumberDisplayConfig.maskAmounts) {
+        Column(modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.amounts_hidden), style = MaterialTheme.typography.titleMedium)
+            RevealAmounts()
+            androidx.compose.material3.TextButton(
+                onClick = { appViewModel.openSheet(PathState(SEARCH_HISTORY_SHEET)) },
+            ) { Text(stringResource(R.string.search_history_title)) }
+        }
+        return
+    }
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val feedbackPreferences = LocalFeedbackPreferences.current

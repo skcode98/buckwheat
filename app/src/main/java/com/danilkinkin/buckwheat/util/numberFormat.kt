@@ -52,7 +52,7 @@ fun numberFormat(
     maximumFractionDigits: Int = if (forceShowAfterDot) 5 else 2,
     minimumFractionDigits: Int = if (forceShowAfterDot) 1 else 0,
     exact: Boolean = false,
-    mask: Boolean = !exact && NumberDisplayConfig.maskAmounts,
+    mask: Boolean = NumberDisplayConfig.maskAmounts,
 ): String {
     if (mask) return AMOUNT_MASK
     val locale = Locale.getDefault()

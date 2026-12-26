@@ -66,6 +66,7 @@ class AutoExportReceiver : BroadcastReceiver() {
 
     private suspend fun exportPeriod(context: Context) {
         val settings = context.settingsDataStore.data.first()
+        if (com.danilkinkin.buckwheat.di.blurRecentsAmounts(settings)) return
         if (!(settings[autoExportEnabledStoreKey] ?: false)) return
 
         val budget = context.budgetDataStore.data.first()

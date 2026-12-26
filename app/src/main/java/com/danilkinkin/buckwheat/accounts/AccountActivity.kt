@@ -59,8 +59,19 @@ object AccountActivity {
             set(Calendar.MILLISECOND, 0)
         }
         val start = calendar.timeInMillis
-        return rows.filter { it.date.time >= start }
+        calendar.add(Calendar.MONTH, 1)
+        val end = calendar.timeInMillis
+        return rows.filter { it.date.time in start until end }
     }
+
+    fun spendingByAccount(rows: List<Transaction>, defaultAccountId: Long?, month: Date): Map<Long, BigDecimal> =
+        buildMap {
+            for (row in thisMonth(rows, month)) {
+                if (row.isBudgetMarker || row.type != TransactionType.SPENT) continue
+                val id = row.accountId ?: defaultAccountId ?: continue
+                put(id, (get(id) ?: BigDecimal.ZERO) + row.value)
+            }
+        }
 
     // Newest-first list of (month label, net) for the last [months] months ending at [now].
     fun monthlyNet(

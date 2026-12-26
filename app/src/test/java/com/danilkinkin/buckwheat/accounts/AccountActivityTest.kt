@@ -13,6 +13,25 @@ import java.util.Date
 import java.util.Locale
 
 class AccountActivityTest {
+    @Test
+    fun spendingByMethodStopsAtNextMonthAndIgnoresTransfersAndIncome() {
+        val month = Calendar.getInstance().apply { clear(); set(2026, Calendar.DECEMBER, 1) }
+        val next = Calendar.getInstance().apply { clear(); set(2027, Calendar.JANUARY, 1) }
+        val rows = listOf(
+            tx(TransactionType.SPENT, "10", date = month.time),
+            tx(TransactionType.SPENT, "100", 2, date = month.time),
+            tx(TransactionType.SPENT, "9900", 2, date = Date(next.timeInMillis - 1)),
+            tx(TransactionType.SPENT, "700", 2, date = next.time),
+            tx(TransactionType.INCOME, "300", 2, date = month.time),
+            tx(TransactionType.TRANSFER, "500", 2, 1, month.time),
+        )
+        val current = AccountActivity.thisMonth(rows, month.time)
+        assertEquals(5, current.size)
+        val spending = AccountActivity.spendingByAccount(rows, 1, month.time)
+        assertAmount("10", spending.getValue(1L))
+        assertAmount("10000", spending.getValue(2L))
+    }
+
 
     private fun tx(
         type: TransactionType,

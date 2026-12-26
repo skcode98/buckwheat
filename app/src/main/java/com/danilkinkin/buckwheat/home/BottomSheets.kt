@@ -80,6 +80,7 @@ fun BottomSheets(
     // opened from another one always renders above it.
     BottomSheetWrapper(
         name = WALLET_SHEET,
+        requiresAmounts = true,
         cancelable = !requireSetBudget && !periodFinished,
     ) { state ->
         Wallet(
@@ -193,12 +194,14 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = AGENT_CHAT_SHEET,
+        requiresAmounts = true,
     ) {
         AgentChatSheet()
     }
 
     BottomSheetWrapper(
         name = AGENT_CHART_SHEET,
+        requiresAmounts = true,
     ) { state ->
         LocalAiChartSheet(
             specJson = state.args["specJson"] as? String,
@@ -219,6 +222,7 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = RECALCULATE_DAILY_BUDGET_SHEET,
+        requiresAmounts = true,
         cancelable = false,
     ) { state ->
         RecalcBudget(
@@ -404,12 +408,14 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = CATEGORY_CAPS_SHEET,
+        requiresAmounts = true,
     ) { state ->
         CategoryCapsSheet()
     }
 
     BottomSheetWrapper(
         name = RULES_MANAGEMENT_SHEET,
+        requiresAmounts = true,
     ) {
         RulesManagementSheet()
     }
@@ -434,6 +440,7 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = RECURRING_PAYMENTS_SHEET,
+        requiresAmounts = true,
     ) { state ->
         RecurringPaymentsSheet(
             suggestedAmount = (state.args["suggestedAmount"] as? BigDecimal),
@@ -444,6 +451,7 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = RECURRING_CHARGE_CONFIRM_SHEET,
+        requiresAmounts = true,
         cancelable = false,
     ) { state ->
         RecurringChargeConfirmSheet(
@@ -455,6 +463,7 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = GOALS_SHEET,
+        requiresAmounts = true,
     ) {
         val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
         GoalsSheet(currency = currency ?: ExtendCurrency.none())
@@ -462,6 +471,7 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = PERIOD_DETAIL_SHEET,
+        requiresAmounts = true,
     ) { state ->
         PeriodDetailSheet()
     }
@@ -480,12 +490,14 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = SCREENSHOT_IMPORT_SHEET,
+        requiresAmounts = true,
     ) {
         ScreenshotImportSheet()
     }
 
     BottomSheetWrapper(
         name = STATEMENT_IMPORT_SHEET,
+        requiresAmounts = true,
     ) {
         StatementImportSheet()
     }
@@ -502,6 +514,8 @@ fun BottomSheets(
         val scope = rememberCoroutineScope()
         val appViewModel: AppViewModel = hiltViewModel()
         AccountDetailSheet(
+            initialMonth = state.args["month"] as? String,
+            initialBalances = state.args["balances"] == true,
             accountId = state.args["accountId"] as? Long,
             onClose = { scope.launch { state.hide() } },
             onEdit = { account ->
@@ -517,6 +531,7 @@ fun BottomSheets(
 
     BottomSheetWrapper(
         name = BILL_BREAKDOWN_SHEET,
+        requiresAmounts = true,
     ) { state ->
         val scope = rememberCoroutineScope()
         BillBreakdownSheet(

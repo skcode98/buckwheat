@@ -1,14 +1,20 @@
 package com.danilkinkin.buckwheat.settings
 
-import androidx.compose.foundation.background
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.platform.LocalContext
+import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.util.numberFormat
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Date
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,11 +33,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -44,7 +48,6 @@ import com.danilkinkin.buckwheat.analytics.categoriesChart.CapProgressBar
 import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.entities.Account
-import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.math.BigDecimal
@@ -52,11 +55,43 @@ import java.text.DateFormat
 
 const val ACCOUNT_DETAIL_SHEET = "accountDetail"
 
-// One account up close: real balance, this month's in/out, a 6-month trend and the
-// account's own transaction list. Read-only - editing stays in the Accounts sheet.
+internal fun monthStart(key: String): Date =
+    Date.from(YearMonth.parse(key).atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant())
+
+@Composable
+internal fun paymentAmount(value: BigDecimal, code: String): String =
+    numberFormat(LocalContext.current, value, ExtendCurrency.getInstance(code), exact = true).trim()
+
+@Composable
+internal fun PaymentViewSelector(
+    balances: Boolean,
+    changeMode: (Boolean) -> Unit,
+    month: String,
+    showActivityMonth: Boolean = false,
+    changeMonth: (String) -> Unit,
+) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!balances, { changeMode(false) }, { Text(stringResource(R.string.payment_spending)) })
+        FilterChip(balances, { changeMode(true) }, { Text(stringResource(R.string.payment_balances)) })
+    }
+    if (balances && !showActivityMonth) return
+    TextButton(onClick = { picking = true }) {
+        Icon(painterResource(R.drawable.ic_calendar), null)
+        Spacer(Modifier.width(8.dp))
+        Text(monthLabel(month))
+    }
+    if (picking) MonthPicker(month, monthOptions(month), { picking = false }, clearLabel = null) {
+        if (it != null) changeMonth(it)
+        picking = false
+    }
+}
+
 @Composable
 fun AccountDetailSheet(
     accountId: Long?,
+    initialMonth: String? = null,
+    initialBalances: Boolean = false,
     onClose: () -> Unit,
     onEdit: (Account) -> Unit,
     viewModel: AccountsViewModel = hiltViewModel(),
@@ -64,7 +99,9 @@ fun AccountDetailSheet(
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
-    val transactions by viewModel.allTransactions.collectAsStateWithLifecycle()
+    var balanceMode by rememberSaveable(accountId) { mutableStateOf(initialBalances) }
+    var month by rememberSaveable(accountId) { mutableStateOf(initialMonth ?: YearMonth.now().toString()) }
+    val transactions by viewModel.paymentHistory.collectAsStateWithLifecycle()
     val navigationBarHeight = androidx.compose.ui.unit.max(
         com.danilkinkin.buckwheat.LocalWindowInsets.current.calculateBottomPadding(),
         16.dp,
@@ -72,9 +109,13 @@ fun AccountDetailSheet(
 
     val account = allAccounts.firstOrNull { it.id == accountId }
     val defaultAccountId = AccountBalances.defaultAccountId(allAccounts)
-    val accountRows = remember(transactions, accountId, defaultAccountId) {
-        accountId?.let { id -> AccountActivity.rowsFor(transactions, id, defaultAccountId) }.orEmpty()
+    val accountRows = remember(transactions, accountId, defaultAccountId, month, balanceMode) {
+        val rows = AccountActivity.thisMonth(transactions, monthStart(month)).filter {
+            !it.isBudgetMarker && (balanceMode || it.type == TransactionType.SPENT)
+        }
+        accountId?.let { AccountActivity.rowsFor(rows, it, defaultAccountId) }.orEmpty()
     }
+    val total = remember(accountRows) { accountRows.sumOf { it.value } }
 
     Surface(Modifier.padding(top = LocalBottomSheetScrollState.current.topPadding)) {
         Column {
@@ -109,8 +150,9 @@ fun AccountDetailSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
+                PaymentViewSelector(balanceMode, { balanceMode = it }, month, showActivityMonth = true) { month = it }
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                    color = if (balanceMode) MaterialTheme.colorScheme.surfaceVariant else accent.copy(alpha = 0.12f),
                     shape = featureCardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -137,17 +179,19 @@ fun AccountDetailSheet(
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(
-                                text = formatBalance(balances[account.id], account.currencyCode),
+                                text = if (balanceMode) formatBalance(balances[account.id], account.currencyCode)
+                                else paymentAmount(total, account.currencyCode),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if ((balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
+                                color = if (balanceMode && (balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
                             )
                             Text(
-                                text = stringResource(accountTypeLabel(account.type)),
+                                text = if (balanceMode) stringResource(R.string.account_current_balance)
+                                else stringResource(R.string.payment_count, accountRows.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -158,192 +202,121 @@ fun AccountDetailSheet(
                     }
                 }
 
-                // No anchor (opening balance or checkpoint): the number above is just the
-                // transaction history, which is exactly how a bank account drifts into a
-                // surprising minus. Offer the existing edit/balance flow instead of a new
-                // screen to correct it.
-                val hasSnapshot = balanceSnapshots.any { it.accountId == account.id }
-                if (!hasSnapshot && account.initialBalance.signum() == 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.account_balance_derived),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { onEdit(account) }) {
-                            Text(stringResource(R.string.account_set_current_balance))
-                        }
-                    }
-                }
-
-                val cardState = AccountBalances.creditCardState(
-                    account,
-                    balances[account.id] ?: account.initialBalance,
-                )
-                if (cardState != null) {
-                    val percent = (cardState.utilisation ?: BigDecimal.ZERO)
-                        .multiply(BigDecimal(100))
-                        .setScale(0, java.math.RoundingMode.HALF_UP)
-                    Text(
-                        text = stringResource(R.string.account_card_utilisation),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.account_card_available) + " " +
-                                formatBalance(cardState.available.setScale(2), account.currencyCode),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "$percent%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (percent >= BigDecimal(80)) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                    CapProgressBar(
-                        progress = cardState.outstanding,
-                        cap = account.creditLimit,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.account_card_used,
-                            formatBalance(cardState.outstanding.setScale(2), account.currencyCode),
-                            formatBalance(account.creditLimit.setScale(2), account.currencyCode),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                    if (cardState.overpaid) {
-                        Text(
-                            text = stringResource(R.string.account_card_overpaid),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-
-                val monthIn = remember(accountRows) { AccountActivity.thisMonth(accountRows).filter { AccountActivity.effectFor(it, account.id, defaultAccountId) > BigDecimal.ZERO }.sumOf { AccountActivity.effectFor(it, account.id, defaultAccountId) } }
-                val monthOut = remember(accountRows) { AccountActivity.thisMonth(accountRows).filter { AccountActivity.effectFor(it, account.id, defaultAccountId) < BigDecimal.ZERO }.sumOf { AccountActivity.effectFor(it, account.id, defaultAccountId) } }
-                Text(
-                    text = stringResource(R.string.account_detail_this_month),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SummaryCell(
-                        label = stringResource(R.string.account_detail_in),
-                        amount = monthIn,
-                        currencyCode = account.currencyCode,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SummaryCell(
-                        label = stringResource(R.string.account_detail_out),
-                        amount = monthOut,
-                        currencyCode = account.currencyCode,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SummaryCell(
-                        label = stringResource(R.string.account_detail_net),
-                        amount = monthIn + monthOut,
-                        currencyCode = account.currencyCode,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                val trend = remember(accountRows) { AccountActivity.monthlyNet(accountRows, account.id, defaultAccountId, months = 6) }
-                if (trend.any { it.second.signum() != 0 }) {
-                    Text(
-                        text = stringResource(R.string.account_detail_trend),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
-                    )
-                    val maxTrend = trend.maxOf { it.second.abs() }
-                    trend.forEach { (label, net) ->
-                        val barFraction = if (maxTrend.signum() == 0) {
-                            0f
-                        } else {
-                            net.abs()
-                                .divide(maxTrend, 4, java.math.RoundingMode.HALF_UP)
-                                .toFloat()
-                                .coerceIn(0f, 1f)
-                        }
-                        val barColor = if (net.signum() < 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
+                if (balanceMode) {
+                    // No anchor (opening balance or checkpoint): the number above is just the
+                    // transaction history, which is exactly how a bank account drifts into a
+                    // surprising minus. Offer the existing edit/balance flow instead of a new
+                    // screen to correct it.
+                    val hasSnapshot = balanceSnapshots.any { it.accountId == account.id }
+                    if (!hasSnapshot && account.initialBalance.signum() == 0) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.width(72.dp),
+                                text = stringResource(R.string.account_balance_derived),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(barFraction)
-                                        .fillMaxHeight()
-                                        .background(barColor),
-                                )
+                            TextButton(onClick = { onEdit(account) }) {
+                                Text(stringResource(R.string.account_set_current_balance))
                             }
+                        }
+                    }
+
+                    val cardState = AccountBalances.creditCardState(
+                        account,
+                        balances[account.id] ?: account.initialBalance,
+                    )
+                    if (cardState != null) {
+                        val percent = (cardState.utilisation ?: BigDecimal.ZERO)
+                            .multiply(BigDecimal(100))
+                            .setScale(0, java.math.RoundingMode.HALF_UP)
+                        Text(
+                            text = stringResource(R.string.account_card_utilisation),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = formatBalance(net.setScale(2), account.currencyCode),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFeatureSettings = "tnum",
-                                ),
+                                text = stringResource(R.string.account_card_available) + " " +
+                                    formatBalance(cardState.available.setScale(2), account.currencyCode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "$percent%",
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = barColor,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.width(118.dp).padding(start = 10.dp),
+                                color = if (percent >= BigDecimal(80)) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
+                        CapProgressBar(
+                            progress = cardState.outstanding,
+                            cap = account.creditLimit,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.account_card_used,
+                                formatBalance(cardState.outstanding.setScale(2), account.currencyCode),
+                                formatBalance(account.creditLimit.setScale(2), account.currencyCode),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        if (cardState.overpaid) {
+                            Text(
+                                text = stringResource(R.string.account_card_overpaid),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+
+                } else if (accountRows.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SummaryCell(
+                            stringResource(R.string.payment_average),
+                            total.divide(BigDecimal(accountRows.size), 2, java.math.RoundingMode.HALF_UP),
+                            account.currencyCode, Modifier.weight(1f),
+                        )
+                        SummaryCell(
+                            stringResource(R.string.payment_largest),
+                            accountRows.maxOf { it.value }, account.currencyCode, Modifier.weight(1f),
+                        )
                     }
                 }
 
                 Text(
-                    text = stringResource(R.string.account_detail_recent),
+                    text = monthLabel(month),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
                 )
                 if (accountRows.isEmpty()) {
                     EmptyState(
-                        description = stringResource(R.string.account_detail_empty),
+                        description = stringResource(if (balanceMode) R.string.account_detail_empty else R.string.payment_empty),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     )
                 } else {
                     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.SHORT) }
-                    accountRows.take(50).forEach { row ->
-                        val effect = AccountActivity.effectFor(row, account.id, defaultAccountId)
+                    accountRows.forEach { row ->
+                        val effect = if (balanceMode) AccountActivity.effectFor(row, account.id, defaultAccountId) else row.value
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -362,8 +335,8 @@ fun AccountDetailSheet(
                                 )
                             }
                             Text(
-                                text = (if (effect.signum() > 0) "+" else "") +
-                                    formatBalance(effect.setScale(2), account.currencyCode),
+                                text = if (balanceMode) formatBalance(effect, account.currencyCode)
+                                    else paymentAmount(effect, account.currencyCode),
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontFeatureSettings = "tnum",
                                 ),
@@ -403,7 +376,7 @@ private fun SummaryCell(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = formatBalance(amount.setScale(2), currencyCode),
+                text = paymentAmount(amount, currencyCode),
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = if (amount.signum() < 0) {

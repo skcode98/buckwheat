@@ -82,12 +82,12 @@ class NumberFormatTest {
     }
 
     @Test
-    fun privacyMasksPassiveAmountsButKeepsEntryAndExportsExact() {
+    fun privacyMasksExactConfirmationsAndDisplayAmounts() {
         val value = BigDecimal("1234.56")
         setPrivacy(true)
         assertEquals(AMOUNT_MASK, numberFormat(context, value, currency))
         assertEquals(AMOUNT_MASK, NumberDisplayConfig.displayAmount("1234.56 INR"))
-        assertEquals(expected(value, 2, 0), numberFormat(context, value, currency, exact = true))
+        assertEquals(AMOUNT_MASK, numberFormat(context, value, currency, exact = true))
         assertEquals(expected(value, 2, 0), numberFormat(context, value, currency, mask = false))
         setPrivacy(false)
         assertEquals(expected(value, 2, 0), numberFormat(context, value, currency))

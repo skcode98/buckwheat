@@ -18,6 +18,8 @@ data class ReportLabels(
     val remaining: String,
     val income: String,
     val categories: String,
+    val currency: String = "",
+    val includeBudget: Boolean = true,
 )
 
 /**
@@ -29,75 +31,83 @@ object PdfReportWriter {
     private const val PAGE_HEIGHT = 842
     private const val MARGIN = 40f
 
-    fun write(target: OutputStream, report: PeriodReport, labels: ReportLabels) {
+    private const val ROWS = 15
+    internal fun pageCount(report: PeriodReport) = maxOf(1, (report.categories.size + ROWS - 1) / ROWS)
+
+    fun write(
+        target: OutputStream,
+        report: PeriodReport,
+        labels: ReportLabels,
+        selected: (Int) -> Boolean = { true },
+    ) {
         val document = PdfDocument()
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
-        var pageNumber = 1
-        var page = document.startPage(
-            PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create(),
-        )
-        var canvas = page.canvas
-        var y = MARGIN
+        try {
+            render(document, report, labels, selected)
+            document.writeTo(target)
+        } finally {
+            document.close()
+        }
+    }
 
-        fun newPage() {
-            document.finishPage(page)
-            pageNumber++
-            page = document.startPage(
-                PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create(),
+    private fun render(
+        document: PdfDocument,
+        report: PeriodReport,
+        labels: ReportLabels,
+        selected: (Int) -> Boolean,
+    ) {
+        val ink = Color.rgb(26, 47, 60)
+        val accent = Color.rgb(13, 111, 100)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val count = pageCount(report)
+        for (index in 0 until count) {
+            if (!selected(index)) continue
+            val page = document.startPage(
+                PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, index + 1).create(),
             )
-            canvas = page.canvas
-            y = MARGIN
+            val canvas = page.canvas
+            try {
+                fun text(value: String, y: Float, size: Float, right: Boolean = false, color: Int = ink) {
+                    paint.color = color
+                    paint.textSize = size
+                    paint.typeface = if (size >= 14f) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    paint.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
+                    canvas.drawText(value, if (right) PAGE_WIDTH - MARGIN else MARGIN, y, paint)
+                }
+                fun row(label: String, amount: BigDecimal, y: Float, size: Float = 12f) {
+                    val value = "${labels.currency} ${amount.money()}".trim()
+                    text(value, y, size, true)
+                    val width = PAGE_WIDTH - 2 * MARGIN - paint.measureText(value) - 12f
+                    val end = if (paint.measureText(label) <= width) label.length
+                        else paint.breakText(label, true, (width - paint.measureText("…")).coerceAtLeast(0f), null)
+                    text(if (end < label.length) label.take(end) + "…" else label, y, size)
+                }
+                paint.color = ink
+                canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 106f, paint)
+                text(labels.title, 56f, 22f, color = Color.WHITE)
+                text(formatRange(report.start, report.end), 82f, 12f, color = Color.WHITE)
+                text("${index + 1} / $count", 82f, 11f, true, Color.WHITE)
+                row(labels.spent, report.spent, 146f, 18f)
+                row(labels.income, report.income, 174f)
+                if (labels.includeBudget) {
+                    row(labels.budget, report.budget, 198f)
+                    row(labels.remaining, report.remaining, 222f)
+                }
+                val top = if (labels.includeBudget) 262f else 214f
+                if (report.categories.isNotEmpty()) text(labels.categories, top, 15f, color = accent)
+                report.categories.drop(index * ROWS).take(ROWS).forEachIndexed { i, category ->
+                    val y = top + 32f * (i + 1)
+                    row(category.name, category.total, y)
+                    if (report.spent.signum() > 0) {
+                        val share = category.total.divide(report.spent, 5, RoundingMode.HALF_UP).toFloat()
+                        paint.color = accent
+                        val barWidth = (PAGE_WIDTH - 2 * MARGIN) * share.coerceIn(0f, 1f)
+                        canvas.drawRect(MARGIN, y + 6, MARGIN + barWidth, y + 9, paint)
+                    }
+                }
+            } finally {
+                document.finishPage(page)
+            }
         }
-
-        fun ensureSpace(needed: Float) {
-            if (y + needed > PAGE_HEIGHT - MARGIN) newPage()
-        }
-
-        fun line(text: String, size: Float = 12f, bold: Boolean = false, gap: Float = 8f) {
-            ensureSpace(size + gap)
-            paint.textSize = size
-            paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            canvas.drawText(text, MARGIN, y + size, paint)
-            y += size + gap
-        }
-
-        fun figureRow(label: String, value: String) {
-            ensureSpace(18f)
-            paint.textSize = 12f
-            paint.typeface = Typeface.DEFAULT
-            canvas.drawText(label, MARGIN, y + 12f, paint)
-            val right = PAGE_WIDTH - MARGIN - paint.measureText(value)
-            canvas.drawText(value, right, y + 12f, paint)
-            y += 18f
-        }
-
-        fun rule() {
-            ensureSpace(10f)
-            paint.strokeWidth = 0.8f
-            canvas.drawLine(MARGIN, y + 4f, PAGE_WIDTH - MARGIN, y + 4f, paint)
-            y += 12f
-        }
-
-        line(labels.title, size = 20f, bold = true, gap = 12f)
-        val range = formatRange(report.start, report.end)
-        if (range.isNotEmpty()) line(range, size = 12f, gap = 16f)
-
-        line(labels.budget, size = 13f, bold = true, gap = 4f)
-        figureRow(labels.budget, report.budget.money())
-        figureRow(labels.spent, report.spent.money())
-        figureRow(labels.remaining, report.remaining.money())
-        figureRow(labels.income, report.income.money())
-
-        if (report.categories.isNotEmpty()) {
-            y += 8f
-            rule()
-            line(labels.categories, size = 13f, bold = true, gap = 8f)
-            report.categories.forEach { category -> figureRow(category.name, category.total.money()) }
-        }
-
-        document.finishPage(page)
-        document.writeTo(target)
-        document.close()
     }
 
     private fun formatRange(start: Date?, end: Date?): String {

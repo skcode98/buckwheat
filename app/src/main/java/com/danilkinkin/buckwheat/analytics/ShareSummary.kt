@@ -9,7 +9,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
-import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
@@ -49,15 +48,18 @@ fun buildShareSummary(
     transactionsCount: Int,
     categories: List<ShareCategoryLine>,
     labels: ShareSummaryLabels,
+    includeBudget: Boolean = true,
+    incomeLine: String? = null,
     formatMoney: (BigDecimal) -> String,
 ): String {
     val remaining = (budget - spent).coerceAtLeast(BigDecimal.ZERO)
     return buildString {
         appendLine(periodLabel)
         appendLine()
-        appendLine("${labels.budget}: ${formatMoney(budget)}")
+        if (includeBudget) appendLine("${labels.budget}: ${formatMoney(budget)}")
         appendLine("${labels.spent}: ${formatMoney(spent)}")
-        appendLine("${labels.remaining}: ${formatMoney(remaining)}")
+        incomeLine?.let { appendLine(it) }
+        if (includeBudget) appendLine("${labels.remaining}: ${formatMoney(remaining)}")
         appendLine("${labels.dailyAverage}: ${formatMoney(dailyAverage)}")
         appendLine("${labels.transactions}: $transactionsCount")
         if (categories.isNotEmpty()) {
@@ -72,8 +74,12 @@ fun buildShareSummary(
 @Composable
 fun rememberShareSummary(
     appViewModel: AppViewModel = hiltViewModel(),
-    spendsViewModel: SpendsViewModel = hiltViewModel(),
+    currency: ExtendCurrency,
     categoryEmojis: Map<String, String> = emptyMap(),
+    report: com.danilkinkin.buckwheat.analytics.report.PeriodReport,
+    spends: List<com.danilkinkin.buckwheat.data.entities.Transaction>,
+    includeBudget: Boolean,
+    includeCategories: Boolean,
 ): () -> Unit {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -91,14 +97,13 @@ fun rememberShareSummary(
     val chooserTitle = stringResource(R.string.share_summary_chooser)
     val failedText = stringResource(R.string.share_summary_failed)
 
-    return {
+    return share@{
+        if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@share
         try {
-            val spends = spendsViewModel.periodSpends.value ?: emptyList()
-            val budget = spendsViewModel.budget.value ?: BigDecimal.ZERO
-            val spent = spendsViewModel.periodSpent.value ?: BigDecimal.ZERO
-            val startDate = spendsViewModel.startPeriodDate.value ?: Date()
-            val finishDate = spendsViewModel.finishPeriodDate.value ?: Date()
-            val currency = spendsViewModel.currency.value ?: ExtendCurrency.none()
+            val budget = report.budget
+            val spent = report.spent
+            val startDate = report.start ?: Date()
+            val finishDate = report.end ?: Date()
 
             val days = countDays(minOf(Date(), finishDate), startDate).coerceAtLeast(1)
             val dailyAverage = spent.divide(BigDecimal(days), 2, RoundingMode.HALF_UP)
@@ -124,9 +129,12 @@ fun rememberShareSummary(
                 spent = spent,
                 dailyAverage = dailyAverage,
                 transactionsCount = spends.size,
-                categories = categories,
+                categories = if (includeCategories) categories else emptyList(),
+                includeBudget = includeBudget,
+                incomeLine = "${context.getString(R.string.report_income)}: " +
+                    numberFormat(context, report.income, currency, exact = true),
                 labels = labels,
-                formatMoney = { numberFormat(context, it, currency, mask = false) },
+                formatMoney = { numberFormat(context, it, currency, exact = true) },
             )
 
             val sendIntent = Intent(Intent.ACTION_SEND).apply {

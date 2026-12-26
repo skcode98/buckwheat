@@ -227,7 +227,9 @@ internal fun HistoryFilterButton(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
+                    RevealAmounts()
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = lower,
                         onValueChange = { lower = it },
@@ -418,21 +420,22 @@ private val MONTH_LABEL_FORMATTER = DateTimeFormatter.ofPattern("MMM yyyy", Loca
 
 // Recent months, newest first, plus the selected month when it is older than the
 // window so an applied filter always stays visible and clearable.
-private fun monthOptions(selectedKey: String): List<String> {
+internal fun monthOptions(selectedKey: String): List<String> {
     val recent = (0 until MONTH_OPTION_COUNT).map {
         YearMonth.now().minusMonths(it.toLong()).toString()
     }
     return if (selectedKey.isNotBlank() && selectedKey !in recent) listOf(selectedKey) + recent else recent
 }
 
-private fun monthLabel(key: String): String =
+internal fun monthLabel(key: String): String =
     runCatching { YearMonth.parse(key).format(MONTH_LABEL_FORMATTER) }.getOrDefault(key)
 
 @Composable
-private fun MonthPicker(
+internal fun MonthPicker(
     selected: String?,
     options: List<String>,
     dismiss: () -> Unit,
+    clearLabel: Int? = R.string.history_filter_any_month,
     choose: (String?) -> Unit,
 ) {
     val years = options.mapNotNull { it.substringBefore('-').toIntOrNull() }.distinct().sorted()
@@ -478,7 +481,7 @@ private fun MonthPicker(
             }
         },
         confirmButton = {
-            TextButton({ choose(null) }) { Text(stringResource(R.string.history_filter_any_month)) }
+            if (clearLabel != null) TextButton({ choose(null) }) { Text(stringResource(clearLabel)) }
         },
         dismissButton = {
             TextButton(dismiss) { Text(stringResource(R.string.cancel)) }

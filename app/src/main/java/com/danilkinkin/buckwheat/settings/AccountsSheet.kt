@@ -1,6 +1,9 @@
 package com.danilkinkin.buckwheat.settings
 
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.accounts.AccountActivity
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.time.YearMonth
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +81,12 @@ fun AccountsSheet(
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
+    var balanceMode by rememberSaveable { mutableStateOf(false) }
+    var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val history by viewModel.paymentHistory.collectAsStateWithLifecycle()
+    val totals = remember(history, month, allAccounts) {
+        AccountActivity.spendingByAccount(history, AccountBalances.defaultAccountId(allAccounts), monthStart(month))
+    }
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
@@ -174,7 +183,16 @@ fun AccountsSheet(
                             .padding(vertical = 24.dp),
                     )
                 }
-                if (allAccounts.isNotEmpty()) {
+                PaymentViewSelector(balanceMode, { balanceMode = it }, month) { month = it }
+                if (!balanceMode) {
+                    Text(
+                        stringResource(R.string.payment_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+                if (balanceMode && allAccounts.isNotEmpty()) {
                     // Assets - liabilities in the display currency. Other currencies are
                     // listed as-is: no FX rate is invented.
                     val netWorth = remember(allAccounts, balances, currency) {
@@ -282,7 +300,7 @@ fun AccountsSheet(
                     Card(
                         onClick = {
                             appViewModel.openSheet(
-                                PathState(ACCOUNT_DETAIL_SHEET, mapOf("accountId" to account.id)),
+                                PathState(ACCOUNT_DETAIL_SHEET, mapOf("accountId" to account.id, "month" to month, "balances" to balanceMode)),
                             )
                         },
                         colors = featureCardColors(),
@@ -347,7 +365,7 @@ fun AccountsSheet(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 3.dp),
                                 )
-                                AccountBalances.creditCardState(
+                                if (balanceMode) AccountBalances.creditCardState(
                                     account,
                                     balances[account.id] ?: account.initialBalance,
                                 )?.let { cardState ->
@@ -366,10 +384,11 @@ fun AccountsSheet(
                                 }
                             }
                             Text(
-                                text = formatBalance(balances[account.id], account.currencyCode),
+                                text = if (balanceMode) formatBalance(balances[account.id], account.currencyCode)
+                                else paymentAmount(totals[account.id] ?: BigDecimal.ZERO, account.currencyCode),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if ((balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
+                                color = if (balanceMode && (balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -410,7 +429,8 @@ fun AccountsSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = formatBalance(balances[account.id], account.currencyCode),
+                                text = if (balanceMode) formatBalance(balances[account.id], account.currencyCode)
+                                else paymentAmount(totals[account.id] ?: BigDecimal.ZERO, account.currencyCode),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -421,7 +441,7 @@ fun AccountsSheet(
                     }
                 }
 
-                if (transfers.isNotEmpty()) {
+                if (balanceMode && !NumberDisplayConfig.maskAmounts && transfers.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.account_recent_transfers),
                         style = MaterialTheme.typography.labelLarge,
@@ -463,6 +483,10 @@ fun AccountsSheet(
                     }
                 }
 
+                if (NumberDisplayConfig.maskAmounts) {
+                    RevealAmounts()
+                    return@Column
+                }
                 if (!showForm) {
                     Button(
                         onClick = {
@@ -473,7 +497,7 @@ fun AccountsSheet(
                     ) {
                         Text(stringResource(R.string.account_add))
                     }
-                    if (accounts.size > 1 && !showTransfer) {
+                    if (balanceMode && accounts.size > 1 && !showTransfer) {
                         OutlinedButton(
                             onClick = {
                                 transferFromId = accounts.firstOrNull()?.id
@@ -873,6 +897,7 @@ fun AccountsSheet(
     }
     }
 
+    if (NumberDisplayConfig.maskAmounts) return
     reconcileTarget?.let { account ->
         ImeAwareAlertDialog(
             onDismissRequest = { reconcileTarget = null },

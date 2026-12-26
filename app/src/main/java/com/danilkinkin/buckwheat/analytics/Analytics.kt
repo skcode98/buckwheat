@@ -1,6 +1,18 @@
 package com.danilkinkin.buckwheat.analytics
 
 import android.util.Log
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Switch
+import com.danilkinkin.buckwheat.settings.AccountsViewModel
+import com.danilkinkin.buckwheat.settings.MonthPicker
+import com.danilkinkin.buckwheat.settings.SettingsSection
+import com.danilkinkin.buckwheat.settings.SETTINGS_SECTION_SHEET
+import com.danilkinkin.buckwheat.settings.monthLabel
+import com.danilkinkin.buckwheat.settings.monthOptions
+import com.danilkinkin.buckwheat.settings.monthStart
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.util.numberFormat
+import java.time.YearMonth
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +60,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountActivity
 import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.analytics.categoriesChart.CategoriesChartCard
 import com.danilkinkin.buckwheat.analytics.categoriesChart.SpendCategoriesCard
@@ -78,6 +91,9 @@ import com.danilkinkin.buckwheat.analytics.insights.buildInsightInputs
 import com.danilkinkin.buckwheat.analytics.insights.runwayInput
 import com.danilkinkin.buckwheat.analytics.insights.upcomingBills
 import com.danilkinkin.buckwheat.analytics.report.PdfReportWriter
+import com.danilkinkin.buckwheat.analytics.report.ReportCategory
+import com.danilkinkin.buckwheat.data.categories.CategoryKey
+import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.analytics.report.ReportLabels
 import com.danilkinkin.buckwheat.analytics.report.periodReport
 import com.danilkinkin.buckwheat.wallet.DaysLeftCard
@@ -424,7 +440,12 @@ fun Analytics(
                 }
 
                 if (spends.isNotEmpty()) {
-                    CurrentPeriodActions(appViewModel, spendsViewModel, activityResultRegistryOwner, categoryEmojis)
+                    OutlinedButton(
+                        onClick = {
+                            appViewModel.openSheet(PathState(SETTINGS_SECTION_SHEET, mapOf("section" to SettingsSection.REPORTS.key)))
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    ) { Text(stringResource(R.string.settings_reports)) }
                 }
 
                 if (periodFinished) {
@@ -488,14 +509,57 @@ internal fun CurrentPeriodActions(
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val reportContext = LocalContext.current
     val spacing = LocalAppearance.current.spacing
+    val displayCurrency by spendsViewModel.currency.collectAsStateWithLifecycle()
+    val historyViewModel: AccountsViewModel = hiltViewModel()
+    val accounts by historyViewModel.allAccounts.collectAsStateWithLifecycle()
+    val history by historyViewModel.paymentHistory.collectAsStateWithLifecycle()
+    var month by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var breakdown by rememberSaveable { mutableStateOf(true) }
+    val displayCode = displayCurrency.value.orEmpty()
+    val groups = remember(month, transactions, history, accounts, displayCode) {
+        val selected = month?.let { AccountActivity.thisMonth(history, monthStart(it)) } ?: transactions
+        val codes = accounts.associate { it.id to it.currencyCode.ifBlank { displayCode } }
+        val defaultId = com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
+        selected.filter { !it.isBudgetMarker && (it.type == TransactionType.SPENT || it.type == TransactionType.INCOME) }
+            .groupBy { codes[it.accountId ?: defaultId] ?: displayCode }
+    }
+    var selectedCode by rememberSaveable(month) { mutableStateOf<String?>(null) }
+    val code = selectedCode?.takeIf { it in groups } ?: displayCode.takeIf { it in groups }
+        ?: groups.keys.firstOrNull().orEmpty()
+    val currency = if (code == displayCode) displayCurrency else ExtendCurrency.getInstance(code)
+    val includeBudget = month == null && code == displayCode && groups.size == 1
+    val rows = groups[code].orEmpty()
+    val spends = remember(rows) { rows.filter { !it.isBudgetMarker && it.type == TransactionType.SPENT } }
+    val report = remember(month, rows, wholeBudget, startPeriodDate, finishPeriodDate, breakdown, reportContext) {
+        val start = month?.let { monthStart(it) } ?: startPeriodDate
+        val end = month?.let { Date(monthStart(YearMonth.parse(it).plusMonths(1).toString()).time - 1) }
+            ?: finishPeriodDate
+        val result = periodReport(rows, wholeBudget, start, end)
+        // Use the same category fallback and localized names as the shared summary.
+        val categories = if (!breakdown) emptyList() else categoryTotals(spends).map { (key, amount) ->
+            val name = when (key) {
+                is CategoryKey.BuiltIn -> reportContext.getString(key.category.labelRes)
+                is CategoryKey.Custom -> key.name
+            }
+            ReportCategory(name, amount)
+        }.sortedByDescending { it.total }
+        result.copy(categories = categories)
+    }
+    val hasData = spends.isNotEmpty() || rows.any { !it.isBudgetMarker && it.type == TransactionType.INCOME }
     val exportCSVLaunch = rememberExportCSV(
-        activityResultRegistryOwner = activityResultRegistryOwner
+        activityResultRegistryOwner = activityResultRegistryOwner,
+        selectedSpends = spends,
     )
 
     val shareSummaryLaunch = rememberShareSummary(
         appViewModel = appViewModel,
-        spendsViewModel = spendsViewModel,
+        currency = currency,
         categoryEmojis = categoryEmojis,
+        report = report,
+        spends = spends,
+        includeBudget = includeBudget,
+        includeCategories = breakdown,
     )
 
     val reportLabels = ReportLabels(
@@ -505,6 +569,8 @@ internal fun CurrentPeriodActions(
         remaining = stringResource(R.string.report_remaining),
         income = stringResource(R.string.report_income),
         categories = stringResource(R.string.report_categories),
+        currency = currency.value.orEmpty(),
+        includeBudget = includeBudget,
     )
     val coroutineScope = rememberCoroutineScope()
     var exportingPdf by remember { mutableStateOf(false) }
@@ -513,19 +579,14 @@ internal fun CurrentPeriodActions(
     val pdfExportLaunch = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
-        if (uri != null && !exportingPdf) {
+        if (uri != null && !exportingPdf && !NumberDisplayConfig.maskAmounts && hasData) {
             exportingPdf = true
             // Generation and writing can be slow and used to run on the main
             // thread inside this callback, with no error handling at all.
             coroutineScope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val report = periodReport(
-                            transactions = transactions,
-                            budget = wholeBudget,
-                            start = startPeriodDate,
-                            end = finishPeriodDate,
-                        )
+                        check(!NumberDisplayConfig.maskAmounts)
                         val stream = reportContext.contentResolver
                             .openOutputStream(uri)
                             ?: error("Cannot open output stream for $uri")
@@ -550,41 +611,72 @@ internal fun CurrentPeriodActions(
             .padding(horizontal = spacing.gutter, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedButton(
-                onClick = { exportCSVLaunch() },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_file_download),
-                    contentDescription = null,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.export_to_csv),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        if (picking) {
+            MonthPicker(month, monthOptions(month.orEmpty()), { picking = false }, R.string.current_period_exports) {
+                month = it
+                picking = false
             }
-            OutlinedButton(
-                onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
+        }
+        Surface(
+            shape = com.danilkinkin.buckwheat.ui.featureCardShape,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.report_month))
+                    Spacer(Modifier.width(8.dp))
+                    Text(month?.let { monthLabel(it) } ?: stringResource(R.string.current_period_exports))
+                }
+                if (groups.size > 1) {
+                    groups.keys.forEach { key ->
+                        androidx.compose.material3.FilterChip(
+                            selected = key == code,
+                            onClick = { selectedCode = key },
+                            label = { Text(key.ifBlank { stringResource(R.string.report_no_currency) }) },
+                        )
+                    }
+                }
+                if (hasData) {
+                    Text(reportLabels.spent, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        numberFormat(reportContext, report.spent, currency, exact = true),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(reportLabels.income + ": " + numberFormat(reportContext, report.income, currency, exact = true))
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(stringResource(R.string.report_breakdown), modifier = Modifier.weight(1f))
+                        Switch(checked = breakdown, onCheckedChange = { breakdown = it })
+                    }
+                } else Text(stringResource(R.string.report_no_rows))
+            }
+        }
+        if (NumberDisplayConfig.maskAmounts) {
+            com.danilkinkin.buckwheat.settings.RevealAmounts()
+            return@Column
+        }
+        if (!hasData) return@Column
+        val filename = "buckwheat-${month ?: "period"}.pdf"
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { pdfExportLaunch.launch(filename) },
                 enabled = !exportingPdf,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.report_pdf),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+            ) { Text(stringResource(R.string.report_pdf)) }
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        val manager = reportContext.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+                        manager.print(filename, com.danilkinkin.buckwheat.analytics.report.ReportPrinter(
+                            filename, report, reportLabels, coroutineScope,
+                        ), null)
+                    }.onFailure { coroutineScope.launch { appViewModel.showSnackbar(pdfExportFailed) } }
+                },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+            ) { Text(stringResource(R.string.report_print)) }
+        }
+        if (month == null && spends.isNotEmpty()) {
+            OutlinedButton(onClick = { exportCSVLaunch() }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.export_to_csv))
             }
         }
         FilledTonalButton(

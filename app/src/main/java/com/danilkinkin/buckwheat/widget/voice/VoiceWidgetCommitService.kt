@@ -87,6 +87,10 @@ class VoiceWidgetCommitService : Service() {
 
         scope.launch {
           try {
+            if (requiresReveal(context)) {
+                stopSelfAndExit()
+                return@launch
+            }
             val finishDate = runCatching { databaseRepository.getFinishPeriodDate().first() }.getOrNull()
             if (finishDate == null) {
                 setVoiceFeedbackState(context, VoiceFeedbackState.IDLE)
@@ -241,6 +245,17 @@ class VoiceWidgetCommitService : Service() {
         return if (collapsed.length <= 90) collapsed else collapsed.take(87) + "…"
     }
 
+    private suspend fun requiresReveal(context: Context): Boolean {
+        if (!com.danilkinkin.buckwheat.di.SettingsRepository(context).isBlurRecentsAmountsEnabled().first()) {
+            return false
+        }
+        setVoiceFeedbackState(context, VoiceFeedbackState.IDLE)
+        VoiceWidgetNotifications.post(
+            context, context.getString(R.string.amounts_hidden), context.getString(R.string.privacy_reveal),
+        )
+        return true
+    }
+
     private suspend fun commit(context: Context, transcript: String) {
         val parsed = parseTranscript(context, transcript)
         val transactions = voiceResultsToTransactions(parsed.results)
@@ -258,6 +273,7 @@ class VoiceWidgetCommitService : Service() {
 
         // Only count writes that actually landed: a BLOCK rule or a missing budget period
         // makes addSpent a no-op, and the widget must not claim success for those.
+        if (requiresReveal(context)) return
         val committed = transactions.filter { transaction ->
             val result = databaseRepository.addSpent(transaction)
             !result.blocked && transaction.uid != 0

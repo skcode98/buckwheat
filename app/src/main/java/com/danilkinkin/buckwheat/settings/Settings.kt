@@ -294,6 +294,9 @@ fun Settings(
                 }
 
                 Group(SettingsSection.REPORTS) { showAll ->
+                    if (showAll || visible(stringResource(R.string.patterns_title))) {
+                        OpenRow(R.drawable.ic_equalizer, R.string.patterns_title, PATTERN_INSIGHTS_SHEET)
+                    }
                     if (showAll || visible(stringResource(R.string.past_periods_title))) {
                         OpenRow(R.drawable.ic_calendar, R.string.past_periods_title, PAST_PERIODS_SHEET)
                     }
@@ -303,6 +306,8 @@ fun Settings(
                     if (showAll || visible(
                             stringResource(R.string.current_period_exports),
                             stringResource(R.string.report_pdf),
+                            stringResource(R.string.report_print),
+                            stringResource(R.string.report_month),
                             stringResource(R.string.export_to_csv),
                             stringResource(R.string.share_summary),
                         )
@@ -312,11 +317,6 @@ fun Settings(
                         val categoryEmojis = remember(allCategories) {
                             allCategories.associate { it.name to it.emoji }
                         }
-                        Text(
-                            stringResource(R.string.current_period_exports),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(16.dp),
-                        )
                         CurrentPeriodActions(appViewModel, spendsViewModel, activityResultRegistryOwner, categoryEmojis)
                     }
                 }
@@ -366,9 +366,6 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.local_ai_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.local_ai_title, LOCAL_AI_SETTINGS_SHEET)
                     }
-                    if (showAll || visible(stringResource(R.string.patterns_title))) {
-                        OpenRow(R.drawable.ic_equalizer, R.string.patterns_title, PATTERN_INSIGHTS_SHEET)
-                    }
                 }
 
                 Group(SettingsSection.DATA) { showAll ->
@@ -382,7 +379,8 @@ fun Settings(
                         TextRow(icon = painterResource(R.drawable.ic_file_download), text = stringResource(R.string.statement_import_title), modifier = Modifier.clickable { importStatement() }, endIcon = painterResource(R.drawable.ic_arrow_right))
                     }
                     if (showAll || visible(stringResource(R.string.backup_data), stringResource(R.string.restore_backup))) {
-                        BackupRestoreSetting(activityResultRegistryOwner = activityResultRegistryOwner)
+                        if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) RevealAmounts()
+                        else BackupRestoreSetting(activityResultRegistryOwner = activityResultRegistryOwner)
                     }
                     if (showAll || visible(stringResource(R.string.tags_management_title))) {
                         OpenRow(R.drawable.ic_label, R.string.tags_management_title, TAGS_MANAGEMENT_SHEET)

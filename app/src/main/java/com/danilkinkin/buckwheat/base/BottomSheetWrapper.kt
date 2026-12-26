@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.base
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.settings.RevealAmounts
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -56,6 +58,7 @@ fun BottomSheetWrapper(
     name: String,
     appViewModel: AppViewModel = viewModel(),
     cancelable: Boolean = true,
+    requiresAmounts: Boolean = false,
     state: ModalBottomSheetState = rememberModalBottomSheetState(ModalBottomSheetValue.Hidden),
     content: @Composable (state: ModalBottomSheetState) -> Unit
 ) {
@@ -176,7 +179,14 @@ fun BottomSheetWrapper(
                         topPadding = contentTopPadding,
                     )
                 ) {
-                    content(state)
+                    if (requiresAmounts && NumberDisplayConfig.maskAmounts) {
+                        Box(Modifier.fillMaxWidth().padding(top = contentTopPadding, bottom = 32.dp),
+                            contentAlignment = Alignment.Center) {
+                            RevealAmounts()
+                        }
+                    } else {
+                        content(state)
+                    }
                 }
                 if (cancelable) {
                     Box(

@@ -1,5 +1,9 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
+import com.danilkinkin.buckwheat.data.entities.toTransaction
+import kotlinx.coroutines.flow.combine
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -86,6 +90,10 @@ class AccountsViewModel @Inject constructor(
     // All current rows, shared by the transfers audit list and the account detail sheet.
     val allTransactions = spendsRepository.getAllTransactions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val paymentHistory = combine(allTransactions, spendsRepository.getAllArchivedTransactions()) { active, archive ->
+        active + archivedWithoutActiveCopies(active, archive.map { it.toTransaction() })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Recent transfers for audit/delete (transfers deliberately stay out of the
     // main History totals, so the Accounts sheet is where they are managed).

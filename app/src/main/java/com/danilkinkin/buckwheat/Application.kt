@@ -72,7 +72,15 @@ class Application : Application(), Configuration.Provider {
             settingsDataStore.data
                 .map { blurRecentsAmounts(it) }
                 .distinctUntilChanged()
-                .collect { NumberDisplayConfig.maskAmounts = it }
+                .collect { hidden ->
+                    NumberDisplayConfig.maskAmounts = hidden
+                    if (hidden) {
+                        ExtendWidgetReceiver.requestUpdateData(applicationContext)
+                        MinimalWidgetReceiver.requestUpdateData(applicationContext)
+                        VoiceWidgetReceiver.requestUpdateData(applicationContext)
+                        CategoryWidgetReceiver.requestUpdateData(applicationContext)
+                    }
+                }
         }
 
         configScope.launch {

@@ -58,5 +58,9 @@ $log
 .revyl/device-sessions.json
 .revyl/device-sessions.lock
 
+# E2E framework artifacts (untracked scratch)
+scripts/e2e/framework/
+scripts/e2e/flows/
+
 # Local agent rules (auto-loaded from disk, never commit)
 AGENTS.md

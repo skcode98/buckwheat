@@ -1542,7 +1542,11 @@ private fun NarrativeCard(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            ReportBody(report.narrative)
+            if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
+                Text(stringResource(R.string.amounts_hidden))
+            } else {
+                ReportBody(report.narrative)
+            }
         }
     }
 }
