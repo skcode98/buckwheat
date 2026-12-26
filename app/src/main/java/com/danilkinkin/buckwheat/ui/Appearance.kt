@@ -73,6 +73,7 @@ data class Appearance(
     val keyHeight: KeyboardKeyHeight = KeyboardKeyHeight.DEFAULT,
     val iconStyle: ControlStyle = ControlStyle.MATERIAL,
     val buttonStyle: ControlStyle = ControlStyle.MATERIAL,
+    val buttonCorners: CornerStyle = CornerStyle.DEFAULT,
 ) {
     /** True when any choice differs from [saved]; drives the Apply button. */
     fun differsFrom(saved: Appearance): Boolean = this != saved
@@ -94,12 +95,14 @@ data class Appearance(
         prefs[keyShapeKey] = keyShape.name
         prefs[keyHeightKey] = keyHeight.name
         prefs[iconsKey] = iconStyle.name
+        prefs[buttonCornersKey] = buttonCorners.name
         prefs[buttonsKey] = buttonStyle.name
     }
 
     companion object {
         private val themeKey = stringPreferencesKey("theme")
         private val iconsKey = stringPreferencesKey("appearance_icons")
+        private val buttonCornersKey = stringPreferencesKey("button_corners")
         private val buttonsKey = stringPreferencesKey("appearance_buttons")
         private val accentKey = stringPreferencesKey("appearance_accent")
         private val fontKey = stringPreferencesKey("appearance_font")
@@ -118,6 +121,7 @@ data class Appearance(
             return Appearance(
                 mode = ThemeMode.entries.find { it.name == prefs[themeKey] } ?: defaults.mode,
                 iconStyle = ControlStyle.entries.find { it.name == prefs[iconsKey] } ?: defaults.iconStyle,
+                buttonCorners = CornerStyle.entries.find { it.name == prefs[buttonCornersKey] } ?: defaults.buttonCorners,
                 buttonStyle = ControlStyle.entries.find { it.name == prefs[buttonsKey] } ?: defaults.buttonStyle,
                 accent = Accent.entries.find { it.name == prefs[accentKey] } ?: defaults.accent,
                 font = AppFont.entries.find { it.name == prefs[fontKey] } ?: defaults.font,

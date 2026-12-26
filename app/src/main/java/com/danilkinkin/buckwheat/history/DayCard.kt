@@ -3,6 +3,12 @@
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -111,6 +117,29 @@ fun DayCard(
 ) {
     val context = LocalContext.current
     val overrides = LocalCategoryOverrides.current
+    var collapsed by rememberSaveable(day.toEpochDay()) { mutableStateOf(false) }
+    var pendingDelete by remember(day, selectionMode, readOnly) {
+        mutableStateOf<Pair<Transaction, Boolean>?>(null)
+    }
+    pendingDelete?.takeIf { it.first in transactions }?.let { (target, swiped) ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.history_confirm_swipe)) },
+            text = {
+                Text(numberFormat(context, target.value, currency)
+                    .let { if (maskAmounts) maskAmountText(it) else it })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    if (swiped) onSwipeDelete(target) else onDelete(target)
+                }) { Text(stringResource(R.string.history_swipe_remove), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 
     Surface(
         modifier = modifier,
@@ -122,7 +151,10 @@ fun DayCard(
         ),
     ) {
         Column {
-            DayCardHeader(day = day, dayTotal = dayTotal, currency = currency, maskAmount = maskAmounts)
+            DayCardHeader(day = day, dayTotal = dayTotal, currency = currency, maskAmount = maskAmounts,
+                count = transactions.size, collapsed = collapsed && !selectionMode,
+                onToggle = if (selectionMode) null else ({ collapsed = !collapsed }))
+            if (collapsed && !selectionMode) return@Column
             transactions.forEachIndexed { index, transaction ->
                 val category = remember(transaction, categoryEmojis, overrides) {
                     categoryLabelFor(context, transaction, categoryEmojis, overrides)
@@ -185,8 +217,8 @@ fun DayCard(
                             backgroundActive = MaterialTheme.colorScheme.error,
                             iconTint = MaterialTheme.colorScheme.onError,
                             icon = painterResource(R.drawable.ic_delete_forever),
-                            stayDismissed = true,
-                            onDismiss = { onSwipeDelete(transaction) },
+                            stayDismissed = false,
+                            onDismiss = { pendingDelete = transaction to true },
                         ),
                         onTried = onTriedSwipe,
                         showTutorial = showTutorial(firstTransactionIndex + index),
@@ -207,7 +239,7 @@ fun DayCard(
                                 maskAmount = maskAmounts,
                                 onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
-                                onDelete = { onDelete(transaction) },
+                                onDelete = { pendingDelete = transaction to false },
                                 onCopy = { onCopy(transaction) },
                                 onOpenBill = { onOpenBill(transaction) },
                             )
@@ -226,6 +258,9 @@ private fun DayCardHeader(
     dayTotal: BigDecimal,
     currency: ExtendCurrency,
     maskAmount: Boolean = false,
+    count: Int,
+    collapsed: Boolean,
+    onToggle: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val label = if (isToday(day.toDate())) {
@@ -238,7 +273,8 @@ private fun DayCardHeader(
     }
 
     val spacing = LocalAppearance.current.spacing
-    Column(Modifier.padding(top = spacing.gutter)) {
+    Column(Modifier.then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
+        .padding(top = spacing.gutter)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -260,7 +296,9 @@ private fun DayCardHeader(
                 horizontalAlignment = Alignment.End,
             ) {
                 Text(
-                    text = stringResource(R.string.total_per_day),
+                    text = if (onToggle == null) stringResource(R.string.total_per_day)
+                        else stringResource(R.string.history_group_toggle, count,
+                            stringResource(if (collapsed) R.string.settings_collapsed else R.string.settings_expanded)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

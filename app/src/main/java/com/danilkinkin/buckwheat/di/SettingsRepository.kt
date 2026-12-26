@@ -95,6 +95,7 @@ val overspendNotifyEnabledStoreKey = booleanPreferencesKey("overspendNotifyEnabl
 val onTrackAlertEnabledStoreKey = booleanPreferencesKey("onTrackAlertEnabled")
 val onTrackAlertHourStoreKey = intPreferencesKey("onTrackAlertHour")
 val onTrackAlertMinuteStoreKey = intPreferencesKey("onTrackAlertMinute")
+val nextDayReminderKey = booleanPreferencesKey("recurring_tomorrow")
 val recurringAlertEnabledStoreKey = booleanPreferencesKey("recurringAlertEnabled")
 val recurringAlertHourStoreKey = intPreferencesKey("recurringAlertHour")
 val recurringAlertMinuteStoreKey = intPreferencesKey("recurringAlertMinute")
@@ -340,9 +341,28 @@ class SettingsRepository @Inject constructor(
     }
 
     // Card layout: absent value = defaults (every card visible, today's order).
+    private val favouriteRoutes = androidx.datastore.preferences.core.stringSetPreferencesKey("favourite_routes")
+    fun favourites() = context.settingsDataStore.data.map { it[favouriteRoutes].orEmpty() }
+    suspend fun toggleFavourite(route: String) {
+        context.settingsDataStore.edit { prefs ->
+            val previous = prefs[favouriteRoutes].orEmpty()
+            prefs[favouriteRoutes] = if (route in previous) previous - route else previous + route
+        }
+    }
+
+    private val compactHome = booleanPreferencesKey("home_compact")
+    fun compactShortcuts() = context.settingsDataStore.data.map { it[compactHome] ?: false }
+    suspend fun setCompactShortcuts(value: Boolean) {
+        context.settingsDataStore.edit { it[compactHome] = value }
+    }
+
     fun getHomeCardsLayout(): Flow<CardLayout<HomeCard>> =
         context.settingsDataStore.data.map {
-            CardLayout.parse(it[homeCardsStoreKey], HOME_CARD_DEFAULT_ORDER)
+            val raw = it[homeCardsStoreKey]
+            val layout = CardLayout.parse(raw, HOME_CARD_DEFAULT_ORDER)
+            // Before Search was configurable, the stored order was never used.
+            if (raw?.contains("SEARCH:") == true) layout
+            else layout.copy(order = HOME_CARD_DEFAULT_ORDER)
         }
 
     suspend fun setHomeCardsLayout(layout: CardLayout<HomeCard>) {

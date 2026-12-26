@@ -14,6 +14,9 @@ import com.danilkinkin.buckwheat.settings.monthStart
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.time.YearMonth
+import java.time.LocalDate
+import com.danilkinkin.buckwheat.util.toLocalDate
+import com.danilkinkin.buckwheat.util.toDate
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -302,6 +305,14 @@ fun Analytics(
 
                                 AnalyticsCard.SPENDS_CALENDAR -> if (spends.isNotEmpty() && !afterMigrationToTransactions.value) {
                                     if (finishPeriodDate != null) {
+                                        SpendingMonth(
+                                            spends, currency, startPeriodDate.toLocalDate(),
+                                            minOf(LocalDate.now(), (finishPeriodActualDate ?: finishPeriodDate!!).toLocalDate()),
+                                        ) { day ->
+                                            appViewModel.openSheet(PathState(name = VIEWER_HISTORY_SHEET,
+                                                args = mapOf("onlyDay" to day.toDate())))
+                                        }
+                                        Spacer(Modifier.height(spacing.gutter))
                                         SpendsCalendar(
                                             modifier = Modifier.zIndex(-1f),
                                             budget = wholeBudget,
@@ -523,23 +534,32 @@ internal fun CurrentPeriodActions(
     var picking by rememberSaveable { mutableStateOf(false) }
     var breakdown by rememberSaveable { mutableStateOf(true) }
     val displayCode = displayCurrency.value.orEmpty()
-    val groups = remember(month, transactions, history, accounts, displayCode) {
-        val selected = month?.let { AccountActivity.thisMonth(history, monthStart(it)) } ?: transactions
+    var rangeStart by rememberSaveable { mutableStateOf<String?>(null) }
+    var rangeEnd by rememberSaveable { mutableStateOf<String?>(null) }
+    val from = rangeStart?.let { LocalDate.parse(it) }
+    val through = rangeEnd?.let { LocalDate.parse(it) }
+    val rangeKey = if (from != null && through != null) "$from-$through" else month
+    val groups = remember(rangeKey, transactions, history, accounts, displayCode) {
+        val selected = if (from != null && through != null) {
+            val first = from.toDate()
+            val after = through.plusDays(1).toDate()
+            history.filter { it.date >= first && it.date < after }
+        } else month?.let { AccountActivity.thisMonth(history, monthStart(it)) } ?: transactions
         val codes = accounts.associate { it.id to it.currencyCode.ifBlank { displayCode } }
         val defaultId = com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
         selected.filter { !it.isBudgetMarker && (it.type == TransactionType.SPENT || it.type == TransactionType.INCOME) }
             .groupBy { codes[it.accountId ?: defaultId] ?: displayCode }
     }
-    var selectedCode by rememberSaveable(month) { mutableStateOf<String?>(null) }
+    var selectedCode by rememberSaveable(rangeKey) { mutableStateOf<String?>(null) }
     val code = selectedCode?.takeIf { it in groups } ?: displayCode.takeIf { it in groups }
         ?: groups.keys.firstOrNull().orEmpty()
     val currency = if (code == displayCode) displayCurrency else ExtendCurrency.getInstance(code)
-    val includeBudget = month == null && code == displayCode && groups.size == 1
+    val includeBudget = rangeKey == null && code == displayCode && groups.size == 1
     val rows = groups[code].orEmpty()
     val spends = remember(rows) { rows.filter { !it.isBudgetMarker && it.type == TransactionType.SPENT } }
-    val report = remember(month, rows, wholeBudget, startPeriodDate, finishPeriodDate, breakdown, reportContext) {
-        val start = month?.let { monthStart(it) } ?: startPeriodDate
-        val end = month?.let { Date(monthStart(YearMonth.parse(it).plusMonths(1).toString()).time - 1) }
+    val report = remember(rangeKey, rows, wholeBudget, startPeriodDate, finishPeriodDate, breakdown, reportContext) {
+        val start = from?.toDate() ?: month?.let { monthStart(it) } ?: startPeriodDate
+        val end = through?.let { Date(it.plusDays(1).toDate().time - 1) } ?: month?.let { Date(monthStart(YearMonth.parse(it).plusMonths(1).toString()).time - 1) }
             ?: finishPeriodDate
         val result = periodReport(rows, wholeBudget, start, end)
         // Use the same category fallback and localized names as the shared summary.
@@ -555,7 +575,7 @@ internal fun CurrentPeriodActions(
     val hasData = spends.isNotEmpty() || rows.any { !it.isBudgetMarker && it.type == TransactionType.INCOME }
     val exportCSVLaunch = rememberExportCSV(
         activityResultRegistryOwner = activityResultRegistryOwner,
-        selectedFileName = month?.let { "buckwheat-$it" },
+        selectedFileName = rangeKey?.let { "buckwheat-$it" },
         selectedSpends = spends,
     )
 
@@ -571,6 +591,7 @@ internal fun CurrentPeriodActions(
 
     val reportLabels = ReportLabels(
         title = stringResource(R.string.report_pdf_title),
+        timeline = stringResource(R.string.report_timeline),
         budget = stringResource(R.string.report_budget),
         spent = stringResource(R.string.report_spent),
         remaining = stringResource(R.string.report_remaining),
@@ -620,6 +641,8 @@ internal fun CurrentPeriodActions(
     ) {
         if (picking) {
             MonthPicker(month, monthOptions(month.orEmpty()), { picking = false }, R.string.current_period_exports) {
+                rangeStart = null
+                rangeEnd = null
                 month = it
                 picking = false
             }
@@ -632,7 +655,33 @@ internal fun CurrentPeriodActions(
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.report_month))
                     Spacer(Modifier.width(8.dp))
-                    Text(month?.let { monthLabel(it) } ?: stringResource(R.string.current_period_exports))
+                    Text(if (from != null) stringResource(R.string.report_month)
+                        else month?.let { monthLabel(it) } ?: stringResource(R.string.current_period_exports))
+                }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    val initial = from ?: month?.let { YearMonth.parse(it).atDay(1) } ?: startPeriodDate.toLocalDate()
+                    android.app.DatePickerDialog(reportContext, { _, year, m, day ->
+                        val first = LocalDate.of(year, m + 1, day)
+                        val until = (through ?: LocalDate.now()).coerceAtLeast(first)
+                        android.app.DatePickerDialog(reportContext, { _, y, index, d ->
+                            val last = LocalDate.of(y, index + 1, d)
+                            if (last >= first) {
+                                month = null
+                                rangeStart = first.toString()
+                                rangeEnd = last.toString()
+                            }
+                        }, until.year, until.monthValue - 1, until.dayOfMonth).apply {
+                            setTitle(R.string.date_range_end)
+                            datePicker.minDate = first.toDate().time
+                        }.show()
+                    }, initial.year, initial.monthValue - 1, initial.dayOfMonth).apply {
+                        setTitle(R.string.date_range_start)
+                    }.show()
+                }) {
+                    Text(if (from != null && through != null) stringResource(R.string.period_range,
+                        java.text.DateFormat.getDateInstance().format(from.toDate()),
+                        java.text.DateFormat.getDateInstance().format(through.toDate()))
+                    else stringResource(R.string.choose_dates))
                 }
                 if (groups.size > 1) {
                     groups.keys.forEach { key ->
@@ -676,7 +725,7 @@ internal fun CurrentPeriodActions(
             return@Column
         }
         if (!hasData) return@Column
-        val filename = "buckwheat-${month ?: "period"}.pdf"
+        val filename = "buckwheat-${rangeKey ?: "period"}.pdf"
         ReportActions(
             pdfEnabled = !exportingPdf,
             onPdf = { pdfExportLaunch.launch(filename) },

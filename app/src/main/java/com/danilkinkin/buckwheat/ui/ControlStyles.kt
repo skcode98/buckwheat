@@ -60,6 +60,11 @@ internal fun PrimaryAction(
         modifier = modifier,
         enabled = enabled,
         contentPadding = contentPadding,
+        shape = when (LocalAppearance.current.buttonCorners) {
+            CornerStyle.SHARP -> androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+            CornerStyle.DEFAULT -> ButtonDefaults.shape
+            CornerStyle.ROUNDED -> androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+        },
         colors = ButtonDefaults.buttonColors(containerColor = palette.fill, contentColor = palette.ink),
         border = palette.stroke?.takeIf { enabled }?.let { BorderStroke(1.dp, it) },
         content = content,

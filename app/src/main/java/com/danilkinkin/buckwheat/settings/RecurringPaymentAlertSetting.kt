@@ -24,3 +24,16 @@ fun RecurringPaymentAlertSetting() {
         cancel = { ctx -> RecurringPaymentAlertScheduler.cancel(ctx) },
     )
 }
+
+@Composable
+internal fun SubscriptionReminders() {
+    androidx.compose.foundation.layout.Column {
+        NotificationToggleSetting(
+            iconRes = R.drawable.ic_calendar,
+            titleRes = R.string.tomorrow_reminders,
+            enabledKey = com.danilkinkin.buckwheat.di.nextDayReminderKey,
+            defaultEnabled = true,
+        )
+        RecurringPaymentAlertSetting()
+    }
+}

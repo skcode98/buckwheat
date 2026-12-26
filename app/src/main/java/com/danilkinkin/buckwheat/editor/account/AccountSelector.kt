@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.editor.account
 
 import com.danilkinkin.buckwheat.accounts.*
 import androidx.compose.foundation.layout.*
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -117,6 +118,15 @@ internal fun RoutePicker(
     dismiss: () -> Unit,
     choose: (Long, String?) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repository = remember(context) { com.danilkinkin.buckwheat.di.SettingsRepository(context) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val stars by remember(repository) { repository.favourites() }.collectAsStateWithLifecycle(emptySet())
+    val favourites = remember(accounts, stars) {
+        accounts.flatMap { account ->
+            account.methodChoices().filter { "${account.id}:$it" in stars }.map { account to it }
+        }
+    }
     val groups = remember(accounts) { paymentGroups(accounts, emptyList(), null, "") }
     var opened by remember(groups, selectedId) {
         mutableStateOf(groups.indexOfFirst { group -> group.lines.any { it.account.id == selectedId } })
@@ -127,6 +137,22 @@ internal fun RoutePicker(
         confirmButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (favourites.isNotEmpty()) {
+                    Text(stringResource(R.string.pinned_routes), style = MaterialTheme.typography.labelLarge)
+                    favourites.forEach { (account, route) ->
+                        Surface(onClick = { choose(account.id, route) }, shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.primaryContainer) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                BankMark(account.bankGroup.ifBlank { account.name }, account)
+                                Column(Modifier.weight(1f)) {
+                                    Text(account.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(methodLabel(route), style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
                 groups.forEachIndexed { index, group ->
                     val open = index == opened
                     val first = group.lines.first().account
@@ -136,7 +162,7 @@ internal fun RoutePicker(
                         shape = MaterialTheme.shapes.medium) {
                         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RowIcon(painterResource(AccountColors.iconForAccount(first)))
+                            BankMark(group.name, first)
                             Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                             Text(group.currency, style = MaterialTheme.typography.labelSmall)
                             Icon(painterResource(if (open) R.drawable.ic_arrow_down else R.drawable.ic_arrow_right),
@@ -147,16 +173,31 @@ internal fun RoutePicker(
                     if (open) group.lines.map { it.account }.distinctBy { it.id }.forEach { account ->
                         if (account.name != group.name) Text(account.name, style = MaterialTheme.typography.labelLarge)
                         (account.methodChoices() + listOf(null)).forEach { key ->
-                            DropdownMenuItem(
-                                text = { Text(methodLabel(key)) },
-                                leadingIcon = { Icon(painterResource(routeIcon(PaymentMethod.from(key))), null) },
-                                trailingIcon = {
-                                    if (selectedId == account.id && key == method) {
-                                        Icon(painterResource(R.drawable.ic_apply), null)
+                            val route = "${account.id}:$key"
+                            val pinned = route in stars
+                            val active = selectedId == account.id && key == method
+                            val card = PaymentMethod.from(key) in listOf(PaymentMethod.CREDIT, PaymentMethod.RUPAY_UPI, PaymentMethod.DEBIT)
+                            Surface(onClick = { choose(account.id, key) }, shape = MaterialTheme.shapes.medium,
+                                color = when {
+                                    active -> MaterialTheme.colorScheme.primaryContainer
+                                    card -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                }) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(painterResource(routeIcon(PaymentMethod.from(key))), null, Modifier.size(20.dp))
+                                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                        if (card) Text(account.name, style = MaterialTheme.typography.labelSmall)
+                                        Text(methodLabel(key), style = MaterialTheme.typography.bodyMedium)
                                     }
-                                },
-                                onClick = { choose(account.id, key) },
-                            )
+                                    if (active) Icon(painterResource(R.drawable.ic_apply), null, Modifier.size(16.dp))
+                                    if (key != null) IconButton(onClick = { scope.launch { repository.toggleFavourite(route) } }) {
+                                        Icon(painterResource(if (pinned) R.drawable.ic_favourite_on else R.drawable.ic_favourite_off),
+                                            stringResource(if (pinned) R.string.unpin_route else R.string.pin_route))
+                                    }
+                                }
+                            }
                         }
                     }
                 }

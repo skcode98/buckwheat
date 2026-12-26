@@ -94,68 +94,54 @@ fun SpentItemActions(
                 maskAmount = maskAmount,
                 modifier = Modifier.weight(1f),
             )
-        }
-        if (!selectionMode && onEnterSelection == null) {
-            DropdownMenu(
-                expanded = actionsMenuExpanded,
-                onDismissRequest = { actionsMenuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.history_actions_edit)) },
-                    onClick = {
-                        actionsMenuExpanded = false
-                        onEdit()
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_edit),
-                            contentDescription = null,
-                        )
-                    },
-                )
-                if (onOpenBill != null && transaction.type == TransactionType.SPENT) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bill_sheet_title)) },
-                        onClick = {
-                            actionsMenuExpanded = false
-                            onOpenBill()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_receipt),
-                                contentDescription = null,
-                            )
-                        },
-                    )
+            if (!selectionMode) Box {
+                androidx.compose.material3.IconButton(onClick = { actionsMenuExpanded = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.history_quick_edit))
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.history_actions_delete), color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        actionsMenuExpanded = false
-                        onDelete()
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete_forever),
-                            tint = MaterialTheme.colorScheme.error,
-                            contentDescription = null,
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.history_actions_copy)) },
-                    onClick = {
-                        actionsMenuExpanded = false
-                        onCopy()
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_content_copy),
-                            contentDescription = null,
-                        )
-                    },
+                TransactionMenu(
+                    expanded = actionsMenuExpanded,
+                    dismiss = { actionsMenuExpanded = false },
+                    onEdit = onEdit,
+                    onOpenBill = onOpenBill.takeIf { transaction.type == TransactionType.SPENT },
+                    onDelete = onDelete,
+                    onCopy = onCopy,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TransactionMenu(
+    expanded: Boolean,
+    dismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenBill: (() -> Unit)?,
+    onDelete: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.history_actions_edit)) },
+            onClick = { dismiss(); onEdit() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
+        )
+        if (onOpenBill != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.bill_sheet_title)) },
+                onClick = { dismiss(); onOpenBill() },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_receipt), null) },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.history_actions_copy)) },
+            onClick = { dismiss(); onCopy() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_content_copy), null) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.history_actions_delete), color = MaterialTheme.colorScheme.error) },
+            onClick = { dismiss(); onDelete() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_delete_forever), null, tint = MaterialTheme.colorScheme.error) },
+        )
     }
 }

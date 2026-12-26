@@ -20,10 +20,11 @@ data class ReportLabels(
     val categories: String,
     val currency: String = "",
     val includeBudget: Boolean = true,
+    val timeline: String = "",
 )
 
 /**
- * Draws a simple text report with Android's built-in PdfDocument - no extra dependency.
+ * Draws a paginated spending report with Android's built-in PdfDocument - no extra dependency.
  * Content flows top to bottom and continues on a new page when it runs out of space.
  */
 object PdfReportWriter {
@@ -92,7 +93,21 @@ object PdfReportWriter {
                     row(labels.budget, report.budget, 198f)
                     row(labels.remaining, report.remaining, 222f)
                 }
-                val top = if (labels.includeBudget) 262f else 214f
+                var top = if (labels.includeBudget) 262f else 214f
+                val peak = report.timeline.maxOrNull() ?: BigDecimal.ZERO
+                if (peak.signum() > 0 && labels.timeline.isNotBlank()) {
+                    text(labels.timeline, top - 12f, 11f, color = accent)
+                    val step = (PAGE_WIDTH - 2 * MARGIN) / report.timeline.size
+                    report.timeline.forEachIndexed { bin, value ->
+                        val left = MARGIN + step * bin
+                        val height = value.divide(peak, 5, RoundingMode.HALF_UP).toFloat() * 36f
+                        paint.color = Color.rgb(233, 242, 241)
+                        canvas.drawRect(left, top, left + step - 2, top + 36, paint)
+                        paint.color = accent
+                        canvas.drawRect(left, top + 36 - height, left + step - 2, top + 36, paint)
+                    }
+                    top += 62f
+                }
                 if (report.categories.isNotEmpty()) text(labels.categories, top, 15f, color = accent)
                 report.categories.drop(index * ROWS).take(ROWS).forEachIndexed { i, category ->
                     val y = top + 32f * (i + 1)

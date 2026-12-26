@@ -30,12 +30,12 @@ class LeftoverLogTest {
     }
 
     @Test
-    fun logsEveryPastDayUpToToday() {
+    fun logsOnlyCompletedDays() {
         val log = build(emptyList())
 
-        assertEquals(3, log.days.size)
-        assertTrue(log.days.none { it.date.after(today.toDate()) })
-        assertAmount("600", log.total)
+        assertEquals(2, log.days.size)
+        assertTrue(log.days.none { !it.date.before(today.toDate()) })
+        assertAmount("400", log.total)
     }
 
     @Test
@@ -44,18 +44,19 @@ class LeftoverLogTest {
 
         assertAmount("250", log.days[1].spent)
         assertAmount("0", log.days[1].leftover)
-        // 200 (day 1) + 0 (overspent) + today carries the 50 debt: 200 - 50 = 150.
-        // Total 350 = 3 days allowance (600) - total spend (250). Never negative.
-        assertAmount("150", log.days[2].leftover)
-        assertAmount("350", log.total)
+        assertAmount("200", log.total)
+    }
+
+    @Test
+    fun earlierSavingsSurviveLaterDebtAndTodayIsExcluded() {
+        val log = build(listOf(spend("100", 2), spend("260", 1), spend("90", 0)))
+        assertAmount("100", log.total)
     }
 
     @Test
     fun overspendDebtCarriesForwardUntilRepaid() {
-        // Day 1 overspends by 250 (450 spent on a 200 allowance): that day logs 0 and
-        // the debt eats the next day whole (0) plus half of today (150 left).
-        val log = build(listOf(spend("450", daysAgo = 2)))
-
+        val log = buildLeftoverLog(BigDecimal("200"), listOf(spend("450", 4)),
+            today.minusDays(4).toDate(), today.toDate(), today.minusDays(2).toDate())
         assertAmount("0", log.days[0].leftover)
         assertAmount("0", log.days[1].leftover)
         assertAmount("150", log.days[2].leftover)
@@ -69,7 +70,7 @@ class LeftoverLogTest {
 
         assertAmount("200", log.days[0].leftover)
         assertAmount("200", log.days[1].leftover)
-        assertAmount("150", log.days[2].leftover)
+        assertAmount("400", log.total)
     }
 
     @Test
@@ -89,8 +90,8 @@ class LeftoverLogTest {
             ),
         )
 
-        assertAmount("600", log.total)
-        assertEquals(3, log.days.size)
+        assertAmount("400", log.total)
+        assertEquals(2, log.days.size)
     }
 
     @Test

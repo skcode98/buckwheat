@@ -1388,4 +1388,35 @@
   <string name="period_range">%1$s – %2$s</string>
   <string name="chart_tags">Spending by tag</string>
   <string name="chart_detail">%1$s · %2$s</string>
+  <string name="completed_only">Completed days only. Daily plan = period budget ÷ planned days. Overspending reduces later savings only.</string>
+  <string name="no_complete_days">No completed days in this period yet</string>
+  <string name="shortcut_compact">Compact Home shortcuts</string>
+  <string name="shortcut_preview">Home preview</string>
+  <string name="style_collections">Style presets</string>
+  <string name="style_coast">Coast</string>
+  <string name="style_grove">Grove</string>
+  <string name="style_ink">Ink</string>
+  <string name="button_corners">Button corners</string>
+  <string name="pinned_routes">Favourite methods</string>
+  <string name="pin_route">Add to favourites</string>
+  <string name="unpin_route">Remove from favourites</string>
+  <string name="activity_on_date">%1$s, activity</string>
+  <string name="month_back">Prev</string>
+  <string name="month_forward">Next</string>
+  <string name="spend_heatmap">Daily spending</string>
+  <string name="seven_ending">7 days ending here: %1$s</string>
+  <string name="seven_before">Previous 7 days: %1$s</string>
+  <string name="day_before">Previous day: %1$s</string>
+  <string name="show_activity_day">View transactions</string>
+  <string name="subscription_calendar">Upcoming charges</string>
+  <string name="no_charges">No payments scheduled</string>
+  <string name="tomorrow_reminders">Remind me a day before</string>
+  <string name="choose_dates">Custom date range</string>
+  <string name="date_range_start">First day</string>
+  <string name="date_range_end">Last day</string>
+  <string name="report_timeline">Spending over time</string>
+  <string name="history_group_toggle">%1$d transactions · %2$s</string>
+  <string name="history_quick_edit">Edit transaction</string>
+  <string name="history_confirm_swipe">Delete this transaction?</string>
+  <string name="history_swipe_remove">Delete</string>
 </resources>

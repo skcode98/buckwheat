@@ -66,6 +66,7 @@ fun NotificationToggleSetting(
     defaultMinute: Int = 0,
     schedule: ((android.content.Context, Int, Int) -> Unit)? = null,
     cancel: ((android.content.Context) -> Unit)? = null,
+    defaultEnabled: Boolean = false,
     extraContent: @Composable (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -78,7 +79,7 @@ fun NotificationToggleSetting(
 
     LaunchedEffect(Unit) {
         context.settingsDataStore.data.collect { prefs ->
-            enabled = prefs[enabledKey] ?: false
+            enabled = prefs[enabledKey] ?: defaultEnabled
             if (hasTime) {
                 hour = prefs[hourKey!!] ?: defaultHour
                 minute = prefs[minuteKey!!] ?: defaultMinute

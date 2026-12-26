@@ -36,6 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.danilkinkin.buckwheat.util.toLocalDate
+import com.danilkinkin.buckwheat.util.toDate
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,20 +67,33 @@ import kotlin.math.roundToInt
 
 const val LEFTOVER_LOG_SHEET = "leftoverLog"
 
-// Per-day leftover budget log for the current period: each past day (and today)
-// logs max(0, daily budget - spent - carried overspend debt), so overspent days
-// log zero (never negative) and the debt reduces the following days until repaid.
 @Composable
 fun LeftoverLogSheet(
     onClose: () -> Unit,
     viewModel: SpendsViewModel = hiltViewModel(),
 ) {
-    val dailyBudget by viewModel.dailyBudget.collectAsStateWithLifecycle()
+    val budget by viewModel.budget.collectAsStateWithLifecycle()
+    val finish by viewModel.finishPeriodDate.collectAsStateWithLifecycle()
+    val actualFinish by viewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
     // Budget-scoped: leftover is what the plan's daily allowance has left.
     val spends by viewModel.periodBudgetSpends.collectAsStateWithLifecycle()
     val startDate by viewModel.startPeriodDate.collectAsStateWithLifecycle()
-    val log = remember(dailyBudget, spends, startDate) {
-        buildLeftoverLog(dailyBudget, spends, startDate)
+    val today by androidx.compose.runtime.produceState(java.time.LocalDate.now()) {
+        while (true) {
+            value = java.time.LocalDate.now()
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    val days = finish?.let { java.time.temporal.ChronoUnit.DAYS.between(startDate.toLocalDate(), it.toLocalDate()) + 1 } ?: 0L
+    val dailyBudget = if (days > 0) budget.divide(days.toBigDecimal(), 2, java.math.RoundingMode.DOWN)
+        else BigDecimal.ZERO
+    val end = listOfNotNull(finish, actualFinish).minOrNull()
+    val log = remember(budget, spends, startDate, finish, end, today) {
+        if (days <= 0) LeftoverLog(emptyList(), BigDecimal.ZERO)
+        else buildLeftoverLog(
+            dailyBudget, spends, startDate, today.toDate(), end,
+            extraPennies = (budget - dailyBudget * days.toBigDecimal()).movePointRight(2).toLong(),
+        )
     }
     val dayFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
 
@@ -108,9 +123,11 @@ fun LeftoverLogSheet(
         if (log.days.isEmpty()) {
             EmptyState(
                 icon = painterResource(R.drawable.ic_receipt),
-                description = stringResource(R.string.leftover_log_empty),
+                description = stringResource(R.string.no_complete_days),
             )
         } else {
+            Text(stringResource(R.string.completed_only), Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall)
             val maxLeftover = remember(log) {
                 log.days.maxOfOrNull { it.leftover } ?: BigDecimal.ZERO
             }
@@ -126,7 +143,7 @@ fun LeftoverLogSheet(
             selectedDay?.let { day ->
                 LeftoverTankCard(
                     day = day,
-                    dailyBudget = dailyBudget,
+                    dailyBudget = day.allowance,
                     dateText = dayFormat.format(day.date),
                 )
             }

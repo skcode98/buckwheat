@@ -61,8 +61,8 @@ private fun PaymentSection(group: PaymentGroup, byMethod: Boolean, onAccount: (L
             .clickable { expanded = !expanded }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val first = group.lines.first()
-            RowIcon(painterResource(if (byMethod) routeIcon(first.method)
-                else AccountColors.iconForAccount(first.account)))
+            if (byMethod) RowIcon(painterResource(routeIcon(first.method)))
+            else com.danilkinkin.buckwheat.accounts.BankMark(group.name, first.account)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(group.name, style = MaterialTheme.typography.titleSmall)

@@ -71,17 +71,18 @@ data class CardLayout<T : Enum<T>>(
 }
 
 // ── Home ────────────────────────────────────────────────────────────────────────
-// Home controls have fixed positions. Only visibility is configurable.
+// The first three controls stay in their slots. Toolbar shortcuts can move.
 
 enum class HomeCard {
     /** Whole-budget card at the bottom of the Home history column. */
     BUDGET,
     SAFE_TODAY,
     CATEGORY,
-    CALCULATOR,
-    ASSISTANT,
-    BILL,
     VOICE,
+    SEARCH,
+    ASSISTANT,
+    CALCULATOR,
+    BILL,
 }
 
 val HOME_CARD_DEFAULT_ORDER = HomeCard.entries.toList()

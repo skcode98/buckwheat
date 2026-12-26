@@ -133,6 +133,7 @@ class ProactiveAlertsWorker(
         markers: SharedPreferences,
     ) {
         val today = LocalDate.now()
+        if (context.settingsDataStore.data.first()[com.danilkinkin.buckwheat.di.nextDayReminderKey] == false) return
         val tomorrow = today.plusDays(1)
         val count = db.recurringDao().getAllNow()
             .filter { it.isEffectivelyActive }

@@ -11,6 +11,7 @@ data class LeftoverDay(
     val date: Date,
     val spent: BigDecimal,
     val leftover: BigDecimal,
+    val allowance: BigDecimal,
 )
 
 data class LeftoverLog(
@@ -18,20 +19,18 @@ data class LeftoverLog(
     val total: BigDecimal,
 )
 
-// One entry per day from the period start up to today: leftover = daily budget minus
-// that day's spend, floored at zero - an overspent day logs nothing (zero), never a
-// negative. Overspend debt carries forward: it reduces the next days' leftover until
-// it is repaid by under-spending, so the total never exceeds the cumulative daily
-// allowance minus the cumulative spend. Days without spending log the full daily
-// budget (minus any carried debt). Future days are skipped.
+// Closed days only. Debt can consume later allowances, never earlier savings.
 fun buildLeftoverLog(
     dailyBudget: BigDecimal,
     spends: List<Transaction>,
     startDate: Date,
     today: Date = Date(),
+    finishDate: Date? = null,
+    extraPennies: Long = 0,
 ): LeftoverLog {
     val start = startDate.toLocalDate()
-    val end = today.toLocalDate()
+    val yesterday = today.toLocalDate().minusDays(1)
+    val end = minOf(yesterday, finishDate?.toLocalDate() ?: yesterday)
     if (end.isBefore(start)) return LeftoverLog(emptyList(), BigDecimal.ZERO)
 
     val spentByDay = spends
@@ -46,12 +45,16 @@ fun buildLeftoverLog(
     while (!date.isAfter(end)) {
         val spent = spentByDay[date] ?: BigDecimal.ZERO
         val due = spent.add(carryDebt)
-        val leftover = dailyBudget.subtract(due).max(BigDecimal.ZERO)
-        carryDebt = due.subtract(dailyBudget).max(BigDecimal.ZERO)
+        // Daily snapshots can already include redistributed savings. Use the
+        // original plan, distributing indivisible cents to the earliest days.
+        val allowance = if (days.size < extraPennies) dailyBudget + BigDecimal("0.01") else dailyBudget
+        val leftover = allowance.subtract(due).max(BigDecimal.ZERO)
+        carryDebt = due.subtract(allowance).max(BigDecimal.ZERO)
         days += LeftoverDay(
             date = date.toDate(),
             spent = spent,
             leftover = leftover,
+            allowance = allowance,
         )
         date = date.plusDays(1)
     }

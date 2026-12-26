@@ -41,7 +41,7 @@ fun NotificationsSheet(currency: ExtendCurrency = ExtendCurrency.none()) {
                 NotificationSamples(currency)
                 AlertHeading(R.string.preview_reminders)
                 DailyBudgetReminderSetting()
-                RecurringPaymentAlertSetting()
+                SubscriptionReminders()
                 SpendDigestSetting()
                 AlertHeading(R.string.preview_warnings)
                 OverspendNotificationSetting()

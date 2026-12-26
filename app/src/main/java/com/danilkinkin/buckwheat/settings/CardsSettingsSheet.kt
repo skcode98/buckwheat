@@ -53,6 +53,7 @@ fun CardsSettingsSheet() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { SettingsRepository(context) }
+    val compact by remember { repository.compactShortcuts() }.collectAsStateWithLifecycle(false)
     val homeCards by remember { repository.getHomeCardsLayout() }
         .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER))
     val analyticsCards by remember { repository.getAnalyticsCardsLayout() }
@@ -77,10 +78,7 @@ fun CardsSettingsSheet() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                CardSection(
-                    title = R.string.cards_settings_home,
-                    layout = homeCards,
-                    label = { card ->
+                val homeLabel: @Composable (HomeCard) -> String = { card ->
                         stringResource(
                             when (card) {
                                 HomeCard.BUDGET -> R.string.cards_home_budget
@@ -89,15 +87,53 @@ fun CardsSettingsSheet() {
                                 HomeCard.CALCULATOR -> R.string.home_calculator
                                 HomeCard.ASSISTANT -> R.string.local_ai_chat_title
                                 HomeCard.BILL -> R.string.bill_sheet_title
+                                HomeCard.SEARCH -> R.string.search_history_title
                                 HomeCard.VOICE -> R.string.voice_input
                             }
                         )
+                    }
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.shortcut_preview), style = MaterialTheme.typography.titleSmall)
+                        homeCards.visibleInOrder().filter { it.ordinal < 3 }.forEach {
+                            Text(homeLabel(it), style = MaterialTheme.typography.labelMedium)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            homeCards.visibleInOrder().filter { it.ordinal >= 3 }.forEach { card ->
+                                val id = when (card) {
+                                    HomeCard.VOICE -> R.drawable.ic_mic
+                                    HomeCard.SEARCH -> R.drawable.ic_search
+                                    HomeCard.BILL -> R.drawable.ic_receipt
+                                    else -> null
+                                }
+                                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                    val inset = Modifier.padding(if (compact) 6.dp else 10.dp)
+                                    if (id != null) Icon(painterResource(id), homeLabel(card), inset.size(18.dp))
+                                    else Text(if (card == HomeCard.CALCULATOR) "=" else homeLabel(card).take(2), inset)
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.shortcut_compact), Modifier.weight(1f))
+                            Switch(compact, { scope.launch { repository.setCompactShortcuts(it) } })
+                        }
+                    }
+                }
+                CardSection(
+                    title = R.string.cards_settings_home,
+                    layout = homeCards,
+                    label = homeLabel,
+                    firstMovable = 3,
+                    onMove = { card, delta ->
+                        scope.launch { repository.setHomeCardsLayout(
+                            if (delta < 0) homeCards.moveUp(card) else homeCards.moveDown(card)) }
                     },
                     onToggle = { card ->
                         scope.launch { repository.setHomeCardsLayout(homeCards.toggle(card)) }
                     },
                     onReset = {
                         scope.launch {
+                            repository.setCompactShortcuts(false)
                             repository.setHomeCardsLayout(homeCards.reset(HOME_CARD_DEFAULT_ORDER))
                         }
                     },
@@ -153,6 +189,7 @@ private fun <T : Enum<T>> CardSection(
     layout: CardLayout<T>,
     label: @Composable (T) -> String,
     onToggle: (T) -> Unit,
+    firstMovable: Int = 0,
     onMove: ((T, Int) -> Unit)? = null,
     onReset: () -> Unit,
 ) {
@@ -188,9 +225,9 @@ private fun <T : Enum<T>> CardSection(
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f),
                         )
-                        if (onMove != null) IconButton(
+                        if (onMove != null && index >= firstMovable) IconButton(
                             onClick = { onMove(card, -1) },
-                            enabled = index > 0,
+                            enabled = index > firstMovable,
                             modifier = Modifier.size(40.dp),
                         ) {
                             Icon(
@@ -198,7 +235,7 @@ private fun <T : Enum<T>> CardSection(
                                 contentDescription = stringResource(R.string.categories_management_move_up),
                             )
                         }
-                        if (onMove != null) IconButton(
+                        if (onMove != null && index >= firstMovable) IconButton(
                             onClick = { onMove(card, 1) },
                             enabled = index < layout.order.lastIndex,
                             modifier = Modifier.size(40.dp),

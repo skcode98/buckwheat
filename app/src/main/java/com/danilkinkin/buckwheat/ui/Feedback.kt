@@ -22,6 +22,7 @@ import com.danilkinkin.buckwheat.settings.HOME_CARD_DEFAULT_ORDER
  * Defaults match the pre-setting behaviour when no provider is present (previews).
  */
 val LocalFeedbackPreferences = compositionLocalOf { FeedbackPreferences() }
+val LocalCompactHome = compositionLocalOf { false }
 val LocalHomeLayout = compositionLocalOf { CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER) }
 
 // The enable gesture happens while the previous preference still gates haptics.
@@ -43,6 +44,7 @@ fun ProvideFeedbackPreferences(content: @Composable () -> Unit) {
     val preferences by remember { repository.getFeedbackPreferences() }
         .collectAsStateWithLifecycle(initialValue = FeedbackPreferences())
     val systemHaptics = LocalHapticFeedback.current
+    val compact by remember { repository.compactShortcuts() }.collectAsStateWithLifecycle(initialValue = false)
     val home by remember { repository.getHomeCardsLayout() }
         .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER))
     val haptics = remember(systemHaptics, preferences.hapticsEnabled) {
@@ -51,6 +53,7 @@ fun ProvideFeedbackPreferences(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalFeedbackPreferences provides preferences,
         LocalHomeLayout provides home,
+        LocalCompactHome provides compact,
         LocalHapticPreview provides { systemHaptics.performHapticFeedback(HapticFeedbackType.LongPress) },
         LocalHapticFeedback provides haptics,
         content = content,

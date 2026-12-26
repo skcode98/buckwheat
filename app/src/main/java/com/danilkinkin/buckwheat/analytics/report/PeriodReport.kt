@@ -4,6 +4,8 @@ import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import java.math.BigDecimal
 import java.util.Date
+import com.danilkinkin.buckwheat.util.toLocalDate
+import java.time.temporal.ChronoUnit
 
 private const val OTHERS = "Others"
 
@@ -17,6 +19,7 @@ data class PeriodReport(
     val spent: BigDecimal,
     val income: BigDecimal,
     val categories: List<ReportCategory>,
+    val timeline: List<BigDecimal> = emptyList(),
 ) {
     val remaining: BigDecimal get() = budget - spent
 }
@@ -30,7 +33,22 @@ fun periodReport(
 ): PeriodReport {
     val real = transactions.filter { !it.isBudgetMarker }
     val spentRows = real.filter { it.type == TransactionType.SPENT }
+    val first = start?.toLocalDate()
+    val last = end?.toLocalDate() ?: spentRows.maxOfOrNull { it.date.toLocalDate() }
+    val timeline = if (first == null || last == null || last < first) emptyList() else {
+        val days = ChronoUnit.DAYS.between(first, last) + 1L
+        val bins = MutableList(minOf(days, 28L).toInt()) { BigDecimal.ZERO }
+        spentRows.forEach { row ->
+            val offset = ChronoUnit.DAYS.between(first, row.date.toLocalDate())
+            if (offset in 0L until days) {
+                val index = (offset * bins.size / days).toInt()
+                bins[index] = bins[index] + row.value
+            }
+        }
+        bins
+    }
     return PeriodReport(
+        timeline = timeline,
         start = start,
         end = end,
         budget = budget,

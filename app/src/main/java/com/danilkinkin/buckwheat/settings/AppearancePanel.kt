@@ -66,11 +66,12 @@ internal fun AppearancePanel(
     var keyShape by rememberSaveable { mutableStateOf(initial.keyShape) }
     var keyHeight by rememberSaveable { mutableStateOf(initial.keyHeight) }
     var icons by rememberSaveable { mutableStateOf(initial.iconStyle) }
+    var buttonCorners by rememberSaveable { mutableStateOf(initial.buttonCorners) }
     var buttons by rememberSaveable { mutableStateOf(initial.buttonStyle) }
     var customize by rememberSaveable { mutableStateOf(icons != buttons) }
     val draft = Appearance(
         mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
-        keyShape, keyHeight, icons, buttons,
+        keyShape, keyHeight, icons, buttons, buttonCorners,
     )
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -90,6 +91,31 @@ internal fun AppearancePanel(
                     verticalArrangement = Arrangement.spacedBy(spacing.gap + density.sectionPadding),
                 ) {
                     AppearancePreview()
+                    Section(R.string.style_collections) {
+                        listOf(
+                            Triple(R.string.style_coast, Accent.OCEAN, ControlStyle.TONAL),
+                            Triple(R.string.style_grove, Accent.FOREST, ControlStyle.OUTLINE),
+                            Triple(R.string.style_ink, Accent.PLUM, ControlStyle.DARK),
+                        ).forEach { (title, seed, style) ->
+                            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                accent = seed
+                                icons = style
+                                buttons = style
+                                roundness = when (seed) {
+                                    Accent.OCEAN -> CornerStyle.ROUNDED
+                                    Accent.PLUM -> CornerStyle.SHARP
+                                    else -> CornerStyle.DEFAULT
+                                }
+                                buttonCorners = roundness
+                                scope.launch { scroll.scrollTo(0) }
+                            }) {
+                                Surface(Modifier.size(18.dp), shape = MaterialTheme.shapes.small,
+                                    color = requireNotNull(seed.seed)) {}
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(title))
+                            }
+                        }
+                    }
                     Section(R.string.style_presets) {
                         StyleGrid(icons.takeIf { it == buttons }, showIcon = true, showButton = true) {
                             icons = it
@@ -125,6 +151,9 @@ internal fun AppearancePanel(
                     }
                     Section(R.string.appearance_corners) {
                         CornerChoices(roundness) { roundness = it }
+                    }
+                    Section(R.string.button_corners) {
+                        CornerChoices(buttonCorners) { buttonCorners = it }
                     }
                     Section(R.string.appearance_density, supporting = R.string.appearance_density_help) {
                         DensityChoices(density) { density = it }
@@ -188,6 +217,7 @@ internal fun AppearancePanel(
                             keyHeight = defaults.keyHeight
                             icons = defaults.iconStyle
                             buttons = defaults.buttonStyle
+                            buttonCorners = defaults.buttonCorners
                             customize = false
                             scope.launch { scroll.scrollTo(0) }
                         },

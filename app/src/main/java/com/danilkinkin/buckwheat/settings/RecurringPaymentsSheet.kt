@@ -157,6 +157,10 @@ fun RecurringPaymentsSheet(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (templates.any { it.isEffectivelyActive }) {
+                    item(key = "calendar") { SubscriptionCalendar(templates, currency) }
+                }
+                item(key = "reminders") { SubscriptionReminders() }
                 // Auto-apply section
                 item {
                     Surface(
