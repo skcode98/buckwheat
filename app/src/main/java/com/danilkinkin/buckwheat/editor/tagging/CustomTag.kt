@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -270,13 +271,15 @@ fun CustomTag(
 
             val topBarHeight = LocalWindowInsets.current.calculateTopPadding()
 
-            val height = remember { mutableStateOf(1000.dp) }
+            var overlayWidth by remember { mutableStateOf(0) }
+            var menu by remember { mutableStateOf(IntRect.Zero) }
             val popupPositionProvider = DropdownMenuPositionProvider(
                 DpOffset(0.dp, 8.dp),
                 localDensity,
                 topBarHeight,
-            ) { parentBounds, menuBounds ->
-                height.value = with(localDensity) { menuBounds.height.toDp() }
+            ) { overlay, menuBounds ->
+                overlayWidth = overlay.width
+                menu = menuBounds
             }
 
             Popup(
@@ -293,7 +296,7 @@ fun CustomTag(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(height.value)
+                        .height(with(localDensity) { menu.height.toDp() })
                         .pointerInput(Unit) {
                             detectTapUnconsumed {
                                 if (!dismissEvent.value) close()
@@ -303,6 +306,10 @@ fun CustomTag(
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     AnimatedVisibility(
+                        modifier = Modifier.fillMaxWidth().absolutePadding(
+                            left = with(localDensity) { menu.left.toDp() },
+                            right = with(localDensity) { (overlayWidth - menu.right).coerceAtLeast(0).toDp() },
+                        ),
                         visible = isShowSuggestions,
                         enter = expandVertically(tween(150)),
                         exit = shrinkVertically(tween(150)),
@@ -310,7 +317,7 @@ fun CustomTag(
                         if (filteredItems.isNotEmpty() && !(filteredItems.size == 1 && filteredItems[0] == value.text)) {
                             Surface(
                                 modifier = Modifier
-                                    .width(extendWidth)
+                                    .fillMaxWidth()
                                     .heightIn(max = 240.dp),
                                 shape = RoundedCornerShape(20.dp)
                             ) {
@@ -380,46 +387,15 @@ internal data class DropdownMenuPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        // The min margin above and below the menu, relative to the screen.
-        val verticalMargin = with(density) { 48.dp.roundToPx() }
-        val topBarHeight = with(density) { topBarHeight.roundToPx() }
-        // The content offset specified using the dropdown offset parameter.
-        val contentOffsetX = with(density) { contentOffset.x.roundToPx() }
-        val contentOffsetY = with(density) { contentOffset.y.roundToPx() }
-
-        // Compute horizontal position.
-        val toRight = anchorBounds.left + contentOffsetX
-        val toLeft = anchorBounds.right - contentOffsetX - popupContentSize.width
-        val toDisplayRight = windowSize.width - popupContentSize.width
-        val toDisplayLeft = 0
-        val x = if (layoutDirection == LayoutDirection.Ltr) {
-            sequenceOf(
-                toRight,
-                toLeft,
-                // If the anchor gets outside of the window on the left, we want to position
-                // toDisplayLeft for proximity to the anchor. Otherwise, toDisplayRight.
-                if (anchorBounds.left >= 0) toDisplayRight else toDisplayLeft
-            )
-        } else {
-            sequenceOf(
-                toLeft,
-                toRight,
-                // If the anchor gets outside of the window on the right, we want to position
-                // toDisplayRight for proximity to the anchor. Otherwise, toDisplayLeft.
-                if (anchorBounds.right <= windowSize.width) toDisplayLeft else toDisplayRight
-            )
-        }.firstOrNull {
-            it >= 0 && it + popupContentSize.width <= windowSize.width
-        } ?: toLeft
-
-        // Compute vertical position.
-        val yBottom = anchorBounds.top - contentOffsetY
-
-        onPositionCalculated(
-            anchorBounds,
-            IntRect(x, topBarHeight, x + popupContentSize.width, yBottom)
-        )
-        return IntOffset(x, topBarHeight)
+        // Keep the full window width for outside taps, but constrain the visible
+        // suggestions to the physical bounds of the tag pill in either direction.
+        val top = with(density) { topBarHeight.roundToPx() }
+        val bottom = (anchorBounds.top - with(density) { contentOffset.y.roundToPx() }).coerceAtLeast(top)
+        val width = minOf(windowSize.width, popupContentSize.width)
+        val left = anchorBounds.left.coerceIn(0, width)
+        val right = anchorBounds.right.coerceIn(left, width)
+        onPositionCalculated(IntRect(0, top, width, bottom), IntRect(left, top, right, bottom))
+        return IntOffset(0, top)
     }
 }
 
