@@ -17,8 +17,9 @@ import kotlin.math.abs
 
 @Composable
 fun swipeAnimatedCardShape(state: SwipeToDismissBoxState): Shape {
-    val dragging by remember {
-        derivedStateOf { abs(state.requireOffset()) > 30 }
+    val offset = runCatching { state.requireOffset() }.getOrDefault(0f)
+    val dragging by remember(offset) {
+        derivedStateOf { abs(offset) > 30 }
     }
     val startCorners by animateDpAsState(
         targetValue = when {

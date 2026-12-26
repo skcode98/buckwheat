@@ -339,18 +339,19 @@ private fun PreviewDefault() {
                 }
             ),
         ) { state ->
+            val offset = runCatching { state.requireOffset() }.getOrDefault(0f)
             val size = with(LocalDensity.current) {
                 java.lang.Float.max(
                     java.lang.Float.min(
                         16.dp.toPx(),
-                        abs(state.requireOffset())
+                        abs(offset)
                     ), 0f
                 ).toDp()
             }
 
-            val animateCorners by remember {
+            val animateCorners by remember(offset) {
                 derivedStateOf {
-                    state.requireOffset().absoluteValue > 30
+                    offset.absoluteValue > 30
                 }
             }
             val startCorners by animateDpAsState(
