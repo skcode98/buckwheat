@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 import androidx.compose.ui.text.font.FontWeight
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +66,8 @@ import kotlin.math.roundToInt
 const val LEFTOVER_LOG_SHEET = "leftoverLog"
 
 // Per-day leftover budget log for the current period: each past day (and today)
-// logs max(0, daily budget - spent), so overspent days log zero, not a negative.
+// logs max(0, daily budget - spent - carried overspend debt), so overspent days
+// log zero (never negative) and the debt reduces the following days until repaid.
 @Composable
 fun LeftoverLogSheet(
     onClose: () -> Unit,
@@ -133,7 +135,8 @@ fun LeftoverLogSheet(
     }
 }
 
-private fun BigDecimal.money(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
+private fun BigDecimal.money(): String =
+    NumberDisplayConfig.displayAmount(setScale(2, RoundingMode.HALF_UP).toPlainString())
 
 private data class LeftoverStats(
     val average: BigDecimal,

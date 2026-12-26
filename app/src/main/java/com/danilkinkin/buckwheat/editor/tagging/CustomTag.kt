@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,8 +41,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -223,7 +223,10 @@ fun CustomTag(
                         Spacer(Modifier.width(8.dp))
                     }
                 }
-                Box(modifier = Modifier.heightIn(min = 44.dp)) {
+                Box(
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     val editTransitionDuration = motionDuration(250)
                     AnimatedContent(
                         label = "openCloseTaggingEditor",
@@ -249,7 +252,7 @@ fun CustomTag(
                             )
                         } else if (!onlyIcon) {
                             Text(
-                                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, end = 16.dp),
+                                modifier = Modifier.padding(end = 16.dp),
                                 text = value.text.ifEmpty { stringResource(R.string.add_comment) },
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -430,7 +433,12 @@ fun CommentEditor(
     val focusRequester = remember { FocusRequester() }
 
 
-    TextField(
+    // BasicTextField, not the M3 TextField: the outer tag pill already paints the
+    // surfaceVariant fill, and the M3 field's 56dp minimum height plus its large
+    // internal content padding made edit mode taller than the 44dp pill and pushed
+    // the text off the icon's center line. Here the text sits centered in the same
+    // 44dp row as the label icon and the trailing apply button.
+    BasicTextField(
         modifier = modifier
             .fillMaxWidth()
             .focusRequester(focusRequester),
@@ -438,33 +446,11 @@ fun CommentEditor(
         onValueChange = {
             onChange(it)
         },
-        trailingIcon = {
-            FilledIconButton(
-                modifier = Modifier.padding(end = 4.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                onClick = { onApply() },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_apply),
-                    contentDescription = null,
-                )
-            }
-        },
-        textStyle = MaterialTheme.typography.bodyLarge,
-        singleLine = true,
-        shape = RectangleShape,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            disabledContainerColor = MaterialTheme.colorScheme.surface,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-            errorIndicatorColor = Color.Transparent,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        singleLine = true,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             imeAction = ImeAction.Done,
@@ -472,6 +458,32 @@ fun CommentEditor(
         keyboardActions = KeyboardActions(
             onDone = { onApply() }
         ),
+        decorationBox = { inner ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    inner()
+                }
+                FilledIconButton(
+                    modifier = Modifier.padding(end = 4.dp).size(36.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    onClick = { onApply() },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_apply),
+                        contentDescription = null,
+                    )
+                }
+            }
+        },
     )
 
 

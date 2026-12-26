@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.analytics.CurrentPeriodActions
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -77,6 +78,7 @@ enum class SettingsSection(
     PREFERENCES("preferences", R.string.settings_preferences, R.string.settings_preferences_desc, R.drawable.ic_settings),
     FEEDBACK("feedback", R.string.settings_section_feedback, R.string.settings_feedback_desc, R.drawable.ic_keyboard),
     BUDGET("budget", R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet),
+    REPORTS("reports", R.string.settings_reports, R.string.settings_reports_desc, R.drawable.ic_analytics),
     ACCOUNTS("accounts", R.string.settings_section_accounts, R.string.settings_accounts_desc, R.drawable.ic_currency),
     NOTIFICATIONS("notifications", R.string.notifications_title, R.string.settings_notifications_desc, R.drawable.ic_notifications),
     AI("ai", R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment),
@@ -276,8 +278,7 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.wallet_title))) {
                         OpenRow(R.drawable.ic_balance_wallet, R.string.wallet_title, WALLET_SHEET)
                     }
-                    if (showAll || visible(stringResource(R.string.past_periods_title))) {
-                        OpenRow(R.drawable.ic_analytics, R.string.past_periods_title, PAST_PERIODS_SHEET)
+                    if (showAll || visible(stringResource(R.string.rest_label), stringResource(R.string.leftover_log_title))) {
                         OpenRow(R.drawable.ic_directions, R.string.rest_label, DEFAULT_RECALC_BUDGET_CHOOSER)
                         OpenRow(R.drawable.ic_calendar, R.string.leftover_log_title, LEFTOVER_LOG_SHEET)
                     }
@@ -289,6 +290,34 @@ fun Settings(
                     }
                     if (showAll || visible(stringResource(R.string.recurring_payments_title))) {
                         OpenRow(R.drawable.ic_autorenew, R.string.recurring_payments_title, RECURRING_PAYMENTS_SHEET)
+                    }
+                }
+
+                Group(SettingsSection.REPORTS) { showAll ->
+                    if (showAll || visible(stringResource(R.string.past_periods_title))) {
+                        OpenRow(R.drawable.ic_calendar, R.string.past_periods_title, PAST_PERIODS_SHEET)
+                    }
+                    if (showAll || visible(stringResource(R.string.ai_insight_title))) {
+                        OpenRow(R.drawable.ic_analytics, R.string.ai_insight_title, AI_INSIGHT_SHEET)
+                    }
+                    if (showAll || visible(
+                            stringResource(R.string.current_period_exports),
+                            stringResource(R.string.report_pdf),
+                            stringResource(R.string.export_to_csv),
+                            stringResource(R.string.share_summary),
+                        )
+                    ) {
+                        val categoriesViewModel: CategoriesManagementViewModel = hiltViewModel()
+                        val allCategories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
+                        val categoryEmojis = remember(allCategories) {
+                            allCategories.associate { it.name to it.emoji }
+                        }
+                        Text(
+                            stringResource(R.string.current_period_exports),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        CurrentPeriodActions(appViewModel, spendsViewModel, activityResultRegistryOwner, categoryEmojis)
                     }
                 }
 
@@ -333,9 +362,6 @@ fun Settings(
                     }
                     if (showAll || visible(stringResource(R.string.ai_engine_title))) {
                         OpenRow(R.drawable.ic_mic, R.string.ai_engine_title, VOICE_AI_SETTINGS_SHEET)
-                    }
-                    if (showAll || visible(stringResource(R.string.ai_insight_title))) {
-                        OpenRow(R.drawable.ic_analytics, R.string.ai_insight_title, AI_INSIGHT_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.local_ai_title))) {
                         OpenRow(R.drawable.ic_analytics, R.string.local_ai_title, LOCAL_AI_SETTINGS_SHEET)

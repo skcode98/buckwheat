@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.di.roundValuesStoreKey
+import com.danilkinkin.buckwheat.di.blurRecentsAmountsStoreKey
 import com.danilkinkin.buckwheat.settingsDataStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -32,11 +33,18 @@ class NumberFormatTest {
     @Before
     fun setUp() {
         NumberDisplayConfig.roundValues = false
+        // Wait for the initial privacy preference before checking formatted values.
+        setPrivacy(false)
     }
 
     @After
     fun tearDown() {
-        runBlocking { context.settingsDataStore.edit { it.remove(roundValuesStoreKey) } }
+        runBlocking {
+            context.settingsDataStore.edit {
+                it.remove(roundValuesStoreKey)
+                it.remove(blurRecentsAmountsStoreKey)
+            }
+        }
         NumberDisplayConfig.roundValues = false
     }
 
@@ -63,6 +71,27 @@ class NumberFormatTest {
 
     private fun expectedShorthand(value: BigDecimal, shorthandRes: Int): String =
         expected(value, 2, 0) + context.getString(shorthandRes)
+
+    private fun setPrivacy(enabled: Boolean) {
+        runBlocking { context.settingsDataStore.edit { it[blurRecentsAmountsStoreKey] = enabled } }
+        val deadline = System.currentTimeMillis() + 5_000
+        while (NumberDisplayConfig.maskAmounts != enabled && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        assertEquals(enabled, NumberDisplayConfig.maskAmounts)
+    }
+
+    @Test
+    fun privacyMasksPassiveAmountsButKeepsEntryAndExportsExact() {
+        val value = BigDecimal("1234.56")
+        setPrivacy(true)
+        assertEquals(AMOUNT_MASK, numberFormat(context, value, currency))
+        assertEquals(AMOUNT_MASK, NumberDisplayConfig.displayAmount("1234.56 INR"))
+        assertEquals(expected(value, 2, 0), numberFormat(context, value, currency, exact = true))
+        assertEquals(expected(value, 2, 0), numberFormat(context, value, currency, mask = false))
+        setPrivacy(false)
+        assertEquals(expected(value, 2, 0), numberFormat(context, value, currency))
+    }
 
     @Test
     fun showsFractionalDigitsByDefault() {

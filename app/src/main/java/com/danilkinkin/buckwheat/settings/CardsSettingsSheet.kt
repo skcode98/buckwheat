@@ -84,18 +84,17 @@ fun CardsSettingsSheet() {
                         stringResource(
                             when (card) {
                                 HomeCard.BUDGET -> R.string.cards_home_budget
+                                HomeCard.SAFE_TODAY -> R.string.safe_to_spend_label
+                                HomeCard.CATEGORY -> R.string.home_category_selector
+                                HomeCard.CALCULATOR -> R.string.home_calculator
+                                HomeCard.ASSISTANT -> R.string.local_ai_chat_title
+                                HomeCard.BILL -> R.string.bill_sheet_title
+                                HomeCard.VOICE -> R.string.voice_input
                             }
                         )
                     },
                     onToggle = { card ->
                         scope.launch { repository.setHomeCardsLayout(homeCards.toggle(card)) }
-                    },
-                    onMove = { card, delta ->
-                        scope.launch {
-                            repository.setHomeCardsLayout(
-                                if (delta < 0) homeCards.moveUp(card) else homeCards.moveDown(card),
-                            )
-                        }
                     },
                     onReset = {
                         scope.launch {
@@ -154,7 +153,7 @@ private fun <T : Enum<T>> CardSection(
     layout: CardLayout<T>,
     label: @Composable (T) -> String,
     onToggle: (T) -> Unit,
-    onMove: (T, Int) -> Unit,
+    onMove: ((T, Int) -> Unit)? = null,
     onReset: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,7 +188,7 @@ private fun <T : Enum<T>> CardSection(
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
+                        if (onMove != null) IconButton(
                             onClick = { onMove(card, -1) },
                             enabled = index > 0,
                             modifier = Modifier.size(40.dp),
@@ -199,7 +198,7 @@ private fun <T : Enum<T>> CardSection(
                                 contentDescription = stringResource(R.string.categories_management_move_up),
                             )
                         }
-                        IconButton(
+                        if (onMove != null) IconButton(
                             onClick = { onMove(card, 1) },
                             enabled = index < layout.order.lastIndex,
                             modifier = Modifier.size(40.dp),

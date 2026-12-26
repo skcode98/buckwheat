@@ -170,7 +170,7 @@ private fun BillIdleContent(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Text(
-                text = parent.value.toPlainString(),
+                text = com.danilkinkin.buckwheat.util.NumberDisplayConfig.displayAmount(parent.value.toPlainString()),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.primary,
             )

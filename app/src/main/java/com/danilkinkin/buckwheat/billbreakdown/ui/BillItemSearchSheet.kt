@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.compose.ui.text.font.FontWeight
 
 import android.graphics.BitmapFactory
@@ -487,4 +488,5 @@ private fun DetailLine(label: String, value: String) {
     }
 }
 
-private fun BigDecimal.money(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
+private fun BigDecimal.money(): String =
+    NumberDisplayConfig.displayAmount(setScale(2, RoundingMode.HALF_UP).toPlainString())

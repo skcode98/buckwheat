@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
+import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
@@ -89,9 +90,6 @@ fun History(
     val settingsRepository = remember { SettingsRepository(context) }
     val homeCards by remember { settingsRepository.getHomeCardsLayout() }
         .collectAsStateWithLifecycle(initialValue = CardLayout.defaultLayout(HOME_CARD_DEFAULT_ORDER))
-    // Privacy: masks amounts in the passive list below. Off by default.
-    val blurAmounts by remember { settingsRepository.isBlurRecentsAmountsEnabled() }
-        .collectAsStateWithLifecycle(initialValue = false)
 
     val categoriesViewModel: CategoriesManagementViewModel = hiltViewModel()
     val allCategories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
@@ -315,21 +313,6 @@ fun History(
                     HistorySkeletonSlot(isEmpty = animatedList.value.isEmpty())
                 }
 
-                if (searchQuery.isNotBlank()) {
-                    item("bill-search") {
-                        TextButton(
-                            onClick = {
-                                appViewModel.openSheet(
-                                    PathState(BILL_ITEM_SEARCH_SHEET, mapOf("initialQuery" to searchQuery)),
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        ) {
-                            Text(stringResource(R.string.search_bill_items_for, searchQuery))
-                        }
-                    }
-                }
-
                 animatedItemsIndexed(
                     state = animatedList.value,
                 ) { _, row ->
@@ -344,7 +327,6 @@ fun History(
                         accountNames = accountNames,
                         showAccountNames = multiAccountEnabled,
                         readOnly = readOnly,
-                        maskAmounts = blurAmounts,
                         selectionMode = selectionMode && !readOnly,
                         selectedUids = selectedUids,
                         onToggleSelect = { transaction ->
@@ -404,39 +386,70 @@ fun History(
                     )
                 }
 
-                if (!readOnly) {
-                    // reverseLayout = true: the last item is the visual top of the list,
-                    // so emit the configured top-to-bottom order reversed.
-                    homeCards.visibleInOrder().asReversed().forEach { card ->
-                        when (card) {
-                            HomeCard.BUDGET -> item("budget-info") {
-                                WholeBudgetCard(
-                                    modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp),
-                                    budget = budget.value,
-                                    currency = currency.value,
-                                    startDate = startPeriodDate.value,
-                                    finishDate = finishPeriodDate.value,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    ),
+                if (!readOnly && homeCards.isVisible(HomeCard.BUDGET)) {
+                    item("budget-info") {
+                        WholeBudgetCard(
+                            modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp),
+                            budget = budget.value,
+                            currency = currency.value,
+                            startDate = startPeriodDate.value,
+                            finishDate = finishPeriodDate.value,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(
+                                    LocalWindowInsets.current.calculateTopPadding()
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(
-                                            LocalWindowInsets.current.calculateTopPadding()
-                                        )
-                                )
-                            }
+                        )
+                    }
+                }
 
+                // reverseLayout: last emitted item sits at visual top, directly
+                // under the search field. Emitting it earlier left it floated
+                // mid-screen when the result list was empty.
+                if (searchQuery.isNotBlank()) {
+                    item("bill-search") {
+                        TextButton(
+                            onClick = {
+                                appViewModel.openSheet(
+                                    PathState(BILL_ITEM_SEARCH_SHEET, mapOf("initialQuery" to searchQuery)),
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            Text(stringResource(R.string.search_bill_items_for, searchQuery))
                         }
                     }
                 }
             }
+        }
 
-            if (!historyLoading && historyRows.isEmpty()) {
-                NoSpends(Modifier.weight(1f))
+        if (!historyLoading && historyRows.isEmpty()) {
+            val searching = searchQuery.isNotBlank() || onlyCategoryKey != null ||
+                amountMin != null || amountMax != null || dateFrom != null ||
+                dateTo != null || tagWords.isNotBlank() || onlyDay != null
+            if (searching) {
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyState(
+                        icon = painterResource(R.drawable.ic_search),
+                        headline = if (searchQuery.isNotBlank()) {
+                            stringResource(R.string.search_no_results_for, searchQuery)
+                        } else {
+                            stringResource(R.string.search_no_results_headline)
+                        },
+                        description = stringResource(R.string.search_no_results_desc),
+                    )
+                }
+            } else {
+                NoSpends()
             }
         }
 

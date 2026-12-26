@@ -6,6 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CardLayoutTest {
+    @Test
+    fun legacyHomeLayoutKeepsBudgetHiddenAndNewControlsAreIndependent() {
+        val legacy = CardLayout.parse("BUDGET:0", HOME_CARD_DEFAULT_ORDER)
+        assertEquals(6, legacy.visibleInOrder().size)
+        for (control in legacy.visibleInOrder()) {
+            val saved = legacy.toggle(control).encode()
+            val restored = CardLayout.parse(saved, HOME_CARD_DEFAULT_ORDER)
+            assertEquals(setOf(HomeCard.BUDGET, control), restored.hidden)
+            assertEquals(legacy, restored.toggle(control))
+        }
+    }
 
     private enum class Card { A, B, C }
 

@@ -1,13 +1,17 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -242,24 +248,31 @@ internal fun HistoryFilterButton(
                     )
                 }
 
-                FilterDropdownChip(
-                    text = category ?: stringResource(R.string.history_filter_all_categories),
-                    iconRes = R.drawable.ic_label,
-                    selectedValue = category,
-                    options = listOf(stringResource(R.string.history_filter_all_categories) to null) +
-                        categories.map { it to it },
-                    onSelect = { category = it },
-                )
+                // Both dropdowns share one row at equal width so the pair reads
+                // as a single control instead of two stacked narrow chips.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterDropdownChip(
+                        text = category ?: stringResource(R.string.history_filter_all_categories),
+                        iconRes = R.drawable.ic_label,
+                        selectedValue = category,
+                        options = listOf(stringResource(R.string.history_filter_all_categories) to null) +
+                            categories.map { it to it },
+                        onSelect = { category = it },
+                        modifier = Modifier.weight(1f),
+                    )
 
-                FilterDropdownChip(
-                    text = monthKey.takeIf { it.isNotBlank() }?.let(::monthLabel)
-                        ?: stringResource(R.string.history_filter_any_month),
-                    iconRes = R.drawable.ic_calendar,
-                    selectedValue = monthKey.takeIf { it.isNotBlank() },
-                    options = listOf(stringResource(R.string.history_filter_any_month) to null) +
-                        monthOptions(monthKey).map { monthLabel(it) to it },
-                    onSelect = { monthKey = it.orEmpty() },
-                )
+                    FilterDropdownChip(
+                        text = monthKey.takeIf { it.isNotBlank() }?.let(::monthLabel)
+                            ?: stringResource(R.string.history_filter_any_month),
+                        iconRes = R.drawable.ic_calendar,
+                        calendar = true,
+                        selectedValue = monthKey.takeIf { it.isNotBlank() },
+                        options = listOf(stringResource(R.string.history_filter_any_month) to null) +
+                            monthOptions(monthKey).map { monthLabel(it) to it },
+                        onSelect = { monthKey = it.orEmpty() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
 
                 OutlinedTextField(
                     value = tagWords,
@@ -305,8 +318,12 @@ private fun FilterDropdownChip(
     selectedValue: String?,
     options: List<Pair<String, String?>>,
     onSelect: (String?) -> Unit,
+    calendar: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var chipWidthDp by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     val selected = selectedValue != null
     val container = if (selected) {
         MaterialTheme.colorScheme.primaryContainer
@@ -318,9 +335,14 @@ private fun FilterDropdownChip(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Box {
+    Box(
+        modifier = modifier.onGloballyPositioned { coords ->
+            chipWidthDp = with(density) { coords.size.width.toDp() }
+        },
+    ) {
         AssistChip(
             onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.small,
             label = {
                 Text(
@@ -350,7 +372,23 @@ private fun FilterDropdownChip(
                 trailingIconContentColor = content,
             ),
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        if (calendar && expanded) {
+            MonthPicker(
+                selected = selectedValue,
+                options = options.mapNotNull { it.second },
+                dismiss = { expanded = false },
+                choose = {
+                    onSelect(it)
+                    expanded = false
+                },
+            )
+        } else if (!calendar) DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .then(if (chipWidthDp > 0.dp) Modifier.width(chipWidthDp) else Modifier)
+                .heightIn(max = 300.dp),
+        ) {
             options.distinctBy { it.second }.forEach { (label, value) ->
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -389,3 +427,61 @@ private fun monthOptions(selectedKey: String): List<String> {
 
 private fun monthLabel(key: String): String =
     runCatching { YearMonth.parse(key).format(MONTH_LABEL_FORMATTER) }.getOrDefault(key)
+
+@Composable
+private fun MonthPicker(
+    selected: String?,
+    options: List<String>,
+    dismiss: () -> Unit,
+    choose: (String?) -> Unit,
+) {
+    val years = options.mapNotNull { it.substringBefore('-').toIntOrNull() }.distinct().sorted()
+    var year by rememberSaveable(selected) {
+        mutableStateOf(selected?.substringBefore('-')?.toIntOrNull() ?: YearMonth.now().year)
+    }
+    val index = years.indexOf(year)
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                IconButton(enabled = index > 0, onClick = { year = years[index - 1] }) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.previous_year))
+                }
+                Text(year.toString(), style = MaterialTheme.typography.headlineSmall)
+                IconButton(enabled = index < years.lastIndex, onClick = { year = years[index + 1] }) {
+                    Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.next_year))
+                }
+            }
+        },
+        text = {
+            Column {
+                (1..12).chunked(3).forEach { months ->
+                    Row(Modifier.fillMaxWidth()) {
+                        months.forEach { month ->
+                            val date = YearMonth.of(year, month)
+                            val key = date.toString()
+                            val label = date.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
+                            if (selected == key) {
+                                Button(
+                                    onClick = { choose(key) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 4.dp),
+                                ) { Text(label) }
+                            } else {
+                                TextButton({ choose(key) }, Modifier.weight(1f), enabled = key in options) {
+                                    Text(label)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ choose(null) }) { Text(stringResource(R.string.history_filter_any_month)) }
+        },
+        dismissButton = {
+            TextButton(dismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}

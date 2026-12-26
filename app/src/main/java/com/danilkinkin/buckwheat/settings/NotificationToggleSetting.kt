@@ -141,7 +141,7 @@ fun NotificationToggleSetting(
             modifier = Modifier
                 .width(56.dp)
                 .padding(end = 16.dp),
-            contentAlignment = Alignment.CenterStart,
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(iconRes),

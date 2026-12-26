@@ -12,6 +12,9 @@
     <string name="bill_clear_receipts_title">Delete saved receipts?</string>
     <string name="bill_clear_receipts_message">Receipt images will be removed from this device. Bill items and expenses stay.</string>
     <string name="search_bill_items_for">Search bill items for \"%1$s\"</string>
+    <string name="search_no_results_headline">No results found</string>
+    <string name="search_no_results_for">No results for \"%1$s\"</string>
+    <string name="search_no_results_desc">Try different words or clear the filters.</string>
     <string name="insights_title">Insights</string>
     <string name="insight_dismiss">Dismiss insight</string>
     <string name="insight_show_dismissed">Show dismissed (%1$d)</string>

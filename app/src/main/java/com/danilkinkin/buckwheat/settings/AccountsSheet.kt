@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -447,7 +448,7 @@ fun AccountsSheet(
                                     text = java.text.DateFormat.getDateInstance(
                                         java.text.DateFormat.SHORT,
                                     ).format(transfer.date) +
-                                        " · " + transfer.value.setScale(2).toPlainString(),
+                                        " · " + NumberDisplayConfig.displayAmount(transfer.value.setScale(2).toPlainString()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -668,7 +669,7 @@ fun AccountsSheet(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = mediumDateFormat.format(snapshot.date) +
-                                        " · " + snapshot.balance.setScale(2).toPlainString(),
+                                        " · " + NumberDisplayConfig.displayAmount(snapshot.balance.setScale(2).toPlainString()),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 if (snapshot.note.isNotBlank()) {
@@ -1022,7 +1023,7 @@ fun AccountsSheet(
             onDismissRequest = { transferDeleteTarget = null },
             title = { Text(stringResource(R.string.account_transfer_delete_title)) },
             text = {
-                Text(transfer.value.setScale(2).toPlainString())
+                Text(NumberDisplayConfig.displayAmount(transfer.value.setScale(2).toPlainString()))
             },
             confirmButton = {
                 TextButton(
@@ -1056,4 +1057,4 @@ internal fun accountTypeLabel(type: AccountType): Int = when (type) {
 }
 
 internal fun formatBalance(balance: BigDecimal?, currencyCode: String): String =
-    AccountBalances.formatAmount(balance, currencyCode)
+    NumberDisplayConfig.displayAmount(AccountBalances.formatAmount(balance, currencyCode))

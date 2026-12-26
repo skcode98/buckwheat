@@ -206,16 +206,23 @@ fun MainScreen(
             .coerceAtLeast(16.dp)
 
         val systemKeyboardHeight = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val minKeyboardHeight = with(localDensity) { 260.dp.toPx() }
+        val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.68f)
+        // Presets scale with screen height so Compact/Normal/Tall keep their
+        // proportions on short and tall phones instead of fixed dp heights that
+        // squash keys on one and overflow the editor on the other.
+        val compactKeyboardHeight =
+            (contentHeight * 0.42f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
+        val normalKeyboardHeight =
+            (contentHeight * 0.52f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
+        val tallKeyboardHeight =
+            (contentHeight * 0.62f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
         val internalKeyboardHeight = if (windowSizeClass == WindowWidthSizeClass.Compact) {
-            contentWidth
+            normalKeyboardHeight
         } else {
-            contentWidth / 2f
+            (contentWidth / 2f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
         }
-            .coerceAtMost(with(localDensity) { 440.dp.toPx() })
-            .coerceAtMost(contentHeight * 0.45f)
         var keyboardHeightOverride by remember { mutableFloatStateOf(0f) }
-        val minKeyboardHeight = with(localDensity) { 240.dp.toPx() }
-        val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.58f)
         val adjustableKeyboardHeight = if (keyboardHeightOverride == 0f) {
             internalKeyboardHeight
         } else {
@@ -371,13 +378,15 @@ fun MainScreen(
                                 }
                                 Surface(
                                     onClick = {
-                                        val nextHeightDp = when {
-                                            currentKeyboardHeightDp < 285.dp -> 305.dp
-                                            currentKeyboardHeightDp > 340.dp -> 260.dp
-                                            else -> 360.dp
+                                        keyboardHeightOverride = when {
+                                            adjustableKeyboardHeight <
+                                                (compactKeyboardHeight + normalKeyboardHeight) / 2f ->
+                                                normalKeyboardHeight
+                                            adjustableKeyboardHeight <
+                                                (normalKeyboardHeight + tallKeyboardHeight) / 2f ->
+                                                tallKeyboardHeight
+                                            else -> compactKeyboardHeight
                                         }
-                                        keyboardHeightOverride = with(localDensity) { nextHeightDp.toPx() }
-                                            .coerceIn(minKeyboardHeight, maxKeyboardHeight)
                                     },
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -387,9 +396,13 @@ fun MainScreen(
                                     Text(
                                         text = stringResource(
                                             when {
-                                                currentKeyboardHeightDp < 285.dp -> R.string.appearance_compact
-                                                currentKeyboardHeightDp > 340.dp -> R.string.appearance_tall
-                                                else -> R.string.keyboard_height_normal
+                                                adjustableKeyboardHeight <
+                                                    (compactKeyboardHeight + normalKeyboardHeight) / 2f ->
+                                                    R.string.appearance_compact
+                                                adjustableKeyboardHeight <
+                                                    (normalKeyboardHeight + tallKeyboardHeight) / 2f ->
+                                                    R.string.keyboard_height_normal
+                                                else -> R.string.appearance_tall
                                             }
                                         ),
                                         style = MaterialTheme.typography.labelMedium,

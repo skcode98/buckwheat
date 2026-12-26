@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.editor
 
+import com.danilkinkin.buckwheat.ui.LocalHomeLayout
+import com.danilkinkin.buckwheat.settings.HomeCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -176,7 +178,7 @@ fun Editor(
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CategorySelector()
+                            if (LocalHomeLayout.current.isVisible(HomeCard.CATEGORY)) CategorySelector()
                             TaggingToolbar(
                                 modifier = Modifier.weight(1f),
                                 editorFocusController = focusController,

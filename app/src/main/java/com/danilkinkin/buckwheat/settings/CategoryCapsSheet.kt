@@ -211,7 +211,7 @@ private fun CategoryCapCard(
         colors = featureCardColors(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header row: emoji + name + cap amount / action
+            // Keep long category names separate from the amount columns.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -228,21 +228,8 @@ private fun CategoryCapCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (hasCap) {
-                        Text(
-                            text = "${numberFormat(context, spent, currency)} ${stringResource(R.string.category_caps_spent).lowercase()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
-                if (hasCap && !isEditing) {
-                    Text(
-                        text = numberFormat(context, cap!!, currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                } else if (!hasCap && !isEditing) {
+                if (!hasCap && !isEditing) {
                     TextButton(onClick = {
                         capText = ""
                         onSetEditing(true)
@@ -255,6 +242,18 @@ private fun CategoryCapCard(
             // Progress bar
             if (hasCap && !isEditing) {
                 Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.category_caps_spent), style = MaterialTheme.typography.labelMedium)
+                        Text(numberFormat(context, spent, currency), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text(stringResource(R.string.category_caps_hint), style = MaterialTheme.typography.labelMedium)
+                        Text(numberFormat(context, cap!!, currency), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 CapProgressBar(progress = spent, cap = cap!!, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
                 val remaining = cap!! - spent

@@ -251,12 +251,26 @@ private fun MoneyChoiceTile(
             .heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center,
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val example = when (label) {
+                R.string.money_format_amount_style_full -> R.string.preview_full
+                R.string.money_format_amount_style_compact -> R.string.preview_compact
+                R.string.money_format_decimals_shown -> R.string.preview_decimals
+                R.string.money_format_decimals_hidden -> R.string.preview_rounded
+                R.string.money_format_grouping_indian -> R.string.preview_indian
+                R.string.money_format_grouping_western -> R.string.preview_western
+                R.string.money_format_symbol_before -> R.string.preview_before
+                else -> R.string.preview_after
+            }
+            Text(
+                stringResource(example),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             Text(
                 stringResource(label),
                 style = MaterialTheme.typography.labelLarge,

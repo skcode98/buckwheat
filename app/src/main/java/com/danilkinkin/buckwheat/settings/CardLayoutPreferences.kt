@@ -71,15 +71,20 @@ data class CardLayout<T : Enum<T>>(
 }
 
 // ── Home ────────────────────────────────────────────────────────────────────────
-// Defaults are today's visual order, top to bottom. The Home column is a
-// reverseLayout LazyColumn, so the screen reverses this list again when emitting items.
+// Home controls have fixed positions. Only visibility is configurable.
 
 enum class HomeCard {
     /** Whole-budget card at the bottom of the Home history column. */
     BUDGET,
+    SAFE_TODAY,
+    CATEGORY,
+    CALCULATOR,
+    ASSISTANT,
+    BILL,
+    VOICE,
 }
 
-val HOME_CARD_DEFAULT_ORDER = listOf(HomeCard.BUDGET)
+val HOME_CARD_DEFAULT_ORDER = HomeCard.entries.toList()
 
 // ── Analytics ──────────────────────────────────────────────────────────────────
 

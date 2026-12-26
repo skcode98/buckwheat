@@ -137,7 +137,7 @@
   <string name="settings_landing_screen_title">Opening screen</string>
   <string name="settings_landing_screen_desc">Which screen opens when the app starts</string>
   <string name="cards_settings_title">Home &amp; analytics cards</string>
-  <string name="cards_settings_desc">Choose which cards appear on each screen and their order.</string>
+  <string name="cards_settings_desc">Show or hide Home controls and choose which Analytics cards appear and in what order.</string>
   <string name="cards_settings_home">Home</string>
   <string name="cards_settings_analytics">Analytics</string>
   <string name="cards_settings_reset">Reset to defaults</string>
@@ -335,8 +335,8 @@
   <string name="locale_system">Systemic</string>
   <string name="round_values_title">Round values</string>
   <string name="round_values_description">Show all amounts as whole numbers without decimals</string>
-  <string name="blur_amounts_title">Blur amounts in recents</string>
-  <string name="blur_amounts_description">Mask money amounts in the transaction list so onlookers can\'t read them. Editing and confirmations still show exact values.</string>
+  <string name="blur_amounts_title">Hide amounts</string>
+  <string name="blur_amounts_description">Hide money amounts across the app. Editing, confirmations and exported files still show exact values.</string>
   <string name="money_format_title">Money format</string>
   <string name="money_format_amount_style">Amount style</string>
   <string name="money_format_amount_style_full">Full</string>
@@ -345,8 +345,8 @@
   <string name="money_format_decimals_shown">Shown</string>
   <string name="money_format_decimals_hidden">Hidden</string>
   <string name="money_format_grouping">Digit grouping</string>
-  <string name="money_format_grouping_indian">Indian (1,23,456)</string>
-  <string name="money_format_grouping_western">Western (123,456)</string>
+  <string name="money_format_grouping_indian">Indian</string>
+  <string name="money_format_grouping_western">Western</string>
   <string name="money_format_symbol_position">Currency symbol</string>
   <string name="money_format_symbol_before">Before</string>
   <string name="money_format_symbol_after">After</string>
@@ -1305,4 +1305,20 @@
   <string name="insights_more_in_app">%1$s (+%2$d more in the app)</string>
   <string name="editor_hint_tap_keypad">Tap keypad or pick a quick tag below</string>
   <string name="keyboard_height_normal">Normal</string>
+  <string name="home_category_selector">Category dropdown</string>
+  <string name="home_calculator">Calculator button and row</string>
+  <string name="settings_reports">Reports</string>
+  <string name="settings_reports_desc">Period summaries, AI reports and downloads</string>
+  <string name="current_period_exports">Current period</string>
+  <string name="preview_full">₹12,500</string>
+  <string name="preview_compact">₹12.5 K</string>
+  <string name="preview_decimals">₹125.75</string>
+  <string name="preview_rounded">₹126</string>
+  <string name="preview_indian">1,23,456</string>
+  <string name="preview_western">123,456</string>
+  <string name="preview_before">₹500</string>
+  <string name="preview_after">500 ₹</string>
+  <string name="previous_year">Previous year</string>
+  <string name="next_year">Next year</string>
+  <string name="amounts_hidden">Amounts hidden</string>
 </resources>

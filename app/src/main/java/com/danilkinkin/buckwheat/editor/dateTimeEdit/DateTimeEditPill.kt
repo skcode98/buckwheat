@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.editor.dateTimeEdit
 
+import com.danilkinkin.buckwheat.ui.LocalHomeLayout
+import com.danilkinkin.buckwheat.settings.HomeCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -47,9 +49,10 @@ fun DateTimeEditPill(
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
+        val showSafeToday = LocalHomeLayout.current.isVisible(HomeCard.SAFE_TODAY)
         val compact = maxWidth < 400.dp
         Column {
-            if (compact) {
+            if (compact && showSafeToday) {
                 Box(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
                     com.danilkinkin.buckwheat.editor.SafeTodayText()
                 }
@@ -61,7 +64,7 @@ fun DateTimeEditPill(
             ) {
                 // Keep the summary beside the pickers when there is room.
                 // On narrow screens it sits above them.
-                if (!compact) {
+                if (!compact && showSafeToday) {
                     Box(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                         com.danilkinkin.buckwheat.editor.SafeTodayText()
                     }

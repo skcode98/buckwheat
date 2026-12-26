@@ -12,8 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,7 +32,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -40,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,6 +61,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.Divider
+import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.RenderAdaptivePane
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.util.combineColors
@@ -61,6 +69,7 @@ import com.danilkinkin.buckwheat.util.titleCase
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import java.util.Currency
+import java.util.Locale
 
 // Curated shortlist of important currencies (INR first, the app's default).
 // Anything the user has already picked is still shown even if it isn't here.
@@ -209,10 +218,10 @@ fun WorldCurrencyChooserContent(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.currency_not_found),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.8f),
+                    EmptyState(
+                        modifier = Modifier.padding(horizontal = 32.dp),
+                        icon = painterResource(R.drawable.ic_search),
+                        description = stringResource(R.string.currency_not_found),
                     )
                 }
             }
@@ -223,20 +232,15 @@ fun WorldCurrencyChooserContent(
                     .fillMaxWidth()
                     .padding(vertical = 12.dp, horizontal = 16.dp),
             ) {
-                Button(
-                    onClick = { onClose() },
-                    colors = ButtonDefaults.textButtonColors(),
-                    contentPadding = ButtonDefaults.TextButtonContentPadding,
-                ) {
+                TextButton(onClick = { onClose() }) {
                     Text(text = stringResource(R.string.cancel))
                 }
+                Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = {
                         onSelect(selectCurrency.value!!)
                         onClose()
                     },
-                    colors = ButtonDefaults.textButtonColors(),
-                    contentPadding = ButtonDefaults.TextButtonContentPadding,
                     enabled = selectCurrency.value !== null,
                 ) {
                     Text(text = stringResource(R.string.accept))
@@ -252,26 +256,80 @@ private fun LazyListScope.itemsCurrency(
     onClick: () -> Unit,
 ) {
     item(currency.currencyCode) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        // Card row: leading symbol disc + name/code + radio. Selected card uses
+        // primaryContainer so the choice reads at a glance (was plain text rows
+        // with no currency symbol shown at all).
+        val symbol = runCatching { currency.getSymbol(Locale.getDefault()) }
+            .getOrDefault(currency.currencyCode)
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            },
+            contentColor = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
                 .toggleable(
                     value = selected,
                     onValueChange = { onClick() },
                     role = Role.Checkbox
-                )
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                ),
         ) {
-            Text(
-                text = currency.displayName.titleCase(),
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.widthIn(8.dp))
-            RadioButton(selected = selected, onClick = null)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.secondaryContainer
+                        ),
+                ) {
+                    Text(
+                        text = symbol,
+                        style = if (symbol.length > 2) {
+                            MaterialTheme.typography.labelMedium
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = currency.displayName.titleCase(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = currency.currencyCode,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                RadioButton(selected = selected, onClick = null)
+            }
         }
     }
 }

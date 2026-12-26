@@ -115,17 +115,16 @@ class CompactControlsTest {
     fun assistantShortcutHasAnAccessibleAction() {
         var clicks = 0
         compose.setContent {
-            var compact by remember { mutableStateOf(false) }
             BuckwheatTheme {
-                AssistantShortcut(compact) {
+                // The shortcut keeps one stable size (icon + label) in every state,
+                // so the same labelled button stays clickable while listening too.
+                AssistantShortcut {
                     clicks++
-                    compact = true
                 }
             }
         }
         compose.onNodeWithText(label(R.string.local_ai_chat_title)).assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription(label(R.string.local_ai_chat_title))
-            .assertIsDisplayed().performClick()
+        compose.onNodeWithText(label(R.string.local_ai_chat_title)).assertIsDisplayed().performClick()
         assertEquals(2, clicks)
     }
 }

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.base.SheetHeading
 
 import androidx.compose.foundation.layout.Arrangement
@@ -438,7 +439,7 @@ private fun ReportNarrative(report: AiInsightUiState.Report) {
                 )
             }
             Spacer(Modifier.height(12.dp))
-            ReportBody(report.text)
+            ReportBody(if (NumberDisplayConfig.maskAmounts) stringResource(R.string.amounts_hidden) else report.text)
         }
     }
 }

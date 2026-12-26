@@ -1,10 +1,14 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,9 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -103,43 +109,52 @@ fun AccountDetailSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarHeight),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        color = accent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(46.dp),
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                    shape = featureCardShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            color = accent.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.size(46.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(AccountColors.iconForAccount(account)),
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(23.dp),
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painter = painterResource(AccountColors.iconForAccount(account)),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(23.dp),
+                                )
+                            }
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(
+                                text = formatBalance(balances[account.id], account.currencyCode),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if ((balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            Text(
+                                text = stringResource(accountTypeLabel(account.type)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(
-                            text = formatBalance(balances[account.id], account.currencyCode),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if ((balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                        Text(
-                            text = stringResource(accountTypeLabel(account.type)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = { onEdit(account) }) {
-                        Text(stringResource(R.string.account_detail_edit))
+                        TextButton(onClick = { onEdit(account) }) {
+                            Text(stringResource(R.string.account_detail_edit))
+                        }
                     }
                 }
 
@@ -185,7 +200,7 @@ fun AccountDetailSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.account_card_available) + " " +
-                                cardState.available.setScale(2).toPlainString(),
+                                formatBalance(cardState.available.setScale(2), account.currencyCode),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -208,8 +223,8 @@ fun AccountDetailSheet(
                     Text(
                         text = stringResource(
                             R.string.account_card_used,
-                            cardState.outstanding.setScale(2).toPlainString(),
-                            account.creditLimit.setScale(2).toPlainString(),
+                            formatBalance(cardState.outstanding.setScale(2), account.currencyCode),
+                            formatBalance(account.creditLimit.setScale(2), account.currencyCode),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -237,16 +252,19 @@ fun AccountDetailSheet(
                     SummaryCell(
                         label = stringResource(R.string.account_detail_in),
                         amount = monthIn,
+                        currencyCode = account.currencyCode,
                         modifier = Modifier.weight(1f),
                     )
                     SummaryCell(
                         label = stringResource(R.string.account_detail_out),
                         amount = monthOut,
+                        currencyCode = account.currencyCode,
                         modifier = Modifier.weight(1f),
                     )
                     SummaryCell(
                         label = stringResource(R.string.account_detail_net),
                         amount = monthIn + monthOut,
+                        currencyCode = account.currencyCode,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -259,9 +277,23 @@ fun AccountDetailSheet(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
                     )
+                    val maxTrend = trend.maxOf { it.second.abs() }
                     trend.forEach { (label, net) ->
+                        val barFraction = if (maxTrend.signum() == 0) {
+                            0f
+                        } else {
+                            net.abs()
+                                .divide(maxTrend, 4, java.math.RoundingMode.HALF_UP)
+                                .toFloat()
+                                .coerceIn(0f, 1f)
+                        }
+                        val barColor = if (net.signum() < 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -269,15 +301,29 @@ fun AccountDetailSheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.width(72.dp),
                             )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(barFraction)
+                                        .fillMaxHeight()
+                                        .background(barColor),
+                                )
+                            }
                             Text(
-                                text = net.setScale(2).toPlainString(),
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = formatBalance(net.setScale(2), account.currencyCode),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                ),
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (net.signum() < 0) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
+                                color = barColor,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(118.dp).padding(start = 10.dp),
                             )
                         }
                     }
@@ -317,8 +363,10 @@ fun AccountDetailSheet(
                             }
                             Text(
                                 text = (if (effect.signum() > 0) "+" else "") +
-                                    effect.setScale(2).toPlainString(),
-                                style = MaterialTheme.typography.bodyMedium,
+                                    formatBalance(effect.setScale(2), account.currencyCode),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                ),
                                 fontWeight = FontWeight.SemiBold,
                                 color = when {
                                     effect.signum() < 0 -> MaterialTheme.colorScheme.error
@@ -337,21 +385,26 @@ fun AccountDetailSheet(
 }
 
 @Composable
-private fun SummaryCell(label: String, amount: BigDecimal, modifier: Modifier = Modifier) {
+private fun SummaryCell(
+    label: String,
+    amount: BigDecimal,
+    currencyCode: String,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
         shape = featureCardShape,
         modifier = modifier,
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = amount.setScale(2).toPlainString(),
-                style = MaterialTheme.typography.titleSmall,
+                text = formatBalance(amount.setScale(2), currencyCode),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = if (amount.signum() < 0) {
                     MaterialTheme.colorScheme.error

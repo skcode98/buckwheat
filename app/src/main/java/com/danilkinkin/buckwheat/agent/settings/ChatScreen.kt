@@ -2,6 +2,7 @@ package com.danilkinkin.buckwheat.agent.settings
 
 import android.Manifest
 import android.content.Intent
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -449,7 +450,7 @@ fun AgentChatSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(32.dp))
                                 Text(
-                                    text = streaming.text.ifBlank { "…" },
+                                    text = privateChatText(streaming.text.ifBlank { "…" }),
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(start = 12.dp),
                                 )
@@ -729,7 +730,7 @@ internal fun ChatHeader(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = chatTitle,
+                text = privateChatText(chatTitle),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -938,7 +939,7 @@ private fun ConversationDrawerRow(
                         )
                     }
                     Text(
-                        text = conversation.title,
+                        text = privateChatText(conversation.title),
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                         color = if (selected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -962,7 +963,7 @@ private fun ConversationDrawerRow(
                         painterResource(R.drawable.ic_more_vert),
                         contentDescription = stringResource(
                             R.string.local_ai_conversation_options,
-                            conversation.title,
+                            privateChatText(conversation.title),
                         ),
                     )
                 }
@@ -1059,7 +1060,7 @@ private fun ConversationDrawerRow(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.local_ai_delete_all_chats)) },
-            text = { Text(conversation.title) },
+            text = { Text(privateChatText(conversation.title)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1086,6 +1087,12 @@ private fun ConversationDrawerRow(
 // turns are plain full-width text (no bubble) with the chart rendered inline in a
 // card under the text when the answer carries one.
 @Composable
+private fun privateChatText(text: String): String =
+    if (NumberDisplayConfig.maskAmounts && text.any { it.isDigit() }) {
+        stringResource(R.string.amounts_hidden)
+    } else text
+
+@Composable
 internal fun MessageBubble(
     message: AgentMessage,
     userName: String = "",
@@ -1096,6 +1103,7 @@ internal fun MessageBubble(
     onRegenerate: (() -> Unit)? = null,
 ) {
     val isUser = message.role == AgentMessageRole.USER
+    val visibleContent = privateChatText(message.content)
     if (isUser) {
         Row(
             horizontalArrangement = Arrangement.End,
@@ -1122,7 +1130,7 @@ internal fun MessageBubble(
                 modifier = Modifier.weight(1f, fill = false).widthIn(max = 320.dp),
             ) {
                 Text(
-                    text = message.content,
+                    text = visibleContent,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
@@ -1159,7 +1167,7 @@ internal fun MessageBubble(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).padding(top = 4.dp)) {
-                val rendered = remember(message.content) { renderMarkdownLite(message.content) }
+                val rendered = remember(visibleContent) { renderMarkdownLite(visibleContent) }
                 val links = remember(rendered) { linkRanges(rendered.text) }
                 if (links.isEmpty()) {
                     Text(
@@ -1210,7 +1218,7 @@ internal fun MessageBubble(
                 }
                 val clipboard = LocalClipboardManager.current
                 IconButton(
-                    onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                    onClick = { clipboard.setText(AnnotatedString(visibleContent)) },
                     modifier = Modifier
                         .align(Alignment.End)
                         .size(28.dp),
@@ -1222,7 +1230,7 @@ internal fun MessageBubble(
                         modifier = Modifier.size(16.dp),
                     )
                 }
-                if (chartSpec != null) {
+                if (chartSpec != null && !NumberDisplayConfig.maskAmounts) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(16.dp),

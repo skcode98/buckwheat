@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat
 
+import com.danilkinkin.buckwheat.di.blurRecentsAmounts
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
@@ -64,6 +65,15 @@ class Application : Application(), Configuration.Provider {
         // Sound + vibration feedback engine. Everything it plays is gated by the
         // Settings > Feedback switches, which it keeps in sync from DataStore itself.
         AppFeedback.init(this)
+
+        // Keep amounts private until the saved preference is available.
+        NumberDisplayConfig.maskAmounts = true
+        configScope.launch {
+            settingsDataStore.data
+                .map { blurRecentsAmounts(it) }
+                .distinctUntilChanged()
+                .collect { NumberDisplayConfig.maskAmounts = it }
+        }
 
         configScope.launch {
             settingsDataStore.data

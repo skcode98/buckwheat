@@ -225,55 +225,44 @@ fun RecurringPaymentsSheet(
                             shape = featureCardShape,
                             colors = featureCardColors(),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = suggestion.comment,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = numberFormat(context, suggestion.amount, currency),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                )
+                                Text(
+                                    text = listOf(
+                                        cadenceLabel(suggestion.cadence),
+                                        stringResource(R.string.recurring_suggestion_occurrences, suggestion.occurrences),
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (suggestion.monthlyCost.compareTo(suggestion.amount) != 0) {
                                     Text(
-                                        text = suggestion.comment,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = numberFormat(context, suggestion.amount, currency),
+                                        stringResource(
+                                            R.string.recurring_monthly_cost,
+                                            numberFormat(context, suggestion.monthlyCost, currency),
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                    )
-                                    Text(
-                                        text = listOfNotNull(
-                                            stringResource(
-                                                R.string.recurring_suggestion_occurrences,
-                                                suggestion.occurrences,
-                                            ),
-                                            cadenceLabel(suggestion.cadence),
-                                            suggestion.dayOfMonth?.let {
-                                                stringResource(R.string.recurring_suggestion_day, it)
-                                            },
-                                        ).joinToString(" Â· "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = listOfNotNull(
-                                            stringResource(
-                                                R.string.recurring_monthly_cost,
-                                                numberFormat(context, suggestion.monthlyCost, currency),
-                                            ),
-                                            stringResource(R.string.recurring_suggestion_overdue)
-                                                .takeIf { suggestion.isOverdue },
-                                        ).joinToString(" Â· "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (suggestion.isOverdue) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
                                     )
                                 }
+                                Text(
+                                    nextChargeText(context, suggestion.nextDate, LocalDate.now()),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (suggestion.isOverdue) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary,
+                                )
                                 TextButton(
+                                    modifier = Modifier.align(Alignment.End),
                                     onClick = {
                                         viewModel.addTemplate(
                                             amount = suggestion.amount,
@@ -562,7 +551,7 @@ private fun RecurringPaymentCard(
                         } else {
                             null
                         },
-                    ).joinToString(" Â· "),
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

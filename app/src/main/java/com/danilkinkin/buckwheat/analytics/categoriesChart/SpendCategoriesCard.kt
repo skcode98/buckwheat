@@ -246,16 +246,7 @@ internal fun CapProgressBar(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        LinearProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier
-                .weight(1f)
-                .height(4.dp),
-            color = color,
-            trackColor = color.copy(alpha = 0.2f),
-        )
-        Spacer(Modifier.width(4.dp))
+    Column(modifier = modifier) {
         Text(
             text = if (percent == 100) {
                 stringResource(R.string.category_cap_reached_label)
@@ -263,8 +254,15 @@ internal fun CapProgressBar(
                 stringResource(R.string.category_cap_progress, percent)
             },
             style = MaterialTheme.typography.labelSmall.copy(
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = color,
             ),
+        )
+        Spacer(Modifier.height(4.dp))
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.fillMaxWidth().height(6.dp),
+            color = color,
+            trackColor = color.copy(alpha = 0.2f),
         )
     }
 }

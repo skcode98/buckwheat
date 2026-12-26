@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.analytics.insights
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.danilkinkin.buckwheat.R
@@ -77,4 +78,5 @@ fun insightText(insight: Insight): InsightText = when (val f = insight.fact) {
     )
 }
 
-private fun BigDecimal.money(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
+private fun BigDecimal.money(): String =
+    NumberDisplayConfig.displayAmount(setScale(2, RoundingMode.HALF_UP).toPlainString())

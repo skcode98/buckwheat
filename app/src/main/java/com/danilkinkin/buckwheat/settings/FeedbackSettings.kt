@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.ui.LocalHapticPreview
+
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +28,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun FeedbackSettings() {
     val context = LocalContext.current
+    val previewHaptic = LocalHapticPreview.current
     val repository = remember { SettingsRepository(context) }
     val scope = rememberCoroutineScope()
     val preferences by remember { repository.getFeedbackPreferences() }
@@ -36,7 +39,10 @@ fun FeedbackSettings() {
         title = R.string.feedback_haptics_title,
         description = R.string.feedback_haptics_desc,
         checked = preferences.hapticsEnabled,
-        onCheckedChange = { enabled -> scope.launch { repository.switchHapticsEnabled(enabled) } },
+        onCheckedChange = { enabled ->
+            if (enabled) previewHaptic()
+            scope.launch { repository.switchHapticsEnabled(enabled) }
+        },
     )
     FeedbackToggleRow(
         icon = R.drawable.ic_equalizer,
@@ -50,7 +56,10 @@ fun FeedbackSettings() {
         title = R.string.feedback_keyboard_haptics_title,
         description = R.string.feedback_keyboard_haptics_desc,
         checked = preferences.keyboardHapticsEnabled,
-        onCheckedChange = { enabled -> scope.launch { repository.switchKeyboardHapticsEnabled(enabled) } },
+        onCheckedChange = { enabled ->
+            if (enabled && preferences.hapticsEnabled) previewHaptic()
+            scope.launch { repository.switchKeyboardHapticsEnabled(enabled) }
+        },
     )
     FeedbackToggleRow(
         icon = R.drawable.ic_keyboard,

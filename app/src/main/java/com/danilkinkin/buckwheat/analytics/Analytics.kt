@@ -424,126 +424,7 @@ fun Analytics(
                 }
 
                 if (spends.isNotEmpty()) {
-                    val exportCSVLaunch = rememberExportCSV(
-                        activityResultRegistryOwner = activityResultRegistryOwner
-                    )
-
-                    val shareSummaryLaunch = rememberShareSummary(
-                        appViewModel = appViewModel,
-                        spendsViewModel = spendsViewModel,
-                        categoryEmojis = categoryEmojis,
-                    )
-
-                    val reportLabels = ReportLabels(
-                        title = stringResource(R.string.report_pdf_title),
-                        budget = stringResource(R.string.report_budget),
-                        spent = stringResource(R.string.report_spent),
-                        remaining = stringResource(R.string.report_remaining),
-                        income = stringResource(R.string.report_income),
-                        categories = stringResource(R.string.report_categories),
-                    )
-                    val coroutineScope = rememberCoroutineScope()
-                    var exportingPdf by remember { mutableStateOf(false) }
-                    val pdfExportSaved = stringResource(R.string.report_pdf_saved)
-                    val pdfExportFailed = stringResource(R.string.report_pdf_failed)
-                    val pdfExportLaunch = rememberLauncherForActivityResult(
-                        ActivityResultContracts.CreateDocument("application/pdf"),
-                    ) { uri ->
-                        if (uri != null && !exportingPdf) {
-                            exportingPdf = true
-                            // Generation and writing can be slow and used to run on the main
-                            // thread inside this callback, with no error handling at all.
-                            coroutineScope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val report = periodReport(
-                                            transactions = transactions,
-                                            budget = wholeBudget,
-                                            start = startPeriodDate,
-                                            end = finishPeriodDate,
-                                        )
-                                        val stream = reportContext.contentResolver
-                                            .openOutputStream(uri)
-                                            ?: error("Cannot open output stream for $uri")
-                                        stream.use { PdfReportWriter.write(it, report, reportLabels) }
-                                    }
-                                }
-                                exportingPdf = false
-                                result.exceptionOrNull()?.let { e ->
-                                    Log.e("Analytics", "PDF report export failed", e)
-                                    reportContext.errorForReport = e.stackTraceToString()
-                                }
-                                appViewModel.showSnackbar(
-                                    if (result.isSuccess) pdfExportSaved else pdfExportFailed,
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = spacing.gutter, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { exportCSVLaunch() },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 56.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_file_download),
-                                    contentDescription = null,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.export_to_csv),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
-                                enabled = !exportingPdf,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 56.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.report_pdf),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = { shareSummaryLaunch() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_share),
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.share_summary),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(spacing.gutter))
+                    CurrentPeriodActions(appViewModel, spendsViewModel, activityResultRegistryOwner, categoryEmojis)
                 }
 
                 if (periodFinished) {
@@ -592,4 +473,139 @@ private fun Preview() {
     BuckwheatTheme {
         Analytics()
     }
+}
+
+@Composable
+internal fun CurrentPeriodActions(
+    appViewModel: AppViewModel,
+    spendsViewModel: SpendsViewModel,
+    activityResultRegistryOwner: ActivityResultRegistryOwner?,
+    categoryEmojis: Map<String, String>,
+) {
+    val transactions by spendsViewModel.periodTransactions.collectAsStateWithLifecycle()
+    val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
+    val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
+    val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
+    val reportContext = LocalContext.current
+    val spacing = LocalAppearance.current.spacing
+    val exportCSVLaunch = rememberExportCSV(
+        activityResultRegistryOwner = activityResultRegistryOwner
+    )
+
+    val shareSummaryLaunch = rememberShareSummary(
+        appViewModel = appViewModel,
+        spendsViewModel = spendsViewModel,
+        categoryEmojis = categoryEmojis,
+    )
+
+    val reportLabels = ReportLabels(
+        title = stringResource(R.string.report_pdf_title),
+        budget = stringResource(R.string.report_budget),
+        spent = stringResource(R.string.report_spent),
+        remaining = stringResource(R.string.report_remaining),
+        income = stringResource(R.string.report_income),
+        categories = stringResource(R.string.report_categories),
+    )
+    val coroutineScope = rememberCoroutineScope()
+    var exportingPdf by remember { mutableStateOf(false) }
+    val pdfExportSaved = stringResource(R.string.report_pdf_saved)
+    val pdfExportFailed = stringResource(R.string.report_pdf_failed)
+    val pdfExportLaunch = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        if (uri != null && !exportingPdf) {
+            exportingPdf = true
+            // Generation and writing can be slow and used to run on the main
+            // thread inside this callback, with no error handling at all.
+            coroutineScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val report = periodReport(
+                            transactions = transactions,
+                            budget = wholeBudget,
+                            start = startPeriodDate,
+                            end = finishPeriodDate,
+                        )
+                        val stream = reportContext.contentResolver
+                            .openOutputStream(uri)
+                            ?: error("Cannot open output stream for $uri")
+                        stream.use { PdfReportWriter.write(it, report, reportLabels) }
+                    }
+                }
+                exportingPdf = false
+                result.exceptionOrNull()?.let { e ->
+                    Log.e("Analytics", "PDF report export failed", e)
+                    reportContext.errorForReport = e.stackTraceToString()
+                }
+                appViewModel.showSnackbar(
+                    if (result.isSuccess) pdfExportSaved else pdfExportFailed,
+                )
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.gutter, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = { exportCSVLaunch() },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_file_download),
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.export_to_csv),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OutlinedButton(
+                onClick = { pdfExportLaunch.launch("buckwheat-report.pdf") },
+                enabled = !exportingPdf,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.report_pdf),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        FilledTonalButton(
+            onClick = { shareSummaryLaunch() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_share),
+                contentDescription = null,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.share_summary),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(spacing.gutter))
 }

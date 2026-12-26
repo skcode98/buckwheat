@@ -729,7 +729,7 @@ private fun GoalCard(
 
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${stringResource(R.string.goal_deadline_format, dateFormat.format(deadline))} Â· $deadlineLabel",
+                        text = "${stringResource(R.string.goal_deadline_format, dateFormat.format(deadline))} · $deadlineLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = deadlineColor,
                     )

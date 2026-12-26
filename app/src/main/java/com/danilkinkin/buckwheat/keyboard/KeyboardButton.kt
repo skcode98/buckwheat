@@ -126,9 +126,12 @@ fun KeyboardButton(
             contentAlignment = Alignment.Center
         ) {
             if (text !== null) {
+                // calcMaxFont fits the em box to the short side, which is taller
+                // than the glyphs-in-key budget on flat keys and clipped their
+                // tops/bottoms; 62% keeps digits inside the key at every height.
                 val fontSize = com.danilkinkin.buckwheat.util.min(
-                    calcMaxFont(minSizeFloat),
-                    46.sp,
+                    calcMaxFont(minSizeFloat) * 0.62f,
+                    40.sp,
                 )
 
                 Text(

@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.editor.toolbar.restBudgetPill
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -31,7 +32,7 @@ fun ValueLabel(
         when (targetState) {
             DaileBudgetState.NORMAL -> {
                 AnimatedNumber(
-                    value = todayBudget,
+                    value = NumberDisplayConfig.displayAmount(todayBudget),
                     style = MaterialTheme.typography.headlineLarge.copy(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -41,7 +42,7 @@ fun ValueLabel(
             DaileBudgetState.BUDGET_END, DaileBudgetState.NOT_SET -> {}
             DaileBudgetState.OVERDRAFT -> {
                 AnimatedNumber(
-                    value = newDailyBudget,
+                    value = NumberDisplayConfig.displayAmount(newDailyBudget),
                     style = MaterialTheme.typography.headlineLarge.copy(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,

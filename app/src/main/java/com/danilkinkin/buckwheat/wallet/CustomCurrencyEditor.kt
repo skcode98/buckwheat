@@ -127,23 +127,23 @@ fun CustomCurrencyEditorContent(
                 delay(100)
                 keyboard?.show()
             }
-            Column(
+            // Unified with other dialogs: Cancel (text) + Accept (filled), end-aligned.
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp, horizontal = 16.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
-                    onClick = { onClose() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                TextButton(onClick = { onClose() }) {
                     Text(text = stringResource(R.string.cancel))
                 }
+                Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = {
                         onChange(selectCurrency)
                         onClose()
                     },
-                    modifier = Modifier.fillMaxWidth(),
                     enabled = selectCurrency.trim() !== "",
                 ) {
                     Text(text = stringResource(R.string.accept))

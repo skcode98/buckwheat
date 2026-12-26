@@ -126,7 +126,7 @@ fun rememberShareSummary(
                 transactionsCount = spends.size,
                 categories = categories,
                 labels = labels,
-                formatMoney = { numberFormat(context, it, currency) },
+                formatMoney = { numberFormat(context, it, currency, mask = false) },
             )
 
             val sendIntent = Intent(Intent.ACTION_SEND).apply {

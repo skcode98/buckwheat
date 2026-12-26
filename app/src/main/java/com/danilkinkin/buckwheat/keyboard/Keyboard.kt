@@ -1,5 +1,8 @@
 package com.danilkinkin.buckwheat.keyboard
 
+import com.danilkinkin.buckwheat.settings.SEARCH_HISTORY_SHEET
+import com.danilkinkin.buckwheat.ui.LocalHomeLayout
+import com.danilkinkin.buckwheat.settings.HomeCard
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -149,8 +152,9 @@ fun Keyboard(
     // "start in calculator mode" setting; an explicit toggle/commit overrides it for
     // this keyboard session (null = follow the setting).
     var calculatorModeOverride by remember { mutableStateOf<Boolean?>(null) }
-    val calculatorMode = calculatorModeOverride
-        ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR)
+    val home = LocalHomeLayout.current
+    val calculatorMode = home.isVisible(HomeCard.CALCULATOR) && (calculatorModeOverride
+        ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR))
     var expression by remember { mutableStateOf("") }
 
     // One feedback point for keypad presses: sound follows the effective sound switch
@@ -512,10 +516,15 @@ fun Keyboard(
                 .fillMaxWidth()
                 .padding(bottom = 8.dp),
         ) {
-            Box(
+            if (home.isVisible(HomeCard.VOICE)) Box(
                 modifier = Modifier
                     .size(UTILITY_BUTTON_SIZE)
                     .clip(utilityShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        utilityShape,
+                    )
                     .background(
                         if (isListening) MaterialTheme.colorScheme.primaryContainer
                         else colorButton
@@ -550,16 +559,39 @@ fun Keyboard(
                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            AssistantShortcut(compact = isListening || voiceStatus != null) {
-                appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
-            }
-            Spacer(Modifier.weight(1f))
             Box(
+                modifier = Modifier
+                    .padding(start = if (home.isVisible(HomeCard.VOICE)) 8.dp else 0.dp)
+                    .size(UTILITY_BUTTON_SIZE)
+                    .clip(utilityShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, utilityShape)
+                    .background(colorButton)
+                    .clickable { appViewModel.openSheet(PathState(SEARCH_HISTORY_SHEET)) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_search),
+                    contentDescription = stringResource(R.string.search_history_title),
+                    modifier = Modifier.size(UTILITY_ICON_SIZE),
+                )
+            }
+            BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (home.isVisible(HomeCard.ASSISTANT)) {
+                    AssistantShortcut(compact = maxWidth < 104.dp) {
+                        appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
+                    }
+                }
+            }
+            if (home.isVisible(HomeCard.CALCULATOR)) Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(UTILITY_BUTTON_SIZE)
                     .clip(utilityShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        utilityShape,
+                    )
                     .background(
                         if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
                         else colorButton
@@ -581,11 +613,16 @@ fun Keyboard(
                     else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Box(
+            if (home.isVisible(HomeCard.BILL)) Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(UTILITY_BUTTON_SIZE)
                     .clip(utilityShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        utilityShape,
+                    )
                     .background(colorButton)
                     .clickable {
                         val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
@@ -605,35 +642,36 @@ fun Keyboard(
                 )
             }
         }
-        if (isListening) {
-            Text(
-                text = strVoiceListening,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 4.dp),
-            )
-        }
-        voiceStatus?.let { status ->
-            Text(
-                text = status,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (status == strVoiceProcessing) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                } else {
-                    MaterialTheme.colorScheme.error
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 4.dp),
-            )
+        // Fixed-height status slot: always reserved so Listening/No-speech
+        // appearing or clearing never adds/removes a row and resizes the keys.
+        if (home.isVisible(HomeCard.VOICE)) Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                isListening -> Text(
+                    text = strVoiceListening,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                voiceStatus != null -> Text(
+                    text = voiceStatus!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (voiceStatus == strVoiceProcessing) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
         }
         if (calculatorMode) {
             Row(
@@ -683,9 +721,10 @@ fun Keyboard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    // Taller than the digit rows: calculator operators were the
-                    // most compact keys on the keyboard.
-                    .weight(1.5F)
+                    // Operators only need enough height to stay legible; giving
+                    // them a full digit-row height made tall narrow pills that
+                    // stole height from the digit rows. ~62% of a digit row.
+                    .weight(0.62F)
             ) {
                 val operators = listOf("(", ")", "%", "C", "/", "*", "-", "+", "=")
                 operators.forEach { operator ->
@@ -1105,19 +1144,14 @@ fun Keyboard(
 internal fun AssistantShortcut(compact: Boolean = false, onClick: () -> Unit) {
     val label = stringResource(R.string.local_ai_chat_title)
     val icon = painterResource(R.drawable.ic_comment)
-    if (compact) {
-        FilledTonalIconButton(onClick = onClick) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
-        }
-    } else {
-        FilledTonalButton(
-            onClick = onClick,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
+    FilledTonalButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Icon(icon, contentDescription = if (compact) label else null, modifier = Modifier.size(20.dp))
+        if (compact) return@FilledTonalButton
+        Spacer(Modifier.width(8.dp))
+        Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

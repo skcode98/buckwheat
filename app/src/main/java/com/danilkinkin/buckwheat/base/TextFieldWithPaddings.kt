@@ -131,7 +131,9 @@ fun TextFieldWithPaddings(
         height = containerHeight.toFloat(),
         width = (containerWidth - gapStart - gapEnd).toFloat(),
         maxFontSize = 80.sp,
-        minFontSize = 40.sp,
+        // 40sp floor forced long amounts wider than the editor (symbol pushed
+        // off-screen); let them shrink until symbol + digits fit the width.
+        minFontSize = 26.sp,
         text = (currSymbol ?: "") + textFieldValue.text,
         style = MaterialTheme.typography.displayLarge
     )
@@ -291,11 +293,18 @@ fun TextFieldWithPaddings(
                         }
 
                         if (currSymbol !== null && textFieldValue.text.isNotEmpty()) {
+                            // Symbol is centered in this Box, so shift it left by
+                            // HALF the value width (its left edge) plus half the
+                            // symbol width, leaving a fixed 10dp gap. The old
+                            // full-width shift left a gap growing with the amount
+                            // and pushed the symbol off-screen for long values.
                             Text(
                                 text = currSymbol,
                                 style = currencyStyle,
                                 modifier = Modifier.offset(
-                                    with(localDensity) { (-valueSize.width - currencySymbolSize.width * 0.3f).toDp() },
+                                    with(localDensity) {
+                                        (-valueSize.width / 2f - currencySymbolSize.width / 2f - 10.dp.toPx()).toDp()
+                                    },
                                     with(localDensity) { (valueSize.height - currencySymbolSize.height + valueSize.height * 0.14f - valueSize.height * 0.5f).toDp() },
                                 )
                             )

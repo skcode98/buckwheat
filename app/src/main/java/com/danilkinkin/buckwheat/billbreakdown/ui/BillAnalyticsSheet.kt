@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.background
@@ -282,4 +283,5 @@ private fun fractionOf(value: BigDecimal, max: BigDecimal): Float {
     return value.divide(max, 4, RoundingMode.HALF_UP).toFloat()
 }
 
-private fun BigDecimal.money(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
+private fun BigDecimal.money(): String =
+    NumberDisplayConfig.displayAmount(setScale(2, RoundingMode.HALF_UP).toPlainString())

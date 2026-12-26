@@ -84,6 +84,7 @@ class RestBudgetPillViewModel @Inject constructor(
                 context,
                 restFromDayBudget.coerceAtLeast(BigDecimal.ZERO),
                 currency = currency,
+                mask = false,
                 trimDecimalPlaces = true,
             )
 
@@ -93,6 +94,7 @@ class RestBudgetPillViewModel @Inject constructor(
                     .setScale(0, RoundingMode.HALF_EVEN)
                     .coerceAtLeast(BigDecimal.ZERO),
                 currency = currency,
+                mask = false,
                 trimDecimalPlaces = true,
             )
 
