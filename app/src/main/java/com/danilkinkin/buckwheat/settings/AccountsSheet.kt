@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.accounts.*
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.accounts.AccountActivity
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,9 +85,6 @@ fun AccountsSheet(
     var balanceMode by rememberSaveable { mutableStateOf(false) }
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val history by viewModel.paymentHistory.collectAsStateWithLifecycle()
-    val totals = remember(history, month, allAccounts) {
-        AccountActivity.spendingByAccount(history, AccountBalances.defaultAccountId(allAccounts), monthStart(month))
-    }
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
@@ -94,6 +92,9 @@ fun AccountsSheet(
 
     var editingId by remember { mutableStateOf<Long?>(null) }
     var nameText by remember { mutableStateOf("") }
+    var bankGroup by remember { mutableStateOf("") }
+    var debitCards by remember { mutableStateOf("") }
+    var defaultMethod by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(AccountType.CASH) }
     var currencyText by remember { mutableStateOf("") }
     var balanceText by remember { mutableStateOf("") }
@@ -120,6 +121,9 @@ fun AccountsSheet(
         editingId = null
         showForm = false
         nameText = ""
+        bankGroup = ""
+        debitCards = ""
+        defaultMethod = ""
         type = AccountType.CASH
         currencyText = ""
         last4Text = ""
@@ -133,6 +137,9 @@ fun AccountsSheet(
         editingId = account.id
         showForm = true
         nameText = account.name
+        bankGroup = account.bankGroup
+        debitCards = account.debitCards
+        defaultMethod = account.defaultMethod
         type = account.type
         currencyText = account.currencyCode
         last4Text = account.last4Digits
@@ -157,7 +164,10 @@ fun AccountsSheet(
     val parsedBalance = StatementParser.parseStatementAmount(balanceText)
     val parsedCreditLimit = StatementParser.parseStatementAmount(creditLimitText)
     val last4Valid = last4Text.isBlank() || last4Text.trim().matches(Regex("""\d{4}"""))
-    val canSave = nameText.isNotBlank() &&
+    val bankName = if (type == AccountType.BANK || type == AccountType.CARD) bankGroup.trim() else ""
+    val cards = if (type == AccountType.BANK) debitCards.trim() else ""
+    val draft = Account(nameText, type, debitCards = cards, defaultMethod = defaultMethod)
+    val canSave = nameText.isNotBlank() && cards.split(',').none { card -> card.count { it.isDigit() } > 4 } &&
         (balanceText.isBlank() || parsedBalance != null) && last4Valid
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
@@ -185,6 +195,14 @@ fun AccountsSheet(
                 }
                 PaymentViewSelector(balanceMode, { balanceMode = it }, month) { month = it }
                 if (!balanceMode) {
+                    val groups = remember(history, allAccounts, month, currency) {
+                        paymentGroups(allAccounts, AccountActivity.thisMonth(history, monthStart(month)),
+                            AccountBalances.defaultAccountId(allAccounts), currency.value.orEmpty())
+                    }
+                    PaymentSummary(groups) { id ->
+                        appViewModel.openSheet(PathState(ACCOUNT_DETAIL_SHEET,
+                            mapOf("accountId" to id, "month" to month, "balances" to false)))
+                    }
                     Text(
                         stringResource(R.string.payment_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -285,7 +303,7 @@ fun AccountsSheet(
                         }
                     }
                 }
-                accounts.forEach { account ->
+                if (balanceMode) accounts.forEach { account ->
                     val accent = AccountColors.colorForAccount(account)
                     val accountType = stringResource(accountTypeLabel(account.type))
                     val accountDescription = if (account.last4Digits.isBlank()) {
@@ -384,8 +402,7 @@ fun AccountsSheet(
                                 }
                             }
                             Text(
-                                text = if (balanceMode) formatBalance(balances[account.id], account.currencyCode)
-                                else paymentAmount(totals[account.id] ?: BigDecimal.ZERO, account.currencyCode),
+                                text = formatBalance(balances[account.id], account.currencyCode),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (balanceMode && (balances[account.id] ?: BigDecimal.ZERO).signum() < 0) {
@@ -406,7 +423,7 @@ fun AccountsSheet(
                 }
 
                 val archived = allAccounts.filter { it.archived }
-                if (archived.isNotEmpty()) {
+                if (balanceMode && archived.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.account_archived_section),
                         style = MaterialTheme.typography.labelLarge,
@@ -429,8 +446,7 @@ fun AccountsSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = if (balanceMode) formatBalance(balances[account.id], account.currencyCode)
-                                else paymentAmount(totals[account.id] ?: BigDecimal.ZERO, account.currencyCode),
+                                text = formatBalance(balances[account.id], account.currencyCode),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -551,6 +567,45 @@ fun AccountsSheet(
                     }
                 }
 
+                if (type == AccountType.BANK || type == AccountType.CARD) {
+                    OutlinedTextField(bankGroup, { bankGroup = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.method_bank)) },
+                        supportingText = { Text(stringResource(R.string.method_bank_hint)) },
+                        modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        accounts.filter { it.type == AccountType.BANK && it.id != editingId }
+                            .map { it.bankGroup.ifBlank { it.name } }.distinct().forEach { bank ->
+                                FilterChip(bankGroup == bank, { bankGroup = bank }, { Text(bank) },
+                                    modifier = Modifier.padding(end = 8.dp))
+                            }
+                    }
+                }
+                if (type == AccountType.BANK) {
+                    OutlinedTextField(debitCards, { debitCards = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.method_cards)) },
+                        supportingText = { Text(stringResource(R.string.method_cards_hint)) },
+                        isError = cards.split(',').any { card -> card.count { it.isDigit() } > 4 },
+                        modifier = Modifier.fillMaxWidth())
+                }
+                if (type == AccountType.WALLET) {
+                    Text(stringResource(R.string.method_wallet_hint),
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf("WALLET", "LITE").forEach { key ->
+                            FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
+                                { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
+                        }
+                    }
+                } else if (draft.methodChoices().size > 1) {
+                    Text(stringResource(R.string.method_default), style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 12.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        draft.methodChoices().forEach { key ->
+                            FilterChip(draft.preferredMethod() == key, { defaultMethod = key },
+                                { Text(methodLabel(key)) }, modifier = Modifier.padding(end = 8.dp))
+                        }
+                    }
+                }
                 Text(
                     text = stringResource(R.string.account_look),
                     style = MaterialTheme.typography.labelMedium,
@@ -748,6 +803,9 @@ fun AccountsSheet(
                                     creditLimit = parsedCreditLimit ?: BigDecimal.ZERO,
                                     icon = iconName,
                                     color = colorIndex,
+                                    bankGroup = bankName,
+                                    debitCards = cards,
+                                    defaultMethod = draft.preferredMethod().orEmpty(),
                                 )
                             } else {
                                 val existing = allAccounts.firstOrNull { it.id == currentId }
@@ -772,6 +830,9 @@ fun AccountsSheet(
                                             creditLimit = parsedCreditLimit ?: existing.creditLimit,
                                             icon = iconName,
                                             color = colorIndex,
+                                            bankGroup = bankName,
+                                            debitCards = cards,
+                                            defaultMethod = draft.preferredMethod().orEmpty(),
                                         ).also { it.id = existing.id },
                                     )
                                 }

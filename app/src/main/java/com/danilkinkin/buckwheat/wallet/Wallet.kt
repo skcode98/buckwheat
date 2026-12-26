@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.wallet
 
+import com.danilkinkin.buckwheat.accounts.*
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -92,6 +93,7 @@ fun Wallet(
     fun selectAccount(accountId: Long) {
         spendsViewModel.setLastUsedAccountId(accountId)
         editorViewModel.currentAccountId.value = accountId
+        editorViewModel.currentPaymentMethod.value = accounts.firstOrNull { it.id == accountId }?.preferredMethod()
         showAccountPicker = false
     }
 

@@ -1,9 +1,13 @@
 package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.accounts.*
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.platform.LocalContext
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.util.numberFormat
@@ -101,7 +105,7 @@ fun AccountDetailSheet(
     val balanceSnapshots by viewModel.balanceSnapshots.collectAsStateWithLifecycle()
     var balanceMode by rememberSaveable(accountId) { mutableStateOf(initialBalances) }
     var month by rememberSaveable(accountId) { mutableStateOf(initialMonth ?: YearMonth.now().toString()) }
-    val transactions by viewModel.paymentHistory.collectAsStateWithLifecycle()
+    val payments by viewModel.paymentRows.collectAsStateWithLifecycle()
     val navigationBarHeight = androidx.compose.ui.unit.max(
         com.danilkinkin.buckwheat.LocalWindowInsets.current.calculateBottomPadding(),
         16.dp,
@@ -109,13 +113,17 @@ fun AccountDetailSheet(
 
     val account = allAccounts.firstOrNull { it.id == accountId }
     val defaultAccountId = AccountBalances.defaultAccountId(allAccounts)
-    val accountRows = remember(transactions, accountId, defaultAccountId, month, balanceMode) {
-        val rows = AccountActivity.thisMonth(transactions, monthStart(month)).filter {
-            !it.isBudgetMarker && (balanceMode || it.type == TransactionType.SPENT)
-        }
-        accountId?.let { AccountActivity.rowsFor(rows, it, defaultAccountId) }.orEmpty()
+    val accountRows = remember(payments, accountId, defaultAccountId, month, balanceMode) {
+        val start = monthStart(month)
+        val end = monthStart(YearMonth.parse(month).plusMonths(1).toString())
+        payments.filter { payment ->
+            val row = payment.transaction
+            accountId != null && row.date >= start && row.date < end && !row.isBudgetMarker &&
+                (balanceMode || row.type == TransactionType.SPENT) &&
+                AccountActivity.involves(row, accountId, defaultAccountId)
+        }.sortedByDescending { it.transaction.date }
     }
-    val total = remember(accountRows) { accountRows.sumOf { it.value } }
+    val total = remember(accountRows) { accountRows.sumOf { it.transaction.value } }
 
     Surface(Modifier.padding(top = LocalBottomSheetScrollState.current.topPadding)) {
         Column {
@@ -297,7 +305,7 @@ fun AccountDetailSheet(
                         )
                         SummaryCell(
                             stringResource(R.string.payment_largest),
-                            accountRows.maxOf { it.value }, account.currencyCode, Modifier.weight(1f),
+                            accountRows.maxOf { it.transaction.value }, account.currencyCode, Modifier.weight(1f),
                         )
                     }
                 }
@@ -315,10 +323,15 @@ fun AccountDetailSheet(
                     )
                 } else {
                     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.SHORT) }
-                    accountRows.forEach { row ->
+                    accountRows.forEach { payment ->
+                        val row = payment.transaction
+                        var choosing by remember(payment) { mutableStateOf(false) }
                         val effect = if (balanceMode) AccountActivity.effectFor(row, account.id, defaultAccountId) else row.value
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(
+                                enabled = row.type == TransactionType.SPENT && account.methodChoices().isNotEmpty(),
+                                onClickLabel = stringResource(R.string.method_choose),
+                            ) { choosing = true }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -329,10 +342,20 @@ fun AccountDetailSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = dateFormat.format(row.date),
+                                    text = if (row.type == TransactionType.SPENT)
+                                        stringResource(R.string.method_named, dateFormat.format(row.date), methodLabel(row.paymentMethod))
+                                    else dateFormat.format(row.date),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (choosing) DropdownMenu(true, { choosing = false }) {
+                                    (account.methodChoices() + listOf(null)).forEach { key ->
+                                        DropdownMenuItem(text = { Text(methodLabel(key)) }, onClick = {
+                                            viewModel.assignMethod(payment, key)
+                                            choosing = false
+                                        })
+                                    }
+                                }
                             }
                             Text(
                                 text = if (balanceMode) formatBalance(effect, account.currencyCode)

@@ -10,6 +10,9 @@ import java.util.Date
 
 @Dao
 interface BudgetPeriodDao {
+    @Query("UPDATE archived_transactions SET payment_method = :method WHERE uid = :uid AND type = 'SPENT'")
+    suspend fun setPaymentMethod(uid: Int, method: String?)
+
     @Query("SELECT * FROM budget_periods ORDER BY start_date DESC")
     fun getAll(): Flow<List<BudgetPeriod>>
 

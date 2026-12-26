@@ -41,7 +41,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionRule
 
 // Database schema version used by the backup header (schemaVersion).
 // Keep in sync with @Database(version = ...) below.
-const val DB_VERSION = 33
+const val DB_VERSION = 34
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -649,9 +649,20 @@ val Migration32to33: Migration = object : Migration(32, 33) {
     }
 }
 
+// Unknown historical methods stay null, including archived payments.
+val Migration33to34: Migration = object : Migration(33, 34) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE transactions ADD COLUMN payment_method TEXT")
+        database.execSQL("ALTER TABLE archived_transactions ADD COLUMN payment_method TEXT")
+        for (column in listOf("bank_group", "default_method", "debit_cards")) {
+            database.execSQL("ALTER TABLE accounts ADD COLUMN $column TEXT NOT NULL DEFAULT ''")
+        }
+    }
+}
+
 @Database(
     entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
-    version = 33,
+    version = 34,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -705,7 +716,8 @@ abstract class DatabaseModule : RoomDatabase() {
             AutoMigration19to20, AutoMigration20to21, AutoMigration21to22, AutoMigration22to23,
             Migration23to24, Migration24to25, Migration25to26, Migration26to27, Migration27to28,
             Migration28to29, Migration29to30, Migration30to31, Migration31to32,
-            Migration32to33
+            Migration32to33,
+            Migration33to34
         )
     }
 }

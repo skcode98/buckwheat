@@ -184,6 +184,11 @@ class SpendsRepository @Inject constructor(
 ) {
     fun getAllTransactions(): Flow<List<Transaction>> = transactionDao.getAll()
     fun getAllArchivedTransactions(): Flow<List<ArchivedTransaction>> = budgetPeriodDao.getAllArchived()
+
+    suspend fun setPaymentMethod(uid: Int, archived: Boolean, method: String?) {
+        if (archived) budgetPeriodDao.setPaymentMethod(uid, method)
+        else transactionDao.setPaymentMethod(uid, method)
+    }
     fun getAllBudgetPeriods(): Flow<List<BudgetPeriod>> = budgetPeriodDao.getAll()
     fun getAllSpends(): Flow<List<Transaction>> = transactionDao.getAll(TransactionType.SPENT)
 
@@ -256,6 +261,9 @@ class SpendsRepository @Inject constructor(
         creditLimit: BigDecimal = BigDecimal.ZERO,
         icon: String = "",
         color: Int = -1,
+        bankGroup: String = "",
+        defaultMethod: String = "",
+        debitCards: String = "",
     ): Long = accountDao.insert(
         Account(
             name = name.trim(),
@@ -266,6 +274,9 @@ class SpendsRepository @Inject constructor(
             creditLimit = creditLimit,
             icon = icon,
             color = color,
+            bankGroup = bankGroup,
+            defaultMethod = defaultMethod,
+            debitCards = debitCards,
         )
     )
 
@@ -626,6 +637,7 @@ class SpendsRepository @Inject constructor(
                     date = tx.date,
                     comment = tx.comment,
                     category = tx.category,
+                    paymentMethod = tx.paymentMethod,
                     accountId = tx.accountId,
                     toAccountId = tx.toAccountId,
                     isBudgetMarker = tx.isBudgetMarker,
@@ -1221,6 +1233,7 @@ class SpendsRepository @Inject constructor(
                         date = tx.date,
                         comment = tx.comment,
                         category = tx.category,
+                        paymentMethod = tx.paymentMethod,
                         accountId = tx.accountId,
                         toAccountId = tx.toAccountId,
                         isBudgetMarker = tx.isBudgetMarker,

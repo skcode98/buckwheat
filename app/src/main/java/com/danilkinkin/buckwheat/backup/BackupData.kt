@@ -351,6 +351,7 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("comment", comment)
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
+    .put("paymentMethod", paymentMethod ?: JSONObject.NULL)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
     .put("isBudgetMarker", isBudgetMarker)
     // Written for completeness; readers drop tombstone rows (see parseBackupData).
@@ -368,6 +369,7 @@ private fun JSONObject.toTransaction(): Transaction {
         comment = optString("comment"),
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
+        paymentMethod = if (isNull("paymentMethod")) null else optString("paymentMethod"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
         isBudgetMarker = optBoolean("isBudgetMarker"),
         isDeleted = optBoolean("isDeleted"),
@@ -429,6 +431,7 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("comment", comment)
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
+    .put("paymentMethod", paymentMethod ?: JSONObject.NULL)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
     .put("isBudgetMarker", isBudgetMarker)
     .put("categoryLocked", categoryLocked)
@@ -443,6 +446,7 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         comment = optString("comment"),
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
+        paymentMethod = if (isNull("paymentMethod")) null else optString("paymentMethod"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
         isBudgetMarker = optBoolean("isBudgetMarker"),
         categoryLocked = optBoolean("categoryLocked"),
@@ -588,6 +592,9 @@ private fun Account.toJson(): JSONObject = JSONObject()
     .put("type", type.name)
     .put("currencyCode", currencyCode)
     .put("last4Digits", last4Digits)
+    .put("bankGroup", bankGroup)
+    .put("defaultMethod", defaultMethod)
+    .put("debitCards", debitCards)
     .put("initialBalance", initialBalance.toPlainString())
     .put("creditLimit", creditLimit.toPlainString())
     .put("icon", icon)
@@ -602,6 +609,9 @@ private fun JSONObject.toAccount(): Account {
         type = AccountType.valueOf(optString("type", AccountType.OTHER.name)),
         currencyCode = optString("currencyCode"),
         last4Digits = optString("last4Digits"),
+        bankGroup = optString("bankGroup"),
+        defaultMethod = optString("defaultMethod"),
+        debitCards = optString("debitCards"),
         initialBalance = BigDecimal(optString("initialBalance", "0")),
         creditLimit = BigDecimal(optString("creditLimit", "0")),
         icon = optString("icon"),

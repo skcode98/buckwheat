@@ -191,8 +191,7 @@ fun Editor(
                                 editorFocusController = focusController,
                             )
                         }
-                        // AccountSelector renders nothing with a single account (no choice to make),
-                        // so it carries its own spacing instead of fixed spacers here.
+                        // Multi-account mode also allows choosing a method with one bank.
                         AccountSelector()
                         Spacer(Modifier.height(16.dp))
                     }

@@ -56,6 +56,10 @@ data class Account(
 
     @ColumnInfo(name = "created_at")
     val createdAt: Date = Date(),
+
+    @ColumnInfo(name = "bank_group", defaultValue = "") val bankGroup: String = "",
+    @ColumnInfo(name = "default_method", defaultValue = "") val defaultMethod: String = "",
+    @ColumnInfo(name = "debit_cards", defaultValue = "") val debitCards: String = "",
 ) {
     @PrimaryKey(autoGenerate = true) var id: Long = 0
 }

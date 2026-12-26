@@ -37,6 +37,7 @@ class EditorViewModel @Inject constructor(
     // choice" and resolves to the default account (see AccountBalances); the editor
     // selector displays the default account in that case.
     var currentAccountId = MutableStateFlow<Long?>(null)
+    val currentPaymentMethod = MutableStateFlow<String?>(null)
 
     fun startEditingSpent(transaction: Transaction) {
         pendingBillDraftStore.clear()
@@ -47,6 +48,7 @@ class EditorViewModel @Inject constructor(
         rawSpentValue.value = tryConvertStringToNumber(transaction.value.toString()).join(third = false)
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
+        currentPaymentMethod.value = transaction.paymentMethod
         rememberMerchant.value = true
 
         stage.value = EditStage.EDIT_SPENT
@@ -57,7 +59,7 @@ class EditorViewModel @Inject constructor(
         pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO
         currentCategory.value = null
-        currentAccountId.value = null
+        // The account and card can be chosen before entering the first digit.
         rememberMerchant.value = true
 
         stage.value = EditStage.CREATING_SPENT
@@ -77,6 +79,7 @@ class EditorViewModel @Inject constructor(
         rawSpentValue.value = ""
         currentCategory.value = null
         currentAccountId.value = null
+        currentPaymentMethod.value = null
         rememberMerchant.value = true
 
         stage.value = EditStage.IDLE

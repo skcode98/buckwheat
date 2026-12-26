@@ -48,6 +48,9 @@ class BackupDataTest {
         val now = Date(1_700_000_000_000L)
         val account = Account(
             name = "Bank",
+            bankGroup = "Main",
+            defaultMethod = "UPI",
+            debitCards = "Blue, Gold",
             type = AccountType.BANK,
             currencyCode = "INR",
             last4Digits = "1234",
@@ -61,6 +64,7 @@ class BackupDataTest {
             value = BigDecimal("150.50"),
             date = Date(now.time + 1000),
             comment = "lunch",
+            paymentMethod = "DEBIT:Blue",
             category = "FOOD",
             accountId = 1,
         ).also { it.uid = 7 }
@@ -86,6 +90,7 @@ class BackupDataTest {
             value = BigDecimal("20.00"),
             date = now,
             comment = "coffee",
+            paymentMethod = "UPI",
             category = "FOOD",
             accountId = 1,
         ).also { it.uid = 9 }

@@ -111,6 +111,7 @@ data class RuleTx(
         category = category,
         comment = comment,
         accountId = accountId,
+        paymentMethod = transaction.paymentMethod.takeIf { accountId == transaction.accountId },
         categorySource = categorySource,
     ).also { it.uid = transaction.uid }
 

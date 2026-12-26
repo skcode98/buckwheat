@@ -211,6 +211,7 @@ fun Keyboard(
                         date = first.date,
                         comment = first.comment.trim(),
                         category = editorViewModel.currentCategory.value,
+                        paymentMethod = editorViewModel.currentPaymentMethod.value,
                         accountId = editorViewModel.currentAccountId.value,
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
@@ -227,6 +228,7 @@ fun Keyboard(
                         date = record.date,
                         comment = record.comment,
                         category = editorViewModel.currentCategory.value,
+                        paymentMethod = editorViewModel.currentPaymentMethod.value,
                         accountId = editorViewModel.currentAccountId.value,
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
@@ -996,6 +998,7 @@ fun Keyboard(
                                                      comment = (editorViewModel.currentComment.value
                                                          ?: "").trim(),
                                                      category = editorViewModel.currentCategory.value,
+                                                     paymentMethod = editorViewModel.currentPaymentMethod.value,
                                                      accountId = editorViewModel.currentAccountId.value
                                                  )
 
@@ -1016,6 +1019,7 @@ fun Keyboard(
                                                     comment = (editorViewModel.currentComment.value
                                                         ?: "").trim(),
                                                     category = editorViewModel.currentCategory.value,
+                                                    paymentMethod = editorViewModel.currentPaymentMethod.value,
                                                     accountId = editorViewModel.currentAccountId.value
                                                 ),
                                                 learnMerchant = editorViewModel.rememberMerchant.value,

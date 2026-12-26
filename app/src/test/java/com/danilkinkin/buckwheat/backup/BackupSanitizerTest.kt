@@ -30,6 +30,7 @@ class BackupSanitizerTest {
                 value = BigDecimal("10.00"),
                 date = Date(0),
                 comment = "secret-comment",
+                paymentMethod = "DEBIT:secret-blue",
                 category = "FOOD",
                 accountId = 1,
             ).also { it.uid = 1 }
@@ -51,6 +52,7 @@ class BackupSanitizerTest {
                 value = BigDecimal("5.00"),
                 date = Date(0),
                 comment = "secret-archived",
+                paymentMethod = "DEBIT:secret-gold",
                 category = "FOOD",
             ).also { it.uid = 2 }
         ),
@@ -91,6 +93,9 @@ class BackupSanitizerTest {
         accounts = listOf(
             Account(
                 name = "secret-account",
+                bankGroup = "secret-bank",
+                debitCards = "secret-debit",
+                defaultMethod = "DEBIT:secret-default",
                 type = AccountType.BANK,
                 last4Digits = "4242",
             ).also { it.id = 1 }
@@ -134,11 +139,16 @@ class BackupSanitizerTest {
 
         listOf(
             "secret-comment",
+            "secret-blue",
+            "secret-gold",
             "secret-archived",
             "secret-tag",
             "secret-recurring",
             "secret-goal",
             "secret-account",
+            "secret-bank",
+            "secret-debit",
+            "secret-default",
             "4242",
             "secret-merchant",
             "secret-item",

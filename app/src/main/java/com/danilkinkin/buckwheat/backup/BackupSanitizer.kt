@@ -73,12 +73,14 @@ object BackupSanitizer {
             transactions = data.transactions.map { row ->
                 row.copy(
                     comment = MASK,
+                    paymentMethod = null,
                     category = row.category?.let { categoryPlaceholders[it] },
                 ).also { it.uid = row.uid }
             },
             archivedTransactions = data.archivedTransactions.map { row ->
                 row.copy(
                     comment = MASK,
+                    paymentMethod = null,
                     category = row.category?.let { categoryPlaceholders[it] },
                 ).also { it.uid = row.uid }
             },
@@ -88,6 +90,9 @@ object BackupSanitizer {
             accounts = data.accounts.map { account ->
                 account.copy(
                     name = accountNames[account.id] ?: MASK,
+                    bankGroup = "",
+                    debitCards = "",
+                    defaultMethod = "",
                     last4Digits = MASK,
                 ).also { it.id = account.id }
             },

@@ -42,6 +42,7 @@ data class ArchivedTransaction(
     @ColumnInfo(name = "category_locked", defaultValue = "0") val categoryLocked: Boolean = false,
     // Category provenance preserved from the original transaction (see Transaction).
     @ColumnInfo(name = "category_source") val categorySource: CategorySource? = null,
+    @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -54,6 +55,7 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         comment = this.comment,
         category = this.category,
         accountId = this.accountId,
+        paymentMethod = this.paymentMethod,
         toAccountId = this.toAccountId,
         isBudgetMarker = this.isBudgetMarker,
         categoryLocked = this.categoryLocked,

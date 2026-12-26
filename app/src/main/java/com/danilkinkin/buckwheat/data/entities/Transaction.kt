@@ -77,6 +77,7 @@ data class Transaction(
     // unknown/legacy (rows written before the column existed).
     @ColumnInfo(name = "category_source")
     val categorySource: CategorySource? = null,
+    @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }

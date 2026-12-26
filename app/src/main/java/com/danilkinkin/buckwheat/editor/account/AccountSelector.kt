@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.editor.account
 
+import com.danilkinkin.buckwheat.accounts.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.settings.methodLabel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,8 +37,7 @@ import com.danilkinkin.buckwheat.accounts.AccountColors
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.editor.EditorViewModel
 
-// Account picker for the editor (Item 2): a horizontally scrollable row of tiny
-// cylindrical chips (color icon + short name) under the category selector. Preselects
+// Account and method picker under the category selector. Preselects
 // the last-used account (else the pinned default, else the first account) as soon as
 // accounts load, so commits always store an explicit account. Tapping a chip also
 // remembers it as last-used for the next spend.
@@ -41,6 +50,8 @@ fun AccountSelector(
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
     val lastUsedId by spendsViewModel.lastUsedAccountId.collectAsStateWithLifecycle()
     val selectedId by editorViewModel.currentAccountId.collectAsStateWithLifecycle()
+    val method by editorViewModel.currentPaymentMethod.collectAsStateWithLifecycle()
+    val mode by editorViewModel.mode.collectAsStateWithLifecycle()
 
     if (accounts.isEmpty()) return
 
@@ -49,8 +60,19 @@ fun AccountSelector(
     // Preselect only when nothing is chosen yet: overwriting on every accounts/
     // lastUsed emission could clobber the account of a transaction being edited.
     // In single-account mode the target is always the default (never last-used).
-    LaunchedEffect(accounts, lastUsedId, defaultId, multiAccountEnabled) {
-        if (editorViewModel.currentAccountId.value != null) return@LaunchedEffect
+    var previouslyEnabled by remember { mutableStateOf(multiAccountEnabled) }
+    LaunchedEffect(accounts, lastUsedId, defaultId, multiAccountEnabled, selectedId, mode) {
+        val justEnabled = multiAccountEnabled && !previouslyEnabled
+        previouslyEnabled = multiAccountEnabled
+        if (editorViewModel.editedTransaction != null) return@LaunchedEffect
+        if (selectedId != null && accounts.any { it.id == selectedId } &&
+            (multiAccountEnabled || selectedId == defaultId)) {
+            if (!multiAccountEnabled) editorViewModel.currentPaymentMethod.value = null
+            else if (justEnabled) {
+                editorViewModel.currentPaymentMethod.value = accounts.first { it.id == selectedId }.preferredMethod()
+            }
+            return@LaunchedEffect
+        }
         val candidates = if (multiAccountEnabled) {
             listOfNotNull(lastUsedId, defaultId)
         } else {
@@ -60,14 +82,16 @@ fun AccountSelector(
             .firstOrNull { id -> accounts.any { it.id == id && !it.archived } }
         if (target != null) {
             editorViewModel.currentAccountId.value = target
+            editorViewModel.currentPaymentMethod.value = if (multiAccountEnabled)
+                accounts.first { it.id == target }.preferredMethod() else null
         }
     }
 
     val effectiveId = selectedId ?: defaultId
 
-    // Single-account mode (or only one account): nothing to choose, show no chip row.
-    // The LaunchedEffect above still stores the effective account id for commits.
-    if (accounts.size <= 1 || !multiAccountEnabled) return
+    if (!multiAccountEnabled) return
+    val selected = accounts.find { it.id == effectiveId }
+    var expanded by remember(effectiveId) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
@@ -76,6 +100,19 @@ fun AccountSelector(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selected != null && selected.methodChoices().isNotEmpty()) {
+                Box {
+                    TextButton(onClick = { expanded = true }) { Text(methodLabel(method)) }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        (selected.methodChoices() + listOf(null)).forEach { key ->
+                            DropdownMenuItem(text = { Text(methodLabel(key)) }, onClick = {
+                                editorViewModel.currentPaymentMethod.value = key
+                                expanded = false
+                            })
+                        }
+                    }
+                }
+            }
             accounts.forEachIndexed { index, account ->
                 if (index > 0) Spacer(Modifier.width(8.dp))
                 val isSelected = account.id == effectiveId
@@ -83,6 +120,7 @@ fun AccountSelector(
                 Surface(
                     onClick = {
                         editorViewModel.currentAccountId.value = account.id
+                        if (!isSelected) editorViewModel.currentPaymentMethod.value = account.preferredMethod()
                         spendsViewModel.setLastUsedAccountId(account.id)
                     },
                     shape = RoundedCornerShape(percent = 50),
@@ -110,7 +148,8 @@ fun AccountSelector(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = shortAccountName(account.name),
+                            text = if (account.bankGroup.isBlank()) account.name
+                                else stringResource(R.string.method_named, account.bankGroup, account.name),
                             softWrap = false,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
@@ -121,15 +160,3 @@ fun AccountSelector(
         }
     }
 }
-
-// Chips stay tiny: cap the visible name and ellipsize the rest.
-private fun shortAccountName(name: String): String {
-    val trimmed = name.trim()
-    return if (trimmed.length > SHORT_NAME_MAX) {
-        trimmed.take(SHORT_NAME_MAX).trimEnd() + "\u2026"
-    } else {
-        trimmed
-    }
-}
-
-private const val SHORT_NAME_MAX = 8

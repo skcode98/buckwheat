@@ -27,6 +27,9 @@ data class AccountMoneyTotal(
 // the explicit restore/purge queries below see tombstones.
 @Dao
 interface TransactionDao {
+    @Query("UPDATE transactions SET payment_method = :method WHERE uid = :uid AND type = 'SPENT' AND is_deleted = 0")
+    suspend fun setPaymentMethod(uid: Int, method: String?)
+
     @Query("SELECT * FROM transactions WHERE is_deleted = 0 ORDER BY date ASC")
     fun getAll(): Flow<List<Transaction>>
 

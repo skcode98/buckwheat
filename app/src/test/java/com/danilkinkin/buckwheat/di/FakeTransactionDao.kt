@@ -111,6 +111,11 @@ class FakeTransactionDao : TransactionDao {
         return before - spends.size
     }
 
+    override suspend fun setPaymentMethod(uid: Int, method: String?) {
+        val i = spends.indexOfFirst { it.uid == uid && !it.isDeleted && it.type.name == "SPENT" }
+        if (i >= 0) spends[i] = spends[i].copy(paymentMethod = method).also { it.uid = uid }
+    }
+
     override suspend fun updateCategory(uid: Int, category: String?, source: CategorySource?) {
         val index = spends.indexOfFirst { it.uid == uid && !it.isDeleted }
         if (index >= 0) {

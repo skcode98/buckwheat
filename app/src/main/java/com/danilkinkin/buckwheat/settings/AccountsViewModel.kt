@@ -51,9 +51,12 @@ class AccountsViewModel @Inject constructor(
         }
     }
 
-    fun create(name: String, type: AccountType, currencyCode: String, initialBalance: BigDecimal, last4Digits: String = "", creditLimit: BigDecimal = BigDecimal.ZERO, icon: String = "", color: Int = -1) {
+    fun create(name: String, type: AccountType, currencyCode: String, initialBalance: BigDecimal, last4Digits: String = "", creditLimit: BigDecimal = BigDecimal.ZERO, icon: String = "", color: Int = -1,
+        bankGroup: String = "", defaultMethod: String = "", debitCards: String = "",
+    ) {
         viewModelScope.launch {
-            spendsRepository.createAccount(name, type, currencyCode, initialBalance, last4Digits, creditLimit, icon, color)
+            spendsRepository.createAccount(name, type, currencyCode, initialBalance, last4Digits, creditLimit, icon, color,
+                bankGroup, defaultMethod, debitCards)
         }
     }
 
@@ -91,9 +94,22 @@ class AccountsViewModel @Inject constructor(
     val allTransactions = spendsRepository.getAllTransactions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val paymentHistory = combine(allTransactions, spendsRepository.getAllArchivedTransactions()) { active, archive ->
-        active + archivedWithoutActiveCopies(active, archive.map { it.toTransaction() })
+    // Uids overlap between tables. Keep origin alongside each row for method-only edits.
+    class PaymentRow(val transaction: com.danilkinkin.buckwheat.data.entities.Transaction, val archived: Boolean)
+
+    val paymentRows = combine(allTransactions, spendsRepository.getAllArchivedTransactions()) { active, archive ->
+        val past = archivedWithoutActiveCopies(active, archive.map { it.toTransaction() })
+        active.map { PaymentRow(it, false) } + past.map { PaymentRow(it, true) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val paymentHistory = paymentRows.map { rows -> rows.map { it.transaction } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun assignMethod(row: PaymentRow, method: String?) {
+        viewModelScope.launch {
+            spendsRepository.setPaymentMethod(row.transaction.uid, row.archived, method)
+        }
+    }
 
     // Recent transfers for audit/delete (transfers deliberately stay out of the
     // main History totals, so the Accounts sheet is where they are managed).
