@@ -121,7 +121,8 @@ fun LocalAiSettingsSheet(
             )
             ModelCatalog.all.forEach { model ->
                 val installed = model.id in state.installedModelIds
-                val downloading = (state.download as? DownloadUiState.Running)?.let { running ->
+                val active = state.download as? DownloadUiState.Running
+                val downloading = active?.let { running ->
                     // Progress belongs to the model recorded at enqueue time; fall
                     // back to selection only while a SAF import has no modelId yet.
                     running.workId.isNotEmpty() &&
@@ -133,8 +134,10 @@ fun LocalAiSettingsSheet(
                         (state.engineState as EngineState.Ready).modelId == model.id ->
                         stringResource(R.string.local_ai_model_ready)
                     installed -> stringResource(R.string.local_ai_model_downloaded)
-                    downloading && (state.download as DownloadUiState.Running).isWaiting ->
-                        stringResource(R.string.local_ai_model_waiting)
+                    downloading && active?.isWaiting == true ->
+                        stringResource(if (state.wifiOnly) R.string.local_ai_model_waiting else R.string.local_ai_queue)
+                    downloading && active?.workId == "direct" ->
+                        stringResource(R.string.local_ai_direct, (active.progress * 100).toInt())
                     downloading -> stringResource(
                         R.string.local_ai_model_downloading,
                         ((state.download as DownloadUiState.Running).progress * 100).toInt().toString(),
@@ -187,7 +190,7 @@ fun LocalAiSettingsSheet(
                             installed -> TextButton(onClick = { deleteModelCandidate = model }) {
                                 Text(stringResource(R.string.local_ai_delete_model))
                             }
-                            else -> TextButton(onClick = {
+                            else -> TextButton(enabled = state.download !is DownloadUiState.Running, onClick = {
                                 if (model.requiresLicenseAcceptance && model.id !in state.acceptedLicenses) {
                                     licenseCandidate = model
                                 } else {
@@ -218,7 +221,7 @@ fun LocalAiSettingsSheet(
                         }
                     }
                     if (installed && state.selectedModelId != model.id) {
-                        TextButton(onClick = { viewModel.selectModel(model.id) }) {
+                        TextButton(enabled = state.download !is DownloadUiState.Running, onClick = { viewModel.selectModel(model.id) }) {
                             Text(stringResource(R.string.local_ai_use_model))
                         }
                     } else if (installed) {
@@ -233,6 +236,7 @@ fun LocalAiSettingsSheet(
             }
 
             OutlinedButton(
+                enabled = state.download !is DownloadUiState.Running,
                 onClick = { safPicker.launch(arrayOf("*/*")) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp),
             ) {

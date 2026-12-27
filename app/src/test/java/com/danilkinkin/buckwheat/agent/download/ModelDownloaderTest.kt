@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.agent.download
 
+import androidx.work.WorkInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +8,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelDownloaderTest {
+    @Test
+    fun directRetryOnlyForUnexplainedWorkerFailure() {
+        assertTrue(needsDirectRetry(WorkInfo.State.FAILED, null))
+        assertTrue(needsDirectRetry(WorkInfo.State.FAILED, " "))
+        assertFalse(needsDirectRetry(WorkInfo.State.FAILED, "Not enough storage"))
+        assertFalse(needsDirectRetry(WorkInfo.State.FAILED, "HTTP 403"))
+        assertFalse(needsDirectRetry(WorkInfo.State.CANCELLED, null))
+        assertFalse(needsDirectRetry(WorkInfo.State.SUCCEEDED, null))
+        assertFalse(needsDirectRetry(WorkInfo.State.ENQUEUED, null))
+    }
+
+    @Test
+    fun progressReportsWholePercentChangesInsteadOfEveryRead() {
+        val ticks = mutableListOf<Float>()
+        val publish = downloadProgress { ticks.add(it) }
+        for (index in 0..10000) publish(index / 10000f)
+        publish(1f)
+        assertEquals(101, ticks.size)
+        assertEquals(0f, ticks.first())
+        assertEquals(1f, ticks.last())
+    }
 
     @Test
     fun partMetaRoundTrip() {

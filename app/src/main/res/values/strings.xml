@@ -1046,6 +1046,9 @@
   <string name="local_ai_model_not_downloaded">Not downloaded</string>
   <string name="local_ai_model_downloaded">Downloaded</string>
   <string name="local_ai_model_downloading">Downloading… %1$s%%</string>
+  <string name="local_ai_queue">Waiting for Android to start the download…</string>
+  <string name="local_ai_direct">Downloading directly… %1$d%%. Keep this screen open.</string>
+  <string name="local_ai_start_failed">Android could not start the download. Check storage and network access, then retry or choose a model file.</string>
   <string name="local_ai_model_waiting">Waiting to start… connect to Wi-Fi, or turn off “Wi-Fi only” below to use mobile data</string>
   <string name="local_ai_model_meta">%1$s · %2$s · %3$d context · %4$s</string>
   <string name="local_ai_model_recommended">Recommended for this device</string>

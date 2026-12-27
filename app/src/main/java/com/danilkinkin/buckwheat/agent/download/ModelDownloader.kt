@@ -7,7 +7,7 @@ import android.os.StatFs
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.Data
+import androidx.work.WorkInfo
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -19,12 +19,14 @@ import com.danilkinkin.buckwheat.agent.model.ModelCatalog
 import com.danilkinkin.buckwheat.agent.model.ModelStore
 import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
 import com.danilkinkin.buckwheat.settingsDataStore
-import com.danilkinkin.buckwheat.util.SecurePreferences
+import com.danilkinkin.buckwheat.di.localAiEnabledStoreKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -40,6 +42,21 @@ import javax.inject.Singleton
 // file behind so the next attempt resumes instead of starting over. A storage guard keeps
 // the download from starting when the device cannot hold the model plus headroom.
 data class PartMeta(val url: String, val etag: String?, val lastModified: String?)
+
+internal fun needsDirectRetry(state: WorkInfo.State, reason: String?): Boolean =
+    state == WorkInfo.State.FAILED && reason.isNullOrBlank()
+
+// Every worker progress update writes to WorkManager's database.
+internal fun downloadProgress(report: (Float) -> Unit): (Float) -> Unit {
+    var previous = -1
+    return { fraction ->
+        val percent = (fraction * 100).toInt()
+        if (percent != previous) {
+            previous = percent
+            report(fraction)
+        }
+    }
+}
 
 @Singleton
 class ModelDownloader @Inject constructor(
@@ -60,6 +77,14 @@ class ModelDownloader @Inject constructor(
         wifiOnly: Boolean,
         authToken: String? = null,
         onProgress: (Float) -> Unit = {},
+    ): DownloadOutcome = transferLock.withLock {
+        transfer(model, wifiOnly, downloadProgress(onProgress))
+    }
+
+    private suspend fun transfer(
+        model: LocalModel,
+        wifiOnly: Boolean,
+        onProgress: (Float) -> Unit,
     ): DownloadOutcome {
         if (modelStore.isInstalled(model)) return DownloadOutcome.AlreadyInstalled
 
@@ -186,6 +211,7 @@ class ModelDownloader @Inject constructor(
             }
         }
 
+        currentCoroutineContext().ensureActive()
         val finalFile = modelStore.fileFor(model)
         val renamed = partFile.renameTo(finalFile)
         if (!renamed) {
@@ -200,6 +226,7 @@ class ModelDownloader @Inject constructor(
     }
 
     companion object {
+        private val transferLock = Mutex()
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val STORAGE_HEADROOM = 1.5
@@ -282,6 +309,9 @@ class ModelDownloadWorker(
         val model = ModelCatalog.byId(modelId)
         if (model.id != modelId) return Result.failure(workDataOf(KEY_ERROR to "Unknown model"))
 
+        if (applicationContext.settingsDataStore.data.first()[localAiEnabledStoreKey] != true) {
+            return Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
+        }
         val store = ModelStore(applicationContext)
         val downloader = ModelDownloader(store, applicationContext)
         return try {

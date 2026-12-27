@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.agent.download.needsDirectRetry
 import com.danilkinkin.buckwheat.agent.download.ModelDownloader
 import com.danilkinkin.buckwheat.agent.download.ModelDownloadWorker
 import com.danilkinkin.buckwheat.agent.insights.InsightsWorker
@@ -145,6 +147,7 @@ class LocalAiViewModel @Inject constructor(
     }
 
     fun setEnabled(enabled: Boolean) {
+        if (!enabled && downloadState.value is DownloadUiState.Running) cancelDownload()
         viewModelScope.launch {
             settingsRepository.switchLocalAiEnabled(enabled)
             if (!enabled) withContext(Dispatchers.Default) { engine.unload() }
@@ -152,6 +155,7 @@ class LocalAiViewModel @Inject constructor(
     }
 
     fun selectModel(modelId: String) {
+        if (downloadState.value is DownloadUiState.Running) return
         val model = ModelCatalog.byId(modelId)
         if (model.id != modelId) return
         downloadState.value = DownloadUiState.Idle
@@ -169,7 +173,20 @@ class LocalAiViewModel @Inject constructor(
     }
 
     fun setWifiOnly(wifiOnly: Boolean) {
-        viewModelScope.launch { settingsRepository.switchLocalAiWifiOnly(wifiOnly) }
+        viewModelScope.launch {
+            settingsRepository.switchLocalAiWifiOnly(wifiOnly)
+            val running = downloadState.value as? DownloadUiState.Running ?: return@launch
+            if (running.workId == "saf-import" || running.modelId.isEmpty()) return@launch
+            if (wifiOnly) {
+                cancelDownload()
+            } else if (running.isWaiting && running.workId != "starting") {
+                // A queued request retains the original unmetered constraint.
+                cancelRunningWork()
+                downloadJob?.cancel()
+                downloadState.value = DownloadUiState.Idle
+                downloadModel(running.modelId)
+            }
+        }
     }
 
     fun setBigContext(bigContext: Boolean) {
@@ -276,18 +293,17 @@ class LocalAiViewModel @Inject constructor(
     // so chat keeps using the working downloaded model instead of pointing at a
     // file that does not exist. Everything here is caught and reported as Failed instead.
     fun downloadModel(modelId: String, acceptLicenseNow: Boolean = false) {
+        if (downloadState.value is DownloadUiState.Running) return
         val model = ModelCatalog.byId(modelId)
         if (model.id != modelId) {
             downloadState.value = DownloadUiState.Failed("Unknown model.")
             return
         }
         downloadJob?.cancel()
+        downloadState.value = DownloadUiState.Running(0f, "starting", isWaiting = true, modelId = model.id)
         downloadJob = viewModelScope.launch {
-            // Remember the previous selection: if this download fails (e.g. the
-
-            // chat keeps using the working downloaded model instead of pointing
-            // at a file that does not exist.
-            val previousModelId = settingsRepository.getLocalAiModelId().first()
+            // Keep an installed model available to chat if this transfer fails.
+            var previousModelId = uiState.value.selectedModelId
             suspend fun restorePreviousSelection() {
                 if (previousModelId != model.id &&
                     modelStore.isInstalled(ModelCatalog.byId(previousModelId))
@@ -296,6 +312,11 @@ class LocalAiViewModel @Inject constructor(
                 }
             }
             try {
+                previousModelId = settingsRepository.getLocalAiModelId().first()
+                if (!settingsRepository.isLocalAiEnabled().first()) {
+                    downloadState.value = DownloadUiState.Idle
+                    return@launch
+                }
                 settingsRepository.setLocalAiModelId(model.id)
                 if (acceptLicenseNow) {
                     settingsRepository.acceptLocalAiLicense(model.id)
@@ -326,55 +347,59 @@ class LocalAiViewModel @Inject constructor(
                 }
 
                 val wifiOnly = settingsRepository.isLocalAiWifiOnly().first()
-                val workId = withContext(Dispatchers.IO) {
-                    ModelDownloadWorker.enqueue(context, model, wifiOnly)
-                }
+                // Enqueue is asynchronous. Publish its ID before Cancel can run.
+                val workId = ModelDownloadWorker.enqueue(context, model, wifiOnly)
                 downloadState.value = DownloadUiState.Running(
                     0f, workId.toString(), isWaiting = true, modelId = model.id,
                 )
-                ModelDownloadWorker.observe(context, workId).collect { info ->
-                    if (info == null) return@collect
-                    when {
-                        info.state == WorkInfo.State.SUCCEEDED -> {
-                            downloadState.update { DownloadUiState.Idle }
-                            refreshInstalled()
-                        }
-                        info.state.isFinished -> {
-                            val message = info.outputData.getString(ModelDownloadWorker.KEY_ERROR)
-                                ?: "Download failed."
-                            restorePreviousSelection()
-                            // A user-cancelled worker lands here too — that is Idle,
-                            // not an error.
-                            downloadState.value = if (message == "Download cancelled") {
-                                DownloadUiState.Idle
-                            } else {
-                                DownloadUiState.Failed(message)
-                            }
-                            refreshInstalled()
-                        }
-                        info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED -> {
-                            downloadState.value = DownloadUiState.Running(
-                                info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f),
-                                workId.toString(),
-                                isWaiting = true,
-                                modelId = model.id,
-                            )
-                        }
-                        else -> {
-                            val progress = info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f)
-                            downloadState.value = DownloadUiState.Running(
-                                progress, workId.toString(), modelId = model.id,
-                            )
-                        }
+                val finished = ModelDownloadWorker.observe(context, workId).first { info ->
+                    if (info == null) return@first false
+                    if (!info.state.isFinished) {
+                        downloadState.value = DownloadUiState.Running(
+                            info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f),
+                            workId.toString(),
+                            isWaiting = info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED,
+                            modelId = model.id,
+                        )
                     }
+                    info.state.isFinished
+                } ?: return@launch
+                val reason = finished.outputData.getString(ModelDownloadWorker.KEY_ERROR)
+                val result = when {
+                    finished.state == WorkInfo.State.SUCCEEDED -> DownloadUiState.Idle
+                    finished.state == WorkInfo.State.CANCELLED || reason == "Download cancelled" ->
+                        DownloadUiState.Idle
+                    needsDirectRetry(finished.state, reason) && settingsRepository.isLocalAiEnabled().first() -> {
+                        // Only after a terminal scheduler failure with no worker output.
+                        // Explicit server, storage, integrity and Wi-Fi errors stay final.
+                        val running = DownloadUiState.Running(0f, "direct", modelId = model.id)
+                        downloadState.value = running
+                        val requireWifi = wifiOnly || settingsRepository.isLocalAiWifiOnly().first()
+                        val owner = currentCoroutineContext()
+                        val outcome = withContext(Dispatchers.IO) {
+                            ModelDownloader(modelStore, context).download(model, requireWifi) { fraction ->
+                                owner.ensureActive()
+                                downloadState.update { current ->
+                                    if (current is DownloadUiState.Running && current.workId == running.workId) {
+                                        running.copy(progress = fraction)
+                                    } else current
+                                }
+                            }
+                        }
+                        if (outcome is ModelDownloader.DownloadOutcome.Failed) {
+                            DownloadUiState.Failed(outcome.message)
+                        } else DownloadUiState.Idle
+                    }
+                    else -> DownloadUiState.Failed(reason ?: context.getString(R.string.local_ai_start_failed))
                 }
+                if (!modelStore.isInstalled(model)) restorePreviousSelection()
+                downloadState.value = result
+                refreshInstalled()
             } catch (e: kotlinx.coroutines.CancellationException) { 
-                downloadState.value = DownloadUiState.Idle 
-                throw e 
-            } catch (e: Throwable) { 
-                // Enqueue/observe must never crash the settings screen. 
-                runCatching { restorePreviousSelection() } 
-                downloadState.value = DownloadUiState.Failed(e.message ?: "Download failed") 
+                throw e
+            } catch (e: Exception) {
+                runCatching { restorePreviousSelection() }
+                downloadState.value = DownloadUiState.Failed(context.getString(R.string.local_ai_start_failed))
             }
         }
     }
