@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 
 enum class Accent(val seed: Color?) {
@@ -74,6 +75,10 @@ data class Appearance(
     val iconStyle: ControlStyle = ControlStyle.MATERIAL,
     val buttonStyle: ControlStyle = ControlStyle.MATERIAL,
     val buttonCorners: CornerStyle = CornerStyle.DEFAULT,
+    // Lock stops accidental drags from resizing the keyboard.
+    val keyboardHeightLocked: Boolean = false,
+    // Saved keyboard height as a fraction of screen height; -1f = system default.
+    val keyboardHeightFraction: Float = -1f,
 ) {
     /** True when any choice differs from [saved]; drives the Apply button. */
     fun differsFrom(saved: Appearance): Boolean = this != saved
@@ -97,6 +102,8 @@ data class Appearance(
         prefs[iconsKey] = iconStyle.name
         prefs[buttonCornersKey] = buttonCorners.name
         prefs[buttonsKey] = buttonStyle.name
+        prefs[keyboardHeightLockedKey] = keyboardHeightLocked
+        prefs[keyboardHeightFractionKey] = keyboardHeightFraction
     }
 
     companion object {
@@ -115,6 +122,8 @@ data class Appearance(
         private val reduceMotionKey = booleanPreferencesKey("appearance_reduce_motion")
         private val keyShapeKey = stringPreferencesKey("appearance_key_shape")
         private val keyHeightKey = stringPreferencesKey("appearance_key_height")
+        private val keyboardHeightLockedKey = booleanPreferencesKey("appearance_keyboard_height_locked")
+        private val keyboardHeightFractionKey = floatPreferencesKey("appearance_keyboard_height_fraction")
 
         fun read(prefs: Preferences): Appearance {
             val defaults = Appearance()
@@ -136,6 +145,9 @@ data class Appearance(
                     ?: defaults.keyShape,
                 keyHeight = KeyboardKeyHeight.entries.find { it.name == prefs[keyHeightKey] }
                     ?: defaults.keyHeight,
+                keyboardHeightLocked = prefs[keyboardHeightLockedKey] ?: defaults.keyboardHeightLocked,
+                keyboardHeightFraction = prefs[keyboardHeightFractionKey]
+                    ?: defaults.keyboardHeightFraction,
             )
         }
     }

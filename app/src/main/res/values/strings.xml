@@ -147,6 +147,8 @@
 <string name="appearance_key_shape_pill">Pill</string>
 <string name="appearance_key_height">Keyboard key height</string>
 <string name="appearance_key_height_help">Adjusts how much of each keypad cell a key fills. The grid and keyboard size stay the same.</string>
+<string name="appearance_keyboard_height_lock">Lock keyboard height</string>
+<string name="appearance_keyboard_height_lock_help">Keeps the height you set by dragging the handle or tapping Compact/Normal/Tall, even after restarting the app. Turn off to resize again.</string>
 <string name="appearance_tall">Tall</string>
   <string name="settings_preferences">Preferences</string>
   <string name="settings_preferences_desc">Language, rounding, app lock and search history</string>

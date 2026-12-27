@@ -83,8 +83,10 @@ import com.danilkinkin.buckwheat.ui.colorEditor
 import com.danilkinkin.buckwheat.ui.colorKeyboard
 import com.danilkinkin.buckwheat.ui.colorOnEditor
 import com.danilkinkin.buckwheat.ui.isNightMode
+import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
+import com.danilkinkin.buckwheat.ui.saveAppearance
 import com.danilkinkin.buckwheat.util.setSystemStyle
 import kotlinx.coroutines.launch
 
@@ -222,7 +224,25 @@ fun MainScreen(
         } else {
             (contentWidth / 2f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
         }
-        var keyboardHeightOverride by remember { mutableFloatStateOf(0f) }
+        val appearance = LocalAppearance.current
+        val heightLocked = appearance.keyboardHeightLocked
+        var keyboardHeightOverride by remember(appearance.keyboardHeightFraction) {
+            mutableFloatStateOf(
+                if (appearance.keyboardHeightFraction > 0f) {
+                    appearance.keyboardHeightFraction * contentHeight
+                } else {
+                    0f
+                }
+            )
+        }
+        fun persistKeyboardHeight() {
+            if (heightLocked || keyboardHeightOverride == 0f) return
+            val fraction = keyboardHeightOverride.coerceIn(minKeyboardHeight, maxKeyboardHeight) /
+                contentHeight
+            coroutineScope.launch {
+                saveAppearance(context, appearance.copy(keyboardHeightFraction = fraction))
+            }
+        }
         val adjustableKeyboardHeight = if (keyboardHeightOverride == 0f) {
             internalKeyboardHeight
         } else {
@@ -339,17 +359,25 @@ fun MainScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(32.dp)
-                                    .pointerInput(contentHeight, internalKeyboardHeight) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = { isDraggingKeyboard = true },
-                                            onDragEnd = { isDraggingKeyboard = false },
-                                            onDragCancel = { isDraggingKeyboard = false },
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            keyboardHeightOverride =
-                                                ((keyboardHeightOverride.takeIf { it != 0f }
-                                                    ?: internalKeyboardHeight) - dragAmount)
-                                                    .coerceIn(minKeyboardHeight, maxKeyboardHeight)
+                                    .pointerInput(contentHeight, internalKeyboardHeight, heightLocked) {
+                                        if (!heightLocked) {
+                                            detectVerticalDragGestures(
+                                                onDragStart = { isDraggingKeyboard = true },
+                                                onDragEnd = {
+                                                    isDraggingKeyboard = false
+                                                    persistKeyboardHeight()
+                                                },
+                                                onDragCancel = {
+                                                    isDraggingKeyboard = false
+                                                    persistKeyboardHeight()
+                                                },
+                                            ) { change, dragAmount ->
+                                                change.consume()
+                                                keyboardHeightOverride =
+                                                    ((keyboardHeightOverride.takeIf { it != 0f }
+                                                        ?: internalKeyboardHeight) - dragAmount)
+                                                        .coerceIn(minKeyboardHeight, maxKeyboardHeight)
+                                            }
                                         }
                                     },
                                 contentAlignment = Alignment.Center,
@@ -359,7 +387,10 @@ fun MainScreen(
                                         Modifier
                                             .width(40.dp)
                                             .height(4.dp)
-                                            .background(colorOnEditor.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                                            .background(
+                                                colorOnEditor.copy(alpha = if (heightLocked) 0.25f else 0.55f),
+                                                RoundedCornerShape(50),
+                                            ),
                                     )
                                 }
                                 if (isDraggingKeyboard) {
@@ -378,14 +409,17 @@ fun MainScreen(
                                 }
                                 Surface(
                                     onClick = {
-                                        keyboardHeightOverride = when {
-                                            adjustableKeyboardHeight <
-                                                (compactKeyboardHeight + normalKeyboardHeight) / 2f ->
-                                                normalKeyboardHeight
-                                            adjustableKeyboardHeight <
-                                                (normalKeyboardHeight + tallKeyboardHeight) / 2f ->
-                                                tallKeyboardHeight
-                                            else -> compactKeyboardHeight
+                                        if (!heightLocked) {
+                                            keyboardHeightOverride = when {
+                                                adjustableKeyboardHeight <
+                                                    (compactKeyboardHeight + normalKeyboardHeight) / 2f ->
+                                                    normalKeyboardHeight
+                                                adjustableKeyboardHeight <
+                                                    (normalKeyboardHeight + tallKeyboardHeight) / 2f ->
+                                                    tallKeyboardHeight
+                                                else -> compactKeyboardHeight
+                                            }
+                                            persistKeyboardHeight()
                                         }
                                     },
                                     color = MaterialTheme.colorScheme.surfaceVariant,
