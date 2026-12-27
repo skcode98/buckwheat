@@ -68,6 +68,10 @@ internal fun renderMarkdownLite(text: String): AnnotatedString {
     return builder.toAnnotatedString()
 }
 
+// Plain-text twin for surfaces that cannot show spans (notifications): same
+// stripping/bullet rules as the chat renderer, unmatched markers stay literal.
+internal fun plainMarkdownLite(text: String): String = renderMarkdownLite(text).text
+
 private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
 
 // Character ranges of http(s) links in already-rendered text, so the caller can

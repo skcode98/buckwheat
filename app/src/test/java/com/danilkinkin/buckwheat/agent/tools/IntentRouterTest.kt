@@ -92,6 +92,15 @@ class IntentRouterTest {
     }
 
     @Test
+    fun yesterdaySpendRoutesToSpendSummaryWithYesterdaySlot() {
+        val routed = IntentRouter.route("yesterday spend", today)
+
+        assertEquals(AgentIntent.SPEND_SUMMARY, routed.intent)
+        assertEquals(today.minusDays(1), routed.from)
+        assertEquals(today.minusDays(1), routed.to)
+    }
+
+    @Test
     fun unknownQuestionIsGeneralWithNoSlots() {
         val routed = IntentRouter.route("Hello there", today)
 

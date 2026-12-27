@@ -42,6 +42,15 @@ class MarkdownLiteTest {
     }
 
     @Test
+    fun plainTextStripsMarkersAndKeepsBullets() {
+        assertEquals(
+            "Total: 1,690 and Food 250\n• one",
+            plainMarkdownLite("**Total:** 1,690 and *Food* `250`\n- one"),
+        )
+        assertEquals("2 ** 3 and a * b", plainMarkdownLite("2 ** 3 and a * b"))
+    }
+
+    @Test
     fun linkRangesFindsHttpLinks() {
         val text = "See https://example.com/a?b=1 and http://x.y for details"
 

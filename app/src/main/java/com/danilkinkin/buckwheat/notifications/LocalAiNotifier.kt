@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
+import com.danilkinkin.buckwheat.agent.settings.plainMarkdownLite
 
 // Background results from the on-device AI: an answer that finished while the chat is
 // not on screen, and a model download that completed or failed outside the settings
@@ -29,10 +30,11 @@ object LocalAiNotifier {
             payload = NotificationRoute.payload(
                 kind = NotificationRoute.Kind.AI_RESULT,
                 title = context.getString(R.string.local_ai_answer_title),
-                text = answer,
+                // System surfaces cannot render markdown spans: ship plain text.
+                text = plainMarkdownLite(answer),
                 actionSheet = AGENT_CHAT_SHEET,
             ),
-            preview = preview(answer),
+            preview = notificationPreview(answer),
         )
     }
 
@@ -98,13 +100,14 @@ object LocalAiNotifier {
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
 
-    private fun preview(text: String): String {
-        val oneLine = text.replace(Regex("\\s+"), " ").trim()
-        return if (oneLine.length > PREVIEW_CHARS) {
-            oneLine.take(PREVIEW_CHARS).trimEnd() + "…"
-        } else {
-            oneLine
-        }
+    // One-line notification preview: markdown stripped, whitespace collapsed, and
+    // truncation at the last word boundary inside the limit — never mid-word/number.
+    internal fun notificationPreview(text: String, maxChars: Int = PREVIEW_CHARS): String {
+        val oneLine = plainMarkdownLite(text).replace(Regex("\\s+"), " ").trim()
+        if (oneLine.length <= maxChars) return oneLine
+        val boundary = oneLine.lastIndexOf(' ', maxChars)
+        val cut = if (boundary > 0) boundary else maxChars
+        return oneLine.take(cut).trimEnd() + "…"
     }
 
     private fun post(

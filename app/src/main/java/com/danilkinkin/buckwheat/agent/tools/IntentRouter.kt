@@ -160,7 +160,10 @@ object IntentRouter {
             containsAny(lower, "periods", "past months", "history", "previous months") ->
                 AgentIntent.PERIOD_LIST
 
-            containsAny(lower, "summary", "total", "how much have i spent", "how much did i spend", "spent") ->
+            // Bare "spend" last on purpose: merchant/category/"left to spend" branches
+            // above already claimed their questions. Catches "yesterday spend", whose
+            // date slot must not fall through to GENERAL (today's budget facts).
+            containsAny(lower, "summary", "total", "how much have i spent", "how much did i spend", "spent", "spend") ->
                 AgentIntent.SPEND_SUMMARY
 
             else -> AgentIntent.GENERAL
