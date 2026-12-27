@@ -150,16 +150,36 @@ class AgentTools @Inject constructor(
             AgentIntent.TRANSACTION_SEARCH -> {
                 // Comment-only searches run in SQL (no full-table load). Category searches
                 // classify in code, so they stay in memory but use a single aggregator pass.
+                // Explicit date words scope the search ("panipuri yesterday"). No slots
+                // stays all-time: resolveRange() defaults to the budget period, which must
+                // not silently narrow a merchant question the user never dated.
                 val query = routed.query?.trim().orEmpty()
+                val range = if (routed.from != null && routed.to != null) routed.from to routed.to else null
                 val (found, foundCount, matchedSpendTotal) = if (routed.category == null && query.isNotEmpty()) {
                     val escaped = escapeLike(query)
-                    Triple(
-                        transactionDao.searchByComment(escaped, SEARCH_PAGE_ROWS),
-                        transactionDao.countByComment(escaped),
-                        transactionDao.sumSpentByComment(escaped),
-                    )
+                    if (range != null) {
+                        val start = range.first.startMillis()
+                        val end = range.second.endMillis()
+                        Triple(
+                            transactionDao.searchByCommentInRange(escaped, start, end, SEARCH_PAGE_ROWS),
+                            transactionDao.countByCommentInRange(escaped, start, end),
+                            transactionDao.sumSpentByCommentInRange(escaped, start, end),
+                        )
+                    } else {
+                        Triple(
+                            transactionDao.searchByComment(escaped, SEARCH_PAGE_ROWS),
+                            transactionDao.countByComment(escaped),
+                            transactionDao.sumSpentByComment(escaped),
+                        )
+                    }
                 } else {
-                    val matched = SpendAggregator.search(allTransactions(), routed.query, routed.category, Int.MAX_VALUE)
+                    val searched = SpendAggregator.search(allTransactions(), routed.query, routed.category, Int.MAX_VALUE)
+                    val matched = if (range != null) {
+                        searched.filter { tx ->
+                            val day = tx.date.toLocalDate()
+                            !day.isBefore(range.first) && !day.isAfter(range.second)
+                        }
+                    } else searched
                     Triple(
                         matched.take(SEARCH_PAGE_ROWS),
                         matched.size,
@@ -177,7 +197,12 @@ class AgentTools @Inject constructor(
                             .put("type", tx.type.name)
                     )
                 }
-                val facts = JSONObject()
+                // Search anchors on today (+ the explicit range when the user named one)
+                // so the model never narrates all-time matches as "yesterday" or
+                // "this month". Undated searches carry no from/to on purpose.
+                val facts = JSONObject().put("today", today.toString())
+                range?.let { facts.put("from", it.first.toString()).put("to", it.second.toString()) }
+                facts
                     .put("query", routed.query ?: routed.category?.name ?: "")
                     .put("foundCount", foundCount)
                     .put("totalMatched", matchedSpendTotal.asMoneyString())
@@ -285,6 +310,9 @@ class AgentTools @Inject constructor(
                 val baseSavings = monthlySavings(today)
                 val withCutSavings = baseSavings + result.savingFromCut
                 val facts = JSONObject()
+                    .put("today", today.toString())
+                    .put("windowFrom", from30.toString())
+                    .put("windowTo", today.toString())
                     .put("category", result.categoryLabel)
                     .put("cutPercent", routed.percent ?: 10.0)
                     .put("windowSpend", result.windowSpend.asMoneyString())
@@ -333,6 +361,7 @@ class AgentTools @Inject constructor(
                 val spent = spendsRepository.getPeriodSpent().first()
                 val budget = spendsRepository.getBudget().first()
                 val facts = JSONObject()
+                    .put("today", today.toString())
                     .put("periodStart", periodStart.toString())
                     .put("periodFinish", periodFinish.toString())
                     .put("projectedTotal", forecast.projectedTotal.asMoneyString())
@@ -429,7 +458,11 @@ class AgentTools @Inject constructor(
                             .put("spent", p.totalSpent.asMoneyString())
                     )
                 }
-                FactSheet(routed.intent, currencyCode, JSONObject().put("periods", array))
+                FactSheet(
+                    routed.intent,
+                    currencyCode,
+                    JSONObject().put("today", today.toString()).put("periods", array),
+                )
             }
 
             AgentIntent.TREND -> {
@@ -482,6 +515,7 @@ class AgentTools @Inject constructor(
                     year,
                 )
                 val facts = JSONObject()
+                    .put("today", today.toString())
                     .put("year", review.year)
                     .put("totalSpent", review.totalSpent.asMoneyString())
                     .put("totalIncome", review.totalIncome.asMoneyString())

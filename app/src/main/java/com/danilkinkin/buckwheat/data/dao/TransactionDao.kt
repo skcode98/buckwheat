@@ -83,6 +83,18 @@ interface TransactionDao {
     @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = 'SPENT' AND comment LIKE '%' || :query || '%' ESCAPE '\\' AND is_deleted = 0")
     suspend fun sumSpentByComment(query: String): BigDecimal
 
+    // Date-bounded variants for merchant questions that name a day/range ("panipuri
+    // yesterday"): callers pass the router's explicit slot bounds only, never a
+    // defaulted budget period — undated questions stay all-time via the queries above.
+    @Query("SELECT * FROM transactions WHERE comment LIKE '%' || :query || '%' ESCAPE '\\' AND date >= :startDate AND date <= :endDate AND is_deleted = 0 ORDER BY date DESC LIMIT :limit")
+    suspend fun searchByCommentInRange(query: String, startDate: Long, endDate: Long, limit: Int): List<Transaction>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE comment LIKE '%' || :query || '%' ESCAPE '\\' AND date >= :startDate AND date <= :endDate AND is_deleted = 0")
+    suspend fun countByCommentInRange(query: String, startDate: Long, endDate: Long): Int
+
+    @Query("SELECT COALESCE(SUM(value), 0) FROM transactions WHERE type = 'SPENT' AND comment LIKE '%' || :query || '%' ESCAPE '\\' AND date >= :startDate AND date <= :endDate AND is_deleted = 0")
+    suspend fun sumSpentByCommentInRange(query: String, startDate: Long, endDate: Long): BigDecimal
+
     // All-time aggregates for AI context/balances. Sums exclude budget markers
     // (synthetic SET-budget rows); count includes every row, matching prior in-memory math.
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")

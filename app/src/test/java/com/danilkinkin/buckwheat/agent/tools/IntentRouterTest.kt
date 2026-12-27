@@ -125,6 +125,16 @@ class IntentRouterTest {
     }
 
     @Test
+    fun merchantSearchKeepsExplicitDateSlot() {
+        val routed = IntentRouter.route("How much did I spend on panipuri yesterday?", today)
+
+        assertEquals(AgentIntent.TRANSACTION_SEARCH, routed.intent)
+        assertEquals("panipuri", routed.query)
+        assertEquals(today.minusDays(1), routed.from)
+        assertEquals(today.minusDays(1), routed.to)
+    }
+
+    @Test
     fun howMuchSpentOnCategoryStillRoutesToBreakdown() {
         val routed = IntentRouter.route("How much did I spend on food?", today)
 

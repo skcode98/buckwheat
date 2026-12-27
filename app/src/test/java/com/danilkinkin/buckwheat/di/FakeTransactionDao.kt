@@ -207,6 +207,36 @@ class FakeTransactionDao : TransactionDao {
             it.type == TransactionType.SPENT && it.comment.contains(query, ignoreCase = true)
         }.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
 
+    override suspend fun searchByCommentInRange(
+        query: String,
+        startDate: Long,
+        endDate: Long,
+        limit: Int,
+    ): List<Transaction> =
+        live().filter {
+            it.comment.contains(query, ignoreCase = true) && it.date.time in startDate..endDate
+        }.sortedByDescending { it.date.time }
+            .take(limit.coerceAtLeast(0))
+
+    override suspend fun countByCommentInRange(
+        query: String,
+        startDate: Long,
+        endDate: Long,
+    ): Int =
+        live().count {
+            it.comment.contains(query, ignoreCase = true) && it.date.time in startDate..endDate
+        }
+
+    override suspend fun sumSpentByCommentInRange(
+        query: String,
+        startDate: Long,
+        endDate: Long,
+    ): BigDecimal =
+        live().filter {
+            it.type == TransactionType.SPENT &&
+                it.comment.contains(query, ignoreCase = true) && it.date.time in startDate..endDate
+        }.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+
     override suspend fun countAllNow(): Int = live().size
 
     override suspend fun lastIncomeDateMillis(): Long? =
