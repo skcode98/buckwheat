@@ -10,6 +10,13 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class SpendsRepositoryImportTest : SpendsRepositoryTestBase() {
+    @Test
+    fun confirmedScreenshotWithoutBudgetStillGetsSaved() = runTest {
+        val tx = Transaction(type = TransactionType.SPENT, value = 35.toBigDecimal(), date = currentDateUseCase.value)
+        spendsRepository.addSpent(tx, fromScreenshot = true)
+        org.junit.Assert.assertTrue(tx.uid > 0)
+        org.junit.Assert.assertTrue(spendsRepository.getAllSpends().first().any { it.uid == tx.uid })
+    }
 
     // Imported entries outside the active budget period are archived into a month bucket and must not consume the current budget
     @Test

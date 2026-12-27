@@ -801,6 +801,7 @@ class SpendsRepository @Inject constructor(
     suspend fun addSpent(
         newTransaction: Transaction,
         learnMerchant: Boolean = false,
+        fromScreenshot: Boolean = false,
     ): RuleApplyResult {
         val evaluation = RuleEngine.evaluate(db.ruleDao().getActiveNow(), RuleTx.from(newTransaction))
         if (evaluation.blocked) {
@@ -808,7 +809,7 @@ class SpendsRepository @Inject constructor(
             return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
         }
         val transaction = evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
-        addSpentInternal(transaction)
+        addSpentInternal(transaction, fromScreenshot)
         newTransaction.uid = transaction.uid
         if (transaction.uid != 0) {
             recordRuleApplications(evaluation, transaction.uid)
@@ -858,7 +859,7 @@ class SpendsRepository @Inject constructor(
         return copy(categorySource = source).also { it.uid = uid }
     }
 
-    private suspend fun addSpentInternal(newTransaction: Transaction) {
+    private suspend fun addSpentInternal(newTransaction: Transaction, fromScreenshot: Boolean = false) {
         // INCOME is not part of the spend plan: it is saved (analytics/reports read it) but
         // must never move the budget counters. Counting it as a spend inflated
         // spentFromDailyBudget/dailyBudget/spent.
@@ -872,6 +873,12 @@ class SpendsRepository @Inject constructor(
 
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
+        // A confirmed screenshot is a history entry even before a budget exists.
+        if (fromScreenshot && (prefs[startPeriodDateStoreKey] == null || prefs[finishPeriodDateStoreKey] == null)) {
+            newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
+            if (newTransaction.category.isNullOrBlank()) categoryAssignmentScheduler.schedule()
+            return
+        }
         val startPeriodDate = prefs[startPeriodDateStoreKey]
             ?.let { value -> Date(value) } ?: return
         val finishPeriodDate = prefs[finishPeriodDateStoreKey]

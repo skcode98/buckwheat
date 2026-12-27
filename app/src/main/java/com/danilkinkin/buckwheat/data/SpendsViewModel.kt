@@ -426,6 +426,21 @@ class SpendsViewModel @Inject constructor(
         ruleBlockedBy.value = null
     }
 
+    // Import must not consume a pending bill from the Home editor. A post-insert
+    // notification failure must not invite a second insert of the same draft.
+    fun saveScreenshot(tx: Transaction, onResult: (RuleApplyResult?) -> Unit) {
+        viewModelScope.launch {
+            val result = try {
+                spendsRepository.addSpent(tx, fromScreenshot = true)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+            onResult(result)
+        }
+    }
+
     fun addSpent(
         transactionForAdd: Transaction,
         learnMerchant: Boolean = false,

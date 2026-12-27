@@ -73,6 +73,7 @@ internal fun AppearancePanel(
         mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
         keyShape, keyHeight, icons, buttons, buttonCorners,
     )
+    var open by rememberSaveable { mutableStateOf(0) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val dark = when (mode) {
@@ -88,35 +89,63 @@ internal fun AppearancePanel(
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(scroll)
                         .padding(horizontal = spacing.gutter),
-                    verticalArrangement = Arrangement.spacedBy(spacing.gap + density.sectionPadding),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AppearancePreview()
-                    Section(R.string.style_collections) {
-                        listOf(
-                            Triple(R.string.style_coast, Accent.OCEAN, ControlStyle.TONAL),
-                            Triple(R.string.style_grove, Accent.FOREST, ControlStyle.OUTLINE),
-                            Triple(R.string.style_ink, Accent.PLUM, ControlStyle.DARK),
-                        ).forEach { (title, seed, style) ->
-                            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                                accent = seed
-                                icons = style
-                                buttons = style
-                                roundness = when (seed) {
-                                    Accent.OCEAN -> CornerStyle.ROUNDED
-                                    Accent.PLUM -> CornerStyle.SHARP
-                                    else -> CornerStyle.DEFAULT
+                    AppearancePreview(open == R.string.style_presets, open == R.string.look_keyboard)
+                    val colours = stringResource(when (accent) {
+                        Accent.SYSTEM -> R.string.appearance_material_you
+                        Accent.WHEAT -> R.string.appearance_wheat
+                        Accent.OCEAN -> R.string.appearance_ocean
+                        Accent.FOREST -> R.string.appearance_forest
+                        Accent.PLUM -> R.string.appearance_plum
+                    })
+                    val theme = stringResource(when (mode) {
+                        ThemeMode.SYSTEM -> R.string.theme_system
+                        ThemeMode.LIGHT -> R.string.theme_light
+                        ThemeMode.NIGHT -> R.string.theme_dark
+                    })
+                    val group = AppearanceGroups(open) { open = if (open == it) 0 else it }
+                    group.Panel(R.string.look_theme, if (dark) R.drawable.ic_dark_mode else R.drawable.ic_light_mode,
+                        "$theme · $colours") {
+                        Section(R.string.theme_label) {
+                            ThemeChoices(mode) { mode = it }
+                        }
+                        Section(R.string.appearance_accent, supporting = R.string.appearance_accent_help) {
+                            AccentChoices(accent, dark) { accent = it }
+                        }
+                        Section(R.string.style_collections) {
+                            ChoiceRow {
+                                listOf(
+                                    Triple(R.string.style_coast, Accent.OCEAN, ControlStyle.TONAL),
+                                    Triple(R.string.style_grove, Accent.FOREST, ControlStyle.OUTLINE),
+                                    Triple(R.string.style_ink, Accent.PLUM, ControlStyle.DARK),
+                                ).forEach { (title, seed, style) ->
+                                    val corners = when (seed) {
+                                        Accent.OCEAN -> CornerStyle.ROUNDED
+                                        Accent.PLUM -> CornerStyle.SHARP
+                                        else -> CornerStyle.DEFAULT
+                                    }
+                                    val selected = accent == seed && icons == style && buttons == style &&
+                                        roundness == corners && buttonCorners == corners
+                                    ChoiceTile(selected, {
+                                        accent = seed
+                                        icons = style
+                                        buttons = style
+                                        roundness = corners
+                                        buttonCorners = corners
+                                        scope.launch { scroll.scrollTo(0) }
+                                    }, Modifier.weight(1f)) {
+                                        Box(Modifier.size(22.dp).background(requireNotNull(seed.seed), CircleShape))
+                                        Spacer(Modifier.height(4.dp))
+                                        OptionLabel(stringResource(title))
+                                    }
                                 }
-                                buttonCorners = roundness
-                                scope.launch { scroll.scrollTo(0) }
-                            }) {
-                                Surface(Modifier.size(18.dp), shape = MaterialTheme.shapes.small,
-                                    color = requireNotNull(seed.seed)) {}
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(title))
                             }
                         }
                     }
-                    Section(R.string.style_presets) {
+                    group.Panel(R.string.style_presets, R.drawable.ic_widgets,
+                        if (icons == buttons) styleName(icons)
+                        else stringResource(R.string.look_controls, styleName(icons), styleName(buttons))) {
                         StyleGrid(icons.takeIf { it == buttons }, showIcon = true, showButton = true) {
                             icons = it
                             buttons = it
@@ -134,54 +163,94 @@ internal fun AppearancePanel(
                             }
                         }
                     }
-                    Section(R.string.theme_label) {
-                        ThemeChoices(mode) { mode = it }
+                    val family = stringResource(when (font) {
+                        AppFont.MANROPE -> R.string.appearance_manrope
+                        AppFont.SYSTEM -> R.string.theme_system
+                        AppFont.SERIF -> R.string.appearance_serif
+                    })
+                    val scale = stringResource(when (size) {
+                        TextSize.SMALL -> R.string.appearance_small
+                        TextSize.DEFAULT -> R.string.appearance_default
+                        TextSize.LARGE -> R.string.appearance_large
+                    })
+                    group.Panel(R.string.look_type, R.drawable.ic_edit, "$family · $scale") {
+                        Section(R.string.appearance_font) {
+                            FontChoices(font) { font = it }
+                        }
+                        Section(R.string.appearance_text_size) {
+                            SizeChoices(size) { size = it }
+                        }
                     }
-                    Section(R.string.appearance_accent, supporting = R.string.appearance_accent_help) {
-                        AccentChoices(accent, dark) { accent = it }
+                    val gaps = stringResource(when (spacing) {
+                        LayoutSpacing.COMPACT -> R.string.appearance_compact
+                        LayoutSpacing.STANDARD -> R.string.appearance_default
+                        LayoutSpacing.ROOMY -> R.string.appearance_roomy
+                    })
+                    val rows = stringResource(when (density) {
+                        UiDensity.COMPACT -> R.string.appearance_compact
+                        UiDensity.DEFAULT -> R.string.appearance_default
+                        UiDensity.COMFORTABLE -> R.string.appearance_comfortable
+                    })
+                    group.Panel(R.string.look_layout, R.drawable.ic_equalizer,
+                        stringResource(R.string.look_dimensions, gaps, rows)) {
+                        Section(R.string.appearance_spacing, supporting = R.string.appearance_spacing_help) {
+                            SpacingChoices(spacing) { spacing = it }
+                        }
+                        Section(R.string.appearance_corners) {
+                            CornerChoices(roundness) { roundness = it }
+                        }
+                        Section(R.string.button_corners) {
+                            CornerChoices(buttonCorners) { buttonCorners = it }
+                        }
+                        Section(R.string.appearance_density, supporting = R.string.appearance_density_help) {
+                            DensityChoices(density) { density = it }
+                        }
                     }
-                    Section(R.string.appearance_font) {
-                        FontChoices(font) { font = it }
+                    val shape = stringResource(when (keyShape) {
+                        KeyboardKeyShape.ROUNDED -> R.string.appearance_key_shape_rounded
+                        KeyboardKeyShape.SQUARE -> R.string.appearance_key_shape_square
+                        KeyboardKeyShape.PILL -> R.string.appearance_key_shape_pill
+                    })
+                    val height = stringResource(when (keyHeight) {
+                        KeyboardKeyHeight.COMPACT -> R.string.appearance_compact
+                        KeyboardKeyHeight.DEFAULT -> R.string.appearance_default
+                        KeyboardKeyHeight.TALL -> R.string.appearance_tall
+                    })
+                    group.Panel(R.string.look_keyboard, R.drawable.ic_keyboard, "$shape · $height") {
+                        Section(R.string.appearance_keyboard_keys) {
+                            KeyShapeChoices(keyShape) { keyShape = it }
+                        }
+                        Section(R.string.appearance_key_height, supporting = R.string.appearance_key_height_help) {
+                            KeyHeightChoices(keyHeight) { keyHeight = it }
+                        }
                     }
-                    Section(R.string.appearance_text_size) {
-                        SizeChoices(size) { size = it }
-                    }
-                    Section(R.string.appearance_spacing, supporting = R.string.appearance_spacing_help) {
-                        SpacingChoices(spacing) { spacing = it }
-                    }
-                    Section(R.string.appearance_corners) {
-                        CornerChoices(roundness) { roundness = it }
-                    }
-                    Section(R.string.button_corners) {
-                        CornerChoices(buttonCorners) { buttonCorners = it }
-                    }
-                    Section(R.string.appearance_density, supporting = R.string.appearance_density_help) {
-                        DensityChoices(density) { density = it }
-                    }
-                    Section(R.string.appearance_keyboard_keys) {
-                        KeyShapeChoices(keyShape) { keyShape = it }
-                    }
-                    Section(R.string.appearance_key_height, supporting = R.string.appearance_key_height_help) {
-                        KeyHeightChoices(keyHeight) { keyHeight = it }
-                    }
-                    ToggleSection(
-                        title = R.string.appearance_amoled,
-                        supporting = R.string.appearance_amoled_help,
-                        checked = amoled,
-                        onCheckedChange = { amoled = it },
+                    val active = listOfNotNull(
+                        if (amoled) stringResource(R.string.appearance_amoled) else null,
+                        if (highContrast) stringResource(R.string.appearance_high_contrast) else null,
+                        if (reduceMotion) stringResource(R.string.appearance_reduce_motion) else null,
                     )
-                    ToggleSection(
-                        title = R.string.appearance_high_contrast,
-                        supporting = R.string.appearance_high_contrast_help,
-                        checked = highContrast,
-                        onCheckedChange = { highContrast = it },
-                    )
-                    ToggleSection(
-                        title = R.string.appearance_reduce_motion,
-                        supporting = R.string.appearance_reduce_motion_help,
-                        checked = reduceMotion,
-                        onCheckedChange = { reduceMotion = it },
-                    )
+                    group.Panel(R.string.look_access, R.drawable.ic_person,
+                        if (active.isEmpty()) stringResource(R.string.look_access_hint)
+                        else active.joinToString(" · ")) {
+                        ToggleSection(
+                            title = R.string.appearance_amoled,
+                            supporting = R.string.appearance_amoled_help,
+                            checked = amoled,
+                            onCheckedChange = { amoled = it },
+                        )
+                        ToggleSection(
+                            title = R.string.appearance_high_contrast,
+                            supporting = R.string.appearance_high_contrast_help,
+                            checked = highContrast,
+                            onCheckedChange = { highContrast = it },
+                        )
+                        ToggleSection(
+                            title = R.string.appearance_reduce_motion,
+                            supporting = R.string.appearance_reduce_motion_help,
+                            checked = reduceMotion,
+                            onCheckedChange = { reduceMotion = it },
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -218,6 +287,7 @@ internal fun AppearancePanel(
                             icons = defaults.iconStyle
                             buttons = defaults.buttonStyle
                             buttonCorners = defaults.buttonCorners
+                            open = 0
                             customize = false
                             scope.launch { scroll.scrollTo(0) }
                         },
@@ -236,7 +306,7 @@ internal fun AppearancePanel(
 
 /** A miniature of the app's editor card: chip, amount and a transaction row, all in the draft. */
 @Composable
-private fun AppearancePreview() {
+private fun AppearancePreview(controls: Boolean, keyboard: Boolean) {
     val appearance = LocalAppearance.current
     val spacing = appearance.spacing
     val density = LocalUiDensity.current
@@ -254,7 +324,7 @@ private fun AppearancePreview() {
     ) {
         Column(
             Modifier.padding(spacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(spacing.gap + density.rowPadding),
+            verticalArrangement = Arrangement.spacedBy(4.dp + density.rowPadding),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -284,37 +354,41 @@ private fun AppearancePreview() {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            var pressed by remember { mutableStateOf(false) }
-            PrimaryAction(onClick = { pressed = !pressed }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (pressed) R.string.preview_pressed else R.string.preview_controls))
-            }
-            // Mini keypad: same shape/height choices the real keyboard uses.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val shape = previewKeyShape(appearance.keyShape)
-                val height = when (appearance.keyHeight) {
-                    KeyboardKeyHeight.COMPACT -> 18.dp
-                    KeyboardKeyHeight.DEFAULT -> 24.dp
-                    KeyboardKeyHeight.TALL -> 30.dp
+            if (controls) {
+                var pressed by remember { mutableStateOf(false) }
+                PrimaryAction(onClick = { pressed = !pressed }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (pressed) R.string.preview_pressed else R.string.preview_controls))
                 }
-                listOf("7", "8", "9", "0").forEachIndexed { index, label ->
-                    Box(
-                        Modifier
-                            .weight(if (index == 3) 2f else 1f)
-                            .height(height)
-                            .clip(shape)
-                            .background(
-                                if (index == 3) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.labelMedium)
+            }
+            if (keyboard) {
+                // Mini keypad: same shape/height choices the real keyboard uses.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val shape = previewKeyShape(appearance.keyShape)
+                    val height = when (appearance.keyHeight) {
+                        KeyboardKeyHeight.COMPACT -> 18.dp
+                        KeyboardKeyHeight.DEFAULT -> 24.dp
+                        KeyboardKeyHeight.TALL -> 30.dp
+                    }
+                    listOf("7", "8", "9", "0").forEachIndexed { index, label ->
+                        Box(
+                            Modifier
+                                .weight(if (index == 3) 2f else 1f)
+                                .heightIn(min = height)
+                                .clip(shape)
+                                .background(
+                                    if (index == 3) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
@@ -340,26 +414,61 @@ private fun PreviewChip(text: String, container: Color, content: Color) {
     }
 }
 
+private class AppearanceGroups(val open: Int, val toggle: (Int) -> Unit) {
+    @Composable
+    fun Panel(title: Int, icon: Int, summary: String, content: @Composable () -> Unit) {
+        val expanded = open == title
+        val state = stringResource(if (expanded) R.string.settings_expanded else R.string.settings_collapsed)
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().semantics { stateDescription = state }
+                        .clickable(role = Role.Button) { toggle(title) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RowIcon(painterResource(icon))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(title), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+                        if (!expanded) {
+                            Text(summary, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(painterResource(R.drawable.ic_arrow_right), null,
+                        Modifier.size(20.dp).rotate(if (expanded) 90f else 0f))
+                }
+                if (expanded) {
+                    Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HorizontalDivider()
+                        content()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun styleName(style: ControlStyle) = stringResource(when (style) {
+    ControlStyle.MATERIAL -> R.string.style_material
+    ControlStyle.DARK -> R.string.style_dark
+    ControlStyle.TONAL -> R.string.style_tonal
+    ControlStyle.OUTLINE -> R.string.style_outline
+})
+
 @Composable
 private fun Section(title: Int, supporting: Int? = null, content: @Composable () -> Unit) {
-    var expanded by rememberSaveable(title) { mutableStateOf(true) }
-    val sectionState = stringResource(if (expanded) R.string.settings_expanded else R.string.settings_collapsed)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .semantics { stateDescription = sectionState }
-                .clickable(role = Role.Button) { expanded = !expanded },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            Icon(painterResource(R.drawable.ic_arrow_right), null,
-                Modifier.size(20.dp).rotate(if (expanded) 90f else 0f))
-        }
-        if (!expanded) return@Column
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 6.dp).semantics { heading() })
         content()
         if (supporting != null) {
             Text(
@@ -420,12 +529,7 @@ private fun StyleGrid(
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(stringResource(when (style) {
-                        ControlStyle.MATERIAL -> R.string.style_material
-                        ControlStyle.DARK -> R.string.style_dark
-                        ControlStyle.TONAL -> R.string.style_tonal
-                        ControlStyle.OUTLINE -> R.string.style_outline
-                    }), style = MaterialTheme.typography.labelLarge)
+                    Text(styleName(style), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -470,8 +574,7 @@ private fun OptionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
 }
 
@@ -494,10 +597,11 @@ private fun ThemeChoices(current: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccentChoices(current: Accent, dark: Boolean, onSelect: (Accent) -> Unit) {
     OptionCard {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {

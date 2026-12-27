@@ -42,12 +42,13 @@ data class StatementImportState(
     val rows: List<ParsedStatementRow>,
     val skipped: Int,
     // Raw CSV/XLSX table retained so the Advanced mapping can re-parse instantly.
-    // Null for PDF imports (OCR lines have no columns to map).
+    val sheetIndex: Int = 0,
+    val sheetNames: List<String> = emptyList(),
     val sourceTable: List<List<String>>? = null,
     val currentMapping: ColumnMapping? = null,
     val isPdf: Boolean = false,
-    // Multi-sheet XLSX: per-sheet tables (+1904 flags) so Advanced re-parse loops sheets
-    // instead of one concatenated table. Null for CSV/PDF/single-sheet imports.
+    val readLines: Boolean = false,
+    // Keep each sheet separate: columns and date systems can differ.
     val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
     // Bank-reported closing balance of the statement, when the file carries one.
@@ -92,6 +93,7 @@ class StatementImportViewModel @Inject constructor(
         sourceTable: List<List<String>>? = null,
         detectedMapping: ColumnMapping? = null,
         isPdf: Boolean = false,
+        sheetNames: List<String> = emptyList(),
         sheetTables: List<List<List<String>>>? = null,
         sheetDate1904: List<Boolean>? = null,
     ) {
@@ -101,6 +103,7 @@ class StatementImportViewModel @Inject constructor(
             sourceTable = sourceTable,
             currentMapping = detectedMapping,
             isPdf = isPdf,
+            sheetNames = sheetNames,
             sheetTables = sheetTables,
             sheetDate1904 = sheetDate1904,
             closingBalance = result.closingBalance,
@@ -149,92 +152,32 @@ class StatementImportViewModel @Inject constructor(
         }
     }
 
-    // Re-parse with a user-chosen mapping (Advanced UI). Multi-sheet XLSX loops
-    // per-sheet tables: the chosen mapping applies where it fits that sheet,
-    // other sheets keep their auto-detected mapping.
-    fun applyMapping(mapping: ColumnMapping) {
+    // Apply to just the reviewed worksheet. Never reinterpret other sheets with
+    // column positions chosen for a different layout.
+    suspend fun applyMapping(mapping: ColumnMapping?, sheet: Int, readLines: Boolean = false) {
         val current = state.value ?: return
-        val sheets = current.sheetTables
-        if (sheets != null) {
-            val (result, firstMapping) = parseSheets(current, sheets) { sheet ->
-                if (mapping.isUsable && mapping.headerRowIndex in sheet.indices) mapping
-                else StatementParser.detectColumns(sheet)
-            }
-            state.value = current.copy(
-                rows = result.rows,
-                skipped = result.skipped,
-                currentMapping = firstMapping ?: mapping,
-                closingBalance = result.closingBalance,
-            )
-        } else {
-            val table = current.sourceTable ?: return
-            val result = StatementParser.parseTable(table, mapping, current.sheetDate1904?.firstOrNull() ?: false)
-            state.value = current.copy(
-                rows = result.rows,
-                skipped = result.skipped,
-                currentMapping = mapping,
-                closingBalance = result.closingBalance,
-            )
+        if (readLines && !current.isPdf) return
+        val table = current.sheetTables?.getOrNull(sheet) ?: current.sourceTable ?: return
+        val fields = mapping ?: StatementParser.detectColumns(table)
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            if (readLines) {
+                StatementParser.parseTextLines(table.map { it.joinToString(" ") }, fields.dateOrder)
+            } else StatementParser.parseTable(table, fields, current.sheetDate1904?.getOrNull(sheet) ?: false)
         }
+        if (state.value !== current) return
+        state.value = current.copy(
+            rows = result.rows,
+            skipped = result.skipped,
+            currentMapping = fields,
+            readLines = readLines,
+            sourceTable = table,
+            sheetIndex = sheet,
+            closingBalance = result.closingBalance,
+        )
         excludedIndexes.value = emptySet()
         spendsOnly.value = false
         autoExcludedIncomeIndexes = emptySet()
-    }
-
-    // Pick a different header row, then auto-map columns from it (per sheet for XLSX).
-    fun setHeaderRow(headerRowIndex: Int) {
-        val current = state.value ?: return
-        val sheets = current.sheetTables
-        if (sheets != null) {
-            val (result, firstMapping) = parseSheets(current, sheets) { sheet ->
-                val mapped = StatementParser.mappingForHeaderRow(sheet, headerRowIndex)
-                if (mapped.isUsable) mapped else StatementParser.detectColumns(sheet)
-            }
-            state.value = current.copy(
-                rows = result.rows,
-                skipped = result.skipped,
-                currentMapping = firstMapping,
-                closingBalance = result.closingBalance,
-            )
-        } else {
-            val table = current.sourceTable ?: return
-            val mapping = StatementParser.mappingForHeaderRow(table, headerRowIndex)
-            val result = StatementParser.parseTable(table, mapping, current.sheetDate1904?.firstOrNull() ?: false)
-            state.value = current.copy(
-                rows = result.rows,
-                skipped = result.skipped,
-                currentMapping = mapping,
-                closingBalance = result.closingBalance,
-            )
-        }
-        excludedIndexes.value = emptySet()
-        spendsOnly.value = false
-        autoExcludedIncomeIndexes = emptySet()
-    }
-
-    private fun parseSheets(
-        current: StatementImportState,
-        sheets: List<List<List<String>>>,
-        mappingFor: (List<List<String>>) -> ColumnMapping,
-    ): Pair<StatementParseResult, ColumnMapping?> {
-        val rows = mutableListOf<ParsedStatementRow>()
-        var skipped = 0
-        var firstMapping: ColumnMapping? = null
-        var closingBalance: BigDecimal? = null
-        sheets.forEachIndexed { index, sheet ->
-            val mapping = mappingFor(sheet)
-            if (index == 0) firstMapping = mapping
-            val parsed = StatementParser.parseTable(
-                sheet,
-                mapping,
-                current.sheetDate1904?.getOrNull(index) ?: false,
-            )
-            rows += parsed.rows
-            skipped += parsed.skipped
-            // Sheets are in workbook order: the last one with a balance is the closing one.
-            parsed.closingBalance?.let { closingBalance = it }
-        }
-        return StatementParseResult(rows, skipped, closingBalance) to firstMapping
+        saveClosingBalance.value = false
     }
 
     fun selectedRows(): List<ParsedStatementRow> {
@@ -280,7 +223,7 @@ class StatementImportViewModel @Inject constructor(
                 accountId = accountId,
             )
             if (anchor != null) {
-                val lastRowDate = rows.maxOf { it.date }
+                val lastRowDate = current!!.rows.maxOf { it.date }
                 spendsRepository.saveBalanceSnapshot(
                     accountId = anchor.accountId,
                     balance = anchor.balance,

@@ -147,6 +147,7 @@ object XlsxReader {
         val document = parseXml(sheetXml)
         val rows = mutableListOf<List<String>>()
         val rowNodes = document.getElementsByTagName("row")
+        var totalCells = 0
         for (r in 0 until rowNodes.length) {
             val rowElement = rowNodes.item(r) as? Element ?: continue
             val cells = mutableMapOf<Int, String>()
@@ -158,9 +159,13 @@ object XlsxReader {
                     .let { reference -> columnIndex(reference) }
                     ?: nextColumn
                 nextColumn = column + 1
-                cells[column] = cellText(cellElement, sharedStrings)
+                val value = cellText(cellElement, sharedStrings)
+                if (value.isNotBlank()) cells[column] = value
             }
             val width = (cells.keys.maxOrNull() ?: -1) + 1
+            totalCells += width
+            require(totalCells <= 2_000_000)
+            if (width == 0) continue
             rows += List(width) { index -> cells[index].orEmpty() }
         }
         return rows
@@ -227,10 +232,12 @@ object XlsxReader {
     private fun columnIndex(reference: String): Int? {
         val letters = reference.takeWhile { it.isLetter() }
         if (letters.isEmpty()) return null
+        require(letters.length <= 3 && letters.all { it.uppercaseChar() in 'A'..'Z' })
         var result = 0
         for (ch in letters) {
             result = result * 26 + (ch.uppercaseChar() - 'A' + 1)
         }
+        require(result in 1..16384)
         return result - 1
     }
 }

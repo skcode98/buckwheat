@@ -773,21 +773,28 @@ internal fun groundedScreenshotDrafts(
 internal suspend fun callLocalScreenshotAi(
     context: Context,
     plan: ReceiptPlan,
-): List<ScreenshotSpendDraft> = withContext(Dispatchers.Default) {
+): List<ScreenshotSpendDraft> =
+    localImportReply(context, plan.prompt, plan.instruction)?.let { plan.review(it)?.drafts }.orEmpty()
+
+internal suspend fun localImportReply(
+    context: Context,
+    prompt: String,
+    instruction: String,
+): String? = withContext(Dispatchers.Default) {
     val entryPoint = runCatching {
         EntryPointAccessors.fromApplication(
             context.applicationContext,
             ScreenshotLocalAiEntryPoint::class.java,
         )
-    }.getOrNull() ?: return@withContext emptyList()
+    }.getOrNull() ?: return@withContext null
 
     val settings = entryPoint.settingsRepository()
-    if (!settings.isLocalAiEnabled().first()) return@withContext emptyList()
+    if (!settings.isLocalAiEnabled().first()) return@withContext null
 
     val engine = entryPoint.engine()
     val selected = ModelCatalog.byId(settings.getLocalAiModelId().first())
     // Never trigger a download here: only parse with a model already on disk.
-    val model = entryPoint.modelStore().modelToLoad(selected) ?: return@withContext emptyList()
+    val model = entryPoint.modelStore().modelToLoad(selected) ?: return@withContext null
 
     val backendName = settings.getLocalAiBackend().first()
     val backend = AgentBackend.entries.firstOrNull { it.name == backendName } ?: AgentBackend.AUTO
@@ -796,20 +803,19 @@ internal suspend fun callLocalScreenshotAi(
     val loaded = withTimeoutOrNull(90_000) { engine.load(model, backend, bigContext) }
     if (loaded !is EngineState.Ready || loaded.modelId != model.id ||
         !settings.isLocalAiEnabled().first()
-    ) return@withContext emptyList()
+    ) return@withContext null
 
-    val reply = withTimeoutOrNull(120_000) {
+    withTimeoutOrNull(120_000) {
         var full = ""
         engine.generate(
             expectedModelId = model.id,
-            question = plan.prompt,
-            systemInstruction = plan.instruction,
+            question = prompt,
+            systemInstruction = instruction,
             maxOutputTokens = 512,
             temperature = 0.1,
         ).collect { chunk -> full = chunk.full }
         full
-    } ?: return@withContext emptyList()
-    plan.review(reply)?.drafts.orEmpty()
+    }
 }
 
 suspend fun parseScreenshotSpendRecords(

@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.statementimport
 
 import org.junit.Assert.assertEquals
+import com.danilkinkin.buckwheat.parser.StatementParser
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
 import java.util.zip.ZipEntry
@@ -38,6 +39,24 @@ class XlsxRoundTripTest {
             zip.closeEntry()
         }
         return out.toByteArray()
+    }
+
+    @Test
+    fun sameStatementPreviewsIdenticallyAcrossFormats() {
+        val excel = XlsxReader.read(buildFixtureXlsx())
+        val csv = StatementParser.splitCsv(
+            "Date,Description,Debit,Credit\n2025-01-01,COFFEE SHOP,250.00,\n2025-01-02,SALARY,,50000.00"
+        )
+        // Simulate OCR cells with independent positions and no placeholder for empty fields.
+        val pdf = alignPdfColumns(csv.map { row ->
+            row.mapIndexedNotNull { index, cell ->
+                if (cell.isBlank()) null else PdfColumn(cell, 100 + index * 200)
+            }
+        })
+        val expected = StatementParser.parseTable(excel)
+        assertEquals(2, expected.rows.size)
+        assertEquals(expected, StatementParser.parseTable(csv))
+        assertEquals(expected, StatementParser.parseTable(pdf))
     }
 
     @Test

@@ -35,6 +35,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.horizontalScroll
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -97,6 +99,12 @@ fun ScreenshotImportSheet(
     val drafts = remember { mutableStateListOf<ScreenshotSpendDraft>() }
     var currentIndex by remember { mutableIntStateOf(0) }
     var committedCount by remember { mutableIntStateOf(0) }
+    var saving by remember { mutableStateOf(false) }
+    var accountId by remember { mutableStateOf<Long?>(null) }
+    val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    val multiple by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
+    val target = accountId?.takeIf { id -> accounts.any { it.id == id } }
+        ?: com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
     var preview by remember { mutableStateOf<ByteArray?>(null) }
     var maskImages by remember { mutableStateOf(true) }
     var otherReading by remember { mutableStateOf<List<ScreenshotSpendDraft>>(emptyList()) }
@@ -130,6 +138,7 @@ fun ScreenshotImportSheet(
     }
 
     fun handleParsed(outcome: ScreenshotParseOutcome) {
+        errorMessage = null
         aiError = outcome.aiError
         usedAi = outcome.usedAi
         usedLocalAi = outcome.usedLocalAi
@@ -238,6 +247,11 @@ fun ScreenshotImportSheet(
                     .padding(bottom = navigationBarHeight),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (saving) {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.import_saving))
+                    return@Column
+                }
                 if ((stage == ImportStage.REVIEW || stage == ImportStage.ERROR) && committedCount == 0) {
                     if (otherReading.isNotEmpty()) {
                         Text(stringResource(R.string.ocr_disagreement, otherReading.joinToString(", ") { it.amountText }),
@@ -397,38 +411,30 @@ fun ScreenshotImportSheet(
                                 }
                             }
 
+                            if (multiple && accounts.isNotEmpty()) {
+                                Text(stringResource(R.string.statement_import_account_label))
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    accounts.forEach { account ->
+                                        androidx.compose.material3.FilterChip(
+                                            selected = target == account.id,
+                                            onClick = { accountId = account.id },
+                                            label = { Text(account.name) },
+                                        )
+                                    }
+                                }
+                            }
                             ScreenshotDraftEditor(
                                 draft = draft,
-                                onChange = { updated -> drafts[safeIndex] = updated },
+                                onChange = { updated -> drafts[safeIndex] = updated; errorMessage = null },
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        // Skip = keep draft, move to next. (Delete discards.)
-                                        if (drafts.isNotEmpty()) {
-                                            currentIndex = (safeIndex + 1) % drafts.size
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text(stringResource(R.string.screenshot_import_skip)) }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        drafts.removeAt(safeIndex)
-                                        if (drafts.isEmpty()) stage = ImportStage.DONE
-                                        else if (currentIndex >= drafts.size) currentIndex = drafts.lastIndex
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text(stringResource(R.string.screenshot_import_delete)) }
+                            errorMessage?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error)
                             }
 
                             val commitEnabled = parsePositiveMoney(draft.amountText) != null
                             PrimaryAction(
                                 onClick = {
+                                    if (saving || drafts.getOrNull(safeIndex)?.id != draft.id) return@PrimaryAction
                                     val amount = parsePositiveMoney(drafts[safeIndex].amountText) ?: return@PrimaryAction
                                     if (amount <= BigDecimal.ZERO) return@PrimaryAction
                                     val current = drafts[safeIndex]
@@ -437,11 +443,20 @@ fun ScreenshotImportSheet(
                                         value = amount,
                                         date = current.date,
                                         comment = current.comment.trim(),
+                                        accountId = target,
                                     )
                                     // Only drop the draft once the spend is actually saved:
                                     // a blocked rule or a failed write keeps it for retry.
-                                    spendsViewModel.addSpent(tx) { result ->
-                                        if (result.blocked || tx.uid == 0) return@addSpent
+                                    saving = true
+                                    spendsViewModel.saveScreenshot(tx) { result ->
+                                        saving = false
+                                        if (result?.blocked == true || tx.uid <= 0) {
+                                            errorMessage = if (result?.blocked == true) {
+                                                context.getString(R.string.import_blocked, result.blockedByRuleName)
+                                            } else context.getString(R.string.import_save_failed)
+                                            return@saveScreenshot
+                                        }
+                                        errorMessage = null
                                         committedCount += 1
                                         preview = null
                                         otherReading = emptyList()
@@ -457,6 +472,13 @@ fun ScreenshotImportSheet(
                                 enabled = commitEnabled,
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text(stringResource(R.string.screenshot_import_commit)) }
+                            OutlinedButton(onClick = {
+                                errorMessage = null
+                                drafts.removeAt(safeIndex)
+                                if (drafts.isEmpty()) {
+                                    if (committedCount == 0) resetToIdle() else stage = ImportStage.DONE
+                                } else currentIndex = safeIndex.coerceAtMost(drafts.lastIndex)
+                            }) { Text(stringResource(R.string.screenshot_import_delete)) }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -475,6 +497,7 @@ fun ScreenshotImportSheet(
                                             )
                                         )
                                         currentIndex = insertAt
+                                        errorMessage = null
                                     },
                                     modifier = Modifier.weight(1f),
                                 ) { Text(stringResource(R.string.screenshot_import_add_manual)) }
@@ -483,6 +506,7 @@ fun ScreenshotImportSheet(
                                     OutlinedButton(
                                         onClick = {
                                             currentIndex = (currentIndex + 1) % drafts.size
+                                            errorMessage = null
                                         },
                                         modifier = Modifier.weight(1f),
                                     ) { Text(stringResource(R.string.screenshot_import_next)) }

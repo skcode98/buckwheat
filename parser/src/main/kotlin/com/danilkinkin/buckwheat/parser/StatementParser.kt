@@ -31,6 +31,8 @@ data class StatementParseResult(
 // Which source-table columns feed each app field. -1 = column not mapped. Detected
 // automatically from the header row (detectColumns) but overridable by the user in the
 // Advanced mapping UI when a bank's headers don't match expectations.
+enum class StatementDateOrder { AUTO, DMY, MDY, YMD }
+
 data class ColumnMapping(
     val headerRowIndex: Int = -1,
     val dateIndex: Int = -1,
@@ -41,9 +43,16 @@ data class ColumnMapping(
     val typeIndex: Int = -1,
     // Running-balance column: only read for the closing balance, never for rows.
     val balanceIndex: Int = -1,
+    val dateOrder: StatementDateOrder = StatementDateOrder.AUTO,
+    val positiveIsExpense: Boolean = false,
 ) {
     val isUsable: Boolean
-        get() = dateIndex >= 0 && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)
+        get() {
+            val fields = listOf(dateIndex, descriptionIndex, amountIndex, debitIndex, creditIndex,
+                typeIndex, balanceIndex).filter { it >= 0 }
+            return dateIndex >= 0 && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0) &&
+                fields.size == fields.distinct().size
+        }
 }
 
 // Pure, dependency-free bank statement parser. Handles the shapes real bank exports use:
@@ -120,7 +129,10 @@ object StatementParser {
     // SPENT. Lines without a date are treated as headers/continuations and ignored;
     // balance-carried lines and date-without-amount lines count as skipped. The import
     // preview screen lets the user verify rows before anything is written.
-    fun parseTextLines(lines: List<String>): StatementParseResult {
+    fun parseTextLines(
+        lines: List<String>,
+        order: StatementDateOrder = StatementDateOrder.AUTO,
+    ): StatementParseResult {
         val dayFirst = detectSlashDateDayFirst(lines.asSequence()) ?: defaultSlashDateDayFirst()
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
@@ -140,7 +152,7 @@ object StatementParser {
                 }
                 continue
             }
-            val date = parseStatementDate(dateMatch.value, dayFirst = dayFirst)
+            val date = parseStatementDate(dateMatch.value, dayFirst = dayFirst, order = order)
             if (date == null) {
                 skipped++
                 continue
@@ -205,14 +217,14 @@ object StatementParser {
         mapping: ColumnMapping,
         excel1904: Boolean = false,
     ): StatementParseResult {
-        if (!mapping.isUsable || mapping.headerRowIndex !in table.indices) {
+        if (!mapping.isUsable || mapping.headerRowIndex !in -1 until table.size) {
             return StatementParseResult(emptyList(), table.size)
         }
 
         fun cell(row: List<String>, index: Int): String =
             if (index < 0 || index >= row.size) "" else row[index].trim()
 
-        val headerRow = table[mapping.headerRowIndex]
+        val headerRow = table.getOrNull(mapping.headerRowIndex).orEmpty()
         // Detect the slash-date order from the date column before parsing rows.
         val dayFirst = detectSlashDateDayFirst(
             table.asSequence()
@@ -239,7 +251,7 @@ object StatementParser {
                     ?.let { closingBalance = it }
             }
 
-            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904, dayFirst) ?: run {
+            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904, dayFirst, mapping.dateOrder) ?: run {
                 skipped++
                 return@run null
             } ?: continue
@@ -254,6 +266,7 @@ object StatementParser {
                 amount = cell(row, mapping.amountIndex),
                 typeCell = cell(row, mapping.typeIndex),
                 hasDebitCreditColumns = mapping.debitIndex >= 0 || mapping.creditIndex >= 0,
+                positiveIsExpense = mapping.positiveIsExpense,
             )
             if (routed == null) {
                 skipped++
@@ -396,6 +409,7 @@ object StatementParser {
         amount: String,
         typeCell: String,
         hasDebitCreditColumns: Boolean,
+        positiveIsExpense: Boolean = false,
     ): Pair<MoneyDirection, BigDecimal>? {
         if (typeCell.isNotBlank()) {
             val raw = amount.ifBlank { debit.ifBlank { credit } }
@@ -404,10 +418,10 @@ object StatementParser {
             val marker = typeCell.lowercase().trim().trimEnd('.')
             return when {
                 "credit" in marker || "deposit" in marker ||
-                    marker == "cr" || marker == "in" -> MoneyDirection.INCOME to value
+                    marker in setOf("cr", "in", "income") -> MoneyDirection.INCOME to value
 
                 "debit" in marker || "withdraw" in marker ||
-                    marker == "dr" || marker == "out" -> MoneyDirection.SPENT to value
+                    marker in setOf("dr", "out", "spent", "expense") -> MoneyDirection.SPENT to value
 
                 else -> null
             }
@@ -415,8 +429,9 @@ object StatementParser {
 
         if (hasDebitCreditColumns) {
             val debitValue = parseStatementAmount(debit)?.abs()?.takeIf { it.signum() > 0 }
-            if (debitValue != null) return MoneyDirection.SPENT to debitValue
             val creditValue = parseStatementAmount(credit)?.abs()?.takeIf { it.signum() > 0 }
+            if (debitValue != null && creditValue != null) return null
+            if (debitValue != null) return MoneyDirection.SPENT to debitValue
             return creditValue?.let { MoneyDirection.INCOME to it }
         }
 
@@ -430,9 +445,9 @@ object StatementParser {
             return direction to magnitude
         }
         return when {
-            signed.signum() > 0 -> MoneyDirection.INCOME to signed
-            signed.signum() < 0 -> MoneyDirection.SPENT to signed.abs()
-            else -> null
+            signed.signum() == 0 -> null
+            (signed.signum() > 0) == positiveIsExpense -> MoneyDirection.SPENT to signed.abs()
+            else -> MoneyDirection.INCOME to signed.abs()
         }
     }
 
@@ -564,6 +579,7 @@ object StatementParser {
         raw: String,
         excel1904: Boolean = false,
         dayFirst: Boolean = defaultSlashDateDayFirst(),
+        order: StatementDateOrder = StatementDateOrder.AUTO,
     ): Date? {
         val text = normalizeMonthCase(raw.trim())
         if (text.isEmpty()) return null
@@ -575,10 +591,35 @@ object StatementParser {
             val serial = text.toDoubleOrNull()
             if (serial != null && serial in 20000.0..90000.0) {
                 val epoch = if (excel1904) LocalDate.of(1904, 1, 1) else LocalDate.of(1899, 12, 30)
-                return dateToDate(epoch.plusDays(serial.toLong()))
+                val seconds = kotlin.math.round((serial - serial.toLong()) * 86400).toLong()
+                return Date.from(epoch.plusDays(serial.toLong()).atStartOfDay().plusSeconds(seconds)
+                    .atZone(ZoneId.systemDefault()).toInstant())
             }
         }
 
+        if (order != StatementDateOrder.AUTO) {
+            val parts = numericDate.matchEntire(text)
+            if (parts != null) {
+                val (a, b, c, time) = parts.destructured
+                val (year, month, day) = when (order) {
+                    StatementDateOrder.DMY -> Triple(c, b, a)
+                    StatementDateOrder.MDY -> Triple(c, a, b)
+                    else -> Triple(a, b, c)
+                }
+                if (year.length !in listOf(2, 4)) return null
+                return try {
+                    val date = LocalDate.of(year.toInt() + if (year.length == 2) 2000 else 0, month.toInt(), day.toInt())
+                    val clock = if (time.isEmpty()) java.time.LocalTime.MIDNIGHT
+                        else java.time.LocalTime.parse(time, formatter("H:mm[:ss][.SSS]"))
+                    Date.from(date.atTime(clock).atZone(ZoneId.systemDefault()).toInstant())
+                } catch (_: java.time.DateTimeException) { null }
+            }
+        }
+        if ('T' in text) {
+            try {
+                return Date.from(LocalDateTime.parse(text).atZone(ZoneId.systemDefault()).toInstant())
+            } catch (_: DateTimeParseException) {}
+        }
         for (pattern in dateTimePatterns(dayFirst)) {
             try {
                 val parsed = LocalDateTime.parse(text, formatter(pattern))
@@ -610,8 +651,11 @@ object StatementParser {
     private fun dateToDate(date: LocalDate): Date =
         Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant())
 
+    private val numericDate = Regex("""(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})(?:[ T](\d{1,2}:\d{2}(?::\d{2}(?:\.\d{3})?)?))?""")
+
     private fun formatter(pattern: String): DateTimeFormatter =
-        DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH)
+        DateTimeFormatter.ofPattern(pattern.replace("y", "u"), Locale.ENGLISH)
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT)
 
     // Ambiguous slash dates (dd/MM vs MM/dd): the order is decided per file by
     // detectSlashDateDayFirst, falling back to the device locale. The pairs are

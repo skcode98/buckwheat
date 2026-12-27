@@ -55,11 +55,14 @@ class AppearancePanelTest {
                 applied.add(it)
             }
         }
+        option(R.string.preview_controls).assertDoesNotExist()
+        option(R.string.style_presets).performScrollTo().performClick()
         option(R.string.preview_controls).performScrollTo().performClick()
         option(R.string.preview_pressed).assertExists()
         option(R.string.style_dark).performScrollTo().performClick()
         option(R.string.style_presets).performScrollTo().performClick()
-        option(R.string.style_dark).assertDoesNotExist()
+        option(R.string.style_dark).assertExists()
+        option(R.string.style_customize).assertDoesNotExist()
         option(R.string.apply).performClick()
         assertEquals(ControlStyle.DARK, applied.single().buttonStyle)
     }
@@ -75,6 +78,7 @@ class AppearancePanelTest {
     @Test fun presetCanBeOverriddenBeforeApply() {
         val applied = mutableListOf<Appearance>()
         compose.setContent { AppearancePanel(Appearance(), false, false) { applied.add(it) } }
+        option(R.string.style_presets).performScrollTo().performClick()
         option(R.string.style_dark).performScrollTo().performClick()
         option(R.string.style_customize).performScrollTo().performClick()
         val outline = RuntimeEnvironment.getApplication().getString(R.string.style_outline)
@@ -109,17 +113,24 @@ class AppearancePanelTest {
         option(R.string.appearance_preview_coffee).assertIsDisplayed()
         // Nothing dirty yet: Apply is a no-op until a choice changes.
         option(R.string.apply).assertIsNotEnabled()
+        option(R.string.theme_dark).assertDoesNotExist()
+        option(R.string.look_theme).performScrollTo().performClick()
         option(R.string.theme_dark).performScrollTo().performClick()
         option(R.string.appearance_ocean).performScrollTo().performClick()
+        option(R.string.look_type).performScrollTo().performClick()
+        option(R.string.theme_dark).assertDoesNotExist()
         option(R.string.appearance_serif).performScrollTo().performClick()
         option(R.string.appearance_large).performScrollTo().performClick()
+        option(R.string.look_layout).performScrollTo().performClick()
         option(R.string.appearance_roomy).performScrollTo().performClick()
         // Card corners precede the independent button corner selector.
         val rounded = RuntimeEnvironment.getApplication().getString(R.string.appearance_corner_rounded)
         compose.onAllNodesWithText(rounded)[0].performScrollTo().performClick()
         option(R.string.appearance_comfortable).performScrollTo().performClick()
+        option(R.string.look_keyboard).performScrollTo().performClick()
         option(R.string.appearance_key_shape_pill).performScrollTo().performClick()
         option(R.string.appearance_tall).performScrollTo().performClick()
+        option(R.string.look_access).performScrollTo().performClick()
         option(R.string.appearance_amoled_help).performScrollTo().performClick()
         option(R.string.appearance_high_contrast_help).performScrollTo().performClick()
         option(R.string.appearance_reduce_motion_help).performScrollTo().performClick()
@@ -146,10 +157,13 @@ class AppearancePanelTest {
         option(R.string.appearance_preview).assertIsDisplayed()
         // Reset is back at the saved (default) look, so Apply has nothing left to do.
         option(R.string.apply).assertIsNotEnabled()
+        option(R.string.look_theme).performScrollTo().performClick()
         option(R.string.theme_dark).performScrollTo().performClick()
         option(R.string.apply).assertIsEnabled().performClick()
         assertEquals(Appearance(mode = ThemeMode.NIGHT), applied.last())
         option(R.string.theme_light).performScrollTo().performClick()
+        option(R.string.look_theme).performScrollTo().performClick()
+        option(R.string.appearance_preview).performScrollTo()
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val path = File("build/reports/compact-ui/appearance.png")
         path.parentFile.mkdirs()

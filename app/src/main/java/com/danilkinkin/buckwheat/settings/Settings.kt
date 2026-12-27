@@ -370,14 +370,19 @@ fun Settings(
                 }
 
                 Group(SettingsSection.DATA) { showAll ->
-                    if (showAll || visible(stringResource(R.string.import_csv))) {
-                        TextRow(icon = painterResource(R.drawable.ic_file_download), text = stringResource(R.string.import_csv), modifier = Modifier.clickable { importCSV() }, endIcon = painterResource(R.drawable.ic_arrow_right))
+                    if (showAll || visible(stringResource(R.string.statement_files), stringResource(R.string.statement_import_title),
+                            stringResource(R.string.statement_import_advanced_title), stringResource(R.string.statement_date_order))) {
+                        ButtonRow(icon = painterResource(R.drawable.ic_file_download),
+                            text = stringResource(R.string.statement_files),
+                            endIcon = painterResource(R.drawable.ic_arrow_right), onClick = importStatement)
+                        Text(stringResource(R.string.statement_mapping_hint), Modifier.padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.bodySmall)
                     }
                     if (showAll || visible(stringResource(R.string.screenshot_import_title))) {
                         OpenRow(R.drawable.ic_file_download, R.string.screenshot_import_title, SCREENSHOT_IMPORT_SHEET)
                     }
-                    if (showAll || visible(stringResource(R.string.statement_import_title))) {
-                        TextRow(icon = painterResource(R.drawable.ic_file_download), text = stringResource(R.string.statement_import_title), modifier = Modifier.clickable { importStatement() }, endIcon = painterResource(R.drawable.ic_arrow_right))
+                    if (showAll || visible(stringResource(R.string.import_csv))) {
+                        TextRow(icon = painterResource(R.drawable.ic_file_download), text = stringResource(R.string.import_csv), modifier = Modifier.clickable { importCSV() }, endIcon = painterResource(R.drawable.ic_arrow_right))
                     }
                     if (showAll || visible(stringResource(R.string.backup_data), stringResource(R.string.restore_backup))) {
                         if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) RevealAmounts()

@@ -48,6 +48,7 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.parser.StatementDateOrder
 import com.danilkinkin.buckwheat.parser.ColumnMapping
 import com.danilkinkin.buckwheat.parser.MoneyDirection
 import com.danilkinkin.buckwheat.parser.StatementParser
@@ -86,7 +87,19 @@ fun StatementImportSheet(
         16.dp,
     )
 
-    val snackbarSuccess = stringResource(R.string.import_csv_success)
+    var updating by remember { mutableStateOf(false) }
+    var failure by remember(state) { mutableStateOf(false) }
+    fun update(mapping: ColumnMapping?, index: Int, readLines: Boolean = false) {
+        if (updating || isImporting) return
+        updating = true
+        coroutineScope.launch {
+            try {
+                importViewModel.applyMapping(mapping, index, readLines)
+            } finally {
+                updating = false
+            }
+        }
+    }
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
@@ -102,7 +115,24 @@ fun StatementImportSheet(
                         text = stringResource(R.string.statement_import_no_rows),
                         style = MaterialTheme.typography.bodyLarge,
                     )
+                } else if (updating || isImporting) {
+                    CircularProgressIndicator()
                 } else {
+                    var draft by remember(current) { mutableStateOf(current.currentMapping) }
+                    var readLines by remember(current) { mutableStateOf(current.readLines) }
+                    val pending = draft != current.currentMapping || readLines != current.readLines
+                    current.sheetTables?.let { sheets ->
+                        MappingDropdown(
+                            label = stringResource(R.string.statement_worksheet),
+                            selectedIndex = current.sheetIndex,
+                            options = sheets.indices.map { index ->
+                                current.sheetNames.getOrNull(index)?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.statement_sheet, index + 1)
+                            },
+                            allowNone = false,
+                            onSelect = { if (it != current.sheetIndex) update(null, it) },
+                        )
+                    }
                     Text(
                         text = stringResource(
                             R.string.statement_import_counts,
@@ -143,8 +173,9 @@ fun StatementImportSheet(
                     Spacer(Modifier.height(8.dp))
                     // Totals by direction + selected count: a wrong-column parse is
                     // visible here before anything is written.
-                    val spendRows = current.rows.filter { it.type == MoneyDirection.SPENT }
-                    val incomeRows = current.rows.filter { it.type == MoneyDirection.INCOME }
+                    val selected = current.rows.filterIndexed { i, _ -> i !in excludedIndexes }
+                    val spendRows = selected.filter { it.type == MoneyDirection.SPENT }
+                    val incomeRows = selected.filter { it.type == MoneyDirection.INCOME }
                     val selectedCount = current.rows.size - excludedIndexes.size
                     Text(
                         text = stringResource(
@@ -228,13 +259,20 @@ fun StatementImportSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else if ((current.sourceTable != null || current.sheetTables != null) && current.currentMapping != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.statement_lines), Modifier.weight(1f))
+                            Switch(readLines, { readLines = it })
+                        }
+                        if (readLines) Text(stringResource(R.string.statement_lines_active))
+                    }
+                    if (current.sourceTable != null && draft != null) {
                         ColumnMappingSection(
-                            state = current,
-                            onApply = { mapping -> importViewModel.applyMapping(mapping) },
-                            onSetHeaderRow = { rowIndex -> importViewModel.setHeaderRow(rowIndex) },
+                            state = current, initial = draft!!, readLines = readLines,
+                            onChange = { draft = it },
+                            onApply = { update(it, current.sheetIndex, readLines) },
                         )
                     }
+                    if (pending) Text(stringResource(R.string.statement_pending), color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.statement_import_preview_note),
@@ -242,7 +280,8 @@ fun StatementImportSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    current.rows.take(PREVIEW_ROW_LIMIT).forEachIndexed { index, row ->
+                    var limit by remember(current) { mutableStateOf(PREVIEW_ROW_LIMIT) }
+                    current.rows.take(limit).forEachIndexed { index, row ->
                         if (index > 0) {
                             HorizontalDivider()
                         }
@@ -285,16 +324,12 @@ fun StatementImportSheet(
                             )
                         }
                     }
-                    if (current.rows.size > PREVIEW_ROW_LIMIT) {
-                        Text(
-                            text = stringResource(
-                                R.string.statement_import_more_rows,
-                                current.rows.size - PREVIEW_ROW_LIMIT,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (current.rows.size > limit) {
+                        TextButton(onClick = { limit += PREVIEW_ROW_LIMIT }) {
+                            Text(stringResource(R.string.statement_more, current.rows.size - limit))
+                        }
                     }
+                    if (failure) Text(stringResource(R.string.import_save_failed), color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(16.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         TextButton(
@@ -307,13 +342,19 @@ fun StatementImportSheet(
                         }
                         Spacer(Modifier.weight(1f))
                         PrimaryAction(
-                            enabled = selectedCount > 0 && !isImporting,
+                            enabled = selectedCount > 0 && !pending && !isImporting,
                             onClick = {
                                 coroutineScope.launch {
-                                    // null = a previous confirm() is still running (double tap).
-                                    if (importViewModel.confirm() != null) {
+                                    try {
+                                        val inserted = importViewModel.confirm() ?: return@launch
                                         appViewModel.closeSheet(STATEMENT_IMPORT_SHEET)
-                                        appViewModel.showSnackbar(snackbarSuccess)
+                                        appViewModel.showSnackbar(context.getString(
+                                            R.string.statement_result, inserted, selectedCount - inserted,
+                                        ))
+                                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                        throw cancel
+                                    } catch (_: Exception) {
+                                        failure = true
                                     }
                                 }
                             },
@@ -342,79 +383,133 @@ fun StatementImportSheet(
 @Composable
 private fun ColumnMappingSection(
     state: StatementImportState,
+    initial: ColumnMapping,
+    readLines: Boolean,
+    onChange: (ColumnMapping) -> Unit,
     onApply: (ColumnMapping) -> Unit,
-    onSetHeaderRow: (Int) -> Unit,
 ) {
-    val table = state.sourceTable ?: state.sheetTables?.firstOrNull() ?: return
-    val detected = state.currentMapping ?: return
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var draft by remember(detected) { mutableStateOf(detected) }
-
+    val table = state.sourceTable ?: return
+    var expanded by remember(state, readLines) { mutableStateOf(state.rows.isEmpty() || readLines != state.readLines) }
+    val draft = initial
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var suggesting by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxWidth()) {
         TextButton(onClick = { expanded = !expanded }) {
             Text(stringResource(R.string.statement_import_advanced_title))
         }
-        if (expanded) {
-            val candidates = remember(table) { StatementParser.headerRowCandidates(table).ifEmpty { listOf(detected.headerRowIndex).filter { it >= 0 } } }
-            if (candidates.isNotEmpty()) {
-                val headerLabels = candidates.map { idx ->
-                    val preview = table.getOrNull(idx).orEmpty().take(3).joinToString(" | ") { it.trim().take(18) }
-                    "Row ${idx + 1}: $preview"
-                }
-                val selectedCandidate = candidates.indexOf(detected.headerRowIndex).coerceAtLeast(0)
-                MappingDropdown(
-                    label = stringResource(R.string.statement_import_mapping_header_row),
-                    selectedIndex = selectedCandidate,
-                    options = headerLabels,
-                    onSelect = { pos -> candidates.getOrNull(pos)?.let(onSetHeaderRow) },
-                )
+        if (suggesting) {
+            CircularProgressIndicator()
+        } else if (expanded) {
+            MappingDropdown(
+                label = stringResource(R.string.statement_date_order),
+                selectedIndex = draft.dateOrder.ordinal,
+                options = listOf(R.string.statement_auto, R.string.statement_dmy, R.string.statement_mdy,
+                    R.string.statement_ymd).map { stringResource(it) },
+                allowNone = false,
+                onSelect = { onChange(draft.copy(dateOrder = StatementDateOrder.entries[it])) },
+            )
+            if (readLines) {
+                PrimaryAction(onClick = { onApply(draft) }) { Text(stringResource(R.string.statement_apply)) }
+                return@Column
             }
-            val headerRow = table.getOrNull(detected.headerRowIndex).orEmpty()
-            val columnLabels: List<String> = headerRow.indices.map { index ->
-                headerRow[index].trim().ifBlank { "Column ${index + 1}" }
+            val candidates = table.indices.take(50)
+            val headerLabels = candidates.map { idx ->
+                val preview = table[idx].take(3).joinToString(" | ") { it.trim().take(18) }
+                stringResource(R.string.statement_header, idx + 1, preview)
+            }
+            MappingDropdown(
+                label = stringResource(R.string.statement_import_mapping_header_row),
+                selectedIndex = draft.headerRowIndex,
+                options = headerLabels,
+                none = stringResource(R.string.statement_no_header),
+                onSelect = { idx ->
+                    onChange(StatementParser.mappingForHeaderRow(table, idx).copy(
+                        dateOrder = draft.dateOrder, positiveIsExpense = draft.positiveIsExpense,
+                    ))
+                    message = 0
+                },
+            )
+            val header = table.getOrNull(draft.headerRowIndex).orEmpty()
+            val sample = table.getOrNull(draft.headerRowIndex + 1).orEmpty()
+            val width = remember(table) { table.maxOfOrNull { it.size } ?: 0 }
+            val columnLabels = (0 until width).map { i ->
+                val label = listOfNotNull(header.getOrNull(i), sample.getOrNull(i))
+                    .joinToString(" · ") { it.trim().take(32) }
+                stringResource(R.string.statement_column, i + 1, label)
+            }
+            if (header.isNotEmpty()) {
+                TextButton(enabled = !suggesting, onClick = {
+                    suggesting = true
+                    scope.launch {
+                        val proposal = try {
+                            suggestMapping(context, header, draft)
+                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) { null }
+                        suggesting = false
+                        message = if (proposal == null) R.string.statement_ai_failed else R.string.statement_ai_ready
+                        if (proposal != null) onChange(proposal)
+                    }
+                }) { Text(stringResource(R.string.statement_ai)) }
+                if (message != 0) Text(stringResource(message))
             }
             MappingDropdown(
                 label = stringResource(R.string.statement_import_mapping_field_date),
                 selectedIndex = draft.dateIndex,
                 options = columnLabels,
-                onSelect = { draft = draft.copy(dateIndex = it) },
+                onSelect = { onChange(draft.copy(dateIndex = it)) },
             )
             MappingDropdown(
                 label = stringResource(R.string.statement_import_mapping_field_description),
                 selectedIndex = draft.descriptionIndex,
                 options = columnLabels,
-                onSelect = { draft = draft.copy(descriptionIndex = it) },
+                onSelect = { onChange(draft.copy(descriptionIndex = it)) },
             )
             MappingDropdown(
                 label = stringResource(R.string.statement_import_mapping_field_amount),
                 selectedIndex = draft.amountIndex,
                 options = columnLabels,
-                onSelect = { draft = draft.copy(amountIndex = it) },
+                onSelect = { onChange(draft.copy(amountIndex = it)) },
             )
             MappingDropdown(
                 label = stringResource(R.string.statement_import_mapping_field_debit),
                 selectedIndex = draft.debitIndex,
                 options = columnLabels,
-                onSelect = { draft = draft.copy(debitIndex = it) },
+                onSelect = { onChange(draft.copy(debitIndex = it)) },
             )
             MappingDropdown(
                 label = stringResource(R.string.statement_import_mapping_field_credit),
                 selectedIndex = draft.creditIndex,
                 options = columnLabels,
-                onSelect = { draft = draft.copy(creditIndex = it) },
+                onSelect = { onChange(draft.copy(creditIndex = it)) },
             )
             MappingDropdown(
                 label = stringResource(R.string.statement_import_mapping_field_type),
                 selectedIndex = draft.typeIndex,
                 options = columnLabels,
-                onSelect = { draft = draft.copy(typeIndex = it) },
+                onSelect = { onChange(draft.copy(typeIndex = it)) },
             )
+            MappingDropdown(
+                label = stringResource(R.string.statement_balance),
+                selectedIndex = draft.balanceIndex,
+                options = columnLabels,
+                onSelect = { onChange(draft.copy(balanceIndex = it)) },
+            )
+            if (draft.amountIndex >= 0 && draft.debitIndex < 0 && draft.creditIndex < 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.statement_sign), Modifier.weight(1f))
+                    Switch(draft.positiveIsExpense, { onChange(draft.copy(positiveIsExpense = it)) })
+                }
+            }
+            if (!draft.isUsable) Text(stringResource(R.string.statement_required))
             PrimaryAction(
                 onClick = { onApply(draft) },
                 enabled = draft.isUsable,
                 modifier = Modifier.padding(top = 8.dp),
             ) {
-                Text(stringResource(R.string.statement_import_confirm))
+                Text(stringResource(R.string.statement_apply))
             }
         }
     }
@@ -426,10 +521,12 @@ private fun MappingDropdown(
     label: String,
     selectedIndex: Int,
     options: List<String>,
+    allowNone: Boolean = true,
+    none: String? = null,
     onSelect: (Int) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val noneLabel = stringResource(R.string.statement_import_mapping_none)
+    val noneLabel = none ?: stringResource(R.string.statement_import_mapping_none)
     val selectedLabel = options.getOrNull(selectedIndex) ?: noneLabel
 
     // The field is disabled on purpose: an enabled read-only TextField consumes the
@@ -463,7 +560,7 @@ private fun MappingDropdown(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
-            DropdownMenuItem(
+            if (allowNone) DropdownMenuItem(
                 text = { Text(noneLabel) },
                 onClick = {
                     onSelect(-1)

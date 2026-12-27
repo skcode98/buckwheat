@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat.statementimport
 
 import android.net.Uri
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -11,27 +12,28 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
-import com.danilkinkin.buckwheat.errorForReport
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import com.danilkinkin.buckwheat.parser.ColumnMapping
-import com.danilkinkin.buckwheat.parser.ParsedStatementRow
 import com.danilkinkin.buckwheat.parser.StatementParseResult
 import com.danilkinkin.buckwheat.parser.StatementParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// One picked file, fully parsed: the result plus (for CSV/XLSX) the raw table and the
+// One picked file, fully parsed: the result plus (for CSV/XLSX/PDF) the raw table and the
 // auto-detected mapping, retained so the preview sheet's Advanced mapping can re-parse.
 private data class LoadedStatement(
     val parse: StatementParseResult,
-    val table: List<List<String>>?,
-    val mapping: ColumnMapping?,
+    val table: List<List<String>>,
+    val mapping: ColumnMapping,
     val isPdf: Boolean,
+    val sheetNames: List<String> = emptyList(),
     val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
 )
 
-// File-picker entry point for bank statement import (CSV/XLSX). Parses off the main
+// File-picker entry point for bank statement import (CSV/XLSX/PDF). Parses off the main
 // thread, then hands the rows to StatementImportViewModel and opens the preview sheet
 // where the user picks the target account and confirms. Nothing is imported here.
 @Composable
@@ -42,7 +44,16 @@ fun rememberImportStatement(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val snackbarFailed = stringResource(R.string.import_csv_failed)
+    val busy = remember { mutableStateOf(false) }
+    if (busy.value) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {}, confirmButton = {},
+            title = { androidx.compose.material3.Text(stringResource(R.string.statement_loading)) },
+            text = { androidx.compose.material3.LinearProgressIndicator() },
+        )
+    }
+    val snackbarFailed = stringResource(R.string.statement_read_failed)
+    val legacy = stringResource(R.string.statement_xls)
     val snackbarEmpty = stringResource(R.string.statement_import_no_rows)
 
     val launcher = rememberLauncherForActivityResult(
@@ -50,104 +61,30 @@ fun rememberImportStatement(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
 
-        coroutineScope.launch(Dispatchers.IO) {
+        busy.value = true
+        coroutineScope.launch {
             try {
-                val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: ""
-                val isPdf = mime.contains("pdf", ignoreCase = true) ||
-                    uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
-
-                val result = if (isPdf) {
-                    val lines = extractPdfTextLines(context, uri)
-                    LoadedStatement(StatementParser.parseTextLines(lines), null, null, isPdf = true)
+                val result = withContext(Dispatchers.IO) { readStatement(context, uri) }
+                if (result.table.isEmpty()) {
+                    appViewModel.showSnackbar(snackbarEmpty)
                 } else {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        val limit = 25 * 1024 * 1024
-                        while (true) {
-                            val read = stream.read(buffer)
-                            if (read < 0) break
-                            total += read
-                            if (total > limit) throw IllegalStateException("Statement file too large")
-                            out.write(buffer, 0, read)
-                        }
-                        out.toByteArray()
-                    } ?: throw IllegalStateException("Could not open statement stream")
-                    val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
-                        mime.contains("spreadsheet", ignoreCase = true) ||
-                        uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true
-                    if (isXlsx) {
-                        val sheets = XlsxReader.readSheets(bytes)
-                        if (sheets.size <= 1) {
-                            val sheet = sheets.firstOrNull()
-                            val table = sheet?.rows.orEmpty()
-                            val mapping = StatementParser.detectColumns(table)
-                            LoadedStatement(
-                                StatementParser.parseTable(table, mapping, sheet?.date1904 ?: false),
-                                table,
-                                mapping,
-                                isPdf = false,
-                                sheetDate1904 = sheet?.let { listOf(it.date1904) },
-                            )
-                        } else {
-                            // Per-sheet parse (v3): each sheet can have its own header/layout.
-                            // Tables retained per sheet so Advanced mapping re-parses per sheet.
-                            val rows = mutableListOf<ParsedStatementRow>()
-                            var skipped = 0
-                            var firstMapping: ColumnMapping? = null
-                            sheets.forEachIndexed { index, sheet ->
-                                val mapping = StatementParser.detectColumns(sheet.rows)
-                                if (index == 0) firstMapping = mapping
-                                val parsed = StatementParser.parseTable(sheet.rows, mapping, sheet.date1904)
-                                rows += parsed.rows
-                                skipped += parsed.skipped
-                            }
-                            LoadedStatement(
-                                StatementParseResult(rows, skipped),
-                                table = null,
-                                mapping = firstMapping,
-                                isPdf = false,
-                                sheetTables = sheets.map { it.rows },
-                                sheetDate1904 = sheets.map { it.date1904 },
-                            )
-                        }
-                    } else {
-                        val table = StatementParser.splitCsv(bytes.toString(Charsets.UTF_8))
-                        val mapping = StatementParser.detectColumns(table)
-                        LoadedStatement(
-                            StatementParser.parseTable(table, mapping),
-                            table,
-                            mapping,
-                            isPdf = false,
-                        )
-                    }
+                    importViewModel.load(
+                        result = result.parse,
+                        sourceTable = result.table,
+                        detectedMapping = result.mapping,
+                        isPdf = result.isPdf,
+                        sheetNames = result.sheetNames,
+                        sheetTables = result.sheetTables,
+                        sheetDate1904 = result.sheetDate1904,
+                    )
+                    appViewModel.openSheet(PathState(STATEMENT_IMPORT_SHEET))
                 }
-
-                withContext(Dispatchers.Main) {
-                    // Table imports with zero parsed rows still open the sheet: the
-                    // Advanced mapping may rescue headers auto-detection could not read.
-                    val looksEmpty = result.parse.rows.isEmpty() &&
-                        ((result.table?.size ?: 0) <= 1 || result.isPdf)
-                    if (looksEmpty) {
-                        appViewModel.showSnackbar(snackbarEmpty)
-                    } else {
-                        importViewModel.load(
-                            result = result.parse,
-                            sourceTable = result.table,
-                            detectedMapping = result.mapping,
-                            isPdf = result.isPdf,
-                            sheetTables = result.sheetTables,
-                            sheetDate1904 = result.sheetDate1904,
-                        )
-                        appViewModel.openSheet(PathState(STATEMENT_IMPORT_SHEET))
-                    }
-                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (e: Exception) {
-                context.errorForReport = e.stackTraceToString()
-                withContext(Dispatchers.Main) {
-                    appViewModel.showSnackbar(snackbarFailed)
-                }
+                appViewModel.showSnackbar(if (e is LegacyWorkbook) legacy else snackbarFailed)
+            } finally {
+                busy.value = false
             }
         }
     }
@@ -155,14 +92,84 @@ fun rememberImportStatement(
     return {
         launcher.launch(
             arrayOf(
+                "application/pdf",
                 "text/csv",
                 // Stock Android reports .csv files with this MIME type; without it
                 // DocumentsUI greys CSVs out in the picker and they can't be chosen.
                 "text/comma-separated-values",
                 "text/plain",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "application/pdf",
+                "application/vnd.ms-excel",
+                "application/octet-stream",
             )
         )
     }
+}
+
+private class LegacyWorkbook : Exception()
+
+private suspend fun readStatement(context: Context, uri: Uri): LoadedStatement {
+    val mime = context.contentResolver.getType(uri).orEmpty()
+    val signature = context.contentResolver.openInputStream(uri)?.use {
+        java.io.DataInputStream(it).readInt()
+    }
+    val isPdf = signature == 0x25504446 || mime.contains("pdf", ignoreCase = true) ||
+        uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
+    if (signature == 0xD0CF11E0.toInt()) throw LegacyWorkbook()
+    return if (isPdf) {
+        val table = extractPdfTable(context, uri)
+        val mapping = StatementParser.detectColumns(table)
+        LoadedStatement(StatementParser.parseTable(table, mapping), table, mapping, isPdf = true)
+    } else {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            val limit = 25 * 1024 * 1024
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > limit) throw IllegalStateException("Statement file too large")
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        } ?: throw IllegalStateException("Could not open statement stream")
+        val isXlsx = bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() ||
+            mime.contains("spreadsheet", ignoreCase = true) ||
+            uri.lastPathSegment?.endsWith(".xlsx", ignoreCase = true) == true
+        if (isXlsx) {
+            val sheets = XlsxReader.readSheets(bytes).filter { it.rows.isNotEmpty() }
+            val sheet = sheets.firstOrNull() ?: error("Empty workbook")
+            val mapping = StatementParser.detectColumns(sheet.rows)
+            LoadedStatement(
+                StatementParser.parseTable(sheet.rows, mapping, sheet.date1904),
+                table = sheet.rows,
+                mapping = mapping,
+                isPdf = false,
+                sheetNames = sheets.map { it.name },
+                sheetTables = sheets.takeIf { it.size > 1 }?.map { it.rows },
+                sheetDate1904 = sheets.map { it.date1904 },
+            )
+        } else {
+            val table = StatementParser.splitCsv(statementText(bytes))
+            val detected = StatementParser.detectColumns(table)
+            val mapping = if (table.firstOrNull()?.map { it.trim().lowercase() } ==
+                listOf("amount", "comment", "commit_time")) {
+                ColumnMapping(0, 2, 1, 0, positiveIsExpense = true)
+            } else detected
+            LoadedStatement(
+                StatementParser.parseTable(table, mapping),
+                table,
+                mapping,
+                isPdf = false,
+            )
+        }
+    }
+}
+
+internal fun statementText(bytes: ByteArray): String {
+    val bom = bytes.take(2).map { it.toInt() and 255 }
+    val charset = if (bom == listOf(255, 254) || bom == listOf(254, 255)) Charsets.UTF_16 else Charsets.UTF_8
+    return bytes.toString(charset).removePrefix("\uFEFF")
 }
