@@ -26,10 +26,8 @@ fun forecastEndOfPeriodSpend(
 
     if (elapsedDays <= 0 || totalDays <= 0) return null
 
-    val dailyAverage = spent.divide(elapsedDays.toBigDecimal(), 4, RoundingMode.HALF_UP)
-    val projectedTotal = dailyAverage
-        .multiply(totalDays.toBigDecimal())
-        .setScale(2, RoundingMode.HALF_UP)
+    val projectedTotal = spent.multiply(totalDays.toBigDecimal())
+        .divide(elapsedDays.toBigDecimal(), 2, RoundingMode.HALF_UP)
     val projectedPercent = projectedTotal
         .multiply(BigDecimal(100))
         .divide(budget, 1, RoundingMode.HALF_UP)
@@ -38,4 +36,18 @@ fun forecastEndOfPeriodSpend(
         projectedPercent = projectedPercent,
         projectedTotal = projectedTotal,
     )
+}
+
+// Distribute whole cents first, then award any leftover cents by largest remainder.
+internal fun <K> allocateForecast(total: BigDecimal, weights: Map<K, BigDecimal>): Map<K, BigDecimal> {
+    val positive = weights.filterValues { it.signum() > 0 }
+    if (total.signum() <= 0 || positive.isEmpty()) return emptyMap()
+    val cents = total.movePointRight(2).setScale(0, RoundingMode.HALF_UP)
+    val sum = positive.values.reduce(BigDecimal::add)
+    val shares = positive.mapValues { (_, weight) -> (cents * weight).divideAndRemainder(sum) }
+    val extra = (cents - shares.values.sumOf { it[0] }).intValueExact()
+    val winners = shares.keys.sortedByDescending { shares.getValue(it)[1] }.take(extra).toSet()
+    return shares.mapValues { (key, share) ->
+        (share[0] + if (key in winners) BigDecimal.ONE else BigDecimal.ZERO).movePointLeft(2).setScale(2)
+    }
 }

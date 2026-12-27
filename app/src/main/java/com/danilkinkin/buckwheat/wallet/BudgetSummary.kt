@@ -75,7 +75,7 @@ fun BudgetSummary(
         if (!paused && start != null && finish != null) {
             forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date())?.let { forecast ->
                 Spacer(modifier = Modifier.height(16.dp))
-                SpendForecastCard(forecast, currency, finish, wholeBudget)
+                SpendForecastCard(forecast, currency, finish, wholeBudget, spent, start, spendsViewModel)
             }
         }
         budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->

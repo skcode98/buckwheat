@@ -50,7 +50,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
-import com.danilkinkin.buckwheat.analytics.categoriesChart.CapProgressBar
+import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
+import com.danilkinkin.buckwheat.data.categories.categoryBatteryFraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LinearProgressIndicator
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.ExtendCurrency
@@ -98,20 +102,25 @@ fun CategoryCapsSheet(
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(R.string.category_caps_description),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        PrimaryAction(
-                            onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
-                            modifier = Modifier.fillMaxWidth(),
+                        Surface(
+                            shape = com.danilkinkin.buckwheat.ui.featureCardShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
-                            Icon(painterResource(R.drawable.ic_autorenew), contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.category_caps_auto_assign))
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    com.danilkinkin.buckwheat.ui.RowIcon(painterResource(R.drawable.ic_autorenew))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(stringResource(R.string.category_caps_auto_assign_hint),
+                                        style = MaterialTheme.typography.bodyMedium)
+                                }
+                                PrimaryAction(
+                                    onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.category_caps_auto_assign)) }
+                            }
                         }
                         Text(
-                            stringResource(R.string.category_caps_auto_assign_hint),
+                            stringResource(R.string.category_caps_description),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -201,10 +210,12 @@ internal fun CategoryCapCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = emoji,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
+                Surface(Modifier.size(40.dp), shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(emoji, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -232,28 +243,43 @@ internal fun CategoryCapCard(
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.category_caps_spent), style = MaterialTheme.typography.labelMedium)
-                        Text(numberFormat(context, spent, currency), style = MaterialTheme.typography.titleMedium)
+                        Text(numberFormat(context, spent, currency, exact = true).trim(), style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.category_caps_hint), style = MaterialTheme.typography.labelMedium)
-                        Text(numberFormat(context, limit, currency), style = MaterialTheme.typography.titleMedium)
+                        Text(numberFormat(context, limit, currency, exact = true).trim(), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                CapProgressBar(progress = spent, cap = limit, modifier = Modifier.fillMaxWidth())
+                val percent = categoryCapPercent(spent, limit)
+                val tone = when {
+                    percent >= 100 -> MaterialTheme.colorScheme.error
+                    percent >= 80 -> MaterialTheme.colorScheme.tertiary
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                LinearProgressIndicator(
+                    progress = { categoryBatteryFraction(spent, limit) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = tone, trackColor = tone.copy(alpha = 0.16f),
+                    drawStopIndicator = {},
+                )
                 Spacer(Modifier.height(6.dp))
                 val over = remaining.signum() < 0
-                if (remaining.signum() != 0) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.category_cap_progress, percent),
+                        style = MaterialTheme.typography.labelMedium, color = tone)
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(
+                        text = if (remaining.signum() == 0) stringResource(R.string.category_cap_reached_label)
+                        else stringResource(
                             if (over) R.string.cap_over_amount else R.string.cap_left_amount,
                             numberFormat(context, remaining.abs(), currency, exact = true).trim(),
                         ),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

@@ -89,15 +89,20 @@ fun AccountSelector(
         onClick = { expanded = true },
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     ) {
         Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(selected?.let { AccountColors.iconForAccount(it) }
                 ?: R.drawable.ic_balance_wallet), null, Modifier.size(20.dp))
-            Text(selected?.name ?: stringResource(R.string.account_switch_title), Modifier.weight(1f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-            Text(methodLabel(method), Modifier.weight(1f, fill = false), maxLines = 1,
+            Column(Modifier.weight(1f)) {
+                Text(selected?.name ?: stringResource(R.string.account_switch_title),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                Text(com.danilkinkin.buckwheat.util.prettyDate(editorViewModel.currentDate, pattern = "MMM yyyy"),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(methodLabel(method), Modifier.weight(1f), maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
             Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.choose_route), Modifier.size(18.dp))
         }

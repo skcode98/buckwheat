@@ -304,14 +304,6 @@ fun Analytics(
 
                                 AnalyticsCard.SPENDS_CALENDAR -> if (spends.isNotEmpty() && !afterMigrationToTransactions.value) {
                                     if (finishPeriodDate != null) {
-                                        SpendingMonth(
-                                            spends, currency, startPeriodDate.toLocalDate(),
-                                            minOf(LocalDate.now(), (finishPeriodActualDate ?: finishPeriodDate!!).toLocalDate()),
-                                        ) { day ->
-                                            appViewModel.openSheet(PathState(name = VIEWER_HISTORY_SHEET,
-                                                args = mapOf("onlyDay" to day, "budgetOnly" to true)))
-                                        }
-                                        Spacer(Modifier.height(spacing.gutter))
                                         SpendsCalendar(
                                             modifier = Modifier.zIndex(-1f),
                                             budget = wholeBudget,
@@ -325,7 +317,7 @@ fun Analytics(
                                                 appViewModel.openSheet(
                                                     PathState(
                                                         name = VIEWER_HISTORY_SHEET,
-                                                        args = mapOf("onlyDay" to date),
+                                                        args = mapOf("onlyDay" to date, "budgetOnly" to true),
                                                     )
                                                 )
                                             },

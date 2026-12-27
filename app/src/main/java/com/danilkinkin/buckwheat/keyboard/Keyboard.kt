@@ -3,6 +3,7 @@ package com.danilkinkin.buckwheat.keyboard
 import com.danilkinkin.buckwheat.ui.PrimaryAction
 import com.danilkinkin.buckwheat.ui.palette
 import com.danilkinkin.buckwheat.ui.ControlStyle
+import androidx.compose.material3.ButtonDefaults
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.settings.RevealAmounts
 import com.danilkinkin.buckwheat.settings.SEARCH_HISTORY_SHEET
@@ -1182,8 +1183,13 @@ fun Keyboard(
 internal fun AssistantShortcut(compact: Boolean = false, onClick: () -> Unit) {
     val label = stringResource(R.string.local_ai_chat_title)
     val icon = painterResource(R.drawable.ic_comment)
+    val style = LocalAppearance.current.buttonStyle
+    val palette = style.palette()
     FilledTonalButton(
         onClick = onClick,
+        colors = if (style == ControlStyle.MATERIAL) ButtonDefaults.filledTonalButtonColors()
+            else ButtonDefaults.filledTonalButtonColors(containerColor = palette.fill, contentColor = palette.ink),
+        border = palette.stroke?.let { androidx.compose.foundation.BorderStroke(1.dp, it) },
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Icon(icon, contentDescription = if (compact) label else null, modifier = Modifier.size(20.dp))

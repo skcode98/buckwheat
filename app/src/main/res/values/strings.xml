@@ -176,7 +176,14 @@
   <string name="cards_analytics_insights">Insights</string>
   <string name="settings_budget_desc">Periods, limits, goals and recurring payments</string>
   <string name="settings_accounts_desc">Monthly spending by payment method, balances and transfers</string>
-  <string name="settings_appearance_desc">Theme, widgets and layout</string>
+  <string name="settings_appearance_desc">Theme, colours, text and layout</string>
+  <string name="forecast_show">View forecast details</string>
+  <string name="forecast_hide">Hide forecast details</string>
+  <string name="forecast_so_far">Spent %1$s of %2$s</string>
+  <string name="forecast_future">Days after today: %1$d\nEstimated spending: %2$s · %3$s per day</string>
+  <string name="forecast_current_mix">Estimates use this period’s spending pace and category split.</string>
+  <string name="forecast_past_mix">Estimates use this period’s pace and the category split from up to three previous budgets with the same accounts and currency.</string>
+  <string name="forecast_category_line">Spent %1$s · Projected total %2$s</string>
   <string name="settings_about_desc">Version and app information</string>
   <string name="settings_tracking_desc">Notifications, widgets, tags and recurring payments</string>
   <string name="settings_notifications_desc">Reminders, alerts and reports</string>

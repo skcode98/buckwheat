@@ -394,7 +394,7 @@ fun Settings(
                     }
                 }
 
-                Group(SettingsSection.APPEARANCE) { showAll ->
+                Group(SettingsSection.APPEARANCE, directOpen = SETTINGS_CHANGE_THEME_SHEET) { showAll ->
                     if (showAll || visible(
                             stringResource(R.string.settings_section_appearance),
                             stringResource(R.string.appearance_summary),

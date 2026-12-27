@@ -9,6 +9,19 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 class SpendForecastTest {
+    @Test
+    fun categoryEstimatesAllocateOnlyFutureSpendAndPreserveCents() {
+        val amounts = allocateForecast(BigDecimal("10.01"), linkedMapOf(
+            "A" to BigDecimal.ONE, "B" to BigDecimal.ONE, "C" to BigDecimal.ONE,
+            "unused" to BigDecimal.ZERO,
+        ))
+        assertEquals(BigDecimal("10.01"), amounts.values.reduce(BigDecimal::add))
+        assertEquals(BigDecimal("3.34"), amounts["A"])
+        assertEquals(BigDecimal("3.33"), amounts["C"])
+        assertNull(amounts["unused"])
+        assertEquals(emptyMap<String, BigDecimal>(), allocateForecast(BigDecimal.ZERO, amounts))
+    }
+
     private val startDate = LocalDate.of(2026, 8, 1).toDate()
     private val finishDate = LocalDate.of(2026, 8, 31).toDate()
 

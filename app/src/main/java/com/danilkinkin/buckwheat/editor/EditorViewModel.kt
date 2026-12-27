@@ -1,6 +1,9 @@
 package com.danilkinkin.buckwheat.editor
 
 import androidx.lifecycle.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +28,7 @@ class EditorViewModel @Inject constructor(
     var stage = MutableStateFlow(EditStage.IDLE)
 
     var editedTransaction: Transaction? = null
-    var currentDate: Date = Date()
+    var currentDate: Date by mutableStateOf(Date())
     var currentSpent: BigDecimal = BigDecimal.ZERO
     var currentComment = MutableStateFlow("")
     var rawSpentValue = MutableStateFlow("")

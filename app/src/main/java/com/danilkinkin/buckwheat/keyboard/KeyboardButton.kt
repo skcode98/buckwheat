@@ -35,6 +35,9 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorButton
 import com.danilkinkin.buckwheat.ui.colorOnButton
 import com.danilkinkin.buckwheat.ui.motionSpec
+import com.danilkinkin.buckwheat.ui.ControlStyle
+import com.danilkinkin.buckwheat.ui.LocalAppearance
+import com.danilkinkin.buckwheat.ui.palette
 import java.lang.Integer.MAX_VALUE
 import kotlin.math.min
 
@@ -69,7 +72,10 @@ fun KeyboardButton(
     )
     val keyShape = shape ?: RoundedCornerShape(radius.value)
 
-    val color = when (type) {
+    val themed = LocalAppearance.current.buttonStyle.takeUnless {
+        it == ControlStyle.MATERIAL || type == KeyboardButtonType.DELETE
+    }?.palette()
+    val color = themed?.fill ?: when (type) {
         KeyboardButtonType.DEFAULT -> colorButton
         KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
         KeyboardButtonType.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
@@ -77,7 +83,7 @@ fun KeyboardButton(
         KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.errorContainer
     }
 
-    val contentColor = when (type) {
+    val contentColor = themed?.ink ?: when (type) {
         KeyboardButtonType.DEFAULT -> colorOnButton
         KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.onPrimaryContainer
         KeyboardButtonType.SECONDARY -> MaterialTheme.colorScheme.onSecondaryContainer
@@ -93,7 +99,9 @@ fun KeyboardButton(
     Surface(
         tonalElevation = 0.dp,
         shape = keyShape,
-        border = BorderStroke(1.dp, borderColor),
+        color = color,
+        border = if (themed == null) BorderStroke(1.dp, borderColor)
+            else themed.stroke?.let { BorderStroke(1.dp, it) },
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned {
@@ -104,7 +112,6 @@ fun KeyboardButton(
     ) {
         Box(
             modifier = Modifier
-                .background(color = color)
                 .fillMaxSize()
                 .clip(keyShape)
                 .then(

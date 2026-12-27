@@ -151,19 +151,21 @@ fun Editor(
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
-                        Text(
-                            text = com.danilkinkin.buckwheat.util.AMOUNT_MASK,
-                            style = MaterialTheme.typography.headlineLarge,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    // Center the content itself: the scroll column supplies unbounded height.
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = amountMinHeight),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
+                            Text(
+                                text = com.danilkinkin.buckwheat.util.AMOUNT_MASK,
+                                style = MaterialTheme.typography.headlineLarge,
+                            )
+                        } else CurrentSpendEditor(
+                            modifier = Modifier.fillMaxWidth(),
+                            focusController = focusController,
                         )
-                    } else CurrentSpendEditor(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = amountMinHeight),
-                        focusController = focusController,
-                    )
+                    }
                     Column(
                         Modifier.onSizeChanged { bottomRowsHeight = with(density) { it.height.toDp() } },
                     ) {
