@@ -229,12 +229,21 @@ class BackupRepositoryTest {
     @Test
     fun exportOmitsSensitiveVoiceAiApiKey() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.settingsDataStore.edit { it[voiceAiApiKeyStoreKey] = "sk-secret-123" }
+        context.settingsDataStore.edit {
+            it[voiceAiApiKeyStoreKey] = "sk-secret-123"
+            it[geminiApiKeyStoreKey] = "legacy-receipt-key"
+        }
 
         val json = backupRepository.exportBackup()
 
         assertFalse(json.contains("sk-secret-123"))
         assertFalse(json.contains("voiceAiApiKey"))
+        assertFalse(json.contains("legacy-receipt-key"))
+        assertFalse(json.contains("geminiApiKey"))
+        assertTrue(backupRepository.restoreBackup(json) is RestoreResult.Success)
+        val settings = context.settingsDataStore.data.first()
+        assertEquals("legacy-receipt-key", settings[geminiApiKeyStoreKey])
+        assertEquals("sk-secret-123", settings[voiceAiApiKeyStoreKey])
     }
 
     @Test

@@ -171,12 +171,12 @@ class BackupRepository @Inject constructor(
             }
             context.settingsDataStore.edit { prefs ->
                 if (mode == RestoreMode.REPLACE) {
-                    // App-lock keys are device-local (never exported): keep the device's
+                    // Locks and provider credentials are device-local. Keep their
                     // own values across the clear so a restore neither disables the lock
                     // nor re-enables it from a (possibly crafted) backup.
-                    val localAppLock = prefs.asMap().filterKeys { it.name.isAppLockBackupKey() }
+                    val deviceSettings = prefs.asMap().filterKeys { it.name.isSensitiveBackupKey() }
                     prefs.clear()
-                    localAppLock.forEach { (key, value) ->
+                    deviceSettings.forEach { (key, value) ->
                         @Suppress("UNCHECKED_CAST")
                         prefs[key as Preferences.Key<Any>] = value
                     }
@@ -464,6 +464,7 @@ private fun String.isAppLockBackupKey(): Boolean =
 // flags without a hash would lock the user out).
 private fun String.isSensitiveBackupKey(): Boolean =
     this == voiceAiApiKeyStoreKey.name ||
+        this == geminiApiKeyStoreKey.name ||
         endsWith(".apiKey") ||
         this == voiceAiProviderUrlStoreKey.name ||
         isAppLockBackupKey()
