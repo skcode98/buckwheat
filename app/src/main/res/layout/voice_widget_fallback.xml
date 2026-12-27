@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/minimal_widget_preview_background"
+    android:gravity="center_vertical" android:paddingHorizontal="10dp">
+    <TextView android:id="@+id/voice_open" android:layout_width="0dp"
+        android:layout_weight="1" android:layout_height="match_parent"
+        android:gravity="center" android:text="@string/app_widget_voice_name"
+        android:textColor="@color/primary" android:textStyle="bold" />
+    <ImageView android:id="@+id/voice_record" android:layout_width="48dp"
+        android:layout_height="48dp" android:padding="10dp" android:src="@drawable/ic_mic"
+        android:tint="@color/primary" android:contentDescription="@string/widget_voice" />
+</LinearLayout>

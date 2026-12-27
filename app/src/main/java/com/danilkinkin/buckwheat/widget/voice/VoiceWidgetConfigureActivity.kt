@@ -58,7 +58,8 @@ class VoiceWidgetConfigureActivity : ComponentActivity() {
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID,
         )
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider
+        if (provider != android.content.ComponentName(this, VoiceWidgetReceiver::class.java)) {
             setResult(RESULT_CANCELED)
             finish()
             return
@@ -73,6 +74,7 @@ class VoiceWidgetConfigureActivity : ComponentActivity() {
                                 it[WidgetReceiver.voiceDesignOverridePreferenceKey] =
                                     design?.name ?: ""
                             }
+                            showVoiceFallback(applicationContext, appWidgetId)
                             WidgetReceiver.requestUpdateData(
                                 applicationContext,
                                 VoiceWidgetReceiver::class.java,

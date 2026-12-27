@@ -153,7 +153,9 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
 
     private suspend fun refresh(context: Context) {
         val manager = GlanceAppWidgetManager(context)
-        val ids = manager.getGlanceIds(glanceAppWidget.javaClass)
+        // Android has already bound these IDs when onUpdate runs. Glance's receiver
+        // registry can still be empty on first installation or after an upgrade.
+        val ids = kind.ids(context).map { manager.getGlanceIdBy(it) }
         if (ids.isEmpty()) return
         val prefs = context.settingsDataStore.data.first()
         val today = java.time.LocalDate.now()

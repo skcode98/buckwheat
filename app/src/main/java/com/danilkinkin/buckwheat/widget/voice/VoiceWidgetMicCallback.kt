@@ -21,28 +21,32 @@ class VoiceWidgetMicCallback : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters,
     ) {
-        // The service only notifies via POST_NOTIFICATIONS, so a denied or never-requested
-        // notification permission would silently swallow the "permission needed" notice.
-        // Ask for the microphone (and notifications, on API 33+) up front in the app, which
-        // is always visible, instead of relying on a notification the user can't see.
-        if (
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            context.startActivity(
-                Intent(context, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(VoiceWidgetNotifications.EXTRA_REQUEST_MIC_PERMISSION, true)
-                }
-            )
-            return
-        }
-
-        setVoiceFeedbackState(context, VoiceFeedbackState.LISTENING)
-
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, VoiceWidgetCommitService::class.java),
-        )
+        startVoiceEntry(context)
     }
+}
+
+class VoiceTapReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        startVoiceEntry(context)
+    }
+}
+
+private fun startVoiceEntry(context: Context) {
+    // Request permission in the app even if notification permission is denied.
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        context.startActivity(
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(VoiceWidgetNotifications.EXTRA_REQUEST_MIC_PERMISSION, true)
+            }
+        )
+        return
+    }
+
+    ContextCompat.startForegroundService(
+        context,
+        Intent(context, VoiceWidgetCommitService::class.java),
+    )
 }

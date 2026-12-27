@@ -80,7 +80,6 @@ import com.danilkinkin.buckwheat.widget.widgetSizeClass
 import com.danilkinkin.buckwheat.widget.TileOptions
 import com.danilkinkin.buckwheat.widget.WidgetTile
 import com.danilkinkin.buckwheat.widget.glancePalette
-import com.danilkinkin.buckwheat.widget.tileSurface
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.roundToInt
@@ -205,9 +204,8 @@ class VoiceWidget : GlanceAppWidget() {
         val dashboardMode = DpSize(320.dp, 320.dp)  // 4x4
     }
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(pillMode, widePillMode, cardMode, wideCardMode, dashboardMode)
-    )
+    // Render the launcher's actual sizes, not five sets of text/chart bitmaps.
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     // Surface any composition failure to logcat so a device-only "can't show content" is
     // diagnosable instead of silently showing Glance's opaque error layout.
@@ -218,7 +216,7 @@ class VoiceWidget : GlanceAppWidget() {
         throwable: Throwable,
     ) {
         android.util.Log.e("VoiceWidget", "composition error, appWidgetId=$appWidgetId", throwable)
-        super.onCompositionError(context, glanceId, appWidgetId, throwable)
+        showVoiceFallback(context, appWidgetId)
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -241,7 +239,17 @@ fun VoiceWidgetContent() {
     val prefs = currentState<Preferences>()
     val raw = prefs[WidgetReceiver.snapshotKey]
     val options = TileOptions.parse(raw?.let { org.json.JSONObject(it).optJSONObject("options")?.toString() })
-    if (raw == null || options.hidden || options.category.isNotEmpty() || options.account != null) {
+    if (raw == null) {
+        Row(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).padding(8.dp),
+            verticalAlignment = Alignment.Vertical.CenterVertically) {
+            androidx.glance.text.Text(context.getString(R.string.app_widget_voice_name),
+                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(intent)),
+                style = TextStyle(color = GlanceTheme.colors.onSurface))
+            MicButton(context, 44.dp)
+        }
+        return
+    }
+    if (options.hidden || options.category.isNotEmpty() || options.account != null) {
         WidgetTile()
         return
     }
@@ -319,7 +327,7 @@ fun VoiceWidgetContent() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .tileSurface(context, size, options, theme)
+                .background(ColorProvider(theme.surface))
                 .cornerRadius(options.radius.dp),
         ) {
             if (isGraphBg && stateSet) Image(
@@ -598,7 +606,7 @@ private fun MicButton(context: Context, size: Dp) {
                 modifier = GlanceModifier.size(if (size < 44.dp) 20.dp else 24.dp),
                 provider = provider,
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
-                contentDescription = null,
+                contentDescription = context.getString(R.string.widget_voice),
             )
         }
     }
@@ -749,7 +757,7 @@ private fun drawRingBitmap(
     trackColor: Color,
     textColor: Color,
 ): Bitmap {
-    val density = context.resources.displayMetrics.density
+    val density = context.resources.displayMetrics.density.coerceAtMost(2f)
     val size = (sizeDp * density).roundToInt().coerceAtLeast(1)
     val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
@@ -802,7 +810,7 @@ private fun drawStatusBackgroundBitmap(
     dailyBudget: BigDecimal,
     markerColor: Color,
 ): Bitmap {
-    val density = context.resources.displayMetrics.density
+    val density = context.resources.displayMetrics.density.coerceAtMost(2f)
     val width = (300f * density).roundToInt().coerceAtLeast(1)
     val height = (120f * density).roundToInt().coerceAtLeast(1)
     val bitmap = createBitmap(width, height)
@@ -897,7 +905,7 @@ private fun drawChartBitmap(
     goalLineColor: Color,
     markerColor: Color,
 ): Bitmap {
-    val density = context.resources.displayMetrics.density
+    val density = context.resources.displayMetrics.density.coerceAtMost(2f)
     val width = (designWidthDp * density).roundToInt().coerceAtLeast(1)
     val height = (chartHeightDp * density).roundToInt().coerceAtLeast(1)
     val bitmap = createBitmap(width, height)

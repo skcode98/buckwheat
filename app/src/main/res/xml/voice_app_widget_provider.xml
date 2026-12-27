@@ -7,7 +7,7 @@
     android:minResizeHeight="70dp"
     android:minResizeWidth="150dp"
     android:previewImage="@drawable/voice_app_widget_preview"
-    android:initialLayout="@layout/voice_app_widget_preview"
+    android:initialLayout="@layout/voice_widget_fallback"
     android:updatePeriodMillis="1800000"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen">

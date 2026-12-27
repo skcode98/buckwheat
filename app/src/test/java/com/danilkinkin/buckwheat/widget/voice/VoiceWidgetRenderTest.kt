@@ -3,8 +3,12 @@ package com.danilkinkin.buckwheat.widget.voice
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.view.View
+import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
+import com.danilkinkin.buckwheat.R
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,6 +23,13 @@ import org.robolectric.annotation.Config
 class VoiceWidgetRenderTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun startupViewInflatesWithTwoIndependentActions() {
+        val view: View = voiceFallbackViews(context, 42).apply(context, FrameLayout(context))
+        assertTrue(view.findViewById<View>(R.id.voice_open).hasOnClickListeners())
+        assertTrue(view.findViewById<View>(R.id.voice_record).hasOnClickListeners())
+    }
 
     @Test
     fun foregroundServicePendingIntentBuilds() {

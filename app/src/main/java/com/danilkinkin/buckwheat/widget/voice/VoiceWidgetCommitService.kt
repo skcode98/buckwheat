@@ -103,6 +103,7 @@ class VoiceWidgetCommitService : Service() {
                 return@launch
             }
 
+            runCatching { setVoiceFeedbackState(context, VoiceFeedbackState.LISTENING) }
             val outcome = recognize(context)
             val transcript = outcome.transcript
             if (transcript != null) {
