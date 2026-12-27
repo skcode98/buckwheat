@@ -77,7 +77,7 @@ fun KeyboardButton(
     }?.palette()
     val color = themed?.fill ?: when (type) {
         KeyboardButtonType.DEFAULT -> colorButton
-        KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
+        KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.primary
         KeyboardButtonType.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
         KeyboardButtonType.TERTIARY -> MaterialTheme.colorScheme.tertiaryContainer
         KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.errorContainer
@@ -85,13 +85,13 @@ fun KeyboardButton(
 
     val contentColor = themed?.ink ?: when (type) {
         KeyboardButtonType.DEFAULT -> colorOnButton
-        KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.onPrimaryContainer
+        KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.onPrimary
         KeyboardButtonType.SECONDARY -> MaterialTheme.colorScheme.onSecondaryContainer
         KeyboardButtonType.TERTIARY -> MaterialTheme.colorScheme.onTertiaryContainer
         KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.onErrorContainer
     }
     val borderColor = when (type) {
-        KeyboardButtonType.DEFAULT -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        KeyboardButtonType.DEFAULT -> MaterialTheme.colorScheme.outline
         KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     }

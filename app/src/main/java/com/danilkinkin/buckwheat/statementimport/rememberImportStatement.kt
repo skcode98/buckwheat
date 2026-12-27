@@ -18,6 +18,7 @@ import com.danilkinkin.buckwheat.parser.ColumnMapping
 import com.danilkinkin.buckwheat.parser.StatementParseResult
 import com.danilkinkin.buckwheat.parser.StatementParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,6 +32,7 @@ private data class LoadedStatement(
     val sheetNames: List<String> = emptyList(),
     val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
+    val sourceLines: List<String> = emptyList(),
 )
 
 // File-picker entry point for bank statement import (CSV/XLSX/PDF). Parses off the main
@@ -45,11 +47,32 @@ fun rememberImportStatement(
     val coroutineScope = rememberCoroutineScope()
 
     val busy = remember { mutableStateOf(false) }
+    val pageProgress = remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val readJob = remember { mutableStateOf<Job?>(null) }
     if (busy.value) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = {}, confirmButton = {},
+            onDismissRequest = {},
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { readJob.value?.cancel() }) {
+                    androidx.compose.material3.Text(stringResource(R.string.cancel))
+                }
+            },
             title = { androidx.compose.material3.Text(stringResource(R.string.statement_loading)) },
-            text = { androidx.compose.material3.LinearProgressIndicator() },
+            text = {
+                val progress = pageProgress.value
+                androidx.compose.foundation.layout.Column {
+                    if (progress != null && progress.second > 0) {
+                        androidx.compose.material3.Text(
+                            stringResource(R.string.statement_pdf_progress, progress.first, progress.second),
+                        )
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { progress.first.toFloat() / progress.second },
+                        )
+                    } else {
+                        androidx.compose.material3.LinearProgressIndicator()
+                    }
+                }
+            },
         )
     }
     val snackbarFailed = stringResource(R.string.statement_read_failed)
@@ -62,10 +85,13 @@ fun rememberImportStatement(
         if (uri == null) return@rememberLauncherForActivityResult
 
         busy.value = true
-        coroutineScope.launch {
+        pageProgress.value = null
+        readJob.value = coroutineScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { readStatement(context, uri) }
-                if (result.table.isEmpty()) {
+                val result = withContext(Dispatchers.IO) {
+                    readStatement(context, uri) { current, total -> pageProgress.value = current to total }
+                }
+                if (result.table.isEmpty() && result.sourceLines.isEmpty()) {
                     appViewModel.showSnackbar(snackbarEmpty)
                 } else {
                     importViewModel.load(
@@ -76,15 +102,18 @@ fun rememberImportStatement(
                         sheetNames = result.sheetNames,
                         sheetTables = result.sheetTables,
                         sheetDate1904 = result.sheetDate1904,
+                        sourceLines = result.sourceLines,
                     )
                     appViewModel.openSheet(PathState(STATEMENT_IMPORT_SHEET))
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
-                throw cancel
+                // User cancelled the read; nothing was imported. Leaf job: swallow.
             } catch (e: Exception) {
                 appViewModel.showSnackbar(if (e is LegacyWorkbook) legacy else snackbarFailed)
             } finally {
                 busy.value = false
+                pageProgress.value = null
+                readJob.value = null
             }
         }
     }
@@ -108,7 +137,11 @@ fun rememberImportStatement(
 
 private class LegacyWorkbook : Exception()
 
-private suspend fun readStatement(context: Context, uri: Uri): LoadedStatement {
+private suspend fun readStatement(
+    context: Context,
+    uri: Uri,
+    progress: (Int, Int) -> Unit = { _, _ -> },
+): LoadedStatement {
     val mime = context.contentResolver.getType(uri).orEmpty()
     val signature = context.contentResolver.openInputStream(uri)?.use {
         java.io.DataInputStream(it).readInt()
@@ -117,9 +150,13 @@ private suspend fun readStatement(context: Context, uri: Uri): LoadedStatement {
         uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
     if (signature == 0xD0CF11E0.toInt()) throw LegacyWorkbook()
     return if (isPdf) {
-        val table = extractPdfTable(context, uri)
+        val statement = extractPdfTable(context, uri, progress)
+        val table = statement.table
         val mapping = StatementParser.detectColumns(table)
-        LoadedStatement(StatementParser.parseTable(table, mapping), table, mapping, isPdf = true)
+        LoadedStatement(
+            StatementParser.parseTable(table, mapping), table, mapping, isPdf = true,
+            sourceLines = statement.lines,
+        )
     } else {
         val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
             val out = java.io.ByteArrayOutputStream()

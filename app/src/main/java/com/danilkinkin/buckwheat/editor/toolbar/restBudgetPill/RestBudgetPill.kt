@@ -103,19 +103,15 @@ fun RowScope.RestBudgetPill(
         animationSpec = motionSpec(TweenSpec(300)),
     ).value
 
-    val harmonizedColor = toPalette(
-        harmonize(
-            combineColors(
-                listOf(
-                    colorBad,
-                    colorNotGood,
-                    colorGood,
-                ),
-                percentWithNewSpentAnimated.coerceIn(0f, 1f),
-            ),
-            colorEditor
-        )
-    )
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val harmonizedColor = when {
+        percentWithNewSpentAnimated <= 0f -> toPalette(scheme.error).copy(
+            main = scheme.error, container = scheme.errorContainer, onContainer = scheme.onErrorContainer)
+        percentWithNewSpentAnimated < 0.25f -> toPalette(scheme.tertiary).copy(
+            main = scheme.tertiary, container = scheme.tertiaryContainer, onContainer = scheme.onTertiaryContainer)
+        else -> toPalette(scheme.primary).copy(
+            main = scheme.primary, container = scheme.primaryContainer, onContainer = scheme.onPrimaryContainer)
+    }
 
     if (
         (hideOverspendingWarn && budgetState == DaileBudgetState.BUDGET_END)

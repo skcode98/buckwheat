@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
-import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.harmonizeWithColor
 
 val colorSeed = Color(0xFFCC4C08)
@@ -27,72 +26,23 @@ val colorBackground
 val colorButton: Color
     @Composable
     @ReadOnlyComposable
-    get() {
-        val base = combineColors(
-            combineColors(
-                MaterialTheme.colorScheme.secondaryContainer,
-                MaterialTheme.colorScheme.surfaceVariant,
-                0.76F
-            ),
-            MaterialTheme.colorScheme.surface,
-            0.68F
-        )
-        return if (
-            LocalAppearance.current.amoled &&
-            MaterialTheme.colorScheme.background == Color.Black
-        ) {
-            // AMOLED keeps keypad keys pure neutral grey (no accent cast).
-            base
-        } else {
-            // Subtle accent cast so the most-tapped keys harmonize with the
-            // tinted theme instead of reading as flat grey.
-            combineColors(base, MaterialTheme.colorScheme.primaryContainer, 0.12F)
-        }
-    }
+    get() = MaterialTheme.colorScheme.surfaceContainerLowest
 
 val colorOnButton
     @Composable
     @ReadOnlyComposable
-    get() = combineColors(
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        MaterialTheme.colorScheme.onSurface,
-        0.56F
-    )
+    get() = MaterialTheme.colorScheme.onSurface
+
 val colorEditor
     @Composable
     @ReadOnlyComposable
-    get() = if (
-        LocalAppearance.current.amoled &&
-        MaterialTheme.colorScheme.background == Color.Black
-    ) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        combineColors(
-            combineColors(
-                MaterialTheme.colorScheme.surface,
-                MaterialTheme.colorScheme.surfaceVariant,
-                0.56F,
-            ),
-            MaterialTheme.colorScheme.primaryContainer,
-            0.08F,
-        )
-    }
+    get() = MaterialTheme.colorScheme.surface
 
 val colorKeyboard: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (
-        LocalAppearance.current.amoled &&
-        MaterialTheme.colorScheme.background == Color.Black
-    ) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        combineColors(
-            MaterialTheme.colorScheme.surfaceContainerLow,
-            MaterialTheme.colorScheme.secondaryContainer,
-            0.10F,
-        )
-    }
+    get() = if (LocalAppearance.current.amoled && MaterialTheme.colorScheme.background == Color.Black)
+        Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
 
 val colorOnEditor
     @Composable

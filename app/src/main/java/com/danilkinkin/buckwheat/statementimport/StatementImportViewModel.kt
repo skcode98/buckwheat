@@ -49,6 +49,8 @@ data class StatementImportState(
     val currentMapping: ColumnMapping? = null,
     val isPdf: Boolean = false,
     val readLines: Boolean = false,
+    // Raw text lines read from a PDF, for line-mode re-parse and zero-row diagnostics.
+    val sourceLines: List<String> = emptyList(),
     // Keep each sheet separate: columns and date systems can differ.
     val sheetTables: List<List<List<String>>>? = null,
     val sheetDate1904: List<Boolean>? = null,
@@ -97,6 +99,7 @@ class StatementImportViewModel @Inject constructor(
         sheetNames: List<String> = emptyList(),
         sheetTables: List<List<List<String>>>? = null,
         sheetDate1904: List<Boolean>? = null,
+        sourceLines: List<String> = emptyList(),
     ) {
         state.value = StatementImportState(
             rows = result.rows,
@@ -106,6 +109,7 @@ class StatementImportViewModel @Inject constructor(
             sourceTable = sourceTable,
             currentMapping = detectedMapping,
             isPdf = isPdf,
+            sourceLines = sourceLines,
             sheetNames = sheetNames,
             sheetTables = sheetTables,
             sheetDate1904 = sheetDate1904,
@@ -167,7 +171,8 @@ class StatementImportViewModel @Inject constructor(
         val fields = mapping ?: StatementParser.detectColumns(table)
         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             if (readLines) {
-                StatementParser.parseTextLines(table.map { it.joinToString(" ") }, fields.dateOrder)
+                val lines = current.sourceLines.ifEmpty { table.map { it.joinToString(" ") } }
+                StatementParser.parseTextLines(lines, fields.dateOrder)
             } else StatementParser.parseTable(table, fields, current.sheetDate1904?.getOrNull(sheet) ?: false)
         }
         if (state.value !== current) return

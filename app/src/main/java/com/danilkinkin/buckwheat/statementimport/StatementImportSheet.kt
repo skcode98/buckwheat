@@ -148,6 +148,20 @@ fun StatementImportSheet(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    if (current.rows.isEmpty() && current.sourceLines.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.statement_source_preview),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = current.sourceLines.filter { it.isNotBlank() }.take(15)
+                                .joinToString("\n") { it.take(120) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     if (multiAccountEnabled) {
                         Text(
@@ -420,14 +434,13 @@ private fun ColumnMappingSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var suggesting by remember { mutableStateOf(false) }
+    var suggestJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var message by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxWidth()) {
         TextButton(onClick = { expanded = !expanded }) {
             Text(stringResource(R.string.statement_import_advanced_title))
         }
-        if (suggesting) {
-            CircularProgressIndicator()
-        } else if (expanded) {
+        if (expanded) {
             MappingDropdown(
                 label = stringResource(R.string.statement_date_order),
                 selectedIndex = draft.dateOrder.ordinal,
@@ -466,19 +479,36 @@ private fun ColumnMappingSection(
                 stringResource(R.string.statement_column, i + 1, label)
             }
             if (header.isNotEmpty()) {
-                TextButton(enabled = !suggesting, onClick = {
-                    suggesting = true
-                    scope.launch {
-                        val proposal = try {
-                            suggestMapping(context, header, draft)
-                        } catch (cancel: kotlinx.coroutines.CancellationException) {
-                            throw cancel
-                        } catch (_: Exception) { null }
-                        suggesting = false
-                        message = if (proposal == null) R.string.statement_ai_failed else R.string.statement_ai_ready
-                        if (proposal != null) onChange(proposal)
+                if (suggesting) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.statement_ai_working),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { suggestJob?.cancel() }) {
+                            Text(stringResource(R.string.cancel))
+                        }
                     }
-                }) { Text(stringResource(R.string.statement_ai)) }
+                } else {
+                    TextButton(onClick = {
+                        suggesting = true
+                        message = 0
+                        suggestJob = scope.launch {
+                            val proposal = try {
+                                suggestMapping(context, header, draft)
+                            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                null
+                            } catch (_: Exception) { null }
+                            suggesting = false
+                            suggestJob = null
+                            message = if (proposal == null) R.string.statement_ai_failed else R.string.statement_ai_ready
+                            if (proposal != null) onChange(proposal)
+                        }
+                    }) { Text(stringResource(R.string.statement_ai)) }
+                }
                 if (message != 0) Text(stringResource(message))
             }
             MappingDropdown(

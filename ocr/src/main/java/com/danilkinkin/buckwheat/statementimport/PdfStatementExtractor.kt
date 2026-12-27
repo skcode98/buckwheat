@@ -8,7 +8,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -19,31 +20,95 @@ data class PdfColumn(val text: String, val x: Int)
 // Preserve blank cells (especially the unused debit or credit) across page breaks.
 fun alignPdfColumns(rows: List<List<PdfColumn>>): List<List<String>> {
     val heading = Regex("""(?i)\b(date|debit|credit|amount|balance|description|withdrawal|deposit|narration|particulars)\b""")
-    val anchors = rows.filter { it.size in 2..32 }.maxByOrNull { row ->
+    val date = Regex("""\b(?:\d{1,4}[/.-](?:\d{1,2}|[a-zA-Z]{3})[/.-]\d{2,4}|\d{1,2} [a-zA-Z]{3} \d{4})\b""")
+    val spaced = Regex("""(?<=\d)\s*([/.-])\s*(?=\d)""")
+    val prepared = mutableListOf<List<PdfColumn>>()
+    var index = 0
+    while (index < rows.size) {
+        val row = rows[index++]
+        val next = rows.getOrNull(index)
+        // ICICI prints "Transaction / Date" and "Transaction / Remarks" on two baselines.
+        if (next != null && row.size in 3..32 && next.isNotEmpty() &&
+            row.any { it.text.contains("transaction", true) || heading.containsMatchIn(it.text) } &&
+            next.all { it.text.none(Char::isDigit) } &&
+            next.any { it.text.trim().equals("Date", true) || it.text.contains("Remarks", true) }
+        ) {
+            val joined = row.toMutableList()
+            for (part in next) {
+                val i = row.indices.minBy { kotlin.math.abs(row[it].x - part.x) }
+                joined[i] = joined[i].copy(text = joined[i].text + " " + part.text)
+            }
+            prepared += joined
+            index++
+        } else prepared += row
+    }
+    val anchors = prepared.filter { it.size in 2..32 }.maxByOrNull { row ->
         val hits = row.count { heading.containsMatchIn(it.text) }
         (if (hits >= 2) hits * 100 else 0) + row.size
     }.orEmpty()
-    return rows.map { row ->
+    val aligned = prepared.map { row ->
         if (anchors.isEmpty()) row.map { it.text }
         else {
             val columns = MutableList(anchors.size) { "" }
             row.forEach { cell ->
                 val i = anchors.indices.minBy { kotlin.math.abs(anchors[it].x - cell.x) }
-                columns[i] = "${columns[i]} ${cell.text}".trim()
+                val text = if (anchors[i].text.contains("date", true)) cell.text.replace(spaced, "$1") else cell.text
+                columns[i] = "${columns[i]} $text".trim()
             }
             columns
         }
     }
+    val dates = anchors.indices.filter { anchors[it].text.contains("date", true) }
+    val amounts = anchors.indices.filter { anchors[it].text.contains(Regex("withdraw|deposit|debit|credit", RegexOption.IGNORE_CASE)) }
+    val balance = anchors.indexOfFirst { it.text.contains("balance", true) }
+    if (dates.isEmpty() || amounts.size != 2 || balance < 0) return aligned
+    val result = mutableListOf<List<String>>()
+    for (row in aligned) {
+        val last = result.lastOrNull()
+        // Join only complementary fragments. Never combine two dates or two amounts.
+        if (last != null && dates.any { date.containsMatchIn(last[it]) } &&
+            dates.all { row[it].isBlank() } && amounts.all { last[it].isBlank() } &&
+            last[balance].isBlank() && row[balance].any(Char::isDigit) &&
+            amounts.any { row[it].any(Char::isDigit) }
+        ) {
+            result[result.lastIndex] = row.indices.map { "${last[it]} ${row[it]}".trim() }
+        } else result += row
+    }
+    return result
 }
 
-suspend fun extractPdfTable(context: Context, uri: Uri): List<List<String>> =
+data class PdfStatement(val table: List<List<String>>, val lines: List<String>)
+
+suspend fun extractPdfTable(context: Context, uri: Uri, progress: (Int, Int) -> Unit): PdfStatement =
     withContext(Dispatchers.IO) {
         val rows = mutableListOf<List<Cell>>()
         context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
             PdfRenderer(pfd).use { renderer ->
                 for (pageIndex in 0 until renderer.pageCount) {
+                    ensureActive()
+                    progress(pageIndex + 1, renderer.pageCount)
                     val page = renderer.openPage(pageIndex)
                     try {
+                        val embedded = if (android.os.Build.VERSION.SDK_INT >= 35) {
+                            try {
+                                val cells = page.textContents.mapNotNull { part ->
+                                    val box = part.bounds.singleOrNull() ?: return@mapNotNull null
+                                    val text = part.text.trim()
+                                    if (text.isEmpty() || '\n' in text) return@mapNotNull null
+                                    Cell(text, (box.centerX() * 10000 / page.width).toInt(),
+                                        (box.centerY() * 10).toInt(), (box.height() * 10).toInt())
+                                }
+                                groupRows(cells)
+                            } catch (_: RuntimeException) { emptyList() }
+                        } else emptyList()
+                        // Some PDFs expose just one text block for the entire page. OCR those.
+                        if (embedded.any { row -> row.count { it.text.contains(Regex("(?i)withdraw|deposit|debit|credit|balance")) } >= 3 }
+                            && embedded.count { row -> row.size >= 4 && row.any { it.text.matches(Regex("""\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}""")) } } >= 2
+                        ) {
+                            rows.addAll(embedded)
+                            require(rows.size <= 50_000)
+                            continue
+                        }
                         val scale = minOf(2.5, 2600.0 / maxOf(page.width, page.height))
                         val width = (page.width * scale).toInt().coerceAtLeast(1)
                         val height = (page.height * scale).toInt().coerceAtLeast(1)
@@ -64,11 +129,26 @@ suspend fun extractPdfTable(context: Context, uri: Uri): List<List<String>> =
                 }
             }
         } ?: throw IllegalStateException("Unable to open selected PDF file")
-        alignPdfColumns(rows.map { row -> row.map { PdfColumn(it.text, it.x) } })
+        ensureActive()
+        PdfStatement(alignPdfColumns(rows.map { row -> row.map { PdfColumn(it.text, it.x) } }),
+            rows.map { row -> row.joinToString(" ") { it.text } })
     }
 
+private fun groupRows(cells: List<Cell>): List<List<Cell>> {
+    val rows = mutableListOf<MutableList<Cell>>()
+    for (cell in cells.sortedBy { it.y }) {
+        val first = rows.lastOrNull()?.first()
+        if (first == null || cell.y - first.y > minOf(first.height, cell.height) * 0.65) {
+            rows.add(mutableListOf())
+        }
+        rows.last().add(cell)
+    }
+    return rows.map { row -> row.sortedBy { it.x } }
+}
+
+// Finish the current ML Kit task before recycling its input, even when the user cancels.
 private suspend fun recognizeRows(bitmap: Bitmap): List<List<Cell>> =
-    suspendCancellableCoroutine { cont ->
+    suspendCoroutine { cont ->
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
@@ -92,21 +172,12 @@ private suspend fun recognizeRows(bitmap: Bitmap): List<List<Cell>> =
                         }
                     }
                     parts
-                }.sortedBy { it.y }
-                // OCR often emits one vertical block per bank column. Reunite by baseline.
-                val rows = mutableListOf<MutableList<Cell>>()
-                for (cell in cells) {
-                    val first = rows.lastOrNull()?.first()
-                    if (first == null || cell.y - first.y > minOf(first.height, cell.height) / 2) {
-                        rows.add(mutableListOf())
-                    }
-                    rows.last().add(cell)
                 }
-                if (cont.isActive) cont.resume(rows.map { row -> row.sortedBy { it.x } })
+                cont.resume(groupRows(cells))
                 recognizer.close()
             }
             .addOnFailureListener { e ->
                 recognizer.close()
-                if (cont.isActive) cont.resumeWithException(e)
+                cont.resumeWithException(e)
             }
     }

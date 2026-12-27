@@ -6,6 +6,34 @@ import org.junit.Test
 import java.time.ZoneId
 
 class AdvancedImportTest {
+    @Test fun splitIciciHeadersAndWrappedRowsKeepDirectionsAcrossRepeatedPages() {
+        fun row(vararg fields: Pair<Int, String>) = fields.map { PdfColumn(it.second, it.first) }
+        val table = buildList {
+            repeat(466) { i ->
+                if (i % 25 == 0) {
+                    add(row(90 to "S No", 200 to "Value", 350 to "Transaction", 520 to "Transaction",
+                        700 to "Withdrawal", 810 to "Deposit", 950 to "Balance"))
+                    add(row(200 to "Date", 350 to "Date", 520 to "Remarks", 700 to "(INR)", 810 to "(INR)"))
+                }
+                add(row(90 to "$i", 200 to "24/12/2026", 350 to "23 / 12 / 2026", 520 to "UPI"))
+                add(row(520 to "Merchant", (if (i % 2 == 0) 700 else 810) to "1,250.00", 950 to "9,999.00"))
+            }
+        }
+        val parsed = StatementParser.parseTable(alignPdfColumns(table))
+        assertEquals(466, parsed.rows.size)
+        assertEquals(233, parsed.rows.count { it.type == MoneyDirection.SPENT })
+        assertEquals("1250.00", parsed.rows.first().amount.toPlainString())
+        assertEquals(23, parsed.rows.first().date.toInstant().atZone(ZoneId.systemDefault()).dayOfMonth)
+        assertEquals(0, parsed.skipped)
+    }
+
+    @Test fun pdfLineHandlesSpacedDateAndEmptyDebitWithoutImportingBalance() {
+        val result = StatementParser.parseTextLines(listOf("Date Remarks Withdrawal Deposit Balance",
+            "23 / 12 / 2026 Pay 0.00 250.00 1,250.00"))
+        assertEquals(MoneyDirection.INCOME, result.rows.single().type)
+        assertEquals("250.00", result.rows.single().amount.toPlainString())
+    }
+
     @Test fun newestFirstStatementUsesLatestBalanceAndIgnoresOpeningRow() {
         val parsed = StatementParser.parseCsv(
             "Date,Description,Amount,Balance\n2026-04-06,Tea,-25,75\n2026-04-05,Pay,100,100\n,Opening balance,,0"

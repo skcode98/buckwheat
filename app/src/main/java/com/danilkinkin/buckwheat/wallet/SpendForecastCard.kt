@@ -1,11 +1,10 @@
 package com.danilkinkin.buckwheat.wallet
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,42 +61,33 @@ fun SpendForecastCard(
         modifier = Modifier.fillMaxWidth(),
         colors = featureCardColors(),
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_equalizer),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(
-                    stringResource(
-                        if (over) R.string.forecast_over else R.string.forecast_left,
-                        numberFormat(context, remaining.abs(), currency, exact = true),
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.forecast_projected,
-                        forecast.projectedPercent.setScale(0, java.math.RoundingMode.HALF_UP)
-                            .coerceAtMost(java.math.BigDecimal.valueOf(Int.MAX_VALUE.toLong())).toInt(),
-                        numberFormat(context, forecast.projectedTotal, currency, exact = true),
-                        prettyDate(finishDate, pattern = "dd MMM"),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    stringResource(if (expanded) R.string.forecast_hide else R.string.forecast_show),
-                    modifier = Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+        val scheme = MaterialTheme.colorScheme
+        val masked = com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts
+        val future = (forecast.projectedTotal - spent).max(BigDecimal.ZERO)
+        fun money(amount: BigDecimal) = numberFormat(context, amount, currency, exact = true)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_equalizer), null, tint = scheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.forecast_date, prettyDate(finishDate, pattern = "dd MMM")),
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (!masked) Text(stringResource(R.string.forecast_usage,
+                    forecast.projectedPercent.setScale(0, RoundingMode.HALF_UP).toPlainString()),
+                    color = if (over) scheme.error else scheme.primary, style = MaterialTheme.typography.labelLarge)
             }
+            Text(stringResource(if (over) R.string.forecast_excess else R.string.forecast_balance),
+                style = MaterialTheme.typography.bodyMedium)
+            Text(money(remaining.abs()), style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold, color = if (over) scheme.error else scheme.primary)
+            if (!masked) ForecastTrack(spent, future, budget.max(forecast.projectedTotal))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ForecastMetric(R.string.forecast_paid, money(spent), Modifier.weight(1f), scheme.primary)
+                ForecastMetric(R.string.forecast_extra, money(future), Modifier.weight(1f), scheme.tertiary)
+            }
+            Text(stringResource(R.string.forecast_total, money(forecast.projectedTotal), money(budget)),
+                style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(if (expanded) R.string.forecast_hide else R.string.forecast_show),
+                style = MaterialTheme.typography.labelLarge, color = scheme.primary)
         }
         if (expanded) {
             val current by model.periodBudgetSpends.collectAsStateWithLifecycle()
@@ -119,31 +109,62 @@ fun SpendForecastCard(
                 }.map { it.toTransaction() }).toMap()
             }
             val actual = remember(current) { categoryTotals(current).toMap() }
-            val future = (forecast.projectedTotal - spent).max(BigDecimal.ZERO)
             val days = (countDays(finishDate, Date()) - 1).coerceAtLeast(0)
             val estimates = allocateForecast(future, previous.ifEmpty { actual })
-            fun money(amount: BigDecimal) = numberFormat(context, amount, currency, exact = true)
+            val sorted = (actual.keys + estimates.keys).sortedByDescending {
+                (actual[it] ?: BigDecimal.ZERO) + (estimates[it] ?: BigDecimal.ZERO)
+            }
+            val maximum = sorted.firstOrNull()?.let {
+                (actual[it] ?: BigDecimal.ZERO) + (estimates[it] ?: BigDecimal.ZERO)
+            } ?: BigDecimal.ZERO
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                Text(stringResource(R.string.forecast_so_far, money(spent), money(budget)))
                 if (days > 0) {
-                    Text(stringResource(R.string.forecast_future, days, money(future),
-                        money(future.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP))))
+                    Text(stringResource(R.string.forecast_pace,
+                        money(future.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP)), days),
+                        Modifier.fillMaxWidth().background(scheme.secondaryContainer, RoundedCornerShape(14.dp))
+                            .padding(12.dp), color = scheme.onSecondaryContainer, style = MaterialTheme.typography.titleSmall)
                 }
                 Text(stringResource(R.string.patterns_category_forecasts),
                     Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(if (previous.isEmpty()) R.string.forecast_current_mix else R.string.forecast_past_mix),
                     style = MaterialTheme.typography.bodySmall)
-                (actual.keys + estimates.keys).forEach { key ->
+                sorted.forEach { key ->
                     val name = when (key) {
                         is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
                         is CategoryKey.Custom -> key.name
                     }
                     val paid = actual[key] ?: BigDecimal.ZERO
-                    Text(name, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
-                    Text(stringResource(R.string.forecast_category_line, money(paid),
-                        money(paid + (estimates[key] ?: BigDecimal.ZERO))), style = MaterialTheme.typography.bodyMedium)
+                    val extra = estimates[key] ?: BigDecimal.ZERO
+                    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text(money(paid + extra), Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.titleSmall, color = scheme.primary)
+                    }
+                    if (!masked) ForecastTrack(paid, extra, maximum)
+                    Text(stringResource(R.string.forecast_split, money(paid), money(extra)),
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ForecastMetric(label: Int, value: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color) {
+    Column(modifier) {
+        Text(stringResource(label), color = color, style = MaterialTheme.typography.labelLarge)
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun ForecastTrack(paid: BigDecimal, extra: BigDecimal, scale: BigDecimal) {
+    if (scale.signum() <= 0) return
+    val scheme = MaterialTheme.colorScheme
+    fun fraction(amount: BigDecimal) = amount.divide(scale, 6, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(10.dp).clip(RoundedCornerShape(50))
+        .background(scheme.outlineVariant)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction(paid + extra)).background(scheme.tertiary))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction(paid)).background(scheme.primary))
     }
 }

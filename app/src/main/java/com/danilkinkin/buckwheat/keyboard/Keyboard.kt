@@ -535,7 +535,7 @@ fun Keyboard(
         val original = iconStyle == ControlStyle.MATERIAL
         val utilityFill = if (original) colorButton else utility.fill
         val utilityInk = if (original) MaterialTheme.colorScheme.onSurface else utility.ink
-        val utilityStroke = utility.stroke ?: MaterialTheme.colorScheme.outlineVariant
+        val utilityStroke = utility.stroke ?: MaterialTheme.colorScheme.outline
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier

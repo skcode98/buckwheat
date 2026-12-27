@@ -704,6 +704,9 @@
   <string name="statement_files">Import PDF, Excel (.xlsx) or CSV</string>
   <string name="statement_mapping_hint">Review rows, map columns and choose date format before saving.</string>
   <string name="statement_loading">Reading statement on this device…</string>
+  <string name="statement_pdf_progress">Reading PDF · page %1$d of %2$d</string>
+  <string name="statement_source_preview">No rows matched. Text read from the file (first lines):</string>
+  <string name="statement_ai_working">Asking local AI… this can take a minute.</string>
   <string name="statement_read_failed">Could not read this file. Choose a CSV, Excel workbook (.xlsx) or unlocked PDF.</string>
   <string name="statement_xls">This is an older Excel file. Save it as .xlsx or CSV, then try again.</string>
   <string name="statement_result">%1$d added · %2$d skipped as duplicates or by rules</string>
@@ -1555,4 +1558,13 @@
   <string name="widget_all">All</string>
   <string name="widget_preview_size">Preview size</string>
   <string name="widget_filtered_note">Filters show spending within budget accounts.</string>
+  <string name="forecast_date">Forecast for %1$s</string>
+  <string name="forecast_usage">%1$s%% used</string>
+  <string name="forecast_balance">Projected budget left</string>
+  <string name="forecast_excess">Projected over budget</string>
+  <string name="forecast_paid">Spent</string>
+  <string name="forecast_extra">Expected next</string>
+  <string name="forecast_total">Projected total: %1$s of %2$s</string>
+  <string name="forecast_pace">%1$s per day · Days after today: %2$d</string>
+  <string name="forecast_split">%1$s spent · %2$s expected</string>
 </resources>

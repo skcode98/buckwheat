@@ -139,8 +139,11 @@ object StatementParser {
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
         var closingBalance: BigDecimal? = null
+        val pairedHeader = Regex("""(?i)\b(withdrawals?|debit|debits)\b.*\b(deposits?|credit|credits)\b.*\bbalance\b""")
+        val hasPair = lines.any { pairedHeader.containsMatchIn(it) }
+        val spacedDate = Regex("""\b(\d{1,4})\s*([/.-])\s*(\d{1,2})\s*([/.-])\s*(\d{2,4})\b""")
         for (rawLine in lines) {
-            val line = rawLine.trim()
+            val line = rawLine.trim().replace(spacedDate, "$1$2$3$4$5")
             if (line.isEmpty()) continue
             val lower = line.lowercase(Locale.ROOT)
             val dateMatch = DATE_TOKEN_REGEXES.firstNotNullOfOrNull { it.find(line) }
@@ -179,12 +182,19 @@ object StatementParser {
                 skipped++
                 continue
             }
-            val (firstMatch, firstAmount) = amounts.first()
-            if (firstAmount.signum() == 0) {
+            val (firstMatch, debit) = amounts.first()
+            val pair = hasPair && amounts.size == 3
+            val credit = if (pair) amounts[1].second else BigDecimal.ZERO
+            val firstAmount = if (pair && debit.signum() == 0) credit else debit
+            // Paired mode only when the line carries debit, credit and balance explicitly.
+            // Two-amount lines (amount + balance, the common PDF shape) keep the classic
+            // first-amount behaviour above, even under a Debit/Credit/Balance header.
+            if (firstAmount.signum() == 0 || (pair && debit.signum() != 0 && credit.signum() != 0)) {
                 skipped++
                 continue
             }
             val type = when {
+                pair -> if (credit.signum() != 0) MoneyDirection.INCOME else MoneyDirection.SPENT
                 firstAmount.signum() < 0 -> MoneyDirection.SPENT
                 firstMatch.value.trimStart().startsWith("+") -> MoneyDirection.INCOME
                 DR_TOKEN_REGEX.containsMatchIn(line) -> MoneyDirection.SPENT
