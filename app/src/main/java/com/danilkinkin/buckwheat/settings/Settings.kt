@@ -84,6 +84,7 @@ enum class SettingsSection(
     AI("ai", R.string.settings_section_ai, R.string.settings_ai_desc, R.drawable.ic_comment),
     DATA("data", R.string.settings_section_data, R.string.settings_data_desc, R.drawable.ic_file_download),
     APPEARANCE("appearance", R.string.settings_section_appearance, R.string.settings_appearance_desc, R.drawable.ic_dark_mode),
+    WIDGETS("widgets", R.string.home_widgets_label, R.string.widget_gallery_desc, R.drawable.ic_widgets),
     PERMISSIONS("permissions", R.string.settings_section_permissions, R.string.settings_permissions_desc, R.drawable.ic_settings),
     ABOUT("about", R.string.settings_section_about, R.string.settings_about_desc, R.drawable.ic_info),
     ;
@@ -404,11 +405,14 @@ fun Settings(
                             stringResource(R.string.appearance_text_size),
                         )
                     ) ThemeSwitcher(appViewModel)
-                    if (showAll || visible(stringResource(R.string.voice_widget_design_title))) VoiceWidgetDesignSetting(appViewModel = appViewModel)
-                    if (showAll || visible(stringResource(R.string.category_widget_design_title))) CategoryWidgetDesignSetting(appViewModel = appViewModel)
+                }
+
+                Group(SettingsSection.WIDGETS, directOpen = SETTINGS_TRY_WIDGET_SHEET) { showAll ->
                     if (showAll || visible(stringResource(R.string.home_widgets_label))) {
                         TryWidget(onTried = { onTriedWidget() })
                     }
+                    if (showAll || visible(stringResource(R.string.voice_widget_design_title))) VoiceWidgetDesignSetting(appViewModel = appViewModel)
+                    if (showAll || visible(stringResource(R.string.category_widget_design_title))) CategoryWidgetDesignSetting(appViewModel = appViewModel)
                 }
 
                 Group(SettingsSection.PERMISSIONS) { showAll ->

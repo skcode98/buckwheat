@@ -77,7 +77,10 @@ import com.danilkinkin.buckwheat.widget.WidgetProgressBar
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import com.danilkinkin.buckwheat.widget.WidgetSizeClass
 import com.danilkinkin.buckwheat.widget.widgetSizeClass
-import com.danilkinkin.buckwheat.widget.widgetCornerRadius
+import com.danilkinkin.buckwheat.widget.TileOptions
+import com.danilkinkin.buckwheat.widget.WidgetTile
+import com.danilkinkin.buckwheat.widget.glancePalette
+import com.danilkinkin.buckwheat.widget.tileSurface
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.roundToInt
@@ -141,8 +144,12 @@ internal suspend fun setVoiceFeedbackState(
         ) { preferences ->
             preferences.toMutablePreferences().apply {
                 this[WidgetReceiver.voiceFeedbackStatePreferenceKey] = state.name
-                if (text != null) {
+                val raw = preferences[WidgetReceiver.snapshotKey]
+                if (text != null && raw != null &&
+                    org.json.JSONObject(raw).optJSONObject("options")?.optBoolean("hidden") == false) {
                     this[WidgetReceiver.voiceFeedbackTextPreferenceKey] = text
+                } else {
+                    remove(WidgetReceiver.voiceFeedbackTextPreferenceKey)
                 }
             }
         }
@@ -232,6 +239,13 @@ fun VoiceWidgetContent() {
     val intent = WidgetIntents.openAnalytics(context)
 
     val prefs = currentState<Preferences>()
+    val raw = prefs[WidgetReceiver.snapshotKey]
+    val options = TileOptions.parse(raw?.let { org.json.JSONObject(it).optJSONObject("options")?.toString() })
+    if (raw == null || options.hidden || options.category.isNotEmpty() || options.account != null) {
+        WidgetTile()
+        return
+    }
+    val theme = options.glancePalette()
     val stateBudget = runCatching {
         WidgetReceiver.StateBudget.valueOf(
             prefs[WidgetReceiver.stateBudgetPreferenceKey]
@@ -271,8 +285,8 @@ fun VoiceWidgetContent() {
     val valueFontSize = if (sizeClass.isTall) 24.sp else 20.sp
     val chartHeight = if (sizeClass == WidgetSizeClass.DASHBOARD) 40f else 18f
 
-    val primaryColor = GlanceTheme.colors.primary.getColor(context)
-    val onSurfaceVariantColor = GlanceTheme.colors.onSurfaceVariant.getColor(context)
+    val primaryColor = theme.accent
+    val onSurfaceVariantColor = theme.ink
 
     val series = prefs[WidgetReceiver.voiceChartSeriesPreferenceKey]
         ?.split(",")
@@ -298,19 +312,19 @@ fun VoiceWidgetContent() {
     val remainingPercent = (remainingFraction * 100f).roundToInt()
 
     CompositionLocalProvider(
-        LocalContentColor provides GlanceTheme.colors.onSurface,
-        LocalAccentColor provides GlanceTheme.colors.primary,
+        LocalContentColor provides ColorProvider(theme.ink),
+        LocalAccentColor provides ColorProvider(theme.accent),
     ) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .cornerRadius(widgetCornerRadius(sizeClass, size)),
+                .tileSurface(context, size, options, theme)
+                .cornerRadius(options.radius.dp),
         ) {
-            Image(
+            if (isGraphBg && stateSet) Image(
                 modifier = GlanceModifier.fillMaxSize(),
-                provider = if (isGraphBg && stateSet) {
-                    ImageProvider(
+                provider = ImageProvider(
                         drawStatusBackgroundBitmap(
                             context = context,
                             statusColor = statusColor(remainingFraction),
@@ -319,10 +333,7 @@ fun VoiceWidgetContent() {
                             dailyBudget = dailyBudget,
                             markerColor = StatusTextColor,
                         )
-                    )
-                } else {
-                    ImageProvider(R.drawable.voice_widget_preview_background)
-                },
+                ),
                 contentScale = ContentScale.FillBounds,
                 contentDescription = null,
             )
@@ -353,7 +364,7 @@ fun VoiceWidgetContent() {
                                             ColorProvider(colorGood)
                                         }
                                     isGraphBg -> ColorProvider(StatusTextSecondaryColor)
-                                    else -> GlanceTheme.colors.onSurfaceVariant
+                                    else -> ColorProvider(theme.ink)
                                 },
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 10.sp,
@@ -366,7 +377,7 @@ fun VoiceWidgetContent() {
                                     modifier = GlanceModifier.fillMaxWidth(),
                                     text = "$remainingPercent%",
                                     style = TextStyle(
-                                        color = GlanceTheme.colors.primary,
+                                        color = ColorProvider(theme.accent),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = valueFontSize,
                                     ),
@@ -388,9 +399,9 @@ fun VoiceWidgetContent() {
                                     modifier = GlanceModifier.fillMaxWidth(),
                                     text = runCatching {
                                         numberFormat(context, dailyRemaining, currency)
-                                    }.getOrDefault(dailyRemaining.toPlainString()),
+                                    }.getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                                     style = TextStyle(
-                                        color = GlanceTheme.colors.primary,
+                                        color = ColorProvider(theme.accent),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = valueFontSize,
                                     ),
@@ -415,9 +426,9 @@ fun VoiceWidgetContent() {
                                             modifier = GlanceModifier.fillMaxWidth(),
                                             text = runCatching {
                                                 numberFormat(context, dailyRemaining, currency)
-                                            }.getOrDefault(dailyRemaining.toPlainString()),
+                                            }.getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                                             style = TextStyle(
-                                                color = GlanceTheme.colors.primary,
+                                                color = ColorProvider(theme.accent),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 18.sp,
                                             ),
@@ -429,7 +440,7 @@ fun VoiceWidgetContent() {
                                                 remainingPercent,
                                             ),
                                             style = TextStyle(
-                                                color = GlanceTheme.colors.onSurfaceVariant,
+                                                color = ColorProvider(theme.ink),
                                                 fontWeight = FontWeight.Medium,
                                                 fontSize = 9.sp,
                                             ),
@@ -445,13 +456,13 @@ fun VoiceWidgetContent() {
                                 text = context.getString(
                                     R.string.voice_widget_of_daily,
                                     runCatching { numberFormat(context, dailyBudget, currency) }
-                                        .getOrDefault(dailyBudget.toPlainString()),
+                                        .getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                                 ),
                                 style = TextStyle(
                                     color = if (isGraphBg) {
                                         ColorProvider(StatusTextSecondaryColor)
                                     } else {
-                                        GlanceTheme.colors.onSurfaceVariant
+                                        ColorProvider(theme.ink)
                                     },
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 9.sp,
@@ -489,17 +500,17 @@ fun VoiceWidgetContent() {
                                 text = context.getString(
                                     R.string.voice_widget_today_summary,
                                     runCatching { numberFormat(context, dailyBudget, currency) }
-                                        .getOrDefault(dailyBudget.toPlainString()),
+                                        .getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                                     runCatching { numberFormat(context, todaySpent, currency) }
-                                        .getOrDefault(todaySpent.toPlainString()),
+                                        .getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                                     runCatching { numberFormat(context, dailyRemaining, currency) }
-                                        .getOrDefault(dailyRemaining.toPlainString()),
+                                        .getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                                 ),
                                 style = TextStyle(
                                     color = if (isGraphBg) {
                                         ColorProvider(StatusTextSecondaryColor)
                                     } else {
-                                        GlanceTheme.colors.onSurfaceVariant
+                                        ColorProvider(theme.ink)
                                     },
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 9.sp,
@@ -526,7 +537,7 @@ fun VoiceWidgetContent() {
                                 }
                             ),
                             style = TextStyle(
-                                color = GlanceTheme.colors.onSurface,
+                                color = ColorProvider(theme.ink),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                             ),

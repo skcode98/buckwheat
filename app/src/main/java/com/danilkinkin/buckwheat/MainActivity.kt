@@ -64,6 +64,10 @@ import com.danilkinkin.buckwheat.ui.ProvideFeedbackPreferences
 import com.danilkinkin.buckwheat.ui.syncTheme
 import com.danilkinkin.buckwheat.util.locScreenOrientation
 import com.danilkinkin.buckwheat.widget.WidgetIntents
+import com.danilkinkin.buckwheat.accounts.methodChoices
+import com.danilkinkin.buckwheat.settings.GOALS_SHEET
+import com.danilkinkin.buckwheat.settings.LEFTOVER_LOG_SHEET
+import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 import com.danilkinkin.buckwheat.widget.voice.VoiceWidgetNotifications
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.*
@@ -127,17 +131,39 @@ class MainActivity : FragmentActivity() {
 
     private val appViewModel: AppViewModel by viewModels()
 
+    private val widgetEditor: com.danilkinkin.buckwheat.editor.EditorViewModel by viewModels()
+    private val widgetSpends: com.danilkinkin.buckwheat.data.SpendsViewModel by viewModels()
+
     // Widget deep link: tapping a widget's data area starts MainActivity with an "open"
     // extra instead of a generic launch. Routes to the matching sheet, cold start and
     // already-running alike.
     private fun handleWidgetIntent(source: Intent?): Boolean {
         val open = source?.getStringExtra(WidgetIntents.EXTRA_OPEN) ?: return false
         source.removeExtra(WidgetIntents.EXTRA_OPEN)
-        if (open == WidgetIntents.OPEN_ANALYTICS) {
-            appViewModel.openSheet(PathState(ANALYTICS_SHEET))
-            return true
+        when (open) {
+            WidgetIntents.OPEN_ANALYTICS -> appViewModel.openSheet(PathState(ANALYTICS_SHEET))
+            GOALS_SHEET, LEFTOVER_LOG_SHEET, RECURRING_PAYMENTS_SHEET -> appViewModel.openSheet(PathState(open))
+            "entry" -> {
+                val route = source.getStringExtra(WidgetIntents.EXTRA_ROUTE) ?: return true
+                source.removeExtra(WidgetIntents.EXTRA_ROUTE)
+                val id = route.substringBefore(':').toLongOrNull() ?: return true
+                val key = route.substringAfter(':', "")
+                lifecycleScope.launch {
+                    // Wait for the same persisted account state used by the editor on cold launch.
+                    kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                        val accounts = kotlinx.coroutines.flow.combine(
+                            widgetSpends.multiAccountEnabled, widgetSpends.accounts,
+                        ) { enabled, list -> if (enabled) list else emptyList() }.first { it.isNotEmpty() }
+                        val account = accounts.find { it.id == id && !it.archived } ?: return@withTimeoutOrNull
+                        if (key in account.methodChoices() && appViewModel.sheetStates.value.isEmpty()) {
+                            widgetEditor.selectWidgetPayment(id, key)
+                        }
+                    }
+                }
+            }
+            else -> return false
         }
-        return false
+        return true
     }
 
     // Notification deep link: every notification carries a NotificationRoute payload,

@@ -287,7 +287,7 @@ class VoiceWidgetCommitService : Service() {
             )
             return
         }
-        VoiceWidgetReceiver.requestUpdateData(context)
+        com.danilkinkin.buckwheat.widget.WidgetKind.refreshAll(context)
 
         val currency = runCatching { databaseRepository.getCurrency().first() }.getOrNull()
             ?: ExtendCurrency.none()

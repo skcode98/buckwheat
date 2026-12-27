@@ -38,7 +38,7 @@ class VoiceWidgetMicCallback : ActionCallback {
             return
         }
 
-        setVoiceFeedbackState(context, VoiceFeedbackState.LISTENING, glanceId = glanceId)
+        setVoiceFeedbackState(context, VoiceFeedbackState.LISTENING)
 
         ContextCompat.startForegroundService(
             context,

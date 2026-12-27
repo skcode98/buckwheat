@@ -18,6 +18,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
         WidgetReceiver.requestUpdateData(context, MinimalWidgetReceiver::class.java)
         WidgetReceiver.requestUpdateData(context, VoiceWidgetReceiver::class.java)
         WidgetReceiver.requestUpdateData(context, CategoryWidgetReceiver::class.java)
+        com.danilkinkin.buckwheat.widget.WidgetKind.refreshInsights(context)
 
         // setWindow is one-shot: re-arm the next day's refresh.
         WidgetRefreshScheduler.schedule(context)

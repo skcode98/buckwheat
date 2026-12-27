@@ -60,7 +60,7 @@ fun AccountSelector(
         if (selectedId != null && accounts.any { it.id == selectedId } &&
             (multiAccountEnabled || selectedId == defaultId)) {
             if (!multiAccountEnabled) editorViewModel.currentPaymentMethod.value = null
-            else if (justEnabled) {
+            else if (justEnabled && editorViewModel.currentPaymentMethod.value == null) {
                 editorViewModel.currentPaymentMethod.value = accounts.first { it.id == selectedId }.preferredMethod()
             }
             return@LaunchedEffect

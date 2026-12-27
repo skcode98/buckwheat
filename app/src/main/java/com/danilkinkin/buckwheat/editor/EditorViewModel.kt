@@ -55,6 +55,15 @@ class EditorViewModel @Inject constructor(
         mode.value = EditMode.EDIT
     }
 
+    fun selectWidgetPayment(id: Long, method: String) {
+        if (stage.value != EditStage.IDLE || pendingBillDraftStore.peek() != null ||
+            editedTransaction != null || currentComment.value.isNotBlank() ||
+            currentCategory.value != null || rawSpentValue.value.isNotBlank()
+        ) return
+        currentAccountId.value = id
+        currentPaymentMethod.value = method
+    }
+
     // Reuse only the editable fields. No source UID, receipt, rule or original date.
     fun repeatExpense(transaction: Transaction): Boolean {
         if (stage.value != EditStage.IDLE || pendingBillDraftStore.peek() != null ||

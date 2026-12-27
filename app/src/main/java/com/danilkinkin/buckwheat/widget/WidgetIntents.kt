@@ -8,6 +8,7 @@ import com.danilkinkin.buckwheat.MainActivity
 // in-widget navigation, so the interaction a widget supports is a tap that starts
 // MainActivity with one of these extras; MainActivity routes it to the matching sheet.
 object WidgetIntents {
+    const val EXTRA_ROUTE = "com.danilkinkin.buckwheat.extra.WIDGET_ROUTE"
     const val EXTRA_OPEN = "com.danilkinkin.buckwheat.extra.WIDGET_OPEN"
     const val OPEN_ANALYTICS = "analytics"
 

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buckwheat · Widget gallery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#1d322a;font:15px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 24px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.1;letter-spacing:-.05em;margin:10px 0 24px}small,output{font-size:13px}header small{color:#51655b}section{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:24px}
+button,select,input{font:inherit;color:inherit;accent-color:#14634d;cursor:pointer}button,select{border:1px solid #ced8d1;border-radius:16px;padding:10px 12px;background:transparent}button:hover{background:#e2ece2}button[aria-pressed=true]{background:#185943;color:white;border-color:transparent}nav{flex-direction:column;align-items:stretch;gap:4px}nav button{text-align:left;border-color:transparent;display:flex;justify-content:space-between;align-items:center;gap:8px}nav small{opacity:.75;white-space:nowrap}
+article{background:radial-gradient(ellipse at bottom right,#8dafa1,transparent 67%),linear-gradient(140deg,#f1d9a9,#c4ccc2 54%,#edefdf);border-radius:36px;padding:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;min-height:450px;position:relative}article>small{position:absolute;top:18px}#note{position:absolute;bottom:16px;padding:0 18px;text-align:center;font-size:13px}
+aside{display:grid;align-content:start;gap:15px}label{display:grid;gap:6px}select,input[type=range]{width:100%}#themes{display:grid;grid-template-columns:1fr 1fr;gap:6px}#themes button{font-size:13px}p{color:#51655b;font-size:13px;margin:0}
+#tile{width:100%;padding:17px;line-height:1.3;color:var(--ink);background:rgb(var(--bg)/var(--alpha));box-shadow:0 8px 25px #183e2a0d;display:grid;gap:10px;align-content:center;overflow:hidden;transition:width .2s,border-radius .2s}#tile b,#tile strong{color:var(--accent)}strong{font-size:28px;letter-spacing:-.05em}#tile button{background:var(--accent);color:rgb(var(--bg));font-size:13px;border:0;flex:1;padding:11px 6px}#tile .row{flex-wrap:wrap}#tile .ring{width:54px;height:54px;background:conic-gradient(var(--accent) 68%,#8883 0);border-radius:50%;display:grid;place-items:center}i{font-style:normal;background:rgb(var(--bg));width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:12px}
+.bars{height:65px;display:flex;align-items:end;gap:6px}.bars span{background:var(--accent);flex:1;border-radius:6px;opacity:.52}.bars span:last-child{opacity:1}progress{width:100%;accent-color:var(--accent)}footer{margin-top:28px;border-top:1px solid #d1d9d3;padding-top:16px}
+@media(max-width:880px){section{grid-template-columns:1fr 1fr}nav{grid-column:1/-1;flex-direction:row;overflow:auto}nav button{white-space:nowrap}}@media(max-width:630px){main{padding:20px 14px}section{grid-template-columns:1fr;gap:15px}article{min-height:340px;padding:56px 16px}nav{flex-wrap:wrap;max-height:118px}nav button{font-size:13px;padding:8px}nav small{display:none}}
+</style>
+<main>
+<header><b>Buckwheat</b><small>Android · 11 widgets</small></header>
+<h1>Widget gallery</h1>
+<section>
+<nav aria-label="Widgets"></nav>
+<article><small id="dimensions"></small><div id="tile" aria-live="polite"></div><div id="note" role="status"></div></article>
+<aside>
+<b>Appearance</b><div id="themes"></div>
+<label>Size<select id="size"><option>2 × 1</option><option>4 × 1</option><option>2 × 2</option><option>4 × 2</option><option>4 × 4</option></select></label>
+<label><span class="row">Opacity <output id="alpha"></output></span><input id="opacity" type="range" min="40" max="100" value="100" step="5"></label>
+<label><span class="row">Corners <output id="radius"></output></span><input id="corner" type="range" min="0" max="40" value="24" step="4"></label>
+<label class="row">Hide amounts<input id="hide" type="checkbox"></label>
+<label id="accountRow">Account<select id="account"><option>All accounts</option><option>ICICI Bank</option><option>Cash</option></select></label>
+<label id="catRow">Category<select id="cat"><option>All categories</option><option>Food</option><option>Travel</option></select></label>
+<button id="reset">Reset this preview</button>
+</aside>
+</section>
+<footer><p>Illustrative data only. Shortcuts simulate actions. To add real widgets, open Buckwheat → Settings → Widgets on Android.</p></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), tile=$('#tile'),size=$('#size'),hide=$('#hide'),account=$('#account'),cat=$('#cat')
+const widgets=['Safe to spend','Quick Pay','Weekly spending','Upcoming payments','Savings goals','Leftover savings','Financial dashboard','Quick expense','Budget overview','Voice expense','Category budgets']
+const sizes=[2,1,3,3,2,2,4,0,3,3,3]
+const palettes={'Material You':['248 250 240','#19362e','#225f4b'],'Dark':['23 34 44','#fff','#87e4ca'],'Soft tonal':['216 241 231','#123930','#006b57'],'Outline':['248 250 240','#19362e','#225f4b']}
+let index=0,style='Material You'
+widgets.forEach((name,i)=>{const b=document.createElement('button');b.innerHTML=`${name}<small>${size.options[sizes[i]].text}</small>`;b.onclick=()=>{index=i;reset()};$('nav').append(b)})
+Object.keys(palettes).forEach(name=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{style=name;render()};$('#themes').append(b)})
+function reset(){size.selectedIndex=sizes[index];account.selectedIndex=cat.selectedIndex=0;render()}
+function render(){
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===index))
+ document.querySelectorAll('#themes button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===style))
+ const [bg,ink,accent]=palettes[style],a=$('#opacity').value,r=$('#corner').value
+ $('#alpha').value=a+'%';$('#radius').value=r+' dp';$('#dimensions').textContent=widgets[index]+'  /  '+size.value
+ const [w,h]=size.value.split(' × ').map(Number)
+ tile.style.cssText=`--bg:${bg};--ink:${ink};--accent:${accent};--alpha:${a/100};border-radius:${r}px;max-width:${w*94}px;min-height:${h*83}px;border:${style==='Outline'?'2px solid var(--accent)':'none'}`
+ const filter=[2,6,8,9,10].includes(index)
+ $('#accountRow').style.display=filter||[1,7].includes(index)?'grid':'none';$('#catRow').style.display=filter?'grid':'none'
+ const money=n=>hide.checked?'••••••':'₹'+Math.round(n).toLocaleString('en-IN')
+ const times=[1,.7,.3][account.selectedIndex]*[1,.45,.3][cat.selectedIndex]
+ const scope=filter&&times<1?`<small>${account.value} · ${cat.value}</small>`:''
+ const row=(l,v)=>`<div class="row"><span>${l}</span><b>${v}</b></div>`
+ const amount=n=>`<strong>${money(n)}</strong>`
+ const ring=n=>`<div class="row">${amount(n)}${hide.checked?'':'<span class="ring"><i>68%</i></span>'}</div>`
+ const actions=names=>`<div class="row">${names.map(n=>`<button>${n}</button>`).join('')}</div>`
+ const pay=actions([...(account.selectedIndex===0?['ICICI · UPI','Cash']:[account.value]),'Voice'])
+ const budget=ring(680)+row('Spent today',money(320))+row('Period left',money(8300))
+ const chart=hide.checked?'':`<div class="bars">${[52,73,41,88,63,100,65].map(x=>`<span style="height:${x}%"></span>`).join('')}</div>`
+ const overview=scope?amount(3800*times)+row('Today',money(320*times)):budget
+ const title=[1,7].includes(index)?'':`<b>${widgets[index]}</b>`
+ const body=[budget,pay,amount(2450*times)+chart+row('Previous 7 days',money(2800*times)),
+ row('28 Dec · Internet',money(650))+row('30 Dec · Music',money(149))+row('2 Jan','Card due'),
+ '<small>Holiday · remaining</small>'+ring(3200)+row('Target',money(10000)),
+ amount(1250)+'<small>Completed days</small>'+row('Carried debt',money(50)),
+ overview+'<b>Recent expenses</b>'+row(cat.selectedIndex?cat.value:'Food',money(120*times))+row(cat.selectedIndex?cat.value:'Travel',money(65*times))+pay,
+ actions([account.selectedIndex?account.value:'+ Expense']),overview,overview+actions(['Voice']),
+ ['Food','Travel','Shopping'].filter(x=>!cat.selectedIndex||cat.value===x).map((x,i)=>row(x,money([1200,750,500][i]*times))+(hide.checked?'':`<progress value="${75-i*19}" max="100"></progress>`)).join('')][index]
+ tile.innerHTML=title+scope+body
+ if(h===1&&![1,7].includes(index))tile.innerHTML=title+scope+body.split('</div>')[0]+'</div>'
+ $('#note').textContent='Sample preview'
+ tile.querySelectorAll('button').forEach(b=>b.onclick=()=>$('#note').textContent=b.textContent==='Voice'?'Voice input preview · microphone off':'New expense · '+b.textContent+' · nothing saved')
+}
+document.querySelectorAll('input,select').forEach(x=>x.oninput=render)
+$('#reset').onclick=()=>{style='Material You';$('#opacity').value=100;$('#corner').value=24;hide.checked=false;reset()}
+reset()
+</script>
+</html>

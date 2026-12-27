@@ -39,9 +39,7 @@ class ExtendWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             GlanceTheme {
-                Box(GlanceModifier.appWidgetBackground().cornerRadius(32.dp)){
-                    ExtendWidgetContent()
-                }
+                com.danilkinkin.buckwheat.widget.WidgetTile()
             }
         }
     }

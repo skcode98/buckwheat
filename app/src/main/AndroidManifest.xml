@@ -71,6 +71,69 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver android:name=".widget.SafeReceiver"
+            android:exported="false" android:label="@string/widget_safe">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_safe" />
+        </receiver>
+
+        <receiver android:name=".widget.QuickReceiver"
+            android:exported="false" android:label="@string/widget_quick">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick" />
+        </receiver>
+
+        <receiver android:name=".widget.WeeklyReceiver"
+            android:exported="false" android:label="@string/widget_weekly">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weekly" />
+        </receiver>
+
+        <receiver android:name=".widget.UpcomingReceiver"
+            android:exported="false" android:label="@string/widget_upcoming">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_upcoming" />
+        </receiver>
+
+        <receiver android:name=".widget.SavingsReceiver"
+            android:exported="false" android:label="@string/widget_savings">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_savings" />
+        </receiver>
+
+        <receiver android:name=".widget.LeftoverReceiver"
+            android:exported="false" android:label="@string/widget_leftover">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_leftover" />
+        </receiver>
+
+        <receiver android:name=".widget.DashboardReceiver"
+            android:exported="false" android:label="@string/widget_dashboard">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dashboard" />
+        </receiver>
+
         <receiver
             android:name=".widget.extend.ExtendWidgetReceiver"
             android:label="@string/app_widget_extend_name"

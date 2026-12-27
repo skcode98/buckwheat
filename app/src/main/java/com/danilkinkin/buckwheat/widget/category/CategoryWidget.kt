@@ -58,7 +58,10 @@ import com.danilkinkin.buckwheat.widget.CanvasText
 import com.danilkinkin.buckwheat.widget.WidgetIntents
 import com.danilkinkin.buckwheat.widget.WidgetReceiver
 import com.danilkinkin.buckwheat.widget.toColorProvider
-import com.danilkinkin.buckwheat.widget.widgetCornerRadius
+import com.danilkinkin.buckwheat.widget.TileOptions
+import com.danilkinkin.buckwheat.widget.WidgetTile
+import com.danilkinkin.buckwheat.widget.glancePalette
+import com.danilkinkin.buckwheat.widget.tileSurface
 import com.danilkinkin.buckwheat.widget.widgetSizeClass
 import kotlin.math.roundToInt
 
@@ -131,6 +134,13 @@ fun CategoryWidgetContent() {
     val intent = WidgetIntents.openAnalytics(context)
 
     val prefs = currentState<Preferences>()
+    val raw = prefs[WidgetReceiver.snapshotKey]
+    val options = TileOptions.parse(raw?.let { org.json.JSONObject(it).optJSONObject("options")?.toString() })
+    if (raw == null || options.hidden) {
+        WidgetTile()
+        return
+    }
+    val theme = options.glancePalette()
     val pills = parseCategoryWidgetPills(prefs[WidgetReceiver.categoryRowsPreferenceKey])
     val headerRaw = prefs[WidgetReceiver.categoryHeaderPreferenceKey]
     val (headerTotal, headerPercent) = headerRaw?.let {
@@ -146,11 +156,9 @@ fun CategoryWidgetContent() {
     }.getOrDefault(CategoryWidgetDesign.BATTERY)
     val isCompact = widgetDesign == CategoryWidgetDesign.COMPACT
 
-    val contentColor = GlanceTheme.colors.onSurface.getColor(context)
-    val secondaryColor = GlanceTheme.colors.onSurfaceVariant.getColor(context)
-    val backgroundColor = GlanceTheme.colors.background.getColor(context)
-    val isNight = (context.resources.configuration.uiMode and
-        Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val contentColor = theme.ink
+    val secondaryColor = theme.ink.copy(alpha = .78f)
+    val isNight = theme.surface.red < .5f
     val paletteColors = CategoryPalette.colors(isNight).map { categoryColorPalette(it, isNight) }
     val restColor = categoryColorPalette(CategoryPalette.neutral(isNight), isNight)
 
@@ -159,8 +167,8 @@ fun CategoryWidgetContent() {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(backgroundColor)
-            .cornerRadius(widgetCornerRadius(sizeClass, size))
+            .tileSurface(context, size, options, theme)
+            .cornerRadius(options.radius.dp)
             .padding(8.dp)
             .clickable(actionStartActivity(intent)),
     ) {
@@ -169,7 +177,8 @@ fun CategoryWidgetContent() {
             verticalAlignment = Alignment.Vertical.CenterVertically,
         ) {
             CanvasText(
-                text = context.getString(R.string.categories_title),
+                text = org.json.JSONObject(raw).optString("scope").take(14)
+                    .ifBlank { context.getString(R.string.categories_title) },
                 style = TextStyle(
                     color = contentColor.toColorProvider(),
                     fontWeight = FontWeight.Bold,
@@ -182,7 +191,7 @@ fun CategoryWidgetContent() {
                     CanvasText(
                         text = runCatching {
                             numberFormat(context, headerTotal, currency)
-                        }.getOrDefault(headerTotal.toPlainString()),
+                        }.getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK),
                         style = TextStyle(
                             color = contentColor.toColorProvider(),
                             fontWeight = FontWeight.Bold,
@@ -284,7 +293,7 @@ private fun CategoryPill(
     }
     val amountText = runCatching {
         numberFormat(context, pill.used, currency)
-    }.getOrDefault(pill.used.toPlainString())
+    }.getOrDefault(com.danilkinkin.buckwheat.util.AMOUNT_MASK)
     val percentText = if (pill.cap != null && !isCompact) "$percent%" else ""
 
     Image(

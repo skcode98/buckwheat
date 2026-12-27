@@ -12,7 +12,16 @@ import androidx.glance.appwidget.*
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.unit.ColorProvider
-import com.danilkinkin.buckwheat.analytics.dailySpendTotals
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
+import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.budgetCurrencyStoreKey
+import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.entities.*
+import com.danilkinkin.buckwheat.di.DatabaseModule
+import com.danilkinkin.buckwheat.di.blurRecentsAmounts
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
@@ -54,6 +63,8 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
     }
 
     companion object {
+        internal val snapshotKey = stringPreferencesKey("tile-snapshot")
+        private val locks = WidgetKind.entries.associateWith { Mutex() }
         const val UPDATE_ACTION = "updateAction"
 
         val todayBudgetPreferenceKey = stringPreferencesKey("today-budget-key")
@@ -106,183 +117,114 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
 
-        observeData(context)
+        requestUpdateData(context, javaClass)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-
         if (intent.action == UPDATE_ACTION) {
-            observeData(context)
+            val pending = goAsync()
+            observeData(context.applicationContext) { pending?.finish() }
+        } else {
+            super.onReceive(context, intent)
         }
     }
 
-    private fun observeData(context: Context) {
-        // One refresh at a time: overlapping UPDATE broadcasts would interleave Glance
-        // writes, and a failing repository read must not crash the process.
+    @Inject lateinit var db: DatabaseModule
+
+    private val kind get() = WidgetKind.entries.first { it.provider == javaClass }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { TileOptions.remove(context, kind, it) }
+        super.onDeleted(context, appWidgetIds)
+    }
+
+    private fun observeData(context: Context, finish: () -> Unit) {
         refreshJob?.cancel()
         refreshJob = coroutineScope.launch {
             try {
-
-            val glanceIds = GlanceAppWidgetManager(context).getGlanceIds(glanceAppWidget.javaClass)
-
-            val finishDate = databaseRepository.getFinishPeriodDate().first()
-            val actualFinishDate = databaseRepository.getFinishPeriodActualDate().first()
-            val spentFromDailyBudget = databaseRepository.getSpentFromDailyBudget().first()
-            val dailyBudget = databaseRepository.getDailyBudget().first()
-            val budget = databaseRepository.getBudget().first()
-            val currency = databaseRepository.getCurrency().first()
-            val startPeriodDate = databaseRepository.getStartPeriodDate().first()
-            val widgetDesign = settingsRepository.getVoiceWidgetDesign().first()
-            val categoryWidgetDesign = settingsRepository.getCategoryWidgetDesign().first()
-
-            val finishDateReached = finishDate != null && finishDate.time <= Date().time
-            val earlyFinishDateReached =
-                actualFinishDate != null && actualFinishDate.time <= Date().time
-
-            if (
-                finishDate == null
-                || finishDateReached
-                || earlyFinishDateReached
-            ) {
-                glanceIds.forEach { glanceId ->
-                    updateAppWidgetState(
-                        context = context,
-                        definition = PreferencesGlanceStateDefinition,
-                        glanceId = glanceId
-                    ) { preferences ->
-                        preferences.toMutablePreferences()
-                            .apply {
-                                this[stateBudgetPreferenceKey] =
-                                    if (finishDateReached || earlyFinishDateReached) {
-                                        StateBudget.END_PERIOD.name
-                                    } else {
-                                        StateBudget.NOT_SET.name
-                                    }
-                            }
-                    }
-
-                    glanceAppWidget.update(context, glanceId)
-                }
-            } else {
-                val newBudget = dailyBudget - spentFromDailyBudget
-
-                val newPerDayBudget = databaseRepository.whatBudgetForDay(
-                    excludeCurrentDay = true,
-                    applyTodaySpends = true,
-                )
-
-                val endBudget = newPerDayBudget <= BigDecimal.ZERO
-
-                val percent =
-                    if (dailyBudget > BigDecimal.ZERO) (dailyBudget - spentFromDailyBudget).divide(
-                        dailyBudget,
-                        5,
-                        RoundingMode.HALF_EVEN
-                    ) else BigDecimal.ZERO
-
-                val finalBudgetValue = if (newBudget >= BigDecimal.ZERO) {
-                    newBudget
-                } else {
-                    newPerDayBudget.coerceAtLeast(BigDecimal.ZERO)
-                }
-
-                // Last-7-days spend window for the voice widget chart, clamped so a short
-                // period never pulls in spends from before the period started.
-                val today = Date()
-                val windowStart = maxOf(
-                    roundToDay(Date(today.time - 6 * DAY)),
-                    roundToDay(startPeriodDate),
-                )
-                val chartSeries = dailySpendTotals(
-                    spends = databaseRepository.getSpendsInRange(windowStart, today).first(),
-                    startDate = windowStart,
-                    finishDate = today,
-                )
-
-                // Category widget rows: the same period spends the analytics categories card
-                // shows, aggregated per category with their configured caps, resolved to
-                // render-ready pills and capped so tiny widgets don't get over-long state.
-                val categorySpends = databaseRepository
-                    .getSpendsInRange(startPeriodDate, finishDate)
-                    .first()
-                val categoryCaps = settingsRepository.getCategoryCaps().first()
-                val categoryOverrides = CategoryOverrides.parse(
-                    context.settingsDataStore.data.first()[categoryOverridesStoreKey],
-                )
-                val categoryPills = categoryWidgetPills(
-                    rows = categoryWidgetRows(
-                        spends = categorySpends,
-                        caps = categoryCaps,
-                        maxRows = CATEGORY_WIDGET_MAX_PILLS,
-                    ),
-                    displayName = { key ->
-                        when (key) {
-                            is CategoryKey.BuiltIn -> context.getString(key.category.labelRes)
-                            is CategoryKey.Custom -> key.name
-                        }
-                    },
-                    overrides = categoryOverrides,
-                )
-                val categoryTotal = categoryPills.fold(BigDecimal.ZERO) { acc, pill ->
-                    acc + pill.used
-                }
-                val categoryPercent = if (budget > BigDecimal.ZERO) {
-                    categoryTotal
-                        .multiply(BigDecimal(100))
-                        .divide(budget, 0, RoundingMode.FLOOR)
-                        .toInt()
-                        .coerceAtLeast(0)
-                } else {
-                    0
-                }
-
-                glanceIds.forEach { glanceId ->
-                    updateAppWidgetState(
-                        context = context,
-                        definition = PreferencesGlanceStateDefinition,
-                        glanceId = glanceId
-                    ) { preferences ->
-                        preferences.toMutablePreferences()
-                            .apply {
-                                this[todayBudgetPreferenceKey] = finalBudgetValue.toString()
-                                this[currencyPreferenceKey] = currency.value.toString()
-                                this[stateBudgetPreferenceKey] =
-                                    if (newBudget >= BigDecimal.ZERO) {
-                                        StateBudget.NORMAL.name
-                                    } else if (endBudget) {
-                                        StateBudget.IS_OVER.name
-                                    } else {
-                                        StateBudget.NEW_DAILY.name
-                                    }
-                                this[spentPercentPreferenceKey] = percent.toFloat()
-                                this[voiceChartSeriesPreferenceKey] =
-                                    chartSeries.joinToString(",") { it.toPlainString() }
-                                this[voiceDailyBudgetPreferenceKey] = dailyBudget.toPlainString()
-                                this[voiceDesignPreferenceKey] = effectiveVoiceWidgetDesign(
-                                    overrideName = this[voiceDesignOverridePreferenceKey],
-                                    globalName = widgetDesign.name,
-                                )
-                                this[categoryRowsPreferenceKey] =
-                                    serializeCategoryWidgetPills(categoryPills)
-                                this[categoryHeaderPreferenceKey] =
-                                    "${categoryTotal.toPlainString()};$categoryPercent"
-                                this[categoryDesignPreferenceKey] = effectiveCategoryWidgetDesign(
-                                    overrideName = this[categoryDesignOverridePreferenceKey],
-                                    globalName = categoryWidgetDesign.name,
-                                )
-                            }
-                    }
-
-                    glanceAppWidget.update(context, glanceId)
-                }
-            }
-
+                locks.getValue(kind).withLock { refresh(context) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("CommonWidgetReceiver", "Widget refresh failed", e)
             }
+        }.also { it.invokeOnCompletion { finish() } }
+    }
+
+    private suspend fun refresh(context: Context) {
+        val manager = GlanceAppWidgetManager(context)
+        val ids = manager.getGlanceIds(glanceAppWidget.javaClass)
+        if (ids.isEmpty()) return
+        val prefs = context.settingsDataStore.data.first()
+        val today = java.time.LocalDate.now()
+        val now = Date()
+        val start = databaseRepository.getStartPeriodDate().first()
+        val finish = databaseRepository.getFinishPeriodDate().first()
+        val actual = databaseRepository.getFinishPeriodActualDate().first()
+        val end = listOfNotNull(finish, actual, now).minOrNull() ?: now
+        val active = finish != null && finish.after(now) && actual?.after(now) != false && !start.after(now)
+        val code = context.budgetDataStore.data.first()[budgetCurrencyStoreKey]
+        val currency = if (code.isNullOrBlank()) databaseRepository.getCurrency().first()
+            else ExtendCurrency.getInstance(code)
+        val budget = databaseRepository.getBudget().first()
+        val daily = databaseRepository.getDailyBudget().first()
+        val defaultId = databaseRepository.getDefaultAccountId()
+        val scope = parseAccountIds(databaseRepository.getBudgetAccountIds().first())
+        val from = if (kind == WidgetKind.WEEKLY) today.minusDays(13).toDate() else start
+        val until = if (kind == WidgetKind.WEEKLY) now else end
+        val current = if (kind in listOf(WidgetKind.QUICK, WidgetKind.MINIMAL, WidgetKind.UPCOMING,
+                WidgetKind.SAVINGS) || from.after(until) || (finish == null && kind != WidgetKind.WEEKLY))
+            emptyList() else databaseRepository.getSpendsInRange(from, until).first()
+        val rows = if (kind == WidgetKind.WEEKLY) {
+            val past = databaseRepository.getAllArchivedTransactions().first()
+                .filter { !it.date.before(from) && !it.date.after(until) }.map { it.toTransaction() }
+            current + archivedWithoutActiveCopies(current, past)
+        } else current
+        val scoped = rows.filter { !it.isDeleted && !it.isBudgetMarker && it.type == TransactionType.SPENT &&
+            isAccountInBudgetScope(it.accountId, scope, defaultId) }
+        val caps = settingsRepository.getCategoryCaps().first()
+        val voice = settingsRepository.getVoiceWidgetDesign().first()
+        val categories = settingsRepository.getCategoryWidgetDesign().first()
+        ids.forEach { id ->
+            val saved = TileOptions.read(context, kind, manager.getAppWidgetId(id))
+            val options = saved.copy(hidden = saved.hidden || blurRecentsAmounts(prefs))
+            val selected = scoped.filter { options.matches(it, defaultId) }
+            val snapshot = snapshot(context, kind, options, db, selected, currency, daily, budget,
+                start, finish, actual, active, today)
+            val visible = active && !options.hidden
+            val series = if (visible && kind == WidgetKind.VOICE) {
+                val byDate = selected.groupBy { it.date.toLocalDate() }
+                (6 downTo 0).map { byDate[today.minusDays(it.toLong())].orEmpty().sumOf { it.value } }
+            } else emptyList()
+            val pills = if (visible && kind == WidgetKind.CATEGORY) categoryWidgetPills(
+                rows = categoryWidgetRows(selected, caps, CATEGORY_WIDGET_MAX_PILLS),
+                displayName = { it.label(context) },
+                overrides = CategoryOverrides.parse(prefs[categoryOverridesStoreKey]),
+            ) else emptyList()
+            val total = if (visible) selected.sumOf { it.value } else BigDecimal.ZERO
+            val percent = if (budget.signum() > 0) (total * 100.toBigDecimal())
+                .divide(budget, 0, RoundingMode.FLOOR).toInt() else 0
+            updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { old ->
+                old.toMutablePreferences().apply {
+                    this[snapshotKey] = snapshot
+                    this[stateBudgetPreferenceKey] = when {
+                        active -> StateBudget.NORMAL
+                        finish == null -> StateBudget.NOT_SET
+                        else -> StateBudget.END_PERIOD
+                    }.name
+                    this[currencyPreferenceKey] = currency.value.orEmpty()
+                    remove(todayBudgetPreferenceKey)
+                    remove(spentPercentPreferenceKey)
+                    if (options.hidden) remove(voiceFeedbackTextPreferenceKey)
+                    this[voiceChartSeriesPreferenceKey] = series.joinToString(",") { it.toPlainString() }
+                    this[voiceDailyBudgetPreferenceKey] = if (visible) daily.toPlainString() else "0"
+                    this[voiceDesignPreferenceKey] = effectiveVoiceWidgetDesign(this[voiceDesignOverridePreferenceKey], voice.name)
+                    this[categoryRowsPreferenceKey] = serializeCategoryWidgetPills(pills)
+                    this[categoryHeaderPreferenceKey] = "${total.toPlainString()};$percent"
+                    this[categoryDesignPreferenceKey] = effectiveCategoryWidgetDesign(this[categoryDesignOverridePreferenceKey], categories.name)
+                }
+            }
+            glanceAppWidget.update(context, id)
         }
     }
 }

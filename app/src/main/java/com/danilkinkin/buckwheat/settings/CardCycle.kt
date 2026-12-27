@@ -36,6 +36,9 @@ private fun nextOccurrence(day: Int, from: LocalDate): LocalDate {
     return month.onDay().takeUnless { it < from } ?: month.plusMonths(1).onDay()
 }
 
+internal fun nextCardDue(account: Account, prefs: Preferences, today: LocalDate): LocalDate? =
+    prefs[CycleKeys(account).due]?.takeIf { it in 1..31 }?.let { nextOccurrence(it, today) }
+
 internal fun cardReminderDue(account: Account, prefs: Preferences, tomorrow: LocalDate): Boolean {
     val keys = CycleKeys(account)
     val day = prefs[keys.due]?.takeIf { it in 1..31 } ?: return false

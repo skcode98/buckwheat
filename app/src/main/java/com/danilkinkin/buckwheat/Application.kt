@@ -79,6 +79,7 @@ class Application : Application(), Configuration.Provider {
                         MinimalWidgetReceiver.requestUpdateData(applicationContext)
                         VoiceWidgetReceiver.requestUpdateData(applicationContext)
                         CategoryWidgetReceiver.requestUpdateData(applicationContext)
+                        com.danilkinkin.buckwheat.widget.WidgetKind.refreshInsights(applicationContext)
                     }
                 }
         }
@@ -148,6 +149,7 @@ class Application : Application(), Configuration.Provider {
                 MinimalWidgetReceiver.requestUpdateData(activity.applicationContext)
                 VoiceWidgetReceiver.requestUpdateData(activity.applicationContext)
                 CategoryWidgetReceiver.requestUpdateData(activity.applicationContext)
+                com.danilkinkin.buckwheat.widget.WidgetKind.refreshInsights(activity.applicationContext)
             }
 
             override fun onActivityStopped(activity: Activity) {
