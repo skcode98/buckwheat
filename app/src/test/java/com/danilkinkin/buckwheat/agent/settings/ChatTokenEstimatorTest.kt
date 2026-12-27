@@ -23,7 +23,7 @@ class ChatTokenEstimatorTest {
 
     @Test
     fun contextCapFollowsBigContextMode() {
-        assertEquals(2048, ChatTokenEstimator.contextCap(false))
+        assertEquals(4096, ChatTokenEstimator.contextCap(false))
         assertEquals(4096, ChatTokenEstimator.contextCap(true))
     }
 
@@ -35,18 +35,18 @@ class ChatTokenEstimatorTest {
             message(3, AgentMessageRole.USER, "c".repeat(40)),
         )
         val estimate = ChatTokenEstimator.estimate(messages)
-        // 40 + min(400, 220) history + 40 question = 300 chars -> 75 tokens.
-        assertEquals(75, estimate.promptTokens)
+        // 40 + min(400, 400) history + 40 question = 480 chars -> 120 tokens.
+        assertEquals(120, estimate.promptTokens)
         assertEquals(100, estimate.outputTokens)
-        assertEquals(2048, estimate.contextCap)
+        assertEquals(4096, estimate.contextCap)
     }
 
     @Test
-    fun historyIsTrimmedToTheLastFourTurns() {
-        val history = (1L..6L).map { message(it, AgentMessageRole.USER, "x".repeat(40)) }
-        val messages = history + message(7, AgentMessageRole.USER, "q".repeat(4))
-        // Only the last four turns count: 4 x 40 + 4 = 164 chars -> 41 tokens.
-        assertEquals(41, ChatTokenEstimator.estimate(messages).promptTokens)
+    fun historyIsTrimmedToTheLastSixTurns() {
+        val history = (1L..8L).map { message(it, AgentMessageRole.USER, "x".repeat(40)) }
+        val messages = history + message(9, AgentMessageRole.USER, "q".repeat(4))
+        // Only the last six turns count: 6 x 40 + 4 = 244 chars -> 61 tokens.
+        assertEquals(61, ChatTokenEstimator.estimate(messages).promptTokens)
     }
 
     @Test

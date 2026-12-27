@@ -114,11 +114,9 @@ class LocalLlmEngine @Inject constructor(
                 "This device does not meet the minimum requirements for on-device AI (Android 11+, enough RAM and free storage)."
             ).also { _state.value = it }
         }
-        val contextCap = if (bigContext) {
-            minOf(model.contextTokens, 4096)
-        } else {
-            minOf(model.contextTokens, 2048)
-        }
+        // Use the model's full advertised window (up to 4096). bigContext is kept
+        // for API compatibility; newer catalog models all advertise 4096.
+        val contextCap = minOf(model.contextTokens, 4096)
         if (!modelStore.isInstalled(model)) {
             unloadLocked()
             return EngineState.NotDownloaded.also { _state.value = it }
@@ -333,8 +331,8 @@ class LocalLlmEngine @Inject constructor(
     private companion object {
         const val TAG = "LocalLlmEngine"
         const val DEFAULT_MAX_OUTPUT_TOKENS = 512
-        const val MAX_QUESTION_CHARS = 2_000
-        const val MAX_SYSTEM_CHARS = 8_000
+        const val MAX_QUESTION_CHARS = 4_000
+        const val MAX_SYSTEM_CHARS = 12_000
         // FR-6: free the model after three minutes without a load or generation.
         const val DEFAULT_IDLE_TIMEOUT_MS = 180_000L
     }

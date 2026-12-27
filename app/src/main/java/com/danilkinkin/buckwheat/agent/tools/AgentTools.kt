@@ -78,10 +78,21 @@ class AgentTools @Inject constructor(
             AgentIntent.SPEND_SUMMARY -> {
                 val txs = spendsIn(from, to)
                 val total = SpendAggregator.total(txs)
+                val incomeTotal = SpendAggregator.total(
+                    transactionDao.getAllNow(TransactionType.INCOME, from.startMillis(), to.endMillis())
+                        .filter { !it.isBudgetMarker },
+                )
+                val largest = txs.maxByOrNull { it.value }
+                val days = ChronoUnit.DAYS.between(from, to) + 1
                 val facts = baseRangeFacts(from, to, today)
                     .put("totalSpent", total.asMoneyString())
                     .put("transactionCount", txs.size)
                     .put("averageTransaction", total.divideCount(txs.size).asMoneyString())
+                    .put("averagePerDay", total.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP).asMoneyString())
+                    .put("totalIncome", incomeTotal.asMoneyString())
+                    .put("net", (incomeTotal - total).asMoneyString())
+                    .put("largestExpense", (largest?.value ?: BigDecimal.ZERO).asMoneyString())
+                    .put("largestExpenseDate", largest?.date?.toLocalDate()?.toString() ?: "")
                 FactSheet(routed.intent, currencyCode, facts)
             }
 
@@ -217,10 +228,12 @@ class AgentTools @Inject constructor(
                     to.endMillis(),
                 ).filter { !it.isBudgetMarker }
                 val total = SpendAggregator.total(txs)
+                val days = ChronoUnit.DAYS.between(from, to) + 1
                 val facts = baseRangeFacts(from, to, today)
                     .put("totalIncome", total.asMoneyString())
                     .put("incomeCount", txs.size)
                     .put("averageIncome", total.divideCount(txs.size).asMoneyString())
+                    .put("averagePerDay", total.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP).asMoneyString())
                 FactSheet(routed.intent, currencyCode, facts)
             }
 

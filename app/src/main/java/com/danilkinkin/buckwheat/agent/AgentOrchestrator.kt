@@ -498,7 +498,6 @@ class AgentOrchestrator @Inject constructor(
             If a needed fact is missing, say briefly in one short clause that it is unavailable for the requested period; do not substitute other periods/categories/totals. 
             For factual answers: at most 3 short sentences or bullet points. Give the answer first, then supporting numbers. Never narrate your reasoning, never mention the facts or missing fields as a topic, and never repeat a sentence or fragment.
             Currency: ${factSheet.currencyCode.takeIf { it.matches(Regex("[A-Z]{3}")) } ?: "unknown"}. Intent: ${intent.name}.
-            Private labels are withheld. Do not guess them.
             Facts JSON: $factsJson 
             ${if (recentTurns.isNotBlank()) "Recent conversation:\n$recentTurns" else ""} 
         """.trimIndent() 
@@ -511,10 +510,10 @@ class AgentOrchestrator @Inject constructor(
 
     private companion object {
         const val TAG = "AgentOrchestrator"
-        const val MAX_HISTORY_TURNS = 4
-        const val MAX_HISTORY_CHARS_PER_TURN = 220
-        const val MAX_FACTS_CHARS = 4200
-        const val MAIN_MAX_OUTPUT_TOKENS = 256
+        const val MAX_HISTORY_TURNS = 6
+        const val MAX_HISTORY_CHARS_PER_TURN = 400
+        const val MAX_FACTS_CHARS = 8000
+        const val MAIN_MAX_OUTPUT_TOKENS = 512
         const val RETRY_TIMEOUT_MS = 90_000L
         const val CLASSIFY_TIMEOUT_MS = 60_000L
         // Factual narration uses a tight nucleus; conversational replies keep the

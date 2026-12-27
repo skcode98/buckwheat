@@ -16,13 +16,13 @@ data class ChatTokenEstimate(
 
 object ChatTokenEstimator {
     // Mirrors AgentOrchestrator's history trim so the estimate tracks what is
-    // actually sent: 4 turns, 220 chars each.
-    const val MAX_HISTORY_TURNS = 4
-    const val MAX_HISTORY_CHARS_PER_TURN = 220
+    // actually sent: 6 turns, 400 chars each.
+    const val MAX_HISTORY_TURNS = 6
+    const val MAX_HISTORY_CHARS_PER_TURN = 400
     // Common English/code average; deliberately a documented heuristic, not a
     // claim of tokenizer accuracy.
     const val CHARS_PER_TOKEN = 4.0
-    const val DEFAULT_CONTEXT_CAP = 2048
+    const val DEFAULT_CONTEXT_CAP = 4096
     const val BIG_CONTEXT_CAP = 4096
 
     fun estimateChars(chars: Int): Int =

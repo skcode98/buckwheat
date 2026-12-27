@@ -1124,7 +1124,7 @@
   <string name="local_ai_insights_toggle">Weekly insights notifications</string>
   <string name="local_ai_insights_toggle_desc">Unusual spends, price rises and a weekly summary. Computed on this device.</string>
   <string name="local_ai_big_context">Larger context</string>
-  <string name="local_ai_big_context_desc">4096 tokens instead of 2048. For devices with 8 GB+ RAM.</string>
+  <string name="local_ai_big_context_desc">Uses the model\'s full 4096-token window. For devices with 8 GB+ RAM.</string>
   <string name="local_ai_pick_model">Choose model file (.litertlm)</string>
 
   <string name="local_ai_delete_model_title">Delete downloaded model?</string>
