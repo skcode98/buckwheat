@@ -40,9 +40,14 @@ internal object LocalPromptPrivacy {
             for (i in 0 until value.length()) put(filter(key, value.get(i)))
         }
         is String -> when {
-            key in setOf("comment", "query", "name", "merchant", "address", "location", "account") -> "[private]"
+            key in setOf("comment", "query", "merchant", "address", "location", "account") -> "[private]"
+            // A numeric/date "name" is an account/card identifier, never a label.
+            key == "name" && (date.matches(value) || numeric.matches(value)) -> "[private]"
             date.matches(value) || numeric.matches(value) -> value
-            value.lowercase() in vocabulary -> value
+            // Multi-word labels made only of finance vocabulary (built-in category
+            // names via the "category" key) survive; custom/merchant names do not.
+            words.findAll(value.lowercase()).map { it.value }.toList()
+                .takeIf { it.isNotEmpty() && it.all { token -> token in vocabulary } } != null -> value
             else -> "[private]"
         }
         else -> value

@@ -117,6 +117,21 @@ class IntentRouterTest {
     }
 
     @Test
+    fun howMuchWithTypoSpendVerbOnMerchantRoutesToSearch() {
+        val routed = IntentRouter.route("How much spenf on panipuri?", today)
+
+        assertEquals(AgentIntent.TRANSACTION_SEARCH, routed.intent)
+        assertEquals("panipuri", routed.query)
+    }
+
+    @Test
+    fun howMuchSpentOnCategoryStillRoutesToBreakdown() {
+        val routed = IntentRouter.route("How much did I spend on food?", today)
+
+        assertEquals(AgentIntent.CATEGORY_BREAKDOWN, routed.intent)
+    }
+
+    @Test
     fun parseIntentKeyRejectsGeneralAndGarbage() {
         assertNull(IntentRouter.parseIntentKey("GENERAL"))
         assertNull(IntentRouter.parseIntentKey("Icannot tell"))

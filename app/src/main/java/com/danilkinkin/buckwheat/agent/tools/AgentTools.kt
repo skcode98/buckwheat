@@ -78,7 +78,7 @@ class AgentTools @Inject constructor(
             AgentIntent.SPEND_SUMMARY -> {
                 val txs = spendsIn(from, to)
                 val total = SpendAggregator.total(txs)
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("totalSpent", total.asMoneyString())
                     .put("transactionCount", txs.size)
                     .put("averageTransaction", total.divideCount(txs.size).asMoneyString())
@@ -93,13 +93,13 @@ class AgentTools @Inject constructor(
                 breakdown.forEach { c ->
                     array.put(
                         JSONObject()
-                            .put("name", c.label)
+                            .put("category", c.label)
                             .put("total", c.total.asMoneyString())
                             .put("percent", c.total.percentOf(total))
                             .put("count", c.count)
                     )
                 }
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("totalSpent", total.asMoneyString())
                     .put("categories", array)
                 val chart = breakdown.take(12).takeIf { it.isNotEmpty() }?.let { top ->
@@ -124,7 +124,7 @@ class AgentTools @Inject constructor(
                 }
                 val total = SpendAggregator.total(txs)
                 val days = ChronoUnit.DAYS.between(from, to) + 1
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("totalSpent", total.asMoneyString())
                     .put("averageDaily", total.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP).asMoneyString())
                     .put("days", array)
@@ -143,7 +143,7 @@ class AgentTools @Inject constructor(
                             .put("count", m.count)
                     )
                 }
-                val facts = baseRangeFacts(from, to).put("merchants", array)
+                val facts = baseRangeFacts(from, to, today).put("merchants", array)
                 FactSheet(routed.intent, currencyCode, facts)
             }
 
@@ -192,7 +192,7 @@ class AgentTools @Inject constructor(
                     to.endMillis(),
                 ).filter { !it.isBudgetMarker }
                 val total = SpendAggregator.total(txs)
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("totalIncome", total.asMoneyString())
                     .put("incomeCount", txs.size)
                     .put("averageIncome", total.divideCount(txs.size).asMoneyString())
@@ -254,7 +254,7 @@ class AgentTools @Inject constructor(
                     } else {
                         null
                     }
-                    val facts = baseRangeFacts(deltaFrom, deltaTo)
+                    val facts = baseRangeFacts(deltaFrom, deltaTo, today)
                         .put("category", category.name)
                         .put("currentTotal", currentTotal.asMoneyString())
                         .put("previousTotal", previousTotal.asMoneyString())
@@ -395,7 +395,7 @@ class AgentTools @Inject constructor(
                 } else {
                     null
                 }
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("currentTotal", currentTotal.asMoneyString())
                     .put("previousTotal", previousTotal.asMoneyString())
                     .put("previousFrom", previousFrom.toString())
@@ -439,7 +439,7 @@ class AgentTools @Inject constructor(
                     to.endMillis(),
                 )
                 val trend = SpendTrendCalculator.computeTrend(txs, from, to)
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("direction", trend.direction)
                     .put("rate", trend.rate)
                     .put("ratePercent", trend.ratePercent)
@@ -451,7 +451,7 @@ class AgentTools @Inject constructor(
             AgentIntent.BIGGEST_EXPENSE -> {
                 val txs = spendsIn(from, to)
                 val biggest = txs.maxByOrNull { it.value }
-                val facts = baseRangeFacts(from, to)
+                val facts = baseRangeFacts(from, to, today)
                     .put("totalSpent", SpendAggregator.total(txs).asMoneyString())
                     .put("transactionCount", txs.size)
                 if (biggest != null) {
@@ -572,7 +572,7 @@ class AgentTools @Inject constructor(
         val categoryArray = JSONArray()
         SpendAggregator.categoryBreakdown(spends30).take(5).forEach { c ->
             categoryArray.put(
-                JSONObject().put("name", c.label).put("total", c.total.asMoneyString())
+                JSONObject().put("category", c.label).put("total", c.total.asMoneyString())
             )
         }
         val merchantArray = JSONArray()
@@ -640,6 +640,7 @@ class AgentTools @Inject constructor(
         val periodCount = budgetPeriodDao.getAllNow().size
 
         return JSONObject()
+            .put("today", today.toString())
             .put("periodBudget", budget.asMoneyString())
             .put("periodSpent", spent.asMoneyString())
             .put("periodRemaining", (budget - spent).asMoneyString())
@@ -678,6 +679,7 @@ class AgentTools @Inject constructor(
         val startDate = spendsRepository.getStartPeriodDate().first()
         val finishDate = spendsRepository.getFinishPeriodDate().first()
         val facts = JSONObject()
+            .put("today", today.toString())
             .put("budget", budget.asMoneyString())
             .put("spent", spent.asMoneyString())
             .put("remaining", budget.subtract(spent).asMoneyString())
@@ -816,8 +818,9 @@ class AgentTools @Inject constructor(
     private fun escapeLike(raw: String): String =
         raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-    private fun baseRangeFacts(from: LocalDate, to: LocalDate): JSONObject =
+    private fun baseRangeFacts(from: LocalDate, to: LocalDate, today: LocalDate): JSONObject =
         JSONObject()
+            .put("today", today.toString())
             .put("from", from.toString())
             .put("to", to.toString())
 

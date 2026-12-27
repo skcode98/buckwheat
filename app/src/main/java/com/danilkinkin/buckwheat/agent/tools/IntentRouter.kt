@@ -335,10 +335,16 @@ object IntentRouter {
     private val MERCHANT_SPEND_REGEX = Regex(
         """(?i)\b(?:spend|spent|paid|pay)\b[^?.]*?\b(?:at|on)\s+([A-Za-z0-9][A-Za-z0-9 .'_-]{0,40})""",
     )
+    // Typo-tolerant fallback: "how much spenf on panipuri" — the spend verb is
+    // misspelled, but "how much … on X" still names a merchant search target.
+    private val HOW_MUCH_ON_REGEX = Regex(
+        """(?i)\bhow much\b[^?.]*?\b(?:at|on)\s+([A-Za-z0-9][A-Za-z0-9 .'_-]{0,40})""",
+    )
     private val MERCHANT_STOPWORDS = setOf("it", "this", "that", "all", "everything", "them")
 
     internal fun merchantSpendQuery(question: String): String? {
-        val captured = MERCHANT_SPEND_REGEX.find(question)?.groupValues?.get(1) ?: return null
+        val captured = MERCHANT_SPEND_REGEX.find(question)?.groupValues?.get(1)
+            ?: HOW_MUCH_ON_REGEX.find(question)?.groupValues?.get(1) ?: return null
         val cleaned = captured
             .substringBefore(" this ")
             .substringBefore(" last ")

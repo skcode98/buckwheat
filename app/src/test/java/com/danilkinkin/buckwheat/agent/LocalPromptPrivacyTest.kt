@@ -10,6 +10,22 @@ class LocalPromptPrivacyTest {
         assertEquals("show spending for in", LocalPromptPrivacy.question(text))
     }
 
+    @Test fun builtInCategoryNamesSurviveTheFactsFilter() {
+        val input = JSONObject("""{"categories":[{"category":"FOOD","total":"3860.00"},{"category":"TRANSPORT","total":"5546.00"}],"note":"top merchant"}""")
+        val filtered = LocalPromptPrivacy.facts(input).toString()
+        assertTrue(filtered.contains("FOOD"))
+        assertTrue(filtered.contains("TRANSPORT"))
+        assertTrue(filtered.contains("top merchant"))
+        assertFalse(filtered.contains("[private]"))
+    }
+
+    @Test fun customCategoryNameIsStillRedacted() {
+        val input = JSONObject("""{"categories":[{"category":"Nina Salon","total":"10.00"}]}""")
+        val filtered = LocalPromptPrivacy.facts(input).toString()
+        assertFalse(filtered.contains("Nina"))
+        assertTrue(filtered.contains("[private]"))
+    }
+
     @Test fun nestedPrivateFieldsNeverEnterTheModelFacts() {
         val input = JSONObject("""{"totalSpent":"175.50","transactions":[{"comment":"Rita 45 Hill Road","amount":"175.50"}],"accounts":[{"name":"4567"}],"query":"Delhi"}""")
         val filtered = LocalPromptPrivacy.facts(input).toString()
