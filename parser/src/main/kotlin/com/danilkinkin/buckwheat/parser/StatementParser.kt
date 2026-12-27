@@ -26,6 +26,8 @@ data class StatementParseResult(
     // one: a balance column's final value or an explicit "closing balance" line.
     // Null when the file has none. Optional so existing callers stay source-compatible.
     val closingBalance: BigDecimal? = null,
+    val invalidDates: Int = 0,
+    val invalidAmounts: Int = 0,
 )
 
 // Which source-table columns feed each app field. -1 = column not mapped. Detected
@@ -234,6 +236,10 @@ object StatementParser {
         val rows = mutableListOf<ParsedStatementRow>()
         var skipped = 0
         var closingBalance: BigDecimal? = null
+        var latest: Date? = null
+        var explicitBalance: BigDecimal? = null
+        var invalidDates = 0
+        var invalidAmounts = 0
         for (row in table.subList(mapping.headerRowIndex + 1, table.size)) {
             if (row.all { it.isBlank() }) continue
             // Repeated header rows (multi-month concatenated exports) are not data rows.
@@ -243,18 +249,20 @@ object StatementParser {
                 continue
             }
 
-            // The running-balance column's last parseable cell is the closing balance.
-            // Read it before the date gate: footer rows ("Closing Balance,,,5000") often
-            // carry no date but do carry the balance.
-            if (mapping.balanceIndex >= 0) {
-                parseStatementAmount(cell(row, mapping.balanceIndex))
-                    ?.let { closingBalance = it }
+            val balance = parseStatementAmount(cell(row, mapping.balanceIndex))
+            val label = (cell(row, mapping.dateIndex) + " " + cell(row, mapping.descriptionIndex))
+                .trim().lowercase(Locale.ROOT)
+            if (CLOSING_BALANCE_MARKERS.any { label.startsWith(it) }) {
+                explicitBalance = balance
+                continue
             }
-
-            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904, dayFirst, mapping.dateOrder) ?: run {
+            if (BALANCE_LINE_MARKERS.any { label.startsWith(it) }) continue
+            val date = parseStatementDate(cell(row, mapping.dateIndex), excel1904, dayFirst, mapping.dateOrder)
+            if (date == null) {
                 skipped++
-                return@run null
-            } ?: continue
+                invalidDates++
+                continue
+            }
             val comment = cell(row, mapping.descriptionIndex)
                 .replace(Regex("\\s+"), " ")
                 .trim()
@@ -268,19 +276,21 @@ object StatementParser {
                 hasDebitCreditColumns = mapping.debitIndex >= 0 || mapping.creditIndex >= 0,
                 positiveIsExpense = mapping.positiveIsExpense,
             )
-            if (routed == null) {
+            val magnitude = routed?.second?.setScale(2, RoundingMode.HALF_EVEN)
+            if (routed == null || magnitude == null || magnitude.signum() <= 0) {
                 skipped++
+                invalidAmounts++
                 continue
             }
-
-            rows += ParsedStatementRow(
-                date = date,
-                comment = comment,
-                type = routed.first,
-                amount = routed.second.setScale(2, RoundingMode.HALF_EVEN),
-            )
+            // Bank exports can be newest first. Never carry an older balance onto
+            // a newer purchase whose balance is missing.
+            if (latest == null || date >= latest) {
+                latest = date
+                closingBalance = balance
+            }
+            rows += ParsedStatementRow(date, comment, routed.first, magnitude)
         }
-        return StatementParseResult(rows, skipped, closingBalance)
+        return StatementParseResult(rows, skipped, explicitBalance ?: closingBalance, invalidDates, invalidAmounts)
     }
 
     // Auto-detect the column layout from the most header-like row in the first rows of
@@ -411,31 +421,29 @@ object StatementParser {
         hasDebitCreditColumns: Boolean,
         positiveIsExpense: Boolean = false,
     ): Pair<MoneyDirection, BigDecimal>? {
-        if (typeCell.isNotBlank()) {
-            val raw = amount.ifBlank { debit.ifBlank { credit } }
-            val value = parseStatementAmount(raw)?.abs() ?: return null
-            if (value.signum() == 0) return null
-            val marker = typeCell.lowercase().trim().trimEnd('.')
-            return when {
-                "credit" in marker || "deposit" in marker ||
-                    marker in setOf("cr", "in", "income") -> MoneyDirection.INCOME to value
-
-                "debit" in marker || "withdraw" in marker ||
-                    marker in setOf("dr", "out", "spent", "expense") -> MoneyDirection.SPENT to value
-
-                else -> null
-            }
+        val marker = typeCell.lowercase().trim().trimEnd('.')
+        val direction = when {
+            marker.isEmpty() -> null
+            "credit" in marker || "deposit" in marker || marker in setOf("cr", "in", "income") ->
+                MoneyDirection.INCOME
+            "debit" in marker || "withdraw" in marker || marker in setOf("dr", "out", "spent", "expense") ->
+                MoneyDirection.SPENT
+            else -> return null
         }
-
         if (hasDebitCreditColumns) {
-            val debitValue = parseStatementAmount(debit)?.abs()?.takeIf { it.signum() > 0 }
-            val creditValue = parseStatementAmount(credit)?.abs()?.takeIf { it.signum() > 0 }
-            if (debitValue != null && creditValue != null) return null
-            if (debitValue != null) return MoneyDirection.SPENT to debitValue
-            return creditValue?.let { MoneyDirection.INCOME to it }
+            val spent = parseStatementAmount(debit)?.abs()?.takeIf { it.signum() > 0 }
+            val received = parseStatementAmount(credit)?.abs()?.takeIf { it.signum() > 0 }
+            if ((spent == null) == (received == null)) return null
+            val side = if (spent != null) MoneyDirection.SPENT else MoneyDirection.INCOME
+            if (direction != null && direction != side) return null
+            return side to (spent ?: received ?: return null)
         }
 
         val signed = parseStatementAmount(amount) ?: return null
+        if (direction != null) {
+            if (directionSuffix(amount)?.let { it != direction } == true) return null
+            return direction to signed.abs()
+        }
         // An explicit trailing Dr/Cr (or trailing minus) in the amount cell outranks the
         // sign convention: parseStatementAmount strips those markers, and losing them
         // turned every unsigned debit into INCOME.
@@ -521,6 +529,13 @@ object StatementParser {
     // Signed amount: "(1,234.00)" accounting negatives, leading minus, trailing Dr/Cr,
     // currency codes/symbols, and comma-as-thousands or decimal comma all tolerated.
     // Public: :app reuses this for balance/transfer/search amount fields.
+    private val directionEnd = Regex("""(?i)(?:dr|cr)\.?$""")
+    private val currencyEdge = Regex("""(?i)^(?:rs\.?|USD|EUR|GBP|INR|CHF|JPY|AUD|CAD|AED|\p{Sc})|(?:USD|EUR|GBP|INR|CHF|JPY|AUD|CAD|AED|\p{Sc})$""")
+    private val groupSpace = Regex("""[\s\u00a0\u202f]""")
+    private val numericCell = Regex(
+        """(?:\d+|[.,]\d+|\d{1,3}(?:[\s\u00a0\u202f]\d{3})+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)(?:[.,]\d+)?""",
+    )
+
     fun parseStatementAmount(raw: String): BigDecimal? {
         var text = raw.trim()
         if (text.isEmpty()) return null
@@ -530,25 +545,14 @@ object StatementParser {
             negative = true
             text = text.drop(1).dropLast(1).trim()
         }
-        val upper = text.uppercase(Locale.ROOT)
-        if (upper.endsWith(" DR")) {
-            text = text.dropLast(3).trim()
-        } else if (upper.endsWith(" CR")) {
-            text = text.dropLast(3).trim()
-        }
-        text = text.replace(Regex("(?i)rs\\.?"), "")
-        text = text.replace(
-            Regex("(?i)\\b(USD|EUR|GBP|INR|CHF|JPY|AUD|CAD|AED)\\b"),
-            "",
-        )
-        if (text.trimStart().startsWith("-")) negative = true
-        var cleaned = text.filter { it.isDigit() || it == '.' || it == ',' }
-        // A currency remnant like the dot in "Rs." can leave a stray leading dot
-        // (".2500.00"); drop it when a real decimal point follows.
-        while (cleaned.startsWith(".") && cleaned.indexOf('.', 1) >= 0) {
-            cleaned = cleaned.drop(1)
-        }
-        if (cleaned.isEmpty() || cleaned == ".") return null
+        text = text.replace(directionEnd, "").trim()
+        if (text.startsWith("-")) negative = true
+        text = text.removePrefix("+").removePrefix("-").trim()
+            .replace(currencyEdge, "").trim()
+        if (text.startsWith("-")) negative = true
+        text = text.removePrefix("-").removeSuffix("-").trim()
+        if (!numericCell.matches(text)) return null
+        val cleaned = text.replace(groupSpace, "")
 
         val normalized = when {
             cleaned.contains('.') && cleaned.contains(',') -> {

@@ -6,6 +6,25 @@ import org.junit.Test
 import java.time.ZoneId
 
 class AdvancedImportTest {
+    @Test fun newestFirstStatementUsesLatestBalanceAndIgnoresOpeningRow() {
+        val parsed = StatementParser.parseCsv(
+            "Date,Description,Amount,Balance\n2026-04-06,Tea,-25,75\n2026-04-05,Pay,100,100\n,Opening balance,,0"
+        )
+        assertEquals("75", parsed.closingBalance?.toPlainString())
+    }
+
+    @Test fun rejectMergedPricesAndConflictingDirections() {
+        assertNull(StatementParser.parseStatementAmount("50.00 200"))
+        assertNull(StatementParser.parseStatementAmount("10abc20"))
+        val rows = listOf(listOf("Date", "Debit", "Credit", "Type"),
+            listOf("2026-04-03", "50", "25", "Dr"),
+            listOf("2026-04-04", "50", "", "Cr"),
+            listOf("2026-04-05", "0", "75", "Cr"))
+        val parsed = StatementParser.parseTable(rows)
+        assertEquals(2, parsed.skipped)
+        assertEquals("75", parsed.rows.single().amount.stripTrailingZeros().toPlainString())
+    }
+
     @Test fun pdfColumnsMatchCsvWithRepeatedHeadingAndBlankDebitOrCredit() {
         fun row(vararg fields: Pair<Int, String>) = fields.map { (x, text) -> PdfColumn(text, x) }
         val header = row(100 to "Date", 300 to "Description", 500 to "Debit", 700 to "Credit", 900 to "Balance")

@@ -141,6 +141,13 @@ fun StatementImportSheet(
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (current.invalidDates + current.invalidAmounts > 0) {
+                        Text(
+                            stringResource(R.string.statement_skip_reasons, current.invalidDates, current.invalidAmounts),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     if (multiAccountEnabled) {
                         Text(
@@ -173,18 +180,33 @@ fun StatementImportSheet(
                     Spacer(Modifier.height(8.dp))
                     // Totals by direction + selected count: a wrong-column parse is
                     // visible here before anything is written.
-                    val selected = current.rows.filterIndexed { i, _ -> i !in excludedIndexes }
-                    val spendRows = selected.filter { it.type == MoneyDirection.SPENT }
-                    val incomeRows = selected.filter { it.type == MoneyDirection.INCOME }
-                    val selectedCount = current.rows.size - excludedIndexes.size
+                    val totals = remember(current.rows, excludedIndexes) {
+                        var expenses = 0
+                        var income = 0
+                        var spent = java.math.BigDecimal.ZERO
+                        var received = java.math.BigDecimal.ZERO
+                        current.rows.forEachIndexed { index, row ->
+                            if (index !in excludedIndexes) {
+                                if (row.type == MoneyDirection.SPENT) {
+                                    expenses++
+                                    spent += row.amount
+                                } else {
+                                    income++
+                                    received += row.amount
+                                }
+                            }
+                        }
+                        ImportTotals(expenses, spent, income, received)
+                    }
+                    val selectedCount = totals.expenses + totals.income
                     Text(
                         text = stringResource(
                             R.string.statement_import_summary,
-                            spendRows.size,
-                            spendRows.fold(java.math.BigDecimal.ZERO) { acc, row -> acc + row.amount }
+                            totals.expenses,
+                            totals.spent
                                 .setScale(2, RoundingMode.HALF_EVEN).toPlainString(),
-                            incomeRows.size,
-                            incomeRows.fold(java.math.BigDecimal.ZERO) { acc, row -> acc + row.amount }
+                            totals.income,
+                            totals.received
                                 .setScale(2, RoundingMode.HALF_EVEN).toPlainString(),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -222,7 +244,11 @@ fun StatementImportSheet(
                     }
                     // Bank anchor, opt-in and only when the statement actually reported a
                     // closing balance: saves it as a BalanceSnapshot checkpoint on import.
-                    current.closingBalance?.let { closingBalance ->
+                    val complete = current.skipped == 0 && excludedIndexes.isEmpty()
+                    if (current.closingBalance != null && !complete) {
+                        Text(stringResource(R.string.statement_partial_balance), style = MaterialTheme.typography.bodySmall)
+                    }
+                    current.closingBalance?.takeIf { complete }?.let { closingBalance ->
                         Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier
@@ -281,7 +307,7 @@ fun StatementImportSheet(
                     )
                     Spacer(Modifier.height(8.dp))
                     var limit by remember(current) { mutableStateOf(PREVIEW_ROW_LIMIT) }
-                    current.rows.take(limit).forEachIndexed { index, row ->
+                    current.rows.subList(0, minOf(limit, current.rows.size)).forEachIndexed { index, row ->
                         if (index > 0) {
                             HorizontalDivider()
                         }
@@ -579,3 +605,10 @@ private fun MappingDropdown(
         }
     }
 }
+
+private data class ImportTotals(
+    val expenses: Int,
+    val spent: java.math.BigDecimal,
+    val income: Int,
+    val received: java.math.BigDecimal,
+)

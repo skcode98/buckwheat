@@ -11,6 +11,17 @@ import org.junit.Test
 
 class SpendsRepositoryImportTest : SpendsRepositoryTestBase() {
     @Test
+    fun samePurchaseOnDifferentAccountsIsNotADuplicate() = runTest {
+        val purchase = Transaction(TransactionType.SPENT, 50.toBigDecimal(), currentDateUseCase.value,
+            comment = "Coffee", accountId = 7L)
+        suspend fun import(account: Long) = spendsRepository.importTransactions(
+            listOf(purchase.copy(accountId = account)), statementMode = true)
+        org.junit.Assert.assertEquals(1, import(7))
+        org.junit.Assert.assertEquals(1, import(8))
+        org.junit.Assert.assertEquals(0, import(8))
+    }
+
+    @Test
     fun confirmedScreenshotWithoutBudgetStillGetsSaved() = runTest {
         val tx = Transaction(type = TransactionType.SPENT, value = 35.toBigDecimal(), date = currentDateUseCase.value)
         spendsRepository.addSpent(tx, fromScreenshot = true)

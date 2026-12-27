@@ -9,6 +9,13 @@ import java.math.BigDecimal
 import java.util.Calendar
 
 class ScreenshotSpendImportTest {
+    @Test fun splitUpiRefundAndFailureAreNotExpenses() {
+        for (status in listOf("Refund received", "Payment pending", "Payment failed")) {
+            assertTrue(status, parseScreenshotDraftsLocally("$status\nPaid to Cafe\n₹125", now).isEmpty())
+        }
+        assertAmount("45", parseScreenshotDraftsLocally("Refund received ₹125\nPaid to Cafe ₹45", now).single().amount)
+    }
+
     @Test
     fun pairsPriceColumnsByHeightWithoutCombiningNeighbouringRows() {
         val rows = orderReceiptLines(listOf(

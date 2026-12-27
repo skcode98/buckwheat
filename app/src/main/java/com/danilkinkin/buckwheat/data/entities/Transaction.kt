@@ -93,7 +93,7 @@ fun archivedWithoutActiveCopies(
 ): List<Transaction> {
     fun key(tx: Transaction): String = listOf(
         tx.type.name,
-        tx.value.toPlainString(),
+        tx.value.stripTrailingZeros().toPlainString(),
         tx.date.time.toString(),
         tx.comment,
         tx.accountId?.toString() ?: "",

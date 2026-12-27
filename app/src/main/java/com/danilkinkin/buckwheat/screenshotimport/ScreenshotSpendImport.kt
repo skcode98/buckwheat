@@ -632,12 +632,21 @@ internal fun parseScreenshotDraftsLocally(rawOcr: String, now: Date = Date()): L
     val cleaned = fixOcrDigitConfusables(withoutPrivateRows(normalizeOcrText(rawOcr)))
     if (cleaned.isBlank()) return emptyList()
 
-    val rows = cleaned.lines()
-    val lines = rows.filterIndexed { index, row ->
-        val previous = rows.getOrNull(index - 1)
-        val followsFailure = previous != null && UNSUCCESSFUL.containsMatchIn(previous) &&
-            extractMoneyCandidates(previous).isEmpty() && cleanComment(row, null).isBlank()
-        !followsFailure && !UNSUCCESSFUL.containsMatchIn(row)
+    // UPI receipts often split status, merchant and amount across three OCR lines.
+    // Consume only the first amount in a blocked block, leaving later payments intact.
+    var blockedLines = 0
+    val lines = cleaned.lines().filter { row ->
+        when {
+            UNSUCCESSFUL.containsMatchIn(row) || isCreditOnlyLine(row) -> {
+                blockedLines = if (extractMoneyCandidates(row).isEmpty()) 3 else 0
+                false
+            }
+            blockedLines > 0 -> {
+                blockedLines = if (extractMoneyCandidates(row).isEmpty()) blockedLines - 1 else 0
+                false
+            }
+            else -> true
+        }
     }.map { row ->
         val balance = RUNNING_BALANCE.find(row)
         if (balance == null) row else row.take(balance.range.first).trim()

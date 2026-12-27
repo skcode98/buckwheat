@@ -1001,6 +1001,11 @@ class SpendsRepository @Inject constructor(
     ): Int {
         val existingTxs = transactionDao.getAll().first()
 
+        val defaultId = getDefaultAccountId()
+        fun dayKey(tx: Transaction) = "${tx.accountId ?: defaultId}|${MerchantCategoryMemory.dayKey(tx)}"
+        fun exactKey(tx: Transaction) =
+            "${tx.accountId ?: defaultId}|${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}"
+
         val filtered: List<Transaction> = if (statementMode) {
             // Statement imports: multiset dedupe on the day key. A row is skipped only
             // when a previous import (or manual entry) already holds that many copies
@@ -1015,16 +1020,16 @@ class SpendsRepository @Inject constructor(
             // Budget-marker rows are synthetic INCOME (not real money movement) and
             // must never count as existing copies blocking a real import.
             existingTxs.filter { !it.isBudgetMarker }
-                .forEach { bump(MerchantCategoryMemory.dayKey(it)) }
+                .forEach { bump(dayKey(it)) }
             // An archived copy of a still-active row is the SAME spend, not a second
             // occurrence: dedupe before counting or a new identical row is skipped (BIZ-08).
             budgetPeriodDao.getAllArchivedNow()
                 .filter { !it.isBudgetMarker }
                 .map { it.toTransaction() }
                 .let { archived -> archivedWithoutActiveCopies(existingTxs, archived) }
-                .forEach { bump(MerchantCategoryMemory.dayKey(it)) }
+                .forEach { bump(dayKey(it)) }
             transactions.filter { tx ->
-                val key = MerchantCategoryMemory.dayKey(tx)
+                val key = dayKey(tx)
                 val count = existingCounts[key] ?: 0
                 if (count > 0) {
                     existingCounts[key] = count - 1
@@ -1039,21 +1044,21 @@ class SpendsRepository @Inject constructor(
             // drop day-level duplicates even when timestamps differ by minutes.
             val existingKeys = buildSet {
                 existingTxs.filter { !it.isBudgetMarker }.forEach { tx ->
-                    add("${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}")
+                    add(exactKey(tx))
                 }
                 budgetPeriodDao.getAllArchivedNow()
                     .filter { !it.isBudgetMarker }
                     .forEach { tx ->
-                        add("${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}")
+                        add(exactKey(tx.toTransaction()))
                     }
             }
             val existingDayKeys = existingTxs.filter { !it.isBudgetMarker }
-                .map { MerchantCategoryMemory.dayKey(it) }.toSet()
+                .map { dayKey(it) }.toSet()
             val unique = LinkedHashMap<String, Transaction>()
             transactions.forEach { tx ->
-                val key = "${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}"
+                val key = exactKey(tx)
                 if (key !in existingKeys && key !in unique &&
-                    MerchantCategoryMemory.dayKey(tx) !in existingDayKeys
+                    dayKey(tx) !in existingDayKeys
                 ) {
                     unique[key] = tx
                 }

@@ -11,8 +11,7 @@ import com.danilkinkin.buckwheat.parser.MoneyDirection
 import com.danilkinkin.buckwheat.parser.ParsedStatementRow
 import com.danilkinkin.buckwheat.parser.StatementParseResult
 import com.danilkinkin.buckwheat.parser.StatementParser
-import com.danilkinkin.buckwheat.util.DAY
-import com.danilkinkin.buckwheat.util.roundToDay
+import java.time.ZoneId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +40,8 @@ internal fun closingBalanceAnchor(
 data class StatementImportState(
     val rows: List<ParsedStatementRow>,
     val skipped: Int,
+    val invalidDates: Int = 0,
+    val invalidAmounts: Int = 0,
     // Raw CSV/XLSX table retained so the Advanced mapping can re-parse instantly.
     val sheetIndex: Int = 0,
     val sheetNames: List<String> = emptyList(),
@@ -100,6 +101,8 @@ class StatementImportViewModel @Inject constructor(
         state.value = StatementImportState(
             rows = result.rows,
             skipped = result.skipped,
+            invalidDates = result.invalidDates,
+            invalidAmounts = result.invalidAmounts,
             sourceTable = sourceTable,
             currentMapping = detectedMapping,
             isPdf = isPdf,
@@ -116,6 +119,7 @@ class StatementImportViewModel @Inject constructor(
     }
 
     fun selectAccount(accountId: Long) {
+        if (accountId != selectedAccountId.value) saveClosingBalance.value = false
         selectedAccountId.value = accountId
     }
 
@@ -129,6 +133,7 @@ class StatementImportViewModel @Inject constructor(
     }
 
     fun toggleRow(index: Int) {
+        saveClosingBalance.value = false
         excludedIndexes.value = if (index in excludedIndexes.value) {
             autoExcludedIncomeIndexes -= index
             excludedIndexes.value - index
@@ -138,6 +143,7 @@ class StatementImportViewModel @Inject constructor(
     }
 
     fun setSpendsOnly(enabled: Boolean) {
+        saveClosingBalance.value = false
         spendsOnly.value = enabled
         val current = state.value ?: return
         if (enabled) {
@@ -168,6 +174,8 @@ class StatementImportViewModel @Inject constructor(
         state.value = current.copy(
             rows = result.rows,
             skipped = result.skipped,
+            invalidDates = result.invalidDates,
+            invalidAmounts = result.invalidAmounts,
             currentMapping = fields,
             readLines = readLines,
             sourceTable = table,
@@ -218,16 +226,18 @@ class StatementImportViewModel @Inject constructor(
             // into it and anything dated later still counts on top. Never guessed FX, never
             // saved unless the user asked.
             val anchor = closingBalanceAnchor(
-                optIn = saveClosingBalance.value,
+                optIn = saveClosingBalance.value && rows.size == current?.rows?.size && current?.skipped == 0,
                 closingBalance = current?.closingBalance,
                 accountId = accountId,
             )
             if (anchor != null) {
-                val lastRowDate = current!!.rows.maxOf { it.date }
+                val zone = ZoneId.systemDefault()
+                val day = rows.maxOf { it.date }.toInstant().atZone(zone).toLocalDate()
+                val nextDay = day.plusDays(1).atStartOfDay(zone).toInstant()
                 spendsRepository.saveBalanceSnapshot(
                     accountId = anchor.accountId,
                     balance = anchor.balance,
-                    date = Date(roundToDay(lastRowDate).time + DAY - 1000),
+                    date = Date.from(nextDay.minusMillis(1)),
                 )
             }
 

@@ -736,7 +736,9 @@
   <string name="statement_import_no_rows">No transactions found in this statement</string>
   <string name="statement_import_counts">%1$d rows ready to import · %2$d skipped</string>
   <string name="statement_import_account_label">Import into account</string>
-  <string name="statement_import_preview_note">Debits import as spends, credits as income. Duplicates are skipped automatically.</string>
+  <string name="statement_import_preview_note">Debits become expenses and credits become income. Totals include selected rows before duplicate checks for this account.</string>
+  <string name="statement_skip_reasons">Check column mapping. Unreadable dates: %1$d. Invalid amounts or conflicting directions: %2$d.</string>
+  <string name="statement_partial_balance">Resolve skipped rows and select all transactions to save the closing balance.</string>
   <string name="statement_import_more_rows">…and %1$d more rows</string>
   <string name="statement_import_confirm">Import</string>
   <string name="statement_import_spends_only">Import spends only</string>
