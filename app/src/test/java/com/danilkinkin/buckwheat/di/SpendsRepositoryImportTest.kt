@@ -97,12 +97,14 @@ class SpendsRepositoryImportTest : SpendsRepositoryTestBase() {
 
         spendsRepository.importTransactions(listOf(olderSpend))
         spendsRepository.importTransactions(listOf(olderSpend))
+        // CSV restores two decimal places even when the archived amount was an integer.
+        spendsRepository.importTransactions(listOf(olderSpend.copy(value = olderSpend.value.setScale(2))))
 
         val buckets = budgetPeriodDao.getAll().first().filter { it.isImported }
         val archived = buckets.flatMap {
             budgetPeriodDao.getTransactionsForPeriod(it.id).first()
         }
-        assert(archived.size == 1)
+        org.junit.Assert.assertEquals(1, archived.size)
         assert(
             spendsRepository.getAllSpends().first()
                 .none { it.type == TransactionType.SPENT }

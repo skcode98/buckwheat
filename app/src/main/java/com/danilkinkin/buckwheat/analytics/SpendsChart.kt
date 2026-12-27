@@ -11,10 +11,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -63,11 +62,7 @@ fun SpendsChart(
     }
     val localDensity = LocalDensity.current
 
-    val layoutDirection = when (LocalConfiguration.current.layoutDirection) {
-        0 -> LayoutDirection.Rtl
-        1 -> LayoutDirection.Ltr
-        else -> LayoutDirection.Rtl
-    }
+    val layoutDirection = LocalLayoutDirection.current
     val topOffset = with(localDensity) { chartPadding.calculateTopPadding().toPx() }
     val bottomOffset = with(localDensity) { chartPadding.calculateBottomPadding().toPx() }
     val startOffset =

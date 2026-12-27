@@ -55,7 +55,7 @@ class ShareSummaryTest {
     }
 
     @Test
-    fun `remaining is clamped to zero when overspent`() {
+    fun `remaining matches the signed PDF balance when overspent`() {
         val text = buildShareSummary(
             periodLabel = "p",
             budget = BigDecimal(100),
@@ -67,8 +67,7 @@ class ShareSummaryTest {
             formatMoney = formatMoney,
         )
 
-        assertTrue(text.contains("Remaining: $0"))
-        assertFalse(text.contains("Remaining: $-"))
+        assertTrue(text.contains("Remaining: $-50"))
     }
 
     @Test

@@ -17,6 +17,39 @@ import java.math.BigDecimal
 import java.util.Date
 
 class AccountBalancesTest {
+    @Test
+    fun deletedMovementsDoNotChangeEitherBalance() {
+        val accounts = listOf(account(1, "20"), account(2, "10"))
+        val deleted = listOf(
+            tx(TransactionType.SPENT, "3", 1),
+            tx(TransactionType.INCOME, "6", 2),
+            tx(TransactionType.TRANSFER, "4", 1, 2),
+        ).map { it.copy(isDeleted = true) }
+        assertEquals(mapOf(1L to BigDecimal("20"), 2L to BigDecimal("10")),
+            AccountBalances.calculate(accounts, deleted))
+    }
+
+    @Test
+    fun transfersRequireLiveDistinctAccountsAndMatchingUnits() {
+        val usd = account(1, currency = "USD")
+        fun allowed(target: Account?) = AccountBalances.canTransfer(usd, target, "USD")
+        assertTrue(allowed(account(2)))
+        assertTrue(allowed(account(2, currency = "usd")))
+        assertTrue(allowed(account(2, currency = "$")))
+        assertFalse(allowed(account(2, currency = "CAD")))
+        assertFalse(allowed(account(2, archived = true)))
+        assertFalse(allowed(usd))
+        assertFalse(allowed(null))
+        assertFalse(AccountBalances.canTransfer(usd, account(2), "INR"))
+    }
+
+    @Test
+    fun transferValueMustBePositiveAndRepresentableInCents() {
+        assertEquals(BigDecimal("1.20"), AccountBalances.transferValue(BigDecimal("1.200")))
+        listOf("0", "-1", "0.001", "1.235").forEach {
+            assertNull(AccountBalances.transferValue(BigDecimal(it)))
+        }
+    }
 
     private fun account(
         id: Long,

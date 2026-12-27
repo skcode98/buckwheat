@@ -40,7 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,8 @@ import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.isNetworkAvailable
 import com.danilkinkin.buckwheat.util.SecurePreferences
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 const val VOICE_AI_SETTINGS_SHEET = "voiceAiSettings"
@@ -87,41 +90,50 @@ fun VoiceAiSettingsSheet(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var apiKey by rememberSaveable { mutableStateOf("") }
-    var providerUrl by rememberSaveable { mutableStateOf("") }
-    var geminiApiKey by rememberSaveable { mutableStateOf("") }
+    // Never put credentials or a pasted URL containing credentials in saved instance state.
+    var apiKey by remember { mutableStateOf("") }
+    var providerUrl by remember { mutableStateOf("") }
+    var geminiApiKey by remember { mutableStateOf("") }
     var testResult by remember { mutableStateOf<AiRouterResult?>(null) }
     var testing by remember { mutableStateOf(false) }
     var geminiTestResult by remember { mutableStateOf<AiRouterResult?>(null) }
     var geminiTesting by remember { mutableStateOf(false) }
 
-    // Load persisted values only on the first composition: rememberSaveable
-    // restores the user's unsaved edits on rotation/process death, and the
-    // one-shot read must not overwrite them. (Re-collecting the DataStore flow
-    // would also fight the local edit state.)
-    var loaded by rememberSaveable { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var unreadableKey by remember { mutableStateOf(false) }
+    var unreadableGemini by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (loaded) return@LaunchedEffect
         val prefs = context.settingsDataStore.data.first()
-        apiKey = SecurePreferences.decrypt(prefs[voiceAiApiKeyStoreKey])
+        val (voice, gemini) = withContext(Dispatchers.IO) {
+            SecurePreferences.decrypt(prefs[voiceAiApiKeyStoreKey]) to
+                SecurePreferences.decrypt(prefs[geminiApiKeyStoreKey])
+        }
+        apiKey = voice
         providerUrl = prefs[voiceAiProviderUrlStoreKey].orEmpty()
-        geminiApiKey = SecurePreferences.decrypt(prefs[geminiApiKeyStoreKey])
+        geminiApiKey = gemini
+        unreadableKey = voice.isEmpty() && !prefs[voiceAiApiKeyStoreKey].isNullOrEmpty()
+        unreadableGemini = gemini.isEmpty() && !prefs[geminiApiKeyStoreKey].isNullOrEmpty()
         loaded = true
     }
 
     fun runTest() {
-        if (testing) return
+        if (testing || !loaded) return
+        val url = providerUrl.trim()
+        val key = apiKey.trim()
         testing = true
         testResult = null
         coroutineScope.launch {
-            testResult = testAiConnection(
+            val result = testAiConnection(
                 AiBackendConfig(
-                    url = providerUrl.trim(),
-                    apiKey = apiKey.trim(),
+                    url = url,
+                    apiKey = key,
                     model = "",
                 ),
                 online = isNetworkAvailable(context),
             )
+            if (url == providerUrl.trim() && key == apiKey.trim()) testResult = result
             testing = false
         }
     }
@@ -129,23 +141,26 @@ fun VoiceAiSettingsSheet(
     // Same connection check for the Gemini key, against the exact endpoint and model the
     // receipt vision path uses, so a green dot here means receipt scanning can work.
     fun runGeminiTest() {
-        if (geminiTesting) return
+        if (geminiTesting || !loaded) return
+        val key = geminiApiKey.trim()
         geminiTesting = true
         geminiTestResult = null
         coroutineScope.launch {
-            geminiTestResult = testAiConnection(
+            val result = testAiConnection(
                 AiBackendConfig(
                     url = GOOGLE_RECEIPT_URL,
-                    apiKey = geminiApiKey.trim(),
+                    apiKey = key,
                     model = GOOGLE_RECEIPT_MODEL,
                 ),
                 online = isNetworkAvailable(context),
             )
+            if (key == geminiApiKey.trim()) geminiTestResult = result
             geminiTesting = false
         }
     }
 
     fun save() {
+        if (!loaded || saving) return
         coroutineScope.launch {
             val url = providerUrl.trim()
             val key = apiKey.trim()
@@ -156,24 +171,31 @@ fun VoiceAiSettingsSheet(
                 )
                 return@launch
             }
-            context.settingsDataStore.edit { prefs ->
-                if (key.isBlank()) {
-                    prefs.remove(voiceAiApiKeyStoreKey)
-                } else {
-                    prefs[voiceAiApiKeyStoreKey] = SecurePreferences.encrypt(key)
+            saving = true
+            try {
+                val (voice, gemini) = withContext(Dispatchers.IO) {
+                    SecurePreferences.encrypt(key) to SecurePreferences.encrypt(geminiKey)
                 }
-                if (url.isBlank()) {
-                    prefs.remove(voiceAiProviderUrlStoreKey)
-                } else {
-                    prefs[voiceAiProviderUrlStoreKey] = url
+                if (voice == null || gemini == null) {
+                    appViewModel.showSnackbar(context.getString(R.string.voice_ai_save_failed))
+                    return@launch
                 }
-                if (geminiKey.isBlank()) {
-                    prefs.remove(geminiApiKeyStoreKey)
-                } else {
-                    prefs[geminiApiKeyStoreKey] = SecurePreferences.encrypt(geminiKey)
+                context.settingsDataStore.edit { prefs ->
+                    if (voice.isNotEmpty()) prefs[voiceAiApiKeyStoreKey] = voice
+                    else if (!unreadableKey) prefs.remove(voiceAiApiKeyStoreKey)
+                    if (url.isBlank()) prefs.remove(voiceAiProviderUrlStoreKey)
+                    else prefs[voiceAiProviderUrlStoreKey] = url
+                    if (gemini.isNotEmpty()) prefs[geminiApiKeyStoreKey] = gemini
+                    else if (!unreadableGemini) prefs.remove(geminiApiKeyStoreKey)
                 }
+                if (voice.isNotEmpty()) unreadableKey = false
+                if (gemini.isNotEmpty()) unreadableGemini = false
+                appViewModel.showSnackbar(context.getString(R.string.voice_ai_saved))
+            } catch (_: java.io.IOException) {
+                appViewModel.showSnackbar(context.getString(R.string.voice_ai_save_failed))
+            } finally {
+                saving = false
             }
-            appViewModel.showSnackbar(context.getString(R.string.voice_ai_saved))
         }
     }
 
@@ -197,13 +219,17 @@ fun VoiceAiSettingsSheet(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
                 )
-                AiBackendCard(
+                if (unreadableKey || unreadableGemini) {
+                    Text(stringResource(R.string.voice_ai_unreadable_key), Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.error)
+                }
+                if (loaded) AiBackendCard(
                     apiKey = apiKey,
                     providerUrl = providerUrl,
                     geminiApiKey = geminiApiKey,
-                    onApiKeyChange = { apiKey = it },
-                    onProviderUrlChange = { providerUrl = it },
-                    onGeminiApiKeyChange = { geminiApiKey = it },
+                    onApiKeyChange = { apiKey = it; testResult = null },
+                    onProviderUrlChange = { providerUrl = it; testResult = null },
+                    onGeminiApiKeyChange = { geminiApiKey = it; geminiTestResult = null },
                     isTesting = testing,
                     testResult = testResult,
                     onTest = { runTest() },
@@ -213,6 +239,7 @@ fun VoiceAiSettingsSheet(
                 )
                 PrimaryAction(
                     onClick = { save() },
+                    enabled = loaded && !saving && (providerUrl.isBlank() || isValidAiProviderUrl(providerUrl.trim())),
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
                 ) {
                     Text(stringResource(R.string.save_api_key))
@@ -272,7 +299,14 @@ private fun AiBackendCard(
                 value = providerUrl,
                 onValueChange = onProviderUrlChange,
                 label = { Text(stringResource(R.string.voice_ai_provider_url)) },
-                placeholder = { Text("https://…") },
+                placeholder = { Text(stringResource(R.string.voice_ai_url_example)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                isError = providerUrl.isNotBlank() && !isValidAiProviderUrl(providerUrl),
+                supportingText = {
+                    if (providerUrl.isNotBlank() && !isValidAiProviderUrl(providerUrl)) {
+                        Text(stringResource(R.string.voice_ai_invalid_url))
+                    }
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -283,6 +317,8 @@ private fun AiBackendCard(
                 value = apiKey,
                 onValueChange = onApiKeyChange,
                 label = { Text(stringResource(R.string.voice_ai_api_key)) },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,6 +349,7 @@ private fun AiBackendCard(
                 value = geminiApiKey,
                 onValueChange = onGeminiApiKeyChange,
                 label = { Text(stringResource(R.string.gemini_api_key_title)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 singleLine = true,
                 modifier = Modifier

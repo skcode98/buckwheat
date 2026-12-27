@@ -76,7 +76,7 @@ import com.danilkinkin.buckwheat.data.entities.resolvedNextPaymentDate
 import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import com.danilkinkin.buckwheat.history.SwipeActions
 import com.danilkinkin.buckwheat.history.SwipeActionsConfig
-import com.danilkinkin.buckwheat.parser.StatementParser
+import com.danilkinkin.buckwheat.util.parsePositiveMoney
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
@@ -119,14 +119,14 @@ fun RecurringPaymentsSheet(
     var editDayText by remember { mutableStateOf("") }
 
     fun submitTemplate() {
-        val amount = StatementParser.parseStatementAmount(amountText)?.abs()
+        val amount = parsePositiveMoney(amountText)
         // Day-of-month only matters for monthly; other cadences anchor on today.
         val day = if (createCadence is RecurringCadence.Monthly) {
             dayText.toIntOrNull()
         } else {
             LocalDate.now().dayOfMonth
         }
-        if (amount != null && day != null && commentText.isNotBlank()) {
+        if (amount != null && day != null && day in 1..31 && commentText.isNotBlank()) {
             viewModel.addTemplate(amount, commentText, day, createCadence)
             amountText = ""
             commentText = ""
@@ -444,6 +444,7 @@ fun RecurringPaymentsSheet(
                         OutlinedTextField(
                             shape = MaterialTheme.shapes.large,
                             value = editAmountText,
+                            isError = editAmountText.isNotBlank() && parsePositiveMoney(editAmountText) == null,
                             onValueChange = { editAmountText = it },
                             modifier = Modifier.weight(1f),
                             label = { Text(stringResource(R.string.recurring_amount_hint)) },
@@ -453,6 +454,7 @@ fun RecurringPaymentsSheet(
                         OutlinedTextField(
                             shape = MaterialTheme.shapes.large,
                             value = editDayText,
+                            isError = editDayText.isNotEmpty() && (editDayText.toIntOrNull() ?: 0) !in 1..31,
                             onValueChange = { editDayText = it.filter { c -> c.isDigit() }.take(2) },
                             modifier = Modifier.width(72.dp),
                             label = { Text(stringResource(R.string.recurring_day_hint)) },
@@ -474,7 +476,7 @@ fun RecurringPaymentsSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val amount = StatementParser.parseStatementAmount(editAmountText)?.abs()
+                        val amount = parsePositiveMoney(editAmountText)
                         val day = editDayText.toIntOrNull()
                         if (amount != null && amount > BigDecimal.ZERO &&
                             day != null && day in 1..31 &&
@@ -642,6 +644,7 @@ private fun CreatePaymentCard(
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
                     value = amountText,
+                    isError = amountText.isNotBlank() && parsePositiveMoney(amountText) == null,
                     onValueChange = onAmountChange,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(stringResource(R.string.recurring_amount_hint)) },
@@ -655,6 +658,7 @@ private fun CreatePaymentCard(
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = dayText,
+                        isError = dayText.isNotEmpty() && (dayText.toIntOrNull() ?: 0) !in 1..31,
                         onValueChange = onDayChange,
                         modifier = Modifier.width(72.dp),
                         placeholder = { Text(stringResource(R.string.recurring_day_hint)) },

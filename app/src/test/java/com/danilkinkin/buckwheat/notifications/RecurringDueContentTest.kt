@@ -17,7 +17,7 @@ import java.time.LocalDate
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class RecurringDueContentTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val currency = ExtendCurrency.none()

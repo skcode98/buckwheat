@@ -14,7 +14,7 @@ import java.time.ZoneId
 import java.util.Date
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class PeriodFinishContentTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 

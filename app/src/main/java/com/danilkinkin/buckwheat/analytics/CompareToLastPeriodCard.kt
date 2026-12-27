@@ -34,7 +34,6 @@ import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.roundToDay
-import com.danilkinkin.buckwheat.util.toDate
 import com.danilkinkin.buckwheat.util.toLocalDate
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -102,17 +101,15 @@ fun previousSpentAtSameElapsedDays(
     defaultAccountId: Long? = null,
 ): BigDecimal {
     val elapsed = elapsedDays.coerceAtLeast(1)
-    val cutoff = previousStart
-        .toLocalDate()
-        .plusDays((elapsed - 1).toLong())
-        .toDate()
+    val first = previousStart.toLocalDate()
+    val cutoff = first.plusDays((elapsed - 1).toLong())
     val scope = parseAccountIds(accountIds)
 
     return archivedTransactions
         .filter {
             it.periodId == periodId &&
                 it.type == TransactionType.SPENT &&
-                !it.date.after(cutoff) &&
+                !it.isBudgetMarker && it.date.toLocalDate() in first..cutoff &&
                 isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
         }
         .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
@@ -143,6 +140,7 @@ fun previousSpentForPeriod(
     return archivedTransactions
         .filter {
             it.periodId == previousPeriod.id &&
+                !it.isBudgetMarker &&
                 it.type == TransactionType.SPENT &&
                 isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
         }

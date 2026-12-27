@@ -28,16 +28,18 @@ object SafeToSpend {
         today: LocalDate,
         periodFinish: LocalDate,
     ): Result {
-        val daysRemaining = max(1L, ChronoUnit.DAYS.between(today, periodFinish) + 1)
-        val remaining = budget - periodSpent - upcomingRecurringTotal
+        val daysRemaining = max(0L, ChronoUnit.DAYS.between(today, periodFinish) + 1)
+        if (daysRemaining == 0L) return Result(BigDecimal.ZERO, BigDecimal.ZERO, 0, BigDecimal.ZERO)
+        // periodSpent includes today. Split the opening balance, then deduct today's purchases once.
+        val remaining = budget - (periodSpent - spentToday) - upcomingRecurringTotal
         val dailyAllowance = if (remaining <= BigDecimal.ZERO) {
             BigDecimal.ZERO
         } else {
-            remaining.divide(BigDecimal.valueOf(daysRemaining), 2, RoundingMode.HALF_UP)
+            remaining.divide(BigDecimal.valueOf(daysRemaining), 2, RoundingMode.DOWN)
         }
         val safeToday = (dailyAllowance - spentToday)
             .coerceAtLeast(BigDecimal.ZERO)
-            .setScale(2, RoundingMode.HALF_UP)
+            .setScale(2, RoundingMode.DOWN)
         return Result(
             safeToday = safeToday,
             dailyAllowance = dailyAllowance,
@@ -63,8 +65,9 @@ object SafeToSpend {
         templates: List<RecurringTemplate>,
         today: LocalDate,
         horizonDays: Long = 7,
+        periodFinish: LocalDate? = null,
     ): BigDecimal {
-        val horizon = today.plusDays(horizonDays)
+        val horizon = minOf(today.plusDays(horizonDays), periodFinish ?: LocalDate.MAX)
         return templates
             .filter { it.isEffectivelyActive }
             .fold(BigDecimal.ZERO) { acc, template ->

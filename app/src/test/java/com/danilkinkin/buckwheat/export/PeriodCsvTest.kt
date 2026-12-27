@@ -23,6 +23,16 @@ class PeriodCsvTest {
         )
 
     @Test
+    fun defaultExportKeepsUnambiguousDatesAndDistinctPurchaseTimes() {
+        val time = LocalDateTime.of(2026, 8, 3, 12, 30, 45, 123_000_000)
+        val rows = buildPeriodCsv(
+            listOf(spent("12.50", "bus", time), spent("12.50", "bus", time.plusSeconds(1))),
+        ).trim().lines()
+        assertEquals("12.50,bus,2026-08-03T12:30:45.123", rows[1])
+        assertEquals("12.50,bus,2026-08-03T12:30:46.123", rows[2])
+    }
+
+    @Test
     fun buildPeriodCsvWritesHeaderAndRows() {
         val csv = buildPeriodCsv(
             listOf(

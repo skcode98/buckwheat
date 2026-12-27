@@ -25,27 +25,32 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class NumberFormatTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val currency = ExtendCurrency.none()
 
     @Before
     fun setUp() {
-        NumberDisplayConfig.roundValues = false
-        // Wait for the initial privacy preference before checking formatted values.
-        setPrivacy(false)
+        // Only settings integration cases need the app's asynchronous collectors.
+        if (context is com.danilkinkin.buckwheat.Application) {
+            setPrivacy(false)
+        } else {
+            NumberDisplayConfig.maskAmounts = false
+            NumberDisplayConfig.roundValues = false
+        }
     }
 
     @After
     fun tearDown() {
-        runBlocking {
+        if (context is com.danilkinkin.buckwheat.Application) runBlocking {
             context.settingsDataStore.edit {
                 it.remove(roundValuesStoreKey)
                 it.remove(blurRecentsAmountsStoreKey)
             }
         }
         NumberDisplayConfig.roundValues = false
+        NumberDisplayConfig.maskAmounts = false
     }
 
     // The Application (Application.kt) syncs NumberDisplayConfig.roundValues from the
@@ -60,6 +65,7 @@ class NumberFormatTest {
         while (NumberDisplayConfig.roundValues != enabled && System.currentTimeMillis() < deadline) {
             Thread.sleep(10)
         }
+        assertEquals(enabled, NumberDisplayConfig.roundValues)
     }
 
     private fun expected(value: BigDecimal, maxFraction: Int, minFraction: Int): String {
@@ -82,7 +88,9 @@ class NumberFormatTest {
     }
 
     @Test
+    @Config(application = com.danilkinkin.buckwheat.Application::class)
     fun privacyMasksExactConfirmationsAndDisplayAmounts() {
+        assertTrue(context is com.danilkinkin.buckwheat.Application)
         val value = BigDecimal("1234.56")
         setPrivacy(true)
         assertEquals(AMOUNT_MASK, numberFormat(context, value, currency))
@@ -102,7 +110,9 @@ class NumberFormatTest {
     }
 
     @Test
+    @Config(application = com.danilkinkin.buckwheat.Application::class)
     fun roundsToWholeWhenRoundValuesEnabled() {
+        assertTrue(context is com.danilkinkin.buckwheat.Application)
         setRoundValuesViaStore(true)
 
         assertEquals(
@@ -203,6 +213,14 @@ class NumberFormatTest {
     }
 
     @Test
+    fun integerAmountsKeepFractionWhenAbbreviated() {
+        assertEquals(expectedShorthand(BigDecimal("2.5"), R.string.million_numerical_shorthand),
+            numberFormat(context, BigDecimal("2500000"), currency, trimDecimalPlaces = true))
+        assertEquals(expectedShorthand(BigDecimal("100"), R.string.trillion_numerical_shorthand),
+            numberFormat(context, BigDecimal("100000000000000"), currency, trimDecimalPlaces = true))
+    }
+
+    @Test
     fun showsOverflowPrefixBeyondHundredTrillionWhenTrimmingDecimals() {
         assertEquals(
             "> " + expectedShorthand(BigDecimal("100"), R.string.trillion_numerical_shorthand),
@@ -213,7 +231,7 @@ class NumberFormatTest {
     @Test
     fun showsOverflowPrefixBeyondNegativeHundredTrillionWhenTrimmingDecimals() {
         assertEquals(
-            "> " + expectedShorthand(BigDecimal("-100"), R.string.trillion_numerical_shorthand),
+            "< " + expectedShorthand(BigDecimal("-100"), R.string.trillion_numerical_shorthand),
             numberFormat(context, BigDecimal("-150000000000000"), currency, trimDecimalPlaces = true),
         )
     }

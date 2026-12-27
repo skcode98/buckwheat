@@ -14,11 +14,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
-import com.danilkinkin.buckwheat.errorForReport
 import com.danilkinkin.buckwheat.export.buildAutoExportFileName
 import com.danilkinkin.buckwheat.export.buildPeriodCsv
 import com.danilkinkin.buckwheat.util.toLocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 @Composable
@@ -61,24 +63,23 @@ fun rememberExportCSV(
             contract = ActivityResultContracts.CreateDocument("text/csv")
         ) { uri ->
             if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@rememberLauncherForActivityResult
-            if (uri === null) {
-                coroutineScope.launch {
-                    appViewModel.showSnackbar(snackBarExportToCSVFailed)
-                }
-
-                return@rememberLauncherForActivityResult
-            }
+            if (uri == null) return@rememberLauncherForActivityResult
 
             coroutineScope.launch {
-                val csv = buildPeriodCsv(
-                    selectedSpends ?: spendsViewModel.periodSpends.value,
-                )
-
-                context.contentResolver.openOutputStream(uri)?.use { stream ->
-                    stream.writer().use { it.write(csv) }
+                val rows = selectedSpends ?: spendsViewModel.periodSpends.value
+                try {
+                    withContext(Dispatchers.IO) {
+                        val csv = buildPeriodCsv(rows)
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: throw java.io.IOException()
+                        stream.bufferedWriter().use { it.write(csv) }
+                    }
+                    appViewModel.showSnackbar(snackBarExportToCSVSuccess)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    appViewModel.showSnackbar(snackBarExportToCSVFailed)
                 }
-
-                appViewModel.showSnackbar(snackBarExportToCSVSuccess)
             }
         }
     }
@@ -86,9 +87,7 @@ fun rememberExportCSV(
     return {
         try {
             if (!com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) createHistoryFileLauncher?.launch("${selectedFileName ?: fileName}.csv")
-        } catch (e: Exception) {
-            context.errorForReport = e.stackTraceToString()
-
+        } catch (_: Exception) {
             appViewModel.showSnackbar(snackBarExportToCSVFailed)
         }
     }

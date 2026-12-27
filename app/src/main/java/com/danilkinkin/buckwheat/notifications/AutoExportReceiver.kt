@@ -7,8 +7,11 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.datastore.preferences.core.edit
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.analytics.report.currentReportRows
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
 import com.danilkinkin.buckwheat.data.dao.AccountDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -55,9 +58,9 @@ class AutoExportReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 exportPeriod(context)
-            } catch (e: Exception) {
-                Log.e("AutoExportReceiver", "Receiver failed", e)
-                notifyFailure(context, e.message)
+            } catch (_: Exception) {
+                Log.e("AutoExportReceiver", "Receiver failed")
+                notifyFailure(context)
             } finally {
                 pendingResult.finish()
             }
@@ -83,7 +86,12 @@ class AutoExportReceiver : BroadcastReceiver() {
             )
         ) return
 
-        val periodTransactions = transactionDao.getAllNowInRange(startMillis, finishMillis)
+        val accounts = accountDao.getAllNow()
+        val periodTransactions = currentReportRows(
+            transactionDao.getAllNowInRange(startMillis, finishMillis),
+            budget[budgetAccountIdsStoreKey].orEmpty(),
+            AccountBalances.defaultAccountId(accounts),
+        ).filter { it.type == TransactionType.SPENT || it.type == TransactionType.INCOME }
         val spends = periodTransactions.filter { it.type == TransactionType.SPENT }
         if (spends.isEmpty()) return
 
@@ -95,7 +103,7 @@ class AutoExportReceiver : BroadcastReceiver() {
         )
         MediaStoreDownloadsWriter.writeCsv(context, fileName, csv)
             ?: run {
-                notifyFailure(context, null)
+                notifyFailure(context)
                 return
             }
 
@@ -111,7 +119,7 @@ class AutoExportReceiver : BroadcastReceiver() {
                     spends = spends,
                 ),
                 spends = periodTransactions,
-                accountNames = accountDao.getAllNow().associate { it.id to it.name },
+                accountNames = accounts.associate { it.id to it.name },
                 currencyCode = budget[currencyStoreKey] ?: "",
             )
             MediaStoreDownloadsWriter.writeBinary(
@@ -126,8 +134,8 @@ class AutoExportReceiver : BroadcastReceiver() {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 XlsxWriter.buildPeriodXlsx(report),
             )
-        } catch (e: Exception) {
-            Log.e("AutoExportReceiver", "PDF/XLSX companion export failed", e)
+        } catch (_: Exception) {
+            Log.e("AutoExportReceiver", "PDF/XLSX companion export failed")
         }
 
         context.budgetDataStore.edit {
@@ -165,11 +173,11 @@ class AutoExportReceiver : BroadcastReceiver() {
     // A silent failure is worse than no feature: the user believes the month was
     // exported. Reuses the success channel/id so the failure replaces the stale
     // "exported" notification instead of stacking next to it.
-    private fun notifyFailure(context: Context, reason: String?) {
+    private fun notifyFailure(context: Context) {
         val title = context.getString(R.string.auto_export_failed_title)
         val text = context.getString(
             R.string.auto_export_failed_text,
-            reason ?: context.getString(R.string.auto_export_failed_unknown),
+            context.getString(R.string.auto_export_failed_unknown),
         )
         val pendingIntent = NotificationRoute.pendingIntent(
             context = context,

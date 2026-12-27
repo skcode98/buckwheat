@@ -7,13 +7,12 @@ import org.apache.commons.csv.CSVPrinter
 import java.io.StringWriter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 // Renders period transactions as a CSV document. Shared by the manual export dialog and the
 // silent end-of-period auto-export so both produce identical files.
 fun buildPeriodCsv(
     spends: List<Transaction>,
-    dateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT),
+    dateFormatter: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME,
 ): String = StringWriter().use { writer ->
     CSVPrinter(
         writer,

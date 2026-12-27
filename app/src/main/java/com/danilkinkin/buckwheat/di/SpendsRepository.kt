@@ -120,7 +120,7 @@ private const val CATEGORY_BACKFILL_CHUNK = 500
 private fun String?.toCounterOrZero(counterName: String): BigDecimal {
     val raw = this ?: return BigDecimal.ZERO
     return raw.toBigDecimalOrNull() ?: run {
-        Log.e("SpendsRepository", "Corrupt $counterName counter: '$raw'")
+        Log.e("SpendsRepository", "Corrupt $counterName counter")
         BigDecimal.ZERO
     }
 }
@@ -316,11 +316,15 @@ class SpendsRepository @Inject constructor(
         date: Date = getCurrentDateUseCase(),
         comment: String = "",
     ): Boolean {
-        if (amount <= BigDecimal.ZERO || fromAccountId == toAccountId) return false
+        val value = AccountBalances.transferValue(amount) ?: return false
+        val accounts = accountDao.getAllNow()
+        val from = accounts.firstOrNull { it.id == fromAccountId }
+        val to = accounts.firstOrNull { it.id == toAccountId }
+        if (!AccountBalances.canTransfer(from, to, currentCurrencyCode())) return false
         transactionDao.insert(
             Transaction(
                 type = TransactionType.TRANSFER,
-                value = amount.setScale(2, RoundingMode.HALF_EVEN),
+                value = value,
                 date = date,
                 comment = comment.trim(),
                 accountId = fromAccountId,
@@ -530,15 +534,6 @@ class SpendsRepository @Inject constructor(
             it[budgetTypeStoreKey] = scope.budgetType
             it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
             it.remove(finishPeriodActualDateStoreKey)
-
-            Log.d(
-                "SpendsRepository",
-                "Set budget ["
-                        + "budget: ${it[budgetStoreKey]} "
-                        + "start date: ${it[startPeriodDateStoreKey]?.let { d -> Date(d) } ?: "null"} "
-                        + "finish date: ${it[finishPeriodDateStoreKey]?.let { d -> Date(d) } ?: "null"}"
-                        + "]"
-            )
         }
 
         // Wipe only the old budget-marker rows — real INCOME (imported salary etc.)
@@ -679,15 +674,6 @@ class SpendsRepository @Inject constructor(
                 it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
             }
             it.remove(finishPeriodActualDateStoreKey)
-
-            Log.d(
-                "SpendsRepository",
-                "Change budget ["
-                        + "budget: ${it[budgetStoreKey]} "
-                        + "start date: ${it[startPeriodDateStoreKey]?.let { d -> Date(d) } ?: "null"} "
-                        + "finish date: ${it[finishPeriodDateStoreKey]?.let { d -> Date(d) } ?: "null"}"
-                        + "]"
-            )
         }
 
         // Only the synthetic budget-marker rows carry the budget amount; real income
@@ -710,16 +696,6 @@ class SpendsRepository @Inject constructor(
     suspend fun finishBudget(finishDate: Date) {
         context.budgetDataStore.edit {
             it[finishPeriodActualDateStoreKey] = finishDate.time
-
-            Log.d(
-                "SpendsRepository",
-                "Finish budget ["
-                        + "budget: ${it[budgetStoreKey]} "
-                        + "start date: ${it[startPeriodDateStoreKey]?.let { d -> Date(d) } ?: "null"} "
-                        + "actual finish date: ${it[finishPeriodActualDateStoreKey]?.let { d -> Date(d) } ?: "null"}"
-                        + "finish date: ${it[finishPeriodDateStoreKey]?.let { d -> Date(d) } ?: "null"}"
-                        + "]"
-            )
         }
     }
 
@@ -731,14 +707,6 @@ class SpendsRepository @Inject constructor(
             // notification, and after a day-change fold the fresh crossing can notify again.
             val spentFromDailyBudget = it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             it[overspendNotifiedStoreKey] = spentFromDailyBudget > newDailyBudget
-
-            Log.d(
-                "SpendsRepository",
-                "Update daily budget ["
-                        + "daily budget: ${it[dailyBudgetStoreKey]} "
-                        + "spent: ${it[spentStoreKey]}"
-                        + "]"
-            )
         }
 
 
@@ -759,14 +727,6 @@ class SpendsRepository @Inject constructor(
             it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
             it[spentFromDailyBudgetStoreKey] = BigDecimal.ZERO.toString()
             it[overspendNotifiedStoreKey] = false
-
-            Log.d(
-                "SpendsRepository",
-                "Set daily budget ["
-                        + "daily budget: ${it[dailyBudgetStoreKey]} "
-                        + "spent: ${it[spentStoreKey]}"
-                        + "]"
-            )
         }
 
         transactionDao.insert(
@@ -964,18 +924,6 @@ class SpendsRepository @Inject constructor(
                     RoundingMode.HALF_EVEN,
                 )
 
-            Log.d(
-                "SpendsRepository",
-                "Add spent for previous day ["
-                        + "spent: $spent "
-                        + "dailyBudget: $dailyBudget "
-                        + "spreadDeltaSpentPerRestDays: $spreadDeltaSpentPerRestDays "
-                        + "spentDate: ${newTransaction.date} "
-                        + "getCurrentDateUseCase: ${getCurrentDateUseCase()} "
-                        + "countDays: $restDays "
-                        + "]"
-            )
-
             newDailyBudget = (dailyBudget - spreadDeltaSpentPerRestDays)
             newSpent = (spent + newTransaction.value)
             newOverspendNotified = false
@@ -1084,19 +1032,19 @@ class SpendsRepository @Inject constructor(
             // drop day-level duplicates even when timestamps differ by minutes.
             val existingKeys = buildSet {
                 existingTxs.filter { !it.isBudgetMarker }.forEach { tx ->
-                    add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
+                    add("${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}")
                 }
                 budgetPeriodDao.getAllArchivedNow()
                     .filter { !it.isBudgetMarker }
                     .forEach { tx ->
-                        add("${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}")
+                        add("${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}")
                     }
             }
             val existingDayKeys = existingTxs.filter { !it.isBudgetMarker }
                 .map { MerchantCategoryMemory.dayKey(it) }.toSet()
             val unique = LinkedHashMap<String, Transaction>()
             transactions.forEach { tx ->
-                val key = "${tx.type}|${tx.value}|${tx.date.time}|${tx.comment}"
+                val key = "${tx.type}|${tx.value.stripTrailingZeros().toPlainString()}|${tx.date.time}|${tx.comment}"
                 if (key !in existingKeys && key !in unique &&
                     MerchantCategoryMemory.dayKey(tx) !in existingDayKeys
                 ) {
@@ -1222,7 +1170,7 @@ class SpendsRepository @Inject constructor(
                 .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
             val currentTotal = budgetPeriodDao.getById(periodId)?.totalSpent ?: BigDecimal.ZERO
             if (spentDelta > BigDecimal.ZERO) {
-                budgetPeriodDao.updateTotalSpent(periodId, (currentTotal + spentDelta).setScale(2))
+                budgetPeriodDao.updateTotalSpent(periodId, (currentTotal + spentDelta).setScale(2, RoundingMode.HALF_EVEN))
             }
             budgetPeriodDao.insertArchivedTransactions(
                 rows.map { tx ->
@@ -1651,20 +1599,6 @@ class SpendsRepository @Inject constructor(
                     2,
                     RoundingMode.HALF_EVEN,
                 )
-
-            Log.d(
-                "SpendsRepository",
-                "Remove spent from previous day { "
-                        + transactionForRemove
-                        + " } ["
-                        + "spent: $spent "
-                        + "dailyBudget: $dailyBudget "
-                        + "spreadDeltaSpentPerRestDays: $spreadDeltaSpentPerRestDays "
-                        + "spentDate: ${transactionForRemove.date} "
-                        + "getCurrentDateUseCase: $now "
-                        + "countDays: $restDays "
-                        + "]"
-            )
 
             newDailyBudget = (dailyBudget + spreadDeltaSpentPerRestDays)
             newSpent = (spent - transactionForRemove.value)

@@ -1,5 +1,7 @@
 ﻿package com.danilkinkin.buckwheat.settings
 
+import com.danilkinkin.buckwheat.util.parsePositiveMoney
+
 import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -142,7 +144,7 @@ fun GoalsSheet(
     var allocateAmount by remember { mutableStateOf("") }
 
     fun createGoal() {
-        val target = targetText.toBigDecimalOrNull()
+        val target = parsePositiveMoney(targetText)
         if (target != null && nameText.isNotBlank()) {
             val deadline = deadlineMillis?.let { Date(it) }
             viewModel.addGoal(nameText, target, deadline)
@@ -299,6 +301,7 @@ fun GoalsSheet(
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = allocateAmount,
+                        isError = allocateAmount.isNotBlank() && parsePositiveMoney(allocateAmount) == null,
                         onValueChange = { allocateAmount = it },
                         placeholder = { Text(stringResource(R.string.goal_allocate_hint)) },
                         singleLine = true,
@@ -309,7 +312,7 @@ fun GoalsSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val amount = allocateAmount.toBigDecimalOrNull()
+                        val amount = parsePositiveMoney(allocateAmount)
                         val goalId = showAllocateDialog
                         if (amount != null && goalId != null) {
                             viewModel.allocateToGoal(goalId, amount)
@@ -461,9 +464,8 @@ fun GoalsSheet(
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = editTargetText,
-                        onValueChange = {
-                            editTargetText = it.filter { c -> c.isDigit() || c == '.' }
-                        },
+                        isError = editTargetText.isNotBlank() && parsePositiveMoney(editTargetText) == null,
+                        onValueChange = { editTargetText = it },
                         label = { Text(stringResource(R.string.goal_target_hint)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -496,7 +498,7 @@ fun GoalsSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val target = editTargetText.toBigDecimalOrNull()
+                        val target = parsePositiveMoney(editTargetText)
                         val goalId = editingGoalId
                         if (target != null && goalId != null && editNameText.isNotBlank()) {
                             viewModel.updateGoal(
@@ -872,6 +874,7 @@ private fun CreateGoalCard(
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
                     value = targetText,
+                    isError = targetText.isNotBlank() && parsePositiveMoney(targetText) == null,
                     onValueChange = onTargetChange,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(stringResource(R.string.goal_target_hint)) },

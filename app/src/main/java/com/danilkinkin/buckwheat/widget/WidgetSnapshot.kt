@@ -142,7 +142,9 @@ internal suspend fun WidgetReceiver.snapshot(
                     budget = budget,
                     periodSpent = databaseRepository.getPeriodSpent().first(),
                     spentToday = databaseRepository.getSpentFromDailyBudget().first(),
-                    upcomingRecurringTotal = SafeToSpend.upcomingRecurringTotal(db.recurringDao().getAllNow(), today),
+                    upcomingRecurringTotal = SafeToSpend.upcomingRecurringTotal(
+                        db.recurringDao().getAllNow(), today, periodFinish = finish?.toLocalDate(),
+                    ),
                     today = today,
                     periodFinish = finish?.toLocalDate() ?: today,
                 )

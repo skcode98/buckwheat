@@ -2,6 +2,8 @@ package com.danilkinkin.buckwheat.analytics.report
 
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import java.math.BigDecimal
 import java.util.Date
 import com.danilkinkin.buckwheat.util.toLocalDate
@@ -24,6 +26,26 @@ data class PeriodReport(
     val remaining: BigDecimal get() = budget - spent
 }
 
+internal fun currentReportRows(
+    rows: List<Transaction>,
+    accountIds: String,
+    defaultId: Long?,
+    start: Date? = null,
+    end: Date? = null,
+): List<Transaction> {
+    val scope = parseAccountIds(accountIds)
+    return reportRows(rows, start, end).filter { isAccountInBudgetScope(it.accountId, scope, defaultId) }
+}
+
+private fun reportRows(rows: List<Transaction>, start: Date?, end: Date?): List<Transaction> {
+    val first = start?.toLocalDate()
+    val last = end?.toLocalDate()
+    return rows.filter {
+        val day = it.date.toLocalDate()
+        !it.isBudgetMarker && !it.isDeleted && (first == null || day >= first) && (last == null || day <= last)
+    }
+}
+
 /** Totals the period's transactions into a report; SPENT rows feed the category list. */
 fun periodReport(
     transactions: List<Transaction>,
@@ -31,10 +53,11 @@ fun periodReport(
     start: Date?,
     end: Date?,
 ): PeriodReport {
-    val real = transactions.filter { !it.isBudgetMarker }
-    val spentRows = real.filter { it.type == TransactionType.SPENT }
     val first = start?.toLocalDate()
-    val last = end?.toLocalDate() ?: spentRows.maxOfOrNull { it.date.toLocalDate() }
+    val until = end?.toLocalDate()
+    val real = reportRows(transactions, start, end)
+    val spentRows = real.filter { it.type == TransactionType.SPENT }
+    val last = until ?: spentRows.maxOfOrNull { it.date.toLocalDate() }
     val timeline = if (first == null || last == null || last < first) emptyList() else {
         val days = ChronoUnit.DAYS.between(first, last) + 1L
         val bins = MutableList(minOf(days, 28L).toInt()) { BigDecimal.ZERO }

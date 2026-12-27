@@ -68,13 +68,16 @@ suspend fun loadFreeModels(
 ): Pair<List<FreeModel>, String?> = withContext(Dispatchers.IO) {
     val key = apiKey.trim()
     val url = providerUrl.trim()
-    if (url.isBlank()) return@withContext Pair(DEFAULT_MODEL_PRESETS, null)
+    if (!com.danilkinkin.buckwheat.keyboard.isValidAiProviderUrl(url)) {
+        return@withContext Pair(DEFAULT_MODEL_PRESETS, null)
+    }
 
     val modelsUrl = modelsEndpoint(url)
     var connection: HttpURLConnection? = null
     try {
         val conn = (URL(modelsUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             if (key.isNotBlank()) {
@@ -102,8 +105,8 @@ suspend fun loadFreeModels(
             return@withContext Pair(DEFAULT_MODEL_PRESETS, "HTTP ${conn.responseCode}")
         }
     } catch (e: Exception) {
-        Log.d("VoiceAiSettings", "Models fetch failed", e)
-        return@withContext Pair(DEFAULT_MODEL_PRESETS, e.localizedMessage ?: "unknown error")
+        Log.d("VoiceAiSettings", "Models fetch failed: ${e.javaClass.simpleName}")
+        return@withContext Pair(DEFAULT_MODEL_PRESETS, e.javaClass.simpleName)
     } finally {
         connection?.disconnect()
     }

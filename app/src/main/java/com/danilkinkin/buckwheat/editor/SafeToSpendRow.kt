@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.SafeToSpend
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
 import com.danilkinkin.buckwheat.settings.RecurringPaymentsViewModel
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
@@ -36,6 +37,9 @@ fun SafeTodayText(
     val periodSpent by spendsViewModel.periodSpent.collectAsStateWithLifecycle()
     val spentToday by spendsViewModel.spentFromDailyBudget.collectAsStateWithLifecycle()
     val finishDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
+    val actualEnd by spendsViewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
+    val startDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
+    val budgetCurrency by spendsViewModel.budgetCurrency.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle(
         com.danilkinkin.buckwheat.data.ExtendCurrency.none(),
     )
@@ -44,14 +48,17 @@ fun SafeTodayText(
     if (budget <= java.math.BigDecimal.ZERO) return
 
     val today = LocalDate.now()
-    val upcoming = SafeToSpend.upcomingRecurringTotal(templates, today)
+    val finish = finishDate?.toLocalDate() ?: return
+    if (finish < today || startDate.toLocalDate() > today || actualEnd?.after(java.util.Date()) == false ||
+        isBudgetPaused(budgetCurrency, currency.value)) return
+    val upcoming = SafeToSpend.upcomingRecurringTotal(templates, today, periodFinish = finish)
     val result = SafeToSpend.calculate(
         budget = budget,
         periodSpent = periodSpent,
         spentToday = spentToday,
         upcomingRecurringTotal = upcoming,
         today = today,
-        periodFinish = finishDate?.toLocalDate() ?: today,
+        periodFinish = finish,
     )
 
     Surface(

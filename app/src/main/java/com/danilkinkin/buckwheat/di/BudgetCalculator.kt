@@ -1,7 +1,6 @@
 package com.danilkinkin.buckwheat.di
 
 import android.content.Context
-import android.util.Log
 import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.budget.daysLeftInclusive
 import com.danilkinkin.buckwheat.util.toLocalDate
@@ -84,23 +83,6 @@ class BudgetCalculator @Inject constructor(
                 RoundingMode.HALF_EVEN
             )
 
-        Log.d(
-            "BudgetCalculator",
-            "Check what budget for day ["
-                    + "date: ${getCurrentDateUseCase()} "
-                    + "what budget for day: $whatBudgetForDay "
-                    + "excludeCurrentDay: $excludeCurrentDay "
-                    + "applyTodaySpends: $applyTodaySpends "
-                    + "notCommittedSpent: $notCommittedSpent "
-                    + "budget: $budget "
-                    + "spent: $spent "
-                    + "daily budget: $dailyBudget "
-                    + "spent from daily budget: $spentFromDailyBudget "
-                    + "rest budget: $restBudget "
-                    + "rest days: $restDays"
-                    + "]"
-        )
-
         return whatBudgetForDay
     }
 
@@ -160,21 +142,6 @@ class BudgetCalculator @Inject constructor(
                 .plus(dailyBudget - spentFromDailyBudget)
         }
 
-        Log.d(
-            "BudgetCalculator",
-            "How much not spent check ["
-                    + "how much not spent: $howMuchNotSpent "
-                    + "rest budget: $restBudget "
-                    + "restDays: $restDays "
-                    + "skippedDays: $skippedDays "
-                    + "effectiveSkippedDays: $effectiveSkippedDays "
-                    + "lastChangeDailyBudgetDate: $lastChangeDailyBudgetDate "
-                    + "getCurrentDateUseCase: ${getCurrentDateUseCase()} "
-                    + "dailyBudget: $dailyBudget "
-                    + "spentFromDailyBudget: $spentFromDailyBudget "
-                    + "]"
-        )
-
         return howMuchNotSpent
     }
 
@@ -222,21 +189,6 @@ class BudgetCalculator @Inject constructor(
                 )
         }
 
-        Log.d(
-            "BudgetCalculator",
-            "Next day budget ["
-                    + "next daily budget: $nextDailyBudget "
-                    + "rest budget: $restBudget "
-                    + "restDays: $restDays "
-                    + "skippedDays: $skippedDays "
-                    + "effectiveSkippedDays: $effectiveSkippedDays "
-                    + "lastChangeDailyBudgetDate: $lastChangeDailyBudgetDate "
-                    + "getCurrentDateUseCase: ${getCurrentDateUseCase()} "
-                    + "dailyBudget: $dailyBudget "
-                    + "spent from daily budget: $spentFromDailyBudget "
-                    + "]"
-        )
-
         return nextDailyBudget
     }
 
@@ -274,21 +226,6 @@ class BudgetCalculator @Inject constructor(
                 .multiply((effectiveSkippedDays - 1).coerceAtLeast(0).toBigDecimal())
                 .plus(dailyBudget - spentFromDailyBudget)
         }
-
-        Log.d(
-            "BudgetCalculator",
-            "How much saved check ["
-                    + "how much saved: $howMuchSaved "
-                    + "rest budget: $restBudget "
-                    + "restDays: $restDays "
-                    + "skippedDays: $skippedDays "
-                    + "effectiveSkippedDays: $effectiveSkippedDays "
-                    + "lastChangeDailyBudgetDate: $lastChangeDailyBudgetDate "
-                    + "getCurrentDateUseCase: ${getCurrentDateUseCase()} "
-                    + "dailyBudget: $dailyBudget "
-                    + "spent from daily budget: $spentFromDailyBudget "
-                    + "]"
-        )
 
         return howMuchSaved
     }

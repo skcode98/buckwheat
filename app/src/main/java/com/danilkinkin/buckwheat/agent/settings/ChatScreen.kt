@@ -1278,9 +1278,9 @@ private fun PendingDeleteCard(
     onCancel: () -> Unit,
 ) {
     val tx = draft.transaction
-    val details = remember(tx) {
+    val details = remember(tx, NumberDisplayConfig.maskAmounts) {
         buildString {
-            append(tx.value.setScale(2).toPlainString())
+            append(NumberDisplayConfig.displayAmount(tx.value.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString()))
             if (tx.comment.isNotBlank()) append(" — ").append(tx.comment)
             append(" · ")
             append(

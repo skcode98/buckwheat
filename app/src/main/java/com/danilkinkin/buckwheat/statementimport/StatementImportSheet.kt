@@ -151,10 +151,10 @@ fun StatementImportSheet(
                             R.string.statement_import_summary,
                             spendRows.size,
                             spendRows.fold(java.math.BigDecimal.ZERO) { acc, row -> acc + row.amount }
-                                .setScale(2).toPlainString(),
+                                .setScale(2, RoundingMode.HALF_EVEN).toPlainString(),
                             incomeRows.size,
                             incomeRows.fold(java.math.BigDecimal.ZERO) { acc, row -> acc + row.amount }
-                                .setScale(2).toPlainString(),
+                                .setScale(2, RoundingMode.HALF_EVEN).toPlainString(),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -275,7 +275,7 @@ fun StatementImportSheet(
                             }
                             Text(
                                 text = (if (row.type == MoneyDirection.INCOME) "+" else "-") +
-                                    row.amount.setScale(2).toPlainString(),
+                                    row.amount.setScale(2, RoundingMode.HALF_EVEN).toPlainString(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (row.type == MoneyDirection.INCOME) {
                                     colorIncome

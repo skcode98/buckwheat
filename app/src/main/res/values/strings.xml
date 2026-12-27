@@ -214,6 +214,8 @@
   <string name="gemini_section_title">Gemini</string>
   <string name="gemini_api_key_hint">Used first for receipt scanning when online; falls back to local AI, or local OCR.</string>
   <string name="voice_ai_provider_url">Provider URL</string>
+  <string name="voice_ai_save_failed">Could not save provider settings securely. Unlock your device and try again.</string>
+  <string name="voice_ai_unreadable_key">A saved key could not be read. Leave its field blank to keep it, or enter a replacement.</string>
   <string name="voice_ai_model">Model</string>
   <string name="voice_ai_fetch_models">Fetch models</string>
   <string name="voice_ai_model_hint">Tap ▼ to pick a model, or type any model id</string>
@@ -224,7 +226,8 @@
   <string name="voice_ai_testing">Testing…</string>
   <string name="voice_ai_test_success">Connected — %1$s</string>
   <string name="voice_ai_test_failed">Connection failed: %1$s</string>
-  <string name="voice_ai_invalid_url">Provider URL must start with http:// or https://</string>
+  <string name="voice_ai_invalid_url">Use HTTPS for remote providers. HTTP is allowed only on this device. Remove credentials, query parameters and fragments. Enter the API key separately.</string>
+  <string name="voice_ai_url_example">https://example.com/v1</string>
   <string name="ai_engine_title">AI engine</string>
   <string name="ai_backend_title">Backend</string>
   <string name="ai_backend_connection">Connection</string>
@@ -1091,6 +1094,8 @@
   <string name="account_save">Save</string>
   <string name="account_last4_digits">Last 4 digits (optional)</string>
   <string name="account_transfer">Transfer</string>
+  <string name="transfer_currency_mismatch">Choose accounts with the same currency. Transfers do not convert money.</string>
+  <string name="positive_money_required">Enter a positive amount with up to two decimal places.</string>
   <string name="account_transfer_from">From</string>
   <string name="account_transfer_to">To</string>
   <string name="account_transfer_amount">Amount</string>

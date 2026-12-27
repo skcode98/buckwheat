@@ -265,7 +265,7 @@ internal fun CategoryCapCard(
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    val parsed = capText.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                    val parsed = com.danilkinkin.buckwheat.util.parsePositiveMoney(capText)
                     val save = {
                         if (parsed != null) {
                             onSave(parsed)
@@ -275,7 +275,8 @@ internal fun CategoryCapCard(
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = capText,
-                        onValueChange = { capText = it.filter { c -> c.isDigit() || c == '.' } },
+                        onValueChange = { capText = it },
+                        isError = capText.isNotBlank() && parsed == null,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(stringResource(R.string.category_caps_hint)) },

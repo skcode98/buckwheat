@@ -9,6 +9,34 @@ import org.junit.Test
 
 class MonthlyPeriodReportTest {
     @Test
+    fun totalsAndChartUseTheSameInclusiveCalendarDays() {
+        val day = java.time.LocalDate.of(2026, 12, 31)
+        fun date(offset: Long, hour: Int = 0) = Date.from(
+            day.plusDays(offset).atTime(hour, 0).atZone(java.time.ZoneId.systemDefault()).toInstant(),
+        )
+        val row = Transaction(TransactionType.SPENT, BigDecimal.TEN, date(0, 23))
+        val rows = listOf(
+            row, row.copy(date = date(-1)), row.copy(date = date(1), type = TransactionType.INCOME),
+            row.copy(isDeleted = true),
+        )
+        assertEquals(listOf(row), currentReportRows(rows, "", null, date(0), date(0)))
+        val report = periodReport(rows, BigDecimal("50"), date(0), date(0))
+        assertEquals(BigDecimal.TEN, report.spent)
+        assertEquals(report.spent, report.timeline.single())
+        assertEquals(report.spent, report.categories.single().total)
+        assertEquals(BigDecimal.ZERO, report.income)
+    }
+
+    @Test
+    fun currentReportUsesBudgetAccountsIncludingLegacyDefault() {
+        val legacy = Transaction(TransactionType.SPENT, BigDecimal.TEN, Date(0))
+        val income = legacy.copy(type = TransactionType.INCOME, accountId = 9L)
+        val rows = listOf(legacy, income, legacy.copy(accountId = 17L))
+        assertEquals(listOf(legacy, income), currentReportRows(rows, "9", 9L))
+        assertEquals(rows, currentReportRows(rows, "", 9L))
+    }
+
+    @Test
     fun spendingAndIncomeExcludeTransfersAndBudgetMarkers() {
         val date = Date(0)
         val tea = Transaction(TransactionType.SPENT, BigDecimal.TEN, date, category = "Tea")

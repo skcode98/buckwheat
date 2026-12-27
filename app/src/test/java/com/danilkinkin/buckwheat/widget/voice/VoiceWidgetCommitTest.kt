@@ -36,6 +36,9 @@ class VoiceWidgetCommitTest {
                 VoiceInputResult(amount = "abc", comment = "junk", date = date),
                 VoiceInputResult(amount = "0", comment = "zero", date = date),
                 VoiceInputResult(amount = "-5", comment = "negative", date = date),
+                VoiceInputResult(amount = "₹-5", comment = "refund", date = date),
+                VoiceInputResult(amount = "1 2", comment = "ambiguous", date = date),
+                VoiceInputResult(amount = "5+4", comment = "expression", date = date),
                 VoiceInputResult(amount = "10", comment = "ok", date = date),
             )
         )

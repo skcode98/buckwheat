@@ -160,7 +160,7 @@ suspend fun categorizeSpendsWithAi(
                 }
             }
             is AiRouterResult.Failure -> {
-                Log.d("SpendCategorizer", "AI categorize failed: ${ai.message}")
+                Log.d("SpendCategorizer", "AI categorization failed")
             }
             AiRouterResult.NotConfigured -> Unit
         }

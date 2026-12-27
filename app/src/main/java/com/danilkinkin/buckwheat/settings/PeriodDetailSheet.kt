@@ -416,7 +416,8 @@ private fun PeriodBudgetEditor(
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
                     value = budgetText,
-                    onValueChange = { budgetText = it.filter { c -> c.isDigit() || c == '.' } },
+                    onValueChange = { budgetText = it },
+                    isError = budgetText.isNotBlank() && com.danilkinkin.buckwheat.util.parsePositiveMoney(budgetText) == null,
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     label = { Text(stringResource(R.string.period_budget_label)) },
@@ -426,8 +427,7 @@ private fun PeriodBudgetEditor(
                     ),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            budgetText.trim().toBigDecimalOrNull()
-                                ?.takeIf { it > BigDecimal.ZERO }
+                            com.danilkinkin.buckwheat.util.parsePositiveMoney(budgetText)
                                 ?.let {
                                     onSave(it)
                                     isEditing = false

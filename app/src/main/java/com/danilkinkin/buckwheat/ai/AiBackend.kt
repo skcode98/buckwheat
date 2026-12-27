@@ -22,7 +22,6 @@ import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.SocketException
 import java.net.SocketTimeoutException
-import java.net.URI
 import java.net.URL
 import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
@@ -83,11 +82,8 @@ fun chatCompletionsUrl(raw: String): String = "${aiProviderBaseUrl(raw)}/chat/co
 // the standard "/v1/models" suffix. Pure so it is unit-testable.
 fun modelsEndpoint(raw: String): String = "${aiProviderBaseUrl(raw)}/models"
 
-internal fun isSecureScreenshotEndpoint(raw: String): Boolean = runCatching {
-    val uri = URI(raw)
-    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() &&
-        uri.userInfo == null && uri.rawQuery == null && uri.fragment == null
-}.getOrDefault(false)
+internal fun isSecureScreenshotEndpoint(raw: String): Boolean =
+    raw.startsWith("https://", ignoreCase = true) && isValidAiProviderUrl(raw)
 
 // Runs one prompt through the configured single backend. When the AI Intelligence master toggle
 // is off or no valid backend is configured the caller gets NotConfigured and uses its offline
@@ -133,9 +129,7 @@ suspend fun testAiConnection(
             return@withContext AiRouterResult.Failure("API key is required.")
         }
         if (!isValidAiProviderUrl(config.url)) {
-            return@withContext AiRouterResult.Failure(
-                "Provider URL must start with http:// or https://"
-            )
+            return@withContext AiRouterResult.NotConfigured
         }
         val attempt = attemptBackend(config, "", "Reply with exactly the word: ok")
         val text = attempt.text?.trim()
@@ -396,7 +390,7 @@ private fun postBackend(
         }
         val (status, providerMessage) = providerErrorFields(conn)
         // Log the status only: provider bodies can echo the prompt or credentials.
-        Log.d("AiBackend", "backend HTTP $code${status?.let { " $it" }.orEmpty()}")
+        Log.d("AiBackend", "backend HTTP $code")
         return BackendAttempt(
             text = null,
             error = httpFailureMessage(code, sanitizeProviderMessage(providerMessage, config.apiKey)),

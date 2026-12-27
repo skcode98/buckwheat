@@ -61,7 +61,7 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.settingsDataStore
-import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
+import com.danilkinkin.buckwheat.util.parsePositiveMoney
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
@@ -426,10 +426,10 @@ fun ScreenshotImportSheet(
                                 ) { Text(stringResource(R.string.screenshot_import_delete)) }
                             }
 
-                            val commitEnabled = parseAmountToBigDecimal(draft.amountText)?.let { it > BigDecimal.ZERO } == true
+                            val commitEnabled = parsePositiveMoney(draft.amountText) != null
                             PrimaryAction(
                                 onClick = {
-                                    val amount = parseAmountToBigDecimal(drafts[safeIndex].amountText) ?: return@PrimaryAction
+                                    val amount = parsePositiveMoney(drafts[safeIndex].amountText) ?: return@PrimaryAction
                                     if (amount <= BigDecimal.ZERO) return@PrimaryAction
                                     val current = drafts[safeIndex]
                                     val tx = Transaction(
@@ -565,7 +565,7 @@ private fun ScreenshotDraftEditor(
         shape = MaterialTheme.shapes.large,
         value = draft.amountText,
         onValueChange = { text ->
-            val parsed = parseAmountToBigDecimal(text)
+            val parsed = parsePositiveMoney(text)
             onChange(
                 draft.copy(
                     amountText = text,
@@ -577,7 +577,7 @@ private fun ScreenshotDraftEditor(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        isError = draft.amountText.isNotBlank() && (parseAmountToBigDecimal(draft.amountText)?.let { it <= BigDecimal.ZERO } != false),
+        isError = draft.amountText.isNotBlank() && parsePositiveMoney(draft.amountText) == null,
     )
 
     OutlinedTextField(

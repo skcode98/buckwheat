@@ -90,9 +90,7 @@ class RestBudgetPillViewModel @Inject constructor(
 
             val formattedBudgetNewDailyValue = numberFormat(
                 context,
-                newDailyBudget
-                    .setScale(0, RoundingMode.HALF_EVEN)
-                    .coerceAtLeast(BigDecimal.ZERO),
+                newDailyBudget.coerceAtLeast(BigDecimal.ZERO),
                 currency = currency,
                 mask = false,
                 trimDecimalPlaces = true,

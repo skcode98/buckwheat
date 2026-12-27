@@ -9,7 +9,7 @@ class CardLayoutTest {
     @Test
     fun legacyHomeLayoutKeepsBudgetHiddenAndNewControlsAreIndependent() {
         val legacy = CardLayout.parse("BUDGET:0", HOME_CARD_DEFAULT_ORDER)
-        assertEquals(6, legacy.visibleInOrder().size)
+        assertEquals(HOME_CARD_DEFAULT_ORDER - HomeCard.BUDGET, legacy.visibleInOrder())
         for (control in legacy.visibleInOrder()) {
             val saved = legacy.toggle(control).encode()
             val restored = CardLayout.parse(saved, HOME_CARD_DEFAULT_ORDER)

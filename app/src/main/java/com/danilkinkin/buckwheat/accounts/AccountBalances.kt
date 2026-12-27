@@ -22,6 +22,19 @@ import java.util.Locale
 // default account. The single default-resolution rule used everywhere: pinned default
 // (non-archived), else lowest-id non-archived account, else lowest id overall.
 object AccountBalances {
+    // A transfer stores one value for both legs. It cannot represent an exchange rate.
+    fun canTransfer(from: Account?, to: Account?, displayCurrency: String): Boolean {
+        if (from == null || to == null || from.archived || to.archived || from.id == to.id) return false
+        return sameCurrency(
+            resolveCurrencyCode(from.currencyCode, displayCurrency),
+            resolveCurrencyCode(to.currencyCode, displayCurrency),
+        )
+    }
+
+    fun transferValue(amount: BigDecimal): BigDecimal? =
+        amount.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 2 }
+            ?.setScale(2, RoundingMode.UNNECESSARY)
+
 
     // The initial balance that makes the account's computed balance equal targetBalance.
     // The user edits an account by entering their REAL current balance (e.g. 0 to reset a
@@ -87,7 +100,7 @@ object AccountBalances {
             }
         }
 
-        transactions.filter { !it.isBudgetMarker }
+        transactions.filter { !it.isBudgetMarker && !it.isDeleted }
             .forEach { apply(it.type, it.value, it.accountId, it.toAccountId, it.date.time) }
 
         // archiveCurrentPeriod() copies in-period rows into the archived table but

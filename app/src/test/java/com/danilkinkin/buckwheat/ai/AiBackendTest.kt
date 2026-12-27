@@ -80,6 +80,8 @@ class AiBackendTest {
         assertFalse(isSecureScreenshotEndpoint("http://example.org"))
         assertFalse(isSecureScreenshotEndpoint("https://user@example.org"))
         assertFalse(isSecureScreenshotEndpoint("https://example.org?key=test"))
+        assertFalse(isSecureScreenshotEndpoint("https://example.org:65536/v1"))
+        assertFalse(isSecureScreenshotEndpoint("https://example.org:/v1"))
     }
 
 

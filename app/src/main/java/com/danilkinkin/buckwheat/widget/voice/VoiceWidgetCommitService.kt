@@ -231,7 +231,7 @@ class VoiceWidgetCommitService : Service() {
             is VoiceAiResult.Success -> ParsedTranscript(aiResult.results, null)
             is VoiceAiResult.Failure -> {
                 // Never log the transcript: it is user speech content.
-                Log.w("VoiceAI", "Widget AI parse failed: ${aiResult.message}")
+                Log.w("VoiceAI", "Widget AI parse failed")
                 ParsedTranscript(parseVoiceInputs(transcript), aiResult.message)
             }
             VoiceAiResult.NotConfigured -> ParsedTranscript(parseVoiceInputs(transcript), null)
@@ -324,13 +324,7 @@ class VoiceWidgetCommitService : Service() {
 internal fun voiceResultsToTransactions(
     results: List<com.danilkinkin.buckwheat.keyboard.VoiceInputResult>,
 ): List<Transaction> = results.mapNotNull { result ->
-    val trimmed = result.amount.trim()
-    // The amount parser strips non-numeric characters, so a spoken negative would silently
-    // turn into a positive spend. The widget commits without a confirmation step, so reject
-    // negatives explicitly here.
-    if (trimmed.startsWith("-")) return@mapNotNull null
-    val amount = parseAmountToBigDecimal(trimmed) ?: return@mapNotNull null
-    if (amount.signum() <= 0) return@mapNotNull null
+    val amount = parseAmountToBigDecimal(result.amount) ?: return@mapNotNull null
     Transaction(
         type = TransactionType.SPENT,
         value = amount,

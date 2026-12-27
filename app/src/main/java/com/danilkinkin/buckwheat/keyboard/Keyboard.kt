@@ -320,7 +320,7 @@ fun Keyboard(
                             is VoiceAiResult.Success -> parsed = ai.results
                             is VoiceAiResult.Failure -> {
                                 // Never log the transcript: it is user speech content.
-                                Log.w("VoiceAI", "In-app AI parse failed: ${ai.message}")
+                                Log.w("VoiceAI", "In-app AI parse failed")
                                 aiError = context.getString(R.string.voice_ai_error_prefix) +
                                     ai.message
                                 parsed = parseVoiceInputs(text)

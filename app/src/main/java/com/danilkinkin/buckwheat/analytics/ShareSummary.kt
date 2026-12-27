@@ -52,7 +52,7 @@ fun buildShareSummary(
     incomeLine: String? = null,
     formatMoney: (BigDecimal) -> String,
 ): String {
-    val remaining = (budget - spent).coerceAtLeast(BigDecimal.ZERO)
+    val remaining = budget - spent
     return buildString {
         appendLine(periodLabel)
         appendLine()

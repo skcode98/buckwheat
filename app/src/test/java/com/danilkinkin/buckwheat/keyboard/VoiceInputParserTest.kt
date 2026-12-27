@@ -391,6 +391,9 @@ class VoiceInputParserTest {
     fun `isValidAiProviderUrl accepts http and https urls`() {
         assertEquals(true, isValidAiProviderUrl("https://openrouter.ai/api/v1/chat/completions"))
         assertEquals(true, isValidAiProviderUrl("http://localhost:8080/v1"))
+        assertEquals(true, isValidAiProviderUrl("http://127.0.0.1:8080/v1"))
+        assertEquals(false, isValidAiProviderUrl("http://localhost.example.com/v1"))
+        assertEquals(false, isValidAiProviderUrl("http://example.com/v1"))
         assertEquals(true, isValidAiProviderUrl("  https://example.com/v1/chat/completions  "))
     }
 
@@ -401,6 +404,11 @@ class VoiceInputParserTest {
         assertEquals(false, isValidAiProviderUrl("ftp://openrouter.ai"))
         assertEquals(false, isValidAiProviderUrl("https://"))
         assertEquals(false, isValidAiProviderUrl("not a url"))
+        assertEquals(false, isValidAiProviderUrl("https://user:pass@example.org"))
+        assertEquals(false, isValidAiProviderUrl("https://example.org?key=secret"))
+        assertEquals(false, isValidAiProviderUrl("https://example.org/#fragment"))
+        assertEquals(false, isValidAiProviderUrl("https://example.org:65536"))
+        assertEquals(false, isValidAiProviderUrl("https://not a host/v1"))
     }
 
     @Test

@@ -114,7 +114,9 @@ class AppearancePanelTest {
         option(R.string.appearance_serif).performScrollTo().performClick()
         option(R.string.appearance_large).performScrollTo().performClick()
         option(R.string.appearance_roomy).performScrollTo().performClick()
-        option(R.string.appearance_corner_rounded).performScrollTo().performClick()
+        // Card corners precede the independent button corner selector.
+        val rounded = RuntimeEnvironment.getApplication().getString(R.string.appearance_corner_rounded)
+        compose.onAllNodesWithText(rounded)[0].performScrollTo().performClick()
         option(R.string.appearance_comfortable).performScrollTo().performClick()
         option(R.string.appearance_key_shape_pill).performScrollTo().performClick()
         option(R.string.appearance_tall).performScrollTo().performClick()

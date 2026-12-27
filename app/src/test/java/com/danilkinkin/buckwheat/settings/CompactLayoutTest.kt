@@ -61,9 +61,11 @@ class CompactLayoutTest {
             }
         }
         val header = compose.onNodeWithText(title).assertIsDisplayed().getUnclippedBoundsInRoot()
-        val actions = compose.onAllNodes(hasClickAction())
-        assertTrue(header.left >= actions[0].getUnclippedBoundsInRoot().right)
-        assertTrue(header.right <= actions[1].getUnclippedBoundsInRoot().left)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val chats = compose.onNodeWithContentDescription(context.getString(R.string.local_ai_chats))
+        val newChat = compose.onNodeWithContentDescription(context.getString(R.string.local_ai_new_chat))
+        assertTrue(header.left >= chats.getUnclippedBoundsInRoot().right)
+        assertTrue(header.right <= newChat.getUnclippedBoundsInRoot().left)
         val avatar = compose.onNodeWithText("AK").assertIsDisplayed().getUnclippedBoundsInRoot()
         val user = compose.onNodeWithText(question).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(user.right < avatar.left)

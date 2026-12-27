@@ -69,7 +69,9 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.Transaction
-import com.danilkinkin.buckwheat.parser.StatementParser
+import com.danilkinkin.buckwheat.util.parseMoneyInput
+import com.danilkinkin.buckwheat.util.parsePositiveMoney
+import java.math.RoundingMode
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.math.BigDecimal
@@ -165,14 +167,20 @@ fun AccountsSheet(
         }
     }
 
-    val parsedBalance = StatementParser.parseStatementAmount(balanceText)
-    val parsedCreditLimit = StatementParser.parseStatementAmount(creditLimitText)
+    val parsedBalance = parseMoneyInput(balanceText)
+    val parsedCreditLimit = parseMoneyInput(creditLimitText)?.takeIf { it.signum() >= 0 }
+    val invalidLimit = type == AccountType.CARD && creditLimitText.isNotBlank() && parsedCreditLimit == null
+    val source = accounts.firstOrNull { it.id == transferFromId }
+    val destination = accounts.firstOrNull { it.id == transferToId }
+    val parsedTransferAmount = parsePositiveMoney(transferAmountText)
+    val compatible = AccountBalances.canTransfer(source, destination, currency.value.orEmpty())
+    val canTransfer = compatible && parsedTransferAmount != null && !NumberDisplayConfig.maskAmounts
     val last4Valid = last4Text.isBlank() || last4Text.trim().matches(Regex("""\d{4}"""))
     val bankName = if (type == AccountType.BANK || type == AccountType.CARD) bankGroup.trim() else ""
     val cards = if (type == AccountType.BANK) debitCards.trim() else ""
     val draft = Account(nameText, type, debitCards = cards, defaultMethod = defaultMethod)
     val canSave = nameText.isNotBlank() && cards.split(',').none { card -> card.count { it.isDigit() } > 4 } &&
-        (balanceText.isBlank() || parsedBalance != null) && last4Valid
+        (balanceText.isBlank() || parsedBalance != null) && last4Valid && !invalidLimit
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -500,7 +508,7 @@ fun AccountsSheet(
                                         text = java.text.DateFormat.getDateInstance(
                                             java.text.DateFormat.SHORT,
                                         ).format(transfer.date) +
-                                            " · " + NumberDisplayConfig.displayAmount(transfer.value.setScale(2).toPlainString()),
+                                            " · " + NumberDisplayConfig.displayAmount(transfer.value.setScale(2, RoundingMode.HALF_EVEN).toPlainString()),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -714,6 +722,7 @@ fun AccountsSheet(
                     if (type == AccountType.CARD) {
                         OutlinedTextField(
                             value = creditLimitText,
+                            isError = invalidLimit,
                             onValueChange = { creditLimitText = it },
                             label = { Text(stringResource(R.string.account_credit_limit)) },
                             supportingText = { Text(stringResource(R.string.account_credit_limit_hint)) },
@@ -726,6 +735,7 @@ fun AccountsSheet(
                     }
                     OutlinedTextField(
                         value = balanceText,
+                        isError = balanceText.isNotBlank() && parsedBalance == null,
                         onValueChange = { balanceText = it },
                         label = {
                             Text(
@@ -766,7 +776,7 @@ fun AccountsSheet(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = mediumDateFormat.format(snapshot.date) +
-                                            " · " + NumberDisplayConfig.displayAmount(snapshot.balance.setScale(2).toPlainString()),
+                                            " · " + NumberDisplayConfig.displayAmount(snapshot.balance.setScale(2, RoundingMode.HALF_EVEN).toPlainString()),
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                     if (snapshot.note.isNotBlank()) {
@@ -809,13 +819,7 @@ fun AccountsSheet(
                     }
                     }
                 }
-                if (showTransfer && !showForm) {
-                    val parsedTransferAmount =
-                        StatementParser.parseStatementAmount(transferAmountText)
-                    val canTransfer = parsedTransferAmount != null &&
-                        parsedTransferAmount > BigDecimal.ZERO &&
-                        transferFromId != null && transferToId != null &&
-                        transferFromId != transferToId
+                if (showTransfer && !showForm && !NumberDisplayConfig.maskAmounts) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = MaterialTheme.shapes.medium,
@@ -870,6 +874,10 @@ fun AccountsSheet(
                             OutlinedTextField(
                                 shape = MaterialTheme.shapes.large,
                                 value = transferAmountText,
+                                isError = transferAmountText.isNotBlank() && parsedTransferAmount == null,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                                ),
                                 onValueChange = { transferAmountText = it },
                                 label = { Text(stringResource(R.string.account_transfer_amount)) },
                                 modifier = Modifier
@@ -877,6 +885,14 @@ fun AccountsSheet(
                                     .padding(top = 8.dp),
                                 singleLine = true,
                             )
+                            val warning = when {
+                                source != null && destination != null && source.id != destination.id && !compatible ->
+                                    R.string.transfer_currency_mismatch
+                                transferAmountText.isNotBlank() && parsedTransferAmount == null ->
+                                    R.string.positive_money_required
+                                else -> null
+                            }
+                            if (warning != null) Text(stringResource(warning), color = MaterialTheme.colorScheme.error)
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                 horizontalArrangement = Arrangement.End,
@@ -1036,9 +1052,9 @@ fun AccountsSheet(
             },
             confirmButton = {
                 TextButton(
-                    enabled = StatementParser.parseStatementAmount(reconcileBalanceText) != null,
+                    enabled = parseMoneyInput(reconcileBalanceText) != null,
                     onClick = {
-                        val parsed = StatementParser.parseStatementAmount(reconcileBalanceText)
+                        val parsed = parseMoneyInput(reconcileBalanceText)
                             ?: return@TextButton
                         viewModel.saveBalanceSnapshot(
                             account.id, parsed, reconcileDate, reconcileNoteText,
@@ -1081,11 +1097,11 @@ fun AccountsSheet(
         )
     }
 
-    if (showTransferConfirm) {
-        val fromName = allAccounts.firstOrNull { it.id == transferFromId }?.name ?: "?"
-        val toName = allAccounts.firstOrNull { it.id == transferToId }?.name ?: "?"
-        val amountText = StatementParser.parseStatementAmount(transferAmountText)
-            ?.abs()?.setScale(2)?.toPlainString() ?: transferAmountText
+    if (showTransferConfirm && canTransfer && source != null && destination != null && parsedTransferAmount != null) {
+        val amountText = formatBalance(
+            parsedTransferAmount.setScale(2, RoundingMode.UNNECESSARY),
+            AccountBalances.resolveCurrencyCode(source.currencyCode, currency.value.orEmpty()),
+        )
         AlertDialog(
             onDismissRequest = { showTransferConfirm = false },
             title = { Text(stringResource(R.string.account_transfer_confirm_title)) },
@@ -1093,19 +1109,14 @@ fun AccountsSheet(
                 Text(
                     stringResource(
                         R.string.account_transfer_confirm_text,
-                        "$amountText: $fromName → $toName",
+                        "$amountText: ${source.name} → ${destination.name}",
                     ),
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val fromId = transferFromId
-                        val toId = transferToId
-                        val amount = StatementParser.parseStatementAmount(transferAmountText)
-                        if (fromId != null && toId != null && amount != null) {
-                            viewModel.transfer(fromId, toId, amount.abs())
-                        }
+                        viewModel.transfer(source.id, destination.id, parsedTransferAmount)
                         showTransferConfirm = false
                         showTransfer = false
                         transferAmountText = ""
@@ -1127,7 +1138,7 @@ fun AccountsSheet(
             onDismissRequest = { transferDeleteTarget = null },
             title = { Text(stringResource(R.string.account_transfer_delete_title)) },
             text = {
-                Text(NumberDisplayConfig.displayAmount(transfer.value.setScale(2).toPlainString()))
+                Text(NumberDisplayConfig.displayAmount(transfer.value.setScale(2, RoundingMode.HALF_EVEN).toPlainString()))
             },
             confirmButton = {
                 TextButton(

@@ -13,6 +13,17 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class CompareToLastPeriodTest {
+    @Test
+    fun elapsedWindowIncludesEveningOfLastDayOnlyWithinPeriod() {
+        val start = LocalDate.of(2026, 1, 8).toDate()
+        val evening = Date(start.time + 18 * 3600000L)
+        val row = archived(1, 1, "42")
+        assertEquals(BigDecimal("42"), previousSpentAtSameElapsedDays(
+            listOf(row.copy(date = Date(start.time - 1)), row.copy(date = evening),
+                row.copy(date = evening, isBudgetMarker = true)), 1, start, 1,
+        ))
+    }
+
     private fun daysAgo(days: Long): Date = LocalDate.now().minusDays(days).toDate()
 
     private fun period(

@@ -93,22 +93,22 @@ fun numberFormat(
     if (trimDecimalPlaces) {
         val thousand = BigDecimal(1000)
         val absValue = value.abs()
-        valueFinal = if (absValue >= thousand.pow(4) * BigDecimal(100)) {
+        valueFinal = if (absValue > thousand.pow(4) * BigDecimal(100)) {
             decimalPlace = context.getString(R.string.trillion_numerical_shorthand)
             overflow = true
             if (value.signum() < 0) (-100).toBigDecimal() else 100.toBigDecimal()
         } else if (absValue >= thousand.pow(4)) {
             decimalPlace = context.getString(R.string.trillion_numerical_shorthand)
-            value / (thousand.pow(4))
+            value.movePointLeft(12)
         } else if (absValue >= thousand.pow(3)) {
             decimalPlace = context.getString(R.string.billion_numerical_shorthand)
-            value / (thousand.pow(3))
+            value.movePointLeft(9)
         } else if (absValue >= thousand.pow(2)) {
             decimalPlace = context.getString(R.string.million_numerical_shorthand)
-            value / (thousand.pow(2))
+            value.movePointLeft(6)
         } else if (absValue >= thousand * BigDecimal(100)) {
             decimalPlace = context.getString(R.string.thousand_numerical_shorthand)
-            value / thousand
+            value.movePointLeft(3)
         } else {
             value
         }
@@ -152,5 +152,10 @@ fun numberFormat(
         formatMoneyWithSymbol(number, currencySymbol(currency), position)
     }
 
-    return "${if (overflow) "> " else ""}$formattedValue $decimalPlace"
+    val prefix = when {
+        !overflow -> ""
+        value.signum() < 0 -> "< "
+        else -> "> "
+    }
+    return "$prefix$formattedValue $decimalPlace"
 }

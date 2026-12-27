@@ -24,8 +24,8 @@ object SecurePreferences {
 
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)
 
-    fun encrypt(value: String): String {
-        if (value.isEmpty() || isEncrypted(value)) return value
+    fun encrypt(value: String): String? {
+        if (value.isEmpty()) return value
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -33,8 +33,7 @@ object SecurePreferences {
             val combined = cipher.iv + encrypted
             PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
         } catch (_: Exception) {
-            // Keystore unavailable: keep the value usable rather than losing it.
-            value
+            null
         }
     }
 

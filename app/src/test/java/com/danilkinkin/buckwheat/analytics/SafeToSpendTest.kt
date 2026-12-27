@@ -26,8 +26,8 @@ class SafeToSpendTest {
         )
 
         assertEquals(25L, result.daysRemaining)
-        assertAmount("1990.00", result.dailyAllowance)
-        assertAmount("1740.00", result.safeToday)
+        assertAmount("2000.00", result.dailyAllowance)
+        assertAmount("1750.00", result.safeToday)
     }
 
     @Test
@@ -41,8 +41,19 @@ class SafeToSpendTest {
             periodFinish = LocalDate.of(2026, 12, 31),
         )
 
-        assertAmount("1950.00", result.dailyAllowance)
-        assertAmount("1700.00", result.safeToday)
+        assertAmount("1960.00", result.dailyAllowance)
+        assertAmount("1710.00", result.safeToday)
+    }
+
+    @Test
+    fun finalDayDeductsTodaysPurchasesOnceAndExpiredPlanAllowsNothing() {
+        val today = LocalDate.of(2026, 12, 31)
+        fun safe(end: LocalDate) = SafeToSpend.calculate(
+            BigDecimal("500"), BigDecimal("430"), BigDecimal("30"), BigDecimal.ZERO, today, end,
+        )
+        assertAmount("70", safe(today).safeToday)
+        assertAmount("0", safe(today.minusDays(1)).safeToday)
+        assertEquals(0L, safe(today.minusDays(1)).daysRemaining)
     }
 
     @Test
@@ -82,6 +93,13 @@ class SafeToSpendTest {
         )
 
         assertAmount("250", total)
+    }
+
+    @Test
+    fun reserveStopsAtTheBudgetEnd() {
+        val today = LocalDate.of(2026, 12, 7)
+        val bills = listOf(template(7, "50"), template(8, "20"), template(9, "30"))
+        assertAmount("70", SafeToSpend.upcomingRecurringTotal(bills, today, periodFinish = today.plusDays(1)))
     }
 
     @Test

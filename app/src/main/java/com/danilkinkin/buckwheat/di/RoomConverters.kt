@@ -19,7 +19,7 @@ class RoomConverters {
     fun stringToBigDecimal(input: String): BigDecimal = input.toBigDecimalOrNull() ?: run {
         // Keep reading (one corrupt row must not kill the whole query) but leave a trace:
         // a silent ZERO made corruption look like a real 0 amount.
-        android.util.Log.e("RoomConverters", "Corrupt money value in database: '$input'")
+        android.util.Log.e("RoomConverters", "Corrupt money value in database")
         BigDecimal.ZERO
     }
 

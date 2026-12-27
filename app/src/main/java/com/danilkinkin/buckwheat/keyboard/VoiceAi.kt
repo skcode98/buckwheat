@@ -5,7 +5,7 @@ import com.danilkinkin.buckwheat.ai.AiRouterResult
 import com.danilkinkin.buckwheat.ai.callAi
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URL
+import java.net.URI
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -55,12 +55,15 @@ suspend fun parseVoiceInputWithAi(context: Context, transcript: String): VoiceAi
         AiRouterResult.NotConfigured -> VoiceAiResult.NotConfigured
     }
 
-// Validates an AI provider URL: must parse and use http/https with a non-empty host. Pure so it
-// is unit-testable.
+// Endpoints are appended to the path. Credentials belong in the encrypted key field.
 internal fun isValidAiProviderUrl(raw: String): Boolean {
-    val parsed = runCatching { URL(raw.trim()) }.getOrNull() ?: return false
-    return (parsed.protocol == "http" || parsed.protocol == "https") &&
-        parsed.host.isNotBlank()
+    val parsed = runCatching { URI(raw.trim()) }.getOrNull() ?: return false
+    val localHttp = parsed.scheme.equals("http", true) &&
+        parsed.host?.lowercase() in setOf("localhost", "127.0.0.1", "[::1]")
+    return (localHttp || parsed.scheme.equals("https", true)) &&
+        !parsed.host.isNullOrBlank() && parsed.rawUserInfo == null &&
+        parsed.rawQuery == null && parsed.rawFragment == null &&
+        parsed.rawAuthority?.endsWith(':') == false && (parsed.port == -1 || parsed.port in 1..65535)
 }
 
 // Extracts the JSON payload from a model reply that may be wrapped in markdown fences or prose.

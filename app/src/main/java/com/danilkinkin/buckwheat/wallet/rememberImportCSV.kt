@@ -13,22 +13,22 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
-import com.danilkinkin.buckwheat.errorForReport
 import com.danilkinkin.buckwheat.parser.defaultSlashDateDayFirst
 import com.danilkinkin.buckwheat.parser.detectSlashDateDayFirst
-import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
+import com.danilkinkin.buckwheat.util.parsePositiveMoney
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.apache.commons.csv.CSVFormat
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun rememberImportCSV(
@@ -48,27 +48,22 @@ fun rememberImportCSV(
         if (uri == null) return@rememberLauncherForActivityResult
 
         coroutineScope.launch {
-            val stream = context.contentResolver.openInputStream(uri)
-            if (stream == null) {
-                appViewModel.showSnackbar(snackBarImportFailed)
-                return@launch
-            }
-            val reader = BufferedReader(InputStreamReader(stream))
             try {
-                reader.mark(1)
-                if (reader.read() != '\uFEFF'.code) {
-                    reader.reset()
+                val records = withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: throw java.io.IOException()
+                    BufferedReader(InputStreamReader(stream)).use { reader ->
+                        reader.mark(1)
+                        if (reader.read() != '\uFEFF'.code) reader.reset()
+                        CSVFormat.Builder.create()
+                            .setHeader("amount", "comment", "commit_time")
+                            .setSkipHeaderRecord(true)
+                            .setTrim(true)
+                            .build()
+                            .parse(reader).use { it.toList() }
+                    }
                 }
-
-                val parser = CSVFormat.Builder.create()
-                    .setHeader("amount", "comment", "commit_time")
-                    .setSkipHeaderRecord(true)
-                    .setTrim(true)
-                    .build()
-                    .parse(reader)
-
                 val transactions = mutableListOf<Transaction>()
-                val records = parser.toList()
                 // Decide dd/MM vs MM/dd from the file itself; the locale only
                 // breaks ties, so a US export is not re-dated on an EU device.
                 val dayFirst = detectSlashDateDayFirst(
@@ -92,12 +87,9 @@ fun rememberImportCSV(
                     val comment = record["comment"] ?: ""
                     val dateStr = record["commit_time"] ?: continue
 
-                    val amount = parseAmountToBigDecimal(amountStr)
+                    val amount = parsePositiveMoney(amountStr)
                         ?.setScale(2, RoundingMode.HALF_EVEN)
                         ?: continue
-
-                    // Reject negative amounts - they would create negative spends
-                    if (amount <= BigDecimal.ZERO) continue
 
                     val date = parseDate(dateStr, dateFormatters)
                     if (date == null) continue
@@ -128,11 +120,10 @@ fun rememberImportCSV(
                         }
                     )
                 }
-            } catch (e: Exception) {
-                context.errorForReport = e.stackTraceToString()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 appViewModel.showSnackbar(snackBarImportFailed)
-            } finally {
-                runCatching { reader.close() }
             }
         }
     }

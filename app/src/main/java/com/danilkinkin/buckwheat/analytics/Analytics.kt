@@ -88,7 +88,7 @@ import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryCapsViewModel
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalAppearance
-import com.danilkinkin.buckwheat.util.countDaysToToday
+import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.analytics.insights.InsightsSection
 import com.danilkinkin.buckwheat.analytics.insights.buildInsightInputs
 import com.danilkinkin.buckwheat.analytics.insights.runwayInput
@@ -99,6 +99,7 @@ import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.analytics.report.ReportLabels
 import com.danilkinkin.buckwheat.analytics.report.periodReport
+import com.danilkinkin.buckwheat.analytics.report.currentReportRows
 import com.danilkinkin.buckwheat.wallet.DaysLeftCard
 import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
 import com.danilkinkin.buckwheat.wallet.rememberExportCSV
@@ -145,9 +146,9 @@ fun Analytics(
     val previousPeriod = remember(budgetPeriods, startPeriodDate, finishPeriodDate) {
         findPreviousPeriod(budgetPeriods, startPeriodDate, finishPeriodDate)
     }
-    val elapsedDays = remember(startPeriodDate) {
-        countDaysToToday(startPeriodDate).coerceAtLeast(1)
-    }
+    val finishPeriodActualDate by spendsViewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
+    val elapsedEnd = listOfNotNull(Date(), finishPeriodDate, finishPeriodActualDate).min()
+    val elapsedDays = countDays(elapsedEnd, startPeriodDate).coerceAtLeast(1)
     val currentSpent = remember(spends) {
         spends.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
     }
@@ -176,8 +177,6 @@ fun Analytics(
     LaunchedEffect(spends) {
         spendCategoriesViewModel.categorizeUncategorized()
     }
-
-    val finishPeriodActualDate by spendsViewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
 
     // Need to hide calendar after migration to transactions,
     // because after migration can't restore some transactions like INCOME & SET_DAILY_BUDGET
@@ -530,6 +529,9 @@ internal fun CurrentPeriodActions(
     val historyViewModel: AccountsViewModel = hiltViewModel()
     val accounts by historyViewModel.allAccounts.collectAsStateWithLifecycle()
     val history by historyViewModel.paymentHistory.collectAsStateWithLifecycle()
+    val scope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
+    val planCurrency by spendsViewModel.budgetCurrency.collectAsStateWithLifecycle()
+    val actualEnd by spendsViewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
     var month by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var breakdown by rememberSaveable { mutableStateOf(true) }
@@ -539,28 +541,33 @@ internal fun CurrentPeriodActions(
     val from = rangeStart?.let { LocalDate.parse(it) }
     val through = rangeEnd?.let { LocalDate.parse(it) }
     val rangeKey = if (from != null && through != null) "$from-$through" else month
-    val groups = remember(rangeKey, transactions, history, accounts, displayCode) {
+    val currentEnd = listOfNotNull(actualEnd, finishPeriodDate).minOrNull()
+    val groups = remember(rangeKey, transactions, history, accounts, displayCode, scope, startPeriodDate, currentEnd, actualEnd) {
+        val defaultId = AccountBalances.defaultAccountId(accounts)
         val selected = if (from != null && through != null) {
             val first = from.toDate()
             val after = through.plusDays(1).toDate()
             history.filter { it.date >= first && it.date < after }
-        } else month?.let { AccountActivity.thisMonth(history, monthStart(it)) } ?: transactions
+        } else month?.let { AccountActivity.thisMonth(history, monthStart(it)) }
+            ?: currentReportRows(transactions, scope.accountIds, defaultId, startPeriodDate, currentEnd).filter { row ->
+                actualEnd?.let { row.date <= it } ?: true
+            }
         val codes = accounts.associate { it.id to it.currencyCode.ifBlank { displayCode } }
-        val defaultId = com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
-        selected.filter { !it.isBudgetMarker && (it.type == TransactionType.SPENT || it.type == TransactionType.INCOME) }
+        selected.filter { !it.isDeleted && !it.isBudgetMarker && (it.type == TransactionType.SPENT || it.type == TransactionType.INCOME) }
             .groupBy { codes[it.accountId ?: defaultId] ?: displayCode }
     }
     var selectedCode by rememberSaveable(rangeKey) { mutableStateOf<String?>(null) }
     val code = selectedCode?.takeIf { it in groups } ?: displayCode.takeIf { it in groups }
         ?: groups.keys.firstOrNull().orEmpty()
     val currency = if (code == displayCode) displayCurrency else ExtendCurrency.getInstance(code)
-    val includeBudget = rangeKey == null && code == displayCode && groups.size == 1
+    val includeBudget = rangeKey == null && code == displayCode && groups.size == 1 &&
+        !isBudgetPaused(planCurrency, displayCode)
     val rows = groups[code].orEmpty()
     val spends = remember(rows) { rows.filter { !it.isBudgetMarker && it.type == TransactionType.SPENT } }
-    val report = remember(rangeKey, rows, wholeBudget, startPeriodDate, finishPeriodDate, breakdown, reportContext) {
+    val report = remember(rangeKey, rows, wholeBudget, startPeriodDate, finishPeriodDate, actualEnd, breakdown, reportContext) {
         val start = from?.toDate() ?: month?.let { monthStart(it) } ?: startPeriodDate
         val end = through?.let { Date(it.plusDays(1).toDate().time - 1) } ?: month?.let { Date(monthStart(YearMonth.parse(it).plusMonths(1).toString()).time - 1) }
-            ?: finishPeriodDate
+            ?: currentEnd
         val result = periodReport(rows, wholeBudget, start, end)
         // Use the same category fallback and localized names as the shared summary.
         val categories = if (!breakdown) emptyList() else categoryTotals(spends).map { (key, amount) ->

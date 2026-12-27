@@ -16,7 +16,7 @@ import java.time.ZoneId
 import java.util.Date
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class SpendDigestContentTest {
     private val today = LocalDate.of(2026, 8, 10)
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -78,6 +78,24 @@ class SpendDigestContentTest {
         assertEquals(BigDecimal.ZERO, digest.total)
         assertEquals(0, digest.transactionCount)
         assertEquals(BigDecimal.ZERO, digest.dailyAverage)
+    }
+
+    @Test
+    fun privateDigestHidesTotalAndAverage() {
+        val config = com.danilkinkin.buckwheat.util.NumberDisplayConfig
+        val previous = config.maskAmounts
+        try {
+            config.maskAmounts = true
+            val message = buildSpendDigestMessage(
+                context, SpendDigest(BigDecimal("150"), 3, BigDecimal("21.43")),
+                SpendDigestFrequency.WEEKLY, ExtendCurrency.none(),
+            )
+            val mask = com.danilkinkin.buckwheat.util.AMOUNT_MASK
+            assertEquals("Last 7 days: $mask", message.title)
+            assertEquals("3 transactions — $mask/day average", message.text)
+        } finally {
+            config.maskAmounts = previous
+        }
     }
 
     @Test
