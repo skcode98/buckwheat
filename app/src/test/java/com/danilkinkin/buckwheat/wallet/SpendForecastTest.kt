@@ -1,6 +1,9 @@
 package com.danilkinkin.buckwheat.wallet
 
 import com.danilkinkin.buckwheat.util.toDate
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -9,6 +12,33 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 class SpendForecastTest {
+    @Test
+    fun recordedBillIsNotEstimatedOrReservedAgain() {
+        val today = LocalDate.of(2026, 8, 10)
+        val bill = RecurringTemplate(
+            BigDecimal("100"), "Rent", 10, nextPaymentDate = today.toDate(),
+        )
+        val payment = Transaction(
+            TransactionType.SPENT,
+            BigDecimal("100.00"), today.toDate(), "Rent",
+        )
+        val split = splitForecastBills(listOf(payment), listOf(bill), today, today.plusMonths(1))
+        assertEquals(emptyList<Transaction>(), split.everyday)
+        assertEquals(BigDecimal("100"), split.scheduled)
+    }
+
+    @Test
+    fun pendingAndScheduledOccurrenceCountOnceAndExtraPurchaseStaysEveryday() {
+        val day = LocalDate.of(2026, 12, 15)
+        val bill = RecurringTemplate(BigDecimal.TEN, "Pass", 15, nextPaymentDate = day.toDate())
+        val payment = Transaction(TransactionType.SPENT, BigDecimal.TEN, day.toDate(), "Pass")
+        val open = splitForecastBills(emptyList(), listOf(bill), day, day, listOf(payment))
+        assertEquals(0, BigDecimal.TEN.compareTo(open.scheduled))
+        val paid = splitForecastBills(listOf(payment, payment), listOf(bill), day, day, listOf(payment))
+        assertEquals(listOf(payment), paid.everyday)
+        assertEquals(0, paid.scheduled.signum())
+    }
+
     @Test
     fun weekdayForecastCountsQuietDaysAndShrinksSparseHistoryTowardCurrentPace() {
         val monday = LocalDate.of(2026, 12, 7)

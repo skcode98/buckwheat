@@ -177,6 +177,16 @@
   <string name="home_swipe_right">Swipe right</string>
   <string name="home_swipe_none">No action</string>
   <string name="forecast_title">Spending forecast</string>
+  <string name="forecast_day">Day</string>
+  <string name="prediction_heading">Spending prediction</string>
+  <string name="forecast_why">Why this estimate?</string>
+  <string name="forecast_hide_calculation">Hide calculation</string>
+  <string name="forecast_bills">Scheduled bills</string>
+  <string name="forecast_everyday">Estimated spending</string>
+  <string name="forecast_categories">Estimated spending by category</string>
+  <string name="forecast_current_only">Based on this budget so far.</string>
+  <string name="safe_left_today">Left today</string>
+  <string name="safe_calculation">How it’s calculated</string>
   <string name="cards_settings_title">Home &amp; analytics cards</string>
   <string name="cards_settings_desc">Show or hide Home controls and choose which Analytics cards appear and in what order.</string>
   <string name="cards_settings_home">Home</string>

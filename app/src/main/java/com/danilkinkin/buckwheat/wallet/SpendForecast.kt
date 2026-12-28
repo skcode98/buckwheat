@@ -6,6 +6,55 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Date
 import java.time.LocalDate
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
+import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.phaseAnchor
+import com.danilkinkin.buckwheat.data.entities.resolvedNextPaymentDate
+import com.danilkinkin.buckwheat.util.toLocalDate
+
+internal data class ForecastBills(val everyday: List<Transaction>, val scheduled: BigDecimal)
+
+// Auto-applied charges carry no template ID. Match one row per occurrence by the
+// same date, comment and amount that the recurring-charge writer stores.
+internal fun splitForecastBills(
+    recorded: List<Transaction>, templates: List<RecurringTemplate>, today: LocalDate,
+    through: LocalDate, pending: List<Transaction> = emptyList(),
+): ForecastBills {
+    data class Charge(val date: LocalDate, val comment: String, val amount: BigDecimal)
+    fun Transaction.charge() = Charge(date.toLocalDate(), comment, value.stripTrailingZeros())
+    val first = recorded.minOfOrNull { it.date.toLocalDate() } ?: today
+    val occurrences = mutableMapOf<Charge, Int>()
+    val due = mutableMapOf<Charge, Int>()
+    for (template in templates.filter { it.isEffectivelyActive }) {
+        val anchor = template.anchorDate?.toLocalDate() ?: if (template.cadence == "MONTHLY") {
+            template.copy(nextPaymentDate = null).phaseAnchor(first.minusMonths(1))
+        } else template.phaseAnchor(first)
+        val next = template.resolvedNextPaymentDate(today)
+        val amount = template.amount.stripTrailingZeros()
+        for (date in template.cadenceSpec.occurrencesBetween(anchor, first, today.plusDays(1), Int.MAX_VALUE)) {
+            val key = Charge(date, template.comment, amount)
+            occurrences[key] = occurrences.getOrDefault(key, 0) + 1
+        }
+        var date = next
+        while (date <= through) {
+            val key = Charge(date, template.comment, amount)
+            due[key] = due.getOrDefault(key, 0) + 1
+            date = template.cadenceSpec.nextOccurrence(anchor, date)
+        }
+    }
+    for ((key, count) in pending.filter { it.date.toLocalDate() <= through }.groupingBy { it.charge() }.eachCount()) {
+        due[key] = maxOf(count, due.getOrDefault(key, 0))
+    }
+    val everyday = recorded.filter { row ->
+        val key = row.charge()
+        val reserved = due.getOrDefault(key, 0)
+        val expected = occurrences.getOrDefault(key, 0)
+        if (reserved > 0) due[key] = reserved - 1
+        if (expected > 0) occurrences[key] = expected - 1
+        reserved == 0 && expected == 0
+    }
+    return ForecastBills(everyday, due.entries.sumOf { (key, count) -> key.amount * count.toBigDecimal() })
+}
 
 data class SpendForecast(
     val projectedPercent: BigDecimal,

@@ -1,24 +1,18 @@
 package com.danilkinkin.buckwheat.wallet
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
@@ -37,6 +31,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.WeekFields
+import androidx.compose.ui.platform.LocalConfiguration
 
 const val FORECAST_SHEET = "budgetForecast"
 
@@ -51,26 +46,35 @@ internal fun ForecastSheet(model: SpendsViewModel, onBack: () -> Unit) {
     val history by model.archivedTransactions.collectAsStateWithLifecycle()
     val accounts by model.allAccounts.collectAsStateWithLifecycle()
     val scope by model.budgetScope.collectAsStateWithLifecycle()
+    val templates by model.recurringTemplates.collectAsStateWithLifecycle()
+    val pending by model.pendingRecurringCharges.collectAsStateWithLifecycle()
     val first = start.toLocalDate()
     val last = end?.toLocalDate() ?: return
     val today = minOf(LocalDate.now(), last)
     if (today < first) return
+    var horizon by rememberSaveable(first, last) { mutableIntStateOf(2) }
+    var explain by rememberSaveable { mutableStateOf(false) }
+    val cutoff = minOf(last, when (horizon) {
+        0 -> today.plusDays(1)
+        1 -> today.with(WeekFields.of(LocalConfiguration.current.locales[0]).dayOfWeek(), 7)
+        else -> today.withDayOfMonth(today.lengthOfMonth())
+    })
+    val ids = parseAccountIds(scope.accountIds)
+    val defaultAccount = AccountBalances.defaultAccountId(accounts)
+    val bills = if (isAccountInBudgetScope(null, ids, defaultAccount)) templates else emptyList()
     val prior = remember(periods, scope, currency, first) {
         periods.filter {
             !it.paused && !it.isImported && it.currencyCode == currency.value &&
-                parseAccountIds(it.accountIds) == parseAccountIds(scope.accountIds) &&
-                it.trackType == scope.trackType && it.budgetType == scope.budgetType &&
-                (it.actualFinishDate ?: it.finishDate).toLocalDate() < first
+                parseAccountIds(it.accountIds) == ids && it.trackType == scope.trackType &&
+                it.budgetType == scope.budgetType && (it.actualFinishDate ?: it.finishDate).toLocalDate() < first
         }.sortedByDescending { it.actualFinishDate ?: it.finishDate }.take(3)
     }
-    val archive = remember(history, prior, accounts, scope) {
+    val archive = remember(history, prior, ids, defaultAccount) {
         val byId = prior.associateBy { it.id }
-        val ids = parseAccountIds(scope.accountIds)
-        val default = AccountBalances.defaultAccountId(accounts)
         history.filter { row ->
             val period = byId[row.periodId] ?: return@filter false
             row.type == TransactionType.SPENT && !row.isBudgetMarker &&
-                isAccountInBudgetScope(row.accountId, ids, default) &&
+                isAccountInBudgetScope(row.accountId, ids, defaultAccount) &&
                 row.date.toLocalDate() in period.startDate.toLocalDate()..(period.actualFinishDate ?: period.finishDate).toLocalDate()
         }.map { it.toTransaction() }
     }
@@ -78,170 +82,98 @@ internal fun ForecastSheet(model: SpendsViewModel, onBack: () -> Unit) {
         current.filter { it.type == TransactionType.SPENT && !it.isBudgetMarker && it.date.toLocalDate() in first..today }
     }
     val spent = remember(actual) { actual.sumOf { it.value } }
-    val actualByDay = remember(actual) {
-        actual.groupBy { it.date.toLocalDate() }.mapValues { (_, entries) -> entries.sumOf { it.value } }.toSortedMap()
+    val split = remember(actual, archive, bills, pending, ids, defaultAccount, today, cutoff) {
+        splitForecastBills(archive + actual, bills, today, cutoff,
+            pending.filter { isAccountInBudgetScope(it.accountId, ids, defaultAccount) })
     }
-    val daily = remember(prior, archive, actual, first, today, last) {
-        val observed = mutableMapOf<LocalDate, BigDecimal>()
+    val everyday = remember(split.everyday, prior, first, today, cutoff) {
+        val observations = mutableMapOf<LocalDate, BigDecimal>()
         fun include(from: LocalDate, to: LocalDate) {
-            for (epoch in from.toEpochDay()..to.toEpochDay()) observed[LocalDate.ofEpochDay(epoch)] = BigDecimal.ZERO
+            for (epoch in from.toEpochDay()..to.toEpochDay()) observations[LocalDate.ofEpochDay(epoch)] = BigDecimal.ZERO
         }
         prior.forEach { include(it.startDate.toLocalDate(), (it.actualFinishDate ?: it.finishDate).toLocalDate()) }
         include(first, today)
-        for (row in archive + actual) {
+        for (row in split.everyday) {
             val day = row.date.toLocalDate()
-            observed[day] = observed.getValue(day) + row.value
+            observations[day] = observations.getValue(day) + row.value
         }
+        val currentTotal = observations.filterKeys { it >= first }.values.sumOf { it }
         val elapsed = today.toEpochDay() - first.toEpochDay() + 1
-        predictDays(observed, spent.divide(elapsed.toBigDecimal(), 6, RoundingMode.HALF_UP), today.plusDays(1), last)
+        val pace = currentTotal.divide(elapsed.toBigDecimal(), 6, RoundingMode.HALF_UP)
+        predictDays(observations, pace, today.plusDays(1), cutoff).values.sumOf { it }
     }
-    val weights = remember(archive, actual) { categoryTotals(archive).ifEmpty { categoryTotals(actual) }.toMap() }
-    val paid = remember(actual) { categoryTotals(actual).toMap() }
-    var horizon by rememberSaveable(first, last) { mutableIntStateOf(0) }
-    val locale = LocalConfiguration.current.locales[0]
-    val weekEnd = today.with(WeekFields.of(locale).dayOfWeek(), 7)
-    val cutoff = minOf(last, when (horizon) { 1 -> weekEnd; 2 -> today.withDayOfMonth(today.lengthOfMonth()); else -> last })
-    val upcoming = remember(daily, cutoff) { daily.filterKeys { it <= cutoff } }
-    val extra = upcoming.values.sumOf { it }
-    val total = spent + extra
+    val categories = remember(split.everyday, first, everyday) {
+        val (past, recent) = split.everyday.partition { it.date.toLocalDate() < first }
+        allocateForecast(everyday, categoryTotals(past).ifEmpty { categoryTotals(recent) }.toMap())
+            .entries.sortedByDescending { it.value }
+    }
+    val total = spent + everyday + split.scheduled
     val balance = budget - total
-    val estimates = allocateForecast(extra, weights)
-    val ranked = (paid.keys + estimates.keys).sortedByDescending {
-        paid.getOrDefault(it, BigDecimal.ZERO) + estimates.getOrDefault(it, BigDecimal.ZERO)
-    }
-    val context = LocalContext.current
     val masked = NumberDisplayConfig.maskAmounts
-    fun money(amount: BigDecimal) = numberFormat(context, amount, currency, exact = true)
-    val scheme = MaterialTheme.colorScheme
-    val cutoffText = prettyDate(cutoff.toDate(), "dd MMM")
-    val usage = if (budget.signum() > 0) total.divide(budget, 2, RoundingMode.HALF_UP).toFloat() else 0f
-
-    Column(
-        Modifier.fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = LocalBottomSheetScrollState.current.topPadding, bottom = LocalWindowInsets.current.calculateBottomPadding())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // ---------- Header ----------
+    val context = LocalContext.current
+    fun money(value: BigDecimal) = numberFormat(context, value, currency, exact = true)
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        .padding(top = LocalBottomSheetScrollState.current.topPadding, bottom = LocalWindowInsets.current.calculateBottomPadding())
+        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.bill_close))
-            }
-            Text(stringResource(R.string.forecast_date, prettyDate(last.toDate(), "dd MMM")),
-                style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.bill_close)) }
+            Text(stringResource(R.string.prediction_heading), style = MaterialTheme.typography.titleLarge)
         }
-
-        // ---------- Big projection card ----------
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = scheme.primaryContainer,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        ) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(R.string.forecast_day, R.string.forecast_week, R.string.forecast_month).forEachIndexed { index, label ->
+                FilterChip(selected = horizon == index, onClick = { horizon = index }, label = { Text(stringResource(label)) })
+            }
+        }
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(R.string.forecast_spend_through, cutoffText),
-                        style = MaterialTheme.typography.labelLarge)
-                    Text(money(total), style = MaterialTheme.typography.displaySmall)
-                }
-                // Budget usage progress bar (graphical, not text)
-                LinearProgressIndicator(
-                    progress = { usage.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    trackColor = scheme.onSurfaceVariant.copy(alpha = 0.2f),
-                )
-                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(if (balance.signum() < 0) R.string.forecast_over else R.string.forecast_left,
-                        money(balance.abs())), style = MaterialTheme.typography.bodyLarge)
-                    Text(if (usage >= 1f) stringResource(R.string.forecast_usage, (usage * 100).toInt())
-                    else stringResource(R.string.forecast_usage, (usage * 100).toInt()),
-                        style = MaterialTheme.typography.labelMedium)
-                }
-                // Horizon chips: Budget / Week / Month
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(R.string.forecast_period, R.string.forecast_week, R.string.forecast_month).forEachIndexed { i, label ->
-                        FilterChip(
-                            selected = horizon == i,
-                            onClick = { horizon = i },
-                            label = { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) },
-                        )
-                    }
-                }
-            }
-        }
-
-        // ---------- Daily outlook (Canvas bar chart) ----------
-        Text(stringResource(R.string.forecast_daily), style = MaterialTheme.typography.titleLarge)
-        if (upcoming.isNotEmpty()) {
-            val maximum = upcoming.values.maxOrNull() ?: BigDecimal.ZERO
-            Canvas(
-                modifier = Modifier.fillMaxWidth().height(140.dp).padding(horizontal = 16.dp),
-            ) {
-                val days = upcoming.keys.toList()
-                val width = size.width
-                val barWidth = width / days.size.coerceAtLeast(1) * 0.6f
-                val gap = (width / days.size.coerceAtLeast(1)) * 0.4f
-                val topY = 24f
-                val bottomY = size.height - 24f
-                val scale = if (maximum.signum() == 0) 1f else (bottomY - topY) / maximum.toFloat()
-                var x = 8f
-                upcoming.entries.forEach { (date, amount) ->
-                    val barH = amount.toFloat() * scale
-                    val barTop = bottomY - barH
-                    val isToday = !date.isBefore(today)
-                    drawRoundRect(
-                        color = if (isToday) scheme.tertiary else scheme.primary.copy(alpha = 0.5f),
-                        topLeft = Offset(x, barTop),
-                        size = Size(barWidth.coerceAtLeast(6f), barH.coerceAtLeast(1f)),
-                        cornerRadius = CornerRadius(4f),
-                    )
-                    x += barWidth + gap
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(money(extra), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.forecast_future, upcoming.size, money(extra),
-                    money(if (upcoming.isEmpty()) BigDecimal.ZERO else extra.divide(upcoming.size.toBigDecimal(), 2, RoundingMode.HALF_UP))),
-                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            }
-        } else {
-            Text(stringResource(R.string.forecast_no_future_days), style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant)
-        }
-
-        // ---------- Category distribution (graphical bars) ----------
-        if (ranked.isNotEmpty()) {
-            Text(stringResource(R.string.patterns_category_forecasts), style = MaterialTheme.typography.titleLarge)
-            Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ranked.take(8).forEach { key ->
-                    val label = when (key) {
-                        is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
-                        is CategoryKey.Custom -> key.name
-                    }
-                    val recorded = paid.getOrDefault(key, BigDecimal.ZERO)
-                    val projected = estimates.getOrDefault(key, BigDecimal.ZERO)
-                    val combined = recorded + projected
-                    val share = if (total.signum() > 0) combined.divide(total, 4, RoundingMode.HALF_UP).toFloat() else 0f
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                            Text(money(combined), style = MaterialTheme.typography.bodyLarge)
-                        }
-                        LinearProgressIndicator(
-                            progress = { share.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(6.dp),
-                            trackColor = scheme.onSurfaceVariant.copy(alpha = 0.15f),
-                        )
-                        Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.forecast_split, money(recorded), money(projected)),
-                                style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                Text(stringResource(R.string.forecast_spend_through, prettyDate(cutoff.toDate(), "dd MMM")))
+                Text(money(total), style = MaterialTheme.typography.displaySmall)
+                Text(stringResource(if (balance.signum() < 0) R.string.forecast_over else R.string.forecast_left, money(balance.abs())))
+                if (!masked) {
+                    val scale = budget.max(total)
+                    Row(Modifier.fillMaxWidth().height(12.dp)) {
+                        for ((amount, color) in listOf(spent to colors.primary, everyday to colors.tertiary,
+                            split.scheduled to colors.secondary, balance to colors.surfaceVariant)) {
+                            if (amount.signum() > 0 && scale.signum() > 0) {
+                                Spacer(Modifier.fillMaxHeight().weight(amount.divide(scale, 8, RoundingMode.HALF_UP)
+                                    .toFloat().coerceAtLeast(0.000001f)).background(color))
+                            }
                         }
                     }
                 }
+                PredictionLine(stringResource(R.string.forecast_paid), money(spent))
+                PredictionLine(stringResource(R.string.forecast_everyday), money(everyday))
+                PredictionLine(stringResource(R.string.forecast_bills), money(split.scheduled))
             }
         }
+        if (!masked && categories.isNotEmpty()) {
+            Text(stringResource(R.string.forecast_categories), style = MaterialTheme.typography.titleMedium)
+            for ((key, amount) in categories) {
+                val label = when (key) {
+                    is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
+                    is CategoryKey.Custom -> key.name
+                }
+                PredictionLine(label, money(amount))
+                LinearProgressIndicator(progress = { amount.divide(everyday, 4, RoundingMode.HALF_UP).toFloat() },
+                    modifier = Modifier.fillMaxWidth())
+            }
+        }
+        TextButton(onClick = { explain = !explain }) {
+            Text(stringResource(if (explain) R.string.forecast_hide_calculation else R.string.forecast_why))
+        }
+        if (explain) {
+            Text(if (prior.isEmpty()) stringResource(R.string.forecast_current_only)
+                else stringResource(R.string.forecast_history_note, prior.size))
+            Text(stringResource(R.string.forecast_model_note))
+        }
+    }
+}
 
-        Spacer(modifier = Modifier.height(16.dp))
+@Composable
+private fun PredictionLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.titleMedium)
     }
 }

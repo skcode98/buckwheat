@@ -1,14 +1,16 @@
 package com.danilkinkin.buckwheat.editor
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
@@ -93,42 +95,49 @@ fun SafeTodayText(
         )
     }
     if (showDetails) {
+        var expanded by rememberSaveable { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showDetails = false },
-            title = { Text(stringResource(R.string.safe_today_details_title, safeAmount)) },
+            title = { Text(stringResource(R.string.safe_to_spend_label)) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 ) {
-                    DetailRow(
-                        label = stringResource(R.string.safe_row_budget_left_today),
-                        value = numberFormat(context, budget - periodSpent + spentToday, currency),
-                    )
-                    DetailRow(
-                        label = stringResource(R.string.safe_row_bills_reserved),
-                        value = numberFormat(context, result.upcomingRecurringTotal, currency),
-                    )
-                    DetailRow(
-                        label = stringResource(R.string.safe_row_days_left),
-                        value = result.daysRemaining.toString(),
-                    )
-                    DetailRow(
-                        label = stringResource(R.string.safe_row_daily_allowance),
-                        value = numberFormat(context, result.dailyAllowance, currency),
-                    )
-                    DetailRow(
-                        label = stringResource(R.string.safe_row_spent_today),
-                        value = numberFormat(context, spentToday, currency),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Divider()
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.safe_today_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Text(safeAmount, style = MaterialTheme.typography.displaySmall)
+                    Text(stringResource(R.string.safe_left_today))
+                    Spacer(Modifier.height(12.dp))
+                    if (!NumberDisplayConfig.maskAmounts && result.dailyAllowance.signum() > 0) {
+                        val used = spentToday.divide(result.dailyAllowance, 4, java.math.RoundingMode.HALF_UP)
+                        LinearProgressIndicator(progress = { used.toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp))
+                    }
+                    DetailRow(stringResource(R.string.safe_row_spent_today), numberFormat(context, spentToday, currency))
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(stringResource(if (expanded) R.string.forecast_hide_calculation else R.string.safe_calculation))
+                    }
+                    if (expanded) {
+                        DetailRow(
+                            label = stringResource(R.string.safe_row_budget_left_today),
+                            value = numberFormat(context, budget - periodSpent + spentToday, currency),
+                        )
+                        DetailRow(
+                            label = stringResource(R.string.safe_row_bills_reserved),
+                            value = numberFormat(context, result.upcomingRecurringTotal, currency),
+                        )
+                        DetailRow(stringResource(R.string.safe_row_days_left), result.daysRemaining.toString())
+                        DetailRow(
+                            label = stringResource(R.string.safe_row_daily_allowance),
+                            value = numberFormat(context, result.dailyAllowance, currency),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Divider()
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.safe_today_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -152,14 +161,7 @@ private fun DetailRow(label: String, value: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+        Text(text = value, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

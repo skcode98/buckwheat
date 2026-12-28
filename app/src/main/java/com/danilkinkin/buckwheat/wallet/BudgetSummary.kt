@@ -9,6 +9,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.danilkinkin.buckwheat.util.NumberDisplayConfig
+import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.R
 import androidx.compose.ui.Alignment
 import com.danilkinkin.buckwheat.ui.featureCardShape
@@ -80,15 +83,22 @@ fun BudgetSummary(
         val start = startPeriodDate
         val finish = finishPeriodDate
         if (!paused && start != null && finish != null) {
-            if (forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date()) != null) {
+            forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date())?.let { forecast ->
                 Spacer(modifier = Modifier.height(16.dp))
                 Surface(onClick = onForecast, shape = featureCardShape,
                     color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(painterResource(R.drawable.ic_equalizer), null, tint = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.forecast_date, prettyDate(finish, pattern = "dd MMM")),
-                            Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        val date = prettyDate(finish, pattern = "dd MMM")
+                        val prediction = if (NumberDisplayConfig.maskAmounts) {
+                            stringResource(R.string.forecast_date, date)
+                        } else {
+                            stringResource(R.string.forecast_projected,
+                                forecast.projectedPercent.setScale(0, java.math.RoundingMode.HALF_UP).toInt(),
+                                numberFormat(LocalContext.current, forecast.projectedTotal, currency), date)
+                        }
+                        Text(prediction, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Icon(painterResource(R.drawable.ic_arrow_right), null)
                     }
                 }
