@@ -210,15 +210,8 @@ fun MainScreen(
         val systemKeyboardHeight = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         val minKeyboardHeight = with(localDensity) { 260.dp.toPx() }
         val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.68f)
-        // Presets scale with screen height so Compact/Normal/Tall keep their
-        // proportions on short and tall phones instead of fixed dp heights that
-        // squash keys on one and overflow the editor on the other.
-        val compactKeyboardHeight =
-            (contentHeight * 0.42f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
         val normalKeyboardHeight =
             (contentHeight * 0.52f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
-        val tallKeyboardHeight =
-            (contentHeight * 0.62f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
         val internalKeyboardHeight = if (windowSizeClass == WindowWidthSizeClass.Compact) {
             normalKeyboardHeight
         } else {
@@ -248,8 +241,6 @@ fun MainScreen(
         } else {
             keyboardHeightOverride.coerceIn(minKeyboardHeight, maxKeyboardHeight)
         }
-        var isDraggingKeyboard by remember { mutableStateOf(false) }
-        val currentKeyboardHeightDp = with(localDensity) { adjustableKeyboardHeight.toDp() }
 
         val isShowSystemKeyboard =
             systemKeyboardHeight != 0.dp && appViewModel.showSystemKeyboard.value
@@ -362,15 +353,8 @@ fun MainScreen(
                                     .pointerInput(contentHeight, internalKeyboardHeight, heightLocked) {
                                         if (!heightLocked) {
                                             detectVerticalDragGestures(
-                                                onDragStart = { isDraggingKeyboard = true },
-                                                onDragEnd = {
-                                                    isDraggingKeyboard = false
-                                                    persistKeyboardHeight()
-                                                },
-                                                onDragCancel = {
-                                                    isDraggingKeyboard = false
-                                                    persistKeyboardHeight()
-                                                },
+                                                onDragEnd = { persistKeyboardHeight() },
+                                                onDragCancel = { persistKeyboardHeight() },
                                             ) { change, dragAmount ->
                                                 change.consume()
                                                 keyboardHeightOverride =
@@ -382,67 +366,15 @@ fun MainScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (!isDraggingKeyboard) {
-                                    Box(
-                                        Modifier
-                                            .width(40.dp)
-                                            .height(4.dp)
-                                            .background(
-                                                colorOnEditor.copy(alpha = if (heightLocked) 0.25f else 0.55f),
-                                                RoundedCornerShape(50),
-                                            ),
-                                    )
-                                }
-                                if (isDraggingKeyboard) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        shape = RoundedCornerShape(percent = 50),
-                                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = "${currentKeyboardHeightDp.value.toInt()}dp",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = {
-                                        if (!heightLocked) {
-                                            keyboardHeightOverride = when {
-                                                adjustableKeyboardHeight <
-                                                    (compactKeyboardHeight + normalKeyboardHeight) / 2f ->
-                                                    normalKeyboardHeight
-                                                adjustableKeyboardHeight <
-                                                    (normalKeyboardHeight + tallKeyboardHeight) / 2f ->
-                                                    tallKeyboardHeight
-                                                else -> compactKeyboardHeight
-                                            }
-                                            persistKeyboardHeight()
-                                        }
-                                    },
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    shape = RoundedCornerShape(percent = 50),
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            when {
-                                                adjustableKeyboardHeight <
-                                                    (compactKeyboardHeight + normalKeyboardHeight) / 2f ->
-                                                    R.string.appearance_compact
-                                                adjustableKeyboardHeight <
-                                                    (normalKeyboardHeight + tallKeyboardHeight) / 2f ->
-                                                    R.string.keyboard_height_normal
-                                                else -> R.string.appearance_tall
-                                            }
+                                Box(
+                                    Modifier
+                                        .width(40.dp)
+                                        .height(4.dp)
+                                        .background(
+                                            colorOnEditor.copy(alpha = if (heightLocked) 0.25f else 0.55f),
+                                            RoundedCornerShape(50),
                                         ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
-                                }
+                                )
                             }
                             Keyboard(
                                 modifier = Modifier
@@ -475,6 +407,7 @@ fun MainScreen(
                     TopSheetLayout(
                         swipeableState = topSheetState,
                         customHalfHeight = editorHeightAnimated,
+                        showHalfExpandedHandle = isShowSystemKeyboard,
                         lockSwipeable = appViewModel.lockSwipeable,
                         lockDraggable = appViewModel.lockDraggable,
                         sheetContentHalfExpand = {

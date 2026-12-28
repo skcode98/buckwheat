@@ -62,7 +62,7 @@ fun EditableTextWithLabel(
                 TextFieldWithPaddings(
                     value = value,
                     onChangeValue = { onChangeValue(it) },
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(androidx.compose.ui.graphics.Color.Transparent),
                     visualTransformation = visualTransformationAsCurrency(
                         context,
                         currency = currency ?: ExtendCurrency.none(),

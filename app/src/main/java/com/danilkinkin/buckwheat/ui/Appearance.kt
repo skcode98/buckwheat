@@ -79,6 +79,8 @@ data class Appearance(
     val keyboardHeightLocked: Boolean = false,
     // Saved keyboard height as a fraction of screen height; -1f = system default.
     val keyboardHeightFraction: Float = -1f,
+    // Home greeting can be hidden from Appearance settings.
+    val showHomeGreeting: Boolean = true,
 ) {
     /** True when any choice differs from [saved]; drives the Apply button. */
     fun differsFrom(saved: Appearance): Boolean = this != saved
@@ -104,6 +106,7 @@ data class Appearance(
         prefs[buttonsKey] = buttonStyle.name
         prefs[keyboardHeightLockedKey] = keyboardHeightLocked
         prefs[keyboardHeightFractionKey] = keyboardHeightFraction
+        prefs[showHomeGreetingKey] = showHomeGreeting
     }
 
     companion object {
@@ -124,6 +127,7 @@ data class Appearance(
         private val keyHeightKey = stringPreferencesKey("appearance_key_height")
         private val keyboardHeightLockedKey = booleanPreferencesKey("appearance_keyboard_height_locked")
         private val keyboardHeightFractionKey = floatPreferencesKey("appearance_keyboard_height_fraction")
+        private val showHomeGreetingKey = booleanPreferencesKey("appearance_show_home_greeting")
 
         fun read(prefs: Preferences): Appearance {
             val defaults = Appearance()
@@ -148,6 +152,7 @@ data class Appearance(
                 keyboardHeightLocked = prefs[keyboardHeightLockedKey] ?: defaults.keyboardHeightLocked,
                 keyboardHeightFraction = prefs[keyboardHeightFractionKey]
                     ?: defaults.keyboardHeightFraction,
+                showHomeGreeting = prefs[showHomeGreetingKey] ?: defaults.showHomeGreeting,
             )
         }
     }

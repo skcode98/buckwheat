@@ -83,6 +83,7 @@ fun TopSheetLayout(
     appViewModel: AppViewModel = hiltViewModel(),
     swipeableState: SwipeableState<TopSheetValue> = rememberSwipeableState(TopSheetValue.HalfExpanded),
     customHalfHeight: Float? = null,
+    showHalfExpandedHandle: Boolean = true,
     lockSwipeable: MutableState<Boolean>,
     lockDraggable: MutableState<Boolean>,
     sheetContentHalfExpand: @Composable () -> Unit,
@@ -318,7 +319,9 @@ fun TopSheetLayout(
                                 .width(30.dp)
                                 .background(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        .copy(alpha = if (lockDraggable.value) 0f else 0.3f),
+                                        .copy(alpha = if (!lockDraggable.value &&
+                                            (showHalfExpandedHandle || swipeableState.currentValue == TopSheetValue.Expanded)
+                                        ) 0.3f else 0f),
                                     shape = CircleShape
                                 )
                                 .align(Alignment.Center)

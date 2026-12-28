@@ -536,76 +536,97 @@ fun Keyboard(
         val utilityFill = if (original) colorButton else utility.fill
         val utilityInk = if (original) MaterialTheme.colorScheme.onSurface else utility.ink
         val utilityStroke = utility.stroke ?: MaterialTheme.colorScheme.outline
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = if (compactHome) 2.dp else 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compactHome) 2.dp else 6.dp, Alignment.CenterHorizontally),
+        // Reserve this slot above the shortcuts so feedback never shifts the keypad.
+        if (home.isVisible(HomeCard.VOICE)) Box(
+            modifier = Modifier.fillMaxWidth().height(28.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            home.visibleInOrder().forEach { shortcut ->
-                when (shortcut) {
-                    HomeCard.VOICE -> Box(
-                        modifier = Modifier
-                            .size(UTILITY_BUTTON_SIZE)
-                            .clip(utilityShape)
-                            .border(
-                                1.dp,
-                                utilityStroke.copy(alpha = 0.55f),
-                                utilityShape,
+            val message = if (isListening) strVoiceListening else voiceStatus
+            if (message != null) Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isListening || message == strVoiceProcessing) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                } else MaterialTheme.colorScheme.error,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val shortcuts = home.visibleInOrder().filter {
+            it in listOf(HomeCard.VOICE, HomeCard.SEARCH, HomeCard.ASSISTANT, HomeCard.CALCULATOR, HomeCard.BILL)
+        }
+        val shortcutGap = if (compactHome) 2.dp else 6.dp
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val assistantSpace = maxWidth - (UTILITY_BUTTON_SIZE + shortcutGap) * (shortcuts.size - 1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (compactHome) 2.dp else 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(shortcutGap, Alignment.CenterHorizontally),
+            ) {
+                shortcuts.forEach { shortcut ->
+                    when (shortcut) {
+                        HomeCard.VOICE -> Box(
+                            modifier = Modifier
+                                .size(UTILITY_BUTTON_SIZE)
+                                .clip(utilityShape)
+                                .border(
+                                    1.dp,
+                                    utilityStroke.copy(alpha = 0.55f),
+                                    utilityShape,
+                                )
+                                .background(
+                                    if (isListening) MaterialTheme.colorScheme.primaryContainer
+                                    else utilityFill
+                                )
+                                .clickable {
+                                    voiceStatus = null
+                                    voiceAiError = null
+                                    // Guard against double-starting the recognizer: a tap while already
+                                    // listening (or while a result is still being committed) would call
+                                    // startListening() again and crash the recognition session.
+                                    if (isListening || isProcessing) return@clickable
+                                    if (
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        startVoiceSession()
+                                    } else {
+                                        permissionLauncher.launch(
+                                            Manifest.permission.RECORD_AUDIO
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mic),
+                                contentDescription = strVoiceInput,
+                                tint = if (isListening) MaterialTheme.colorScheme.onPrimaryContainer
+                                else utilityInk,
+                                modifier = Modifier.size(UTILITY_ICON_SIZE),
                             )
-                            .background(
-                                if (isListening) MaterialTheme.colorScheme.primaryContainer
-                                else utilityFill
+                        }
+                        HomeCard.SEARCH -> Box(
+                            modifier = Modifier
+                                .size(UTILITY_BUTTON_SIZE)
+                                .clip(utilityShape)
+                                .border(1.dp, utilityStroke, utilityShape)
+                                .background(utilityFill)
+                                .clickable { appViewModel.openSheet(PathState(SEARCH_HISTORY_SHEET)) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_search),
+                                contentDescription = stringResource(R.string.search_history_title),
+                                tint = utilityInk,
+                                modifier = Modifier.size(UTILITY_ICON_SIZE),
                             )
-                            .clickable {
-                                voiceStatus = null
-                                voiceAiError = null
-                                // Guard against double-starting the recognizer: a tap while already
-                                // listening (or while a result is still being committed) would call
-                                // startListening() again and crash the recognition session.
-                                if (isListening || isProcessing) return@clickable
-                                if (
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    startVoiceSession()
-                                } else {
-                                    permissionLauncher.launch(
-                                        Manifest.permission.RECORD_AUDIO
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_mic),
-                            contentDescription = strVoiceInput,
-                            tint = if (isListening) MaterialTheme.colorScheme.onPrimaryContainer
-                            else utilityInk,
-                            modifier = Modifier.size(UTILITY_ICON_SIZE),
-                        )
-                    }
-                    HomeCard.SEARCH -> Box(
-                        modifier = Modifier
-                            .size(UTILITY_BUTTON_SIZE)
-                            .clip(utilityShape)
-                            .border(1.dp, utilityStroke, utilityShape)
-                            .background(utilityFill)
-                            .clickable { appViewModel.openSheet(PathState(SEARCH_HISTORY_SHEET)) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_search),
-                            contentDescription = stringResource(R.string.search_history_title),
-                            tint = utilityInk,
-                            modifier = Modifier.size(UTILITY_ICON_SIZE),
-                        )
-                    }
-                    HomeCard.ASSISTANT -> BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (home.isVisible(HomeCard.ASSISTANT)) {
+                        }
+                        HomeCard.ASSISTANT -> {
                             val labelWidth = rememberTextMeasurer().measure(
                                 stringResource(R.string.local_ai_chat_title),
                                 style = MaterialTheme.typography.labelLarge,
@@ -613,101 +634,70 @@ fun Keyboard(
                             ).size.width
                             // Two 14dp insets, a 20dp icon, an 8dp gap and 2dp for rounding.
                             val required = with(LocalDensity.current) { labelWidth.toDp() } + 58.dp
-                            AssistantShortcut(compact = compactHome || maxWidth < required) {
+                            AssistantShortcut(compact = compactHome || required > assistantSpace) {
                                 appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
                             }
                         }
-                    }
-                    HomeCard.CALCULATOR -> Box(
-                        modifier = Modifier
-                            .size(UTILITY_BUTTON_SIZE)
-                            .clip(utilityShape)
-                            .border(
-                                1.dp,
-                                utilityStroke.copy(alpha = 0.55f),
-                                utilityShape,
+                        HomeCard.CALCULATOR -> Box(
+                            modifier = Modifier
+                                .size(UTILITY_BUTTON_SIZE)
+                                .clip(utilityShape)
+                                .border(
+                                    1.dp,
+                                    utilityStroke.copy(alpha = 0.55f),
+                                    utilityShape,
+                                )
+                                .background(
+                                    if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
+                                    else utilityFill
+                                )
+                                .semantics {
+                                    contentDescription = strCalculator
+                                }
+                                .clickable {
+                                    calculatorModeOverride = !calculatorMode
+                                    expression = ""
+                                    keyFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "=",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = if (calculatorMode) MaterialTheme.colorScheme.onPrimaryContainer
+                                else utilityInk,
                             )
-                            .background(
-                                if (calculatorMode) MaterialTheme.colorScheme.primaryContainer
-                                else utilityFill
+                        }
+                        HomeCard.BILL -> Box(
+                            modifier = Modifier
+                                .size(UTILITY_BUTTON_SIZE)
+                                .clip(utilityShape)
+                                .border(
+                                    1.dp,
+                                    utilityStroke.copy(alpha = 0.55f),
+                                    utilityShape,
+                                )
+                                .background(utilityFill)
+                                .clickable {
+                                    val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
+                                        editorViewModel.editedTransaction?.uid
+                                    } else null
+                                    val args: Map<String, Any> =
+                                        if (uid != null) mapOf("transactionUid" to uid) else mapOf("pendingMode" to true)
+                                    appViewModel.openSheet(PathState(BILL_BREAKDOWN_SHEET, args))
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_receipt),
+                                contentDescription = stringResource(R.string.bill_sheet_title),
+                                tint = utilityInk,
+                                modifier = Modifier.size(UTILITY_ICON_SIZE),
                             )
-                            .semantics {
-                                contentDescription = strCalculator
-                            }
-                            .clickable {
-                                calculatorModeOverride = !calculatorMode
-                                expression = ""
-                                keyFeedback(HapticFeedbackType.TextHandleMove)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "=",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = if (calculatorMode) MaterialTheme.colorScheme.onPrimaryContainer
-                            else utilityInk,
-                        )
+                        }
+                        else -> Unit
                     }
-                    HomeCard.BILL -> Box(
-                        modifier = Modifier
-                            .size(UTILITY_BUTTON_SIZE)
-                            .clip(utilityShape)
-                            .border(
-                                1.dp,
-                                utilityStroke.copy(alpha = 0.55f),
-                                utilityShape,
-                            )
-                            .background(utilityFill)
-                            .clickable {
-                                val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
-                                    editorViewModel.editedTransaction?.uid
-                                } else null
-                                val args: Map<String, Any> =
-                                    if (uid != null) mapOf("transactionUid" to uid) else mapOf("pendingMode" to true)
-                                appViewModel.openSheet(PathState(BILL_BREAKDOWN_SHEET, args))
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_receipt),
-                            contentDescription = stringResource(R.string.bill_sheet_title),
-                            tint = utilityInk,
-                            modifier = Modifier.size(UTILITY_ICON_SIZE),
-                        )
-                    }
-                    else -> Unit
                 }
-            }
-        }
-        // Fixed-height status slot: always reserved so Listening/No-speech
-        // appearing or clearing never adds/removes a row and resizes the keys.
-        if (home.isVisible(HomeCard.VOICE)) Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(28.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                isListening -> Text(
-                    text = strVoiceListening,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                voiceStatus != null -> Text(
-                    text = voiceStatus!!,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (voiceStatus == strVoiceProcessing) {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
             }
         }
         if (calculatorMode) {

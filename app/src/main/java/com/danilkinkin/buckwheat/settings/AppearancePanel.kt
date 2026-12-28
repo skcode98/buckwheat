@@ -69,12 +69,14 @@ internal fun AppearancePanel(
     var buttonCorners by rememberSaveable { mutableStateOf(initial.buttonCorners) }
     var buttons by rememberSaveable { mutableStateOf(initial.buttonStyle) }
     var heightLocked by rememberSaveable { mutableStateOf(initial.keyboardHeightLocked) }
+    var showGreeting by rememberSaveable { mutableStateOf(initial.showHomeGreeting) }
     var customize by rememberSaveable { mutableStateOf(icons != buttons) }
     val draft = Appearance(
         mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
         keyShape, keyHeight, icons, buttons, buttonCorners,
         keyboardHeightLocked = heightLocked,
         keyboardHeightFraction = initial.keyboardHeightFraction,
+        showHomeGreeting = showGreeting,
     )
     var open by rememberSaveable { mutableStateOf(0) }
     val scroll = rememberScrollState()
@@ -248,6 +250,12 @@ internal fun AppearancePanel(
                             onCheckedChange = { amoled = it },
                         )
                         ToggleSection(
+                            title = R.string.appearance_home_greeting,
+                            supporting = R.string.appearance_home_greeting_help,
+                            checked = showGreeting,
+                            onCheckedChange = { showGreeting = it },
+                        )
+                        ToggleSection(
                             title = R.string.appearance_high_contrast,
                             supporting = R.string.appearance_high_contrast_help,
                             checked = highContrast,
@@ -297,6 +305,7 @@ internal fun AppearancePanel(
                             buttons = defaults.buttonStyle
                             buttonCorners = defaults.buttonCorners
                             heightLocked = defaults.keyboardHeightLocked
+                            showGreeting = defaults.showHomeGreeting
                             open = 0
                             customize = false
                             scope.launch { scroll.scrollTo(0) }

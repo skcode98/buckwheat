@@ -68,7 +68,6 @@ fun Editor(
 ) {
     val focusController = remember { FocusController() }
     val openHistoryLabel = stringResource(R.string.history_title)
-    val currentComment by editorViewModel.currentComment.collectAsStateWithLifecycle("")
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -111,33 +110,12 @@ fun Editor(
                 ) { focusController.focus() }
         ) {
             Column(
-                Modifier.onSizeChanged { topRowsHeight = with(density) { it.height.toDp() } },
+                Modifier.onSizeChanged { topRowsHeight = with(density) { it.height.toDp() } }
+                    .statusBarsPadding(),
             ) {
                 HomeGreeting()
                 EditorToolbar()
                 DateTimeEditPill()
-                if (currentComment.isNotBlank()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = RoundedCornerShape(percent = 50),
-                        ) {
-                            Text(
-                                text = currentComment,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .widthIn(max = 280.dp)
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
             }
             Box(
                 Modifier
@@ -169,19 +147,6 @@ fun Editor(
                     Column(
                         Modifier.onSizeChanged { bottomRowsHeight = with(density) { it.height.toDp() } },
                     ) {
-                        if (currentComment.isBlank() && !com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
-                            Text(
-                                text = stringResource(R.string.editor_hint_tap_keypad),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                            )
-                        }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -206,6 +171,7 @@ fun Editor(
 // Time-of-day greeting with the profile name, shown above the editor.
 @Composable
 private fun HomeGreeting() {
+    if (!com.danilkinkin.buckwheat.ui.LocalAppearance.current.showHomeGreeting) return
     val context = LocalContext.current
     val name by remember { SettingsRepository(context) }.getProfileName()
         .collectAsStateWithLifecycle(initialValue = "")
@@ -224,7 +190,7 @@ private fun HomeGreeting() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
 }
 
