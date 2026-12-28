@@ -23,9 +23,18 @@ interface AgentArtifactDao {
     @Query("SELECT * FROM agent_artifacts WHERE id = :id")
     suspend fun getByIdNow(id: Long): AgentArtifact?
 
+    @Query("SELECT * FROM agent_artifacts ORDER BY id ASC")
+    suspend fun getAllNow(): List<AgentArtifact>
+
     @Insert
     suspend fun insert(artifact: AgentArtifact): Long
 
+    @Insert
+    suspend fun insertAll(artifacts: List<AgentArtifact>)
+
     @Query("DELETE FROM agent_artifacts WHERE message_id = :messageId")
     suspend fun deleteForMessage(messageId: Long)
+
+    @Query("DELETE FROM agent_artifacts")
+    suspend fun deleteAll()
 }

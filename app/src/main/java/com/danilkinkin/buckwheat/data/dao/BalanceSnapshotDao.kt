@@ -20,6 +20,9 @@ interface BalanceSnapshotDao {
     @Insert
     suspend fun insert(snapshot: BalanceSnapshot): Long
 
+    @Insert
+    suspend fun insertAll(snapshots: List<BalanceSnapshot>)
+
     @Query("DELETE FROM balance_snapshots WHERE id = :id")
     suspend fun deleteById(id: Long)
 

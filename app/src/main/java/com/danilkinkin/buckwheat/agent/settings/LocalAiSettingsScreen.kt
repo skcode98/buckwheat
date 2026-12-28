@@ -335,6 +335,13 @@ fun LocalAiSettingsSheet(
                 },
             )
 
+            SwitchRow(
+                title = stringResource(R.string.local_ai_keep_model_title),
+                description = stringResource(R.string.local_ai_keep_model_desc),
+                checked = state.keepModel,
+                onCheckedChange = viewModel::setKeepModel,
+            )
+
             Text(
                 text = stringResource(R.string.local_ai_storage, formatBytes(state.installedBytes)),
                 style = MaterialTheme.typography.bodyMedium,

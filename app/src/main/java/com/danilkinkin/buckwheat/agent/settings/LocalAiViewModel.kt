@@ -71,6 +71,7 @@ data class LocalAiUiState(
     // and never an override of the user's explicit selection.
     val recommendedModelId: String = ModelCatalog.default.id,
     val download: DownloadUiState = DownloadUiState.Idle,
+    val keepModel: Boolean = false,
 )
 
 // Settings state for the on-device agent (plan §11). All toggles are persisted through
@@ -113,6 +114,7 @@ class LocalAiViewModel @Inject constructor(
             downloadState,
             settingsRepository.isLocalAiBigContext(),
             settingsRepository.isLocalAiInsightsEnabled(),
+            settingsRepository.isLocalAiKeepModel(),
         )
     ) { values ->
         LocalAiUiState(
@@ -132,6 +134,7 @@ class LocalAiViewModel @Inject constructor(
             download = values[7] as DownloadUiState,
             bigContext = values[8] as Boolean,
             insightsEnabled = values[9] as Boolean,
+            keepModel = values[10] as Boolean,
         )
     }.stateIn(
         viewModelScope,
@@ -143,7 +146,27 @@ class LocalAiViewModel @Inject constructor(
     )
 
     init {
-        refreshInstalled()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (modelStore.keepModelAfterUninstall) {
+                runCatching { modelStore.restoreKeptModels() }
+            }
+            refreshInstalled()
+        }
+    }
+
+    fun setKeepModel(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepository.switchLocalAiKeepModel(enabled)
+            modelStore.keepModelAfterUninstall = enabled
+            if (enabled) {
+                modelStore.installedModels().forEach { model ->
+                    runCatching { modelStore.copyToKeptCopy(model) }
+                }
+            } else {
+                runCatching { modelStore.deleteAllKeptCopies() }
+            }
+            refreshInstalled()
+        }
     }
 
     fun setEnabled(enabled: Boolean) {
@@ -263,6 +286,9 @@ class LocalAiViewModel @Inject constructor(
                 }
                 modelStore.deleteEngineCache()
                 downloadState.value = DownloadUiState.Idle
+                if (modelStore.keepModelAfterUninstall && modelStore.isInstalled(model)) {
+                    runCatching { modelStore.copyToKeptCopy(model) }
+                }
                 refreshInstalled()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 partFile?.delete()
@@ -394,6 +420,9 @@ class LocalAiViewModel @Inject constructor(
                 }
                 if (!modelStore.isInstalled(model)) restorePreviousSelection()
                 downloadState.value = result
+                if (modelStore.keepModelAfterUninstall && modelStore.isInstalled(model)) {
+                    runCatching { modelStore.copyToKeptCopy(model) }
+                }
                 refreshInstalled()
             } catch (e: kotlinx.coroutines.CancellationException) { 
                 throw e
@@ -438,6 +467,8 @@ class LocalAiViewModel @Inject constructor(
             val wasSelected = uiState.value.selectedModelId == model.id
             if (wasSelected) engine.unload()
             modelStore.delete(model)
+            // Explicit delete wins over the kept copy, else it would resurrect.
+            runCatching { modelStore.deleteKeptCopy(model) }
             modelStore.deleteEngineCache()
             if (wasSelected) {
                 // Never leave selection pointing at a deleted file: fall back to any
@@ -456,6 +487,7 @@ class LocalAiViewModel @Inject constructor(
             downloadJob?.cancel()
             engine.unload()
             modelStore.deleteAll()
+            runCatching { modelStore.deleteAllKeptCopies() }
             conversationDao.deleteAll()
             settingsRepository.setLocalAiModelId(ModelCatalog.default.id)
             downloadState.value = DownloadUiState.Idle

@@ -67,6 +67,16 @@ enum class BackupTable(
     RULES("rules"),
     BUDGET_PREFERENCES("budgetPreferences"),
     SETTINGS_PREFERENCES("settingsPreferences"),
+    // Added after format 2 shipped (everything-is-backed-up slice): balance
+    // checkpoints, AI chat rows, receipt image bytes and widget layouts. Optional
+    // for older v2 files (see OPTIONAL_TABLES in BackupData).
+    BALANCE_SNAPSHOTS("balanceSnapshots", setOf(ACCOUNTS)),
+    AGENT_CONVERSATIONS("agentConversations"),
+    AGENT_MESSAGES("agentMessages", setOf(AGENT_CONVERSATIONS)),
+    AGENT_ARTIFACTS("agentArtifacts", setOf(AGENT_MESSAGES)),
+    RULE_APPLICATIONS("ruleApplications", setOf(RULES, TRANSACTIONS)),
+    BILL_IMAGES("billImages", setOf(BILL_DETAILS)),
+    WIDGET_LAYOUTS("widgetLayouts"),
     ;
 
     companion object {
@@ -260,6 +270,13 @@ fun BackupData.toSummary(header: BackupHeader): BackupSummary {
             BackupTable.RULES to rules.size,
             BackupTable.BUDGET_PREFERENCES to budgetPreferences.size,
             BackupTable.SETTINGS_PREFERENCES to settingsPreferences.size,
+            BackupTable.BALANCE_SNAPSHOTS to balanceSnapshots.size,
+            BackupTable.AGENT_CONVERSATIONS to agentConversations.size,
+            BackupTable.AGENT_MESSAGES to agentMessages.size,
+            BackupTable.AGENT_ARTIFACTS to agentArtifacts.size,
+            BackupTable.RULE_APPLICATIONS to ruleApplications.size,
+            BackupTable.BILL_IMAGES to billImages.size,
+            BackupTable.WIDGET_LAYOUTS to widgetLayouts.size,
         ),
         accountNames = accounts.map { it.name },
         firstTransactionAt = transactionDates.minOrNull(),

@@ -29,6 +29,13 @@ object BackupSanitizer {
         "appearance_density",
         "appearance_key_shape",
         "appearance_key_height",
+        "appearance_icons",
+        "appearance_buttons",
+        "button_corners",
+        // App language + widget design defaults: functional enum/locale choices.
+        "locale",
+        "voiceWidgetDesign",
+        "categoryWidgetDesign",
         // Per-category color/icon overrides: functional display choices. The value is JSON
         // keyed by category name, so ANONYMOUS backups drop it (see maskPreferences).
         "categoryOverrides",
@@ -132,6 +139,20 @@ object BackupSanitizer {
             // Merchant patterns and keyword rules are raw merchant/user text too.
             merchantRules = emptyList(),
             categoryKeywordRules = emptyList(),
+            // Amounts/dates stay (same philosophy as transactions) but the free-text
+            // note goes. AI chats are pure free text (questions, answers, tool
+            // traces) and receipt bytes can carry merchant names, so privacy-mode
+            // backups carry neither.
+            balanceSnapshots = data.balanceSnapshots.map { row ->
+                row.copy(note = if (anonymous) "" else MASK)
+            },
+            agentConversations = emptyList(),
+            agentMessages = emptyList(),
+            agentArtifacts = emptyList(),
+            ruleApplications = emptyList(),
+            billImages = emptyMap(),
+            // Tile layouts reference category names; only the masked mode keeps them.
+            widgetLayouts = if (anonymous) emptyMap() else data.widgetLayouts,
             budgetPreferences = maskPreferences(data.budgetPreferences, anonymous),
             settingsPreferences = maskPreferences(data.settingsPreferences, anonymous),
         )

@@ -22,8 +22,14 @@ interface AgentMessageDao {
     @Query("SELECT COUNT(*) FROM agent_messages WHERE conversation_id = :conversationId")
     suspend fun countForConversation(conversationId: Long): Int
 
+    @Query("SELECT * FROM agent_messages ORDER BY id ASC")
+    suspend fun getAllNow(): List<AgentMessage>
+
     @Insert
     suspend fun insert(message: AgentMessage): Long
+
+    @Insert
+    suspend fun insertAll(messages: List<AgentMessage>)
 
     @Update
     suspend fun update(message: AgentMessage)
@@ -47,4 +53,7 @@ interface AgentMessageDao {
 
     @Query("DELETE FROM agent_messages WHERE conversation_id = :conversationId")
     suspend fun deleteForConversation(conversationId: Long)
+
+    @Query("DELETE FROM agent_messages")
+    suspend fun deleteAll()
 }

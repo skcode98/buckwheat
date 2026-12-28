@@ -26,8 +26,14 @@ interface AgentConversationDao {
     @Query("SELECT * FROM agent_conversations ORDER BY updated_at DESC, id DESC LIMIT 1")
     suspend fun getMostRecentNow(): AgentConversation?
 
+    @Query("SELECT * FROM agent_conversations ORDER BY id ASC")
+    suspend fun getAllNow(): List<AgentConversation>
+
     @Insert
     suspend fun insert(conversation: AgentConversation): Long
+
+    @Insert
+    suspend fun insertAll(conversations: List<AgentConversation>)
 
     @Update
     suspend fun update(conversation: AgentConversation)

@@ -6,6 +6,13 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillOcrStatus
 import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.data.entities.AgentArtifact
+import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
+import com.danilkinkin.buckwheat.data.entities.AgentConversation
+import com.danilkinkin.buckwheat.data.entities.AgentMessage
+import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
+import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
+import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
@@ -25,6 +32,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import org.json.JSONArray
 import org.json.JSONObject
+import com.danilkinkin.buckwheat.data.entities.RuleApplication
 import java.math.BigDecimal
 import java.util.Date
 
@@ -42,6 +50,13 @@ private val OPTIONAL_TABLES = setOf(
     BackupTable.RULES,
     BackupTable.MERCHANT_RULES,
     BackupTable.CATEGORY_KEYWORD_RULES,
+    BackupTable.BALANCE_SNAPSHOTS,
+    BackupTable.AGENT_CONVERSATIONS,
+    BackupTable.AGENT_MESSAGES,
+    BackupTable.AGENT_ARTIFACTS,
+    BackupTable.RULE_APPLICATIONS,
+    BackupTable.BILL_IMAGES,
+    BackupTable.WIDGET_LAYOUTS,
 )
 
 // Typed value for one DataStore preference entry, so a restore can recreate the exact
@@ -109,7 +124,7 @@ data class BackupData(
     // account on restore).
     val accounts: List<Account> = emptyList(),
     // Added with the smart bill breakdown, also defaulted: older backups restore with
-    // no bills, and receipt image bytes are never part of a backup (only the path).
+    // no bills. Receipt bytes ride along in billImages below (path -> base64).
     val billDetails: List<BillDetail> = emptyList(),
     val billItems: List<BillItem> = emptyList(),
     // Automation rules (F9), also defaulted so older backups restore with none.
@@ -117,12 +132,21 @@ data class BackupData(
     // Merchant/category learning (F10), defaulted for the same reason.
     val merchantRules: List<MerchantRule> = emptyList(),
     val categoryKeywordRules: List<CategoryKeywordRule> = emptyList(),
+    // Everything-is-backed-up slice, also defaulted: balance checkpoints, AI chat
+    // rows, receipt image bytes (path -> base64 JPEG) and widget tile layouts
+    // (SharedPreferences "KIND:id" -> JSON string).
+    val balanceSnapshots: List<BalanceSnapshot> = emptyList(),
+    val agentConversations: List<AgentConversation> = emptyList(),
+    val agentMessages: List<AgentMessage> = emptyList(),
+    val agentArtifacts: List<AgentArtifact> = emptyList(),
+    val ruleApplications: List<RuleApplication> = emptyList(),
+    val billImages: Map<String, String> = emptyMap(),
+    val widgetLayouts: Map<String, String> = emptyMap(),
 )
 
-// Deliberately excluded from the payload: balance_snapshots (its shape is owned by the
-// account slice) and agent_* rows (device-local working state, not user data worth
-// restoring), rule_applications (device-local automation history; the rules themselves
-// are backed up) and soft-deleted transaction tombstones (never restored).
+// Deliberately excluded: notification markers, crash logs and soft-deleted transaction
+// tombstones (never restored). API keys and the app-lock PIN stay excluded too: they are
+// encrypted with a device-bound key that a backup cannot carry (see BackupRepository).
 
 // ---------- Serialization ----------
 
@@ -164,6 +188,16 @@ fun BackupData.toJsonString(
         .put(BackupTable.BILL_DETAILS.jsonKey, JSONArray(billDetails.map { it.toJson() }))
         .put(BackupTable.BILL_ITEMS.jsonKey, JSONArray(billItems.map { it.toJson() }))
         .put(BackupTable.RULES.jsonKey, JSONArray(rules.map { it.toJson() }))
+        .put(BackupTable.BALANCE_SNAPSHOTS.jsonKey, JSONArray(balanceSnapshots.map { it.toJson() }))
+        .put(
+            BackupTable.AGENT_CONVERSATIONS.jsonKey,
+            JSONArray(agentConversations.map { it.toJson() }),
+        )
+        .put(BackupTable.AGENT_MESSAGES.jsonKey, JSONArray(agentMessages.map { it.toJson() }))
+        .put(BackupTable.AGENT_ARTIFACTS.jsonKey, JSONArray(agentArtifacts.map { it.toJson() }))
+        .put(BackupTable.RULE_APPLICATIONS.jsonKey, JSONArray(ruleApplications.map { it.toJson() }))
+        .put(BackupTable.BILL_IMAGES.jsonKey, stringMapToJson(billImages))
+        .put(BackupTable.WIDGET_LAYOUTS.jsonKey, stringMapToJson(widgetLayouts))
     root.put(BACKUP_CHECKSUM_KEY, computeBackupChecksum(root))
     return root.toString()
 }
@@ -286,6 +320,27 @@ fun parseBackupData(json: String, currentSchemaVersion: Int): BackupParseResult 
             ?.decodeRows(BackupTable.BILL_ITEMS, issues) { it.toBillItem() } ?: emptyList(),
         rules = array(BackupTable.RULES)
             ?.decodeRows(BackupTable.RULES, issues) { it.toRule() } ?: emptyList(),
+        balanceSnapshots = array(BackupTable.BALANCE_SNAPSHOTS)
+            ?.decodeRows(BackupTable.BALANCE_SNAPSHOTS, issues) { it.toBalanceSnapshot() }
+            ?: emptyList(),
+        agentConversations = array(BackupTable.AGENT_CONVERSATIONS)
+            ?.decodeRows(BackupTable.AGENT_CONVERSATIONS, issues) { it.toAgentConversation() }
+            ?: emptyList(),
+        agentMessages = array(BackupTable.AGENT_MESSAGES)
+            ?.decodeRows(BackupTable.AGENT_MESSAGES, issues) { it.toAgentMessage() }
+            ?: emptyList(),
+        agentArtifacts = array(BackupTable.AGENT_ARTIFACTS)
+            ?.decodeRows(BackupTable.AGENT_ARTIFACTS, issues) { it.toAgentArtifact() }
+            ?: emptyList(),
+        ruleApplications = array(BackupTable.RULE_APPLICATIONS)
+            ?.decodeRows(BackupTable.RULE_APPLICATIONS, issues) { it.toRuleApplication() }.orEmpty(),
+        // Untrusted input: only well-shaped receipt paths survive, values must be
+        // strings. Decoded size is capped at restore time (BackupRepository).
+        billImages = objectSection(BackupTable.BILL_IMAGES)
+            ?.let { stringMapFromJson(it) }
+            ?.filterKeys { RECEIPT_IMAGE_PATH.matches(it) } ?: emptyMap(),
+        widgetLayouts = objectSection(BackupTable.WIDGET_LAYOUTS)
+            ?.let { stringMapFromJson(it) } ?: emptyMap(),
     )
 
     issues += validateBackup(data)
@@ -342,6 +397,26 @@ private inline fun <T> JSONArray.decodeRows(
 }
 
 // ---------- Entity codecs ----------
+
+private fun RuleApplication.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("ruleId", ruleId)
+    .put("ruleName", ruleName)
+    .put("transactionUid", transactionUid)
+    .put("transactionSignature", transactionSignature)
+    .put("fieldsModifiedJson", fieldsModifiedJson)
+    .put("blocked", blocked)
+    .put("appliedAt", appliedAt.time)
+
+private fun JSONObject.toRuleApplication(): RuleApplication = RuleApplication(
+    ruleId = getLong("ruleId"),
+    ruleName = getString("ruleName"),
+    transactionUid = if (isNull("transactionUid")) null else getInt("transactionUid"),
+    transactionSignature = getString("transactionSignature"),
+    fieldsModifiedJson = getString("fieldsModifiedJson"),
+    blocked = getBoolean("blocked"),
+    appliedAt = Date(getLong("appliedAt")),
+).also { it.id = getLong("id") }
 
 private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("uid", uid)
@@ -743,6 +818,96 @@ private fun JSONObject.toRule(): TransactionRule {
     return rule
 }
 
+private fun BalanceSnapshot.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("accountId", accountId)
+    .put("balance", balance.toPlainString())
+    .put("date", date.time)
+    .put("note", note)
+    .put("createdAt", createdAt.time)
+
+private fun JSONObject.toBalanceSnapshot(): BalanceSnapshot = BalanceSnapshot(
+    accountId = optLong("accountId"),
+    balance = optMoney("balance") ?: BigDecimal.ZERO,
+    date = Date(optLong("date")),
+    note = optString("note"),
+    createdAt = Date(optLong("createdAt")),
+).also { it.id = optLong("id") }
+
+private fun AgentConversation.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("title", title)
+    .put("createdAt", createdAt.time)
+    .put("updatedAt", updatedAt.time)
+    .put("pinned", pinned)
+    .put("archived", archived)
+    .put("modelId", modelId ?: JSONObject.NULL)
+
+private fun JSONObject.toAgentConversation(): AgentConversation = AgentConversation(
+    id = optLong("id"),
+    title = optString("title"),
+    createdAt = Date(optLong("createdAt")),
+    updatedAt = Date(optLong("updatedAt")),
+    pinned = optBoolean("pinned"),
+    archived = optBoolean("archived"),
+    modelId = if (isNull("modelId")) null else optString("modelId", null),
+)
+
+private fun AgentMessage.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("conversationId", conversationId)
+    .put("role", role.name)
+    .put("content", content)
+    .put("createdAt", createdAt.time)
+    .put("status", status.name)
+    .put("toolTrace", toolTrace ?: JSONObject.NULL)
+    .put("tokenCount", tokenCount ?: JSONObject.NULL)
+
+private fun JSONObject.toAgentMessage(): AgentMessage = AgentMessage(
+    id = optLong("id"),
+    conversationId = optLong("conversationId"),
+    role = runCatching { AgentMessageRole.valueOf(optString("role")) }
+        .getOrDefault(AgentMessageRole.ASSISTANT),
+    content = optString("content"),
+    createdAt = Date(optLong("createdAt")),
+    status = runCatching { AgentMessageStatus.valueOf(optString("status")) }
+        .getOrDefault(AgentMessageStatus.DONE),
+    toolTrace = if (isNull("toolTrace")) null else optString("toolTrace", null),
+    tokenCount = if (isNull("tokenCount")) null else optInt("tokenCount"),
+)
+
+private fun AgentArtifact.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("messageId", messageId)
+    .put("kind", kind.name)
+    .put("specJson", specJson)
+    .put("createdAt", createdAt.time)
+
+private fun JSONObject.toAgentArtifact(): AgentArtifact = AgentArtifact(
+    id = optLong("id"),
+    messageId = optLong("messageId"),
+    kind = runCatching { AgentArtifactKind.valueOf(optString("kind")) }
+        .getOrDefault(AgentArtifactKind.CHART),
+    specJson = optString("specJson"),
+    createdAt = Date(optLong("createdAt")),
+)
+
+private fun stringMapToJson(map: Map<String, String>): JSONObject {
+    val obj = JSONObject()
+    map.forEach { (key, value) -> obj.put(key, value) }
+    return obj
+}
+
+private fun stringMapFromJson(obj: JSONObject): Map<String, String> {
+    val result = LinkedHashMap<String, String>()
+    obj.keys().forEach { name ->
+        if (!obj.isNull(name)) {
+            obj.optString(name, null)?.let { result[name] = it }
+        }
+    }
+    return result
+}
+
 // ---------- Preferences codecs ----------
 
 private fun preferencesToJson(prefs: Map<String, BackupValue>): JSONObject {
@@ -791,6 +956,11 @@ private fun validateBackup(backup: BackupData): List<BackupValidationIssue> = bu
     checkIds(BackupTable.RECURRING_TEMPLATES, backup.recurringTemplates.map { it.id })
     checkIds(BackupTable.SAVINGS_GOALS, backup.savingsGoals.map { it.id })
     checkIds(BackupTable.RULES, backup.rules.map { it.id })
+    checkIds(BackupTable.BALANCE_SNAPSHOTS, backup.balanceSnapshots.map { it.id })
+    checkIds(BackupTable.AGENT_CONVERSATIONS, backup.agentConversations.map { it.id })
+    checkIds(BackupTable.AGENT_MESSAGES, backup.agentMessages.map { it.id })
+    checkIds(BackupTable.AGENT_ARTIFACTS, backup.agentArtifacts.map { it.id })
+    checkIds(BackupTable.RULE_APPLICATIONS, backup.ruleApplications.map { it.id })
 
     val accountIds = backup.accounts.mapTo(HashSet<Long>()) { it.id }
     val periodIds = backup.budgetPeriods.mapTo(HashSet<Int>()) { it.id }
@@ -875,4 +1045,32 @@ private fun validateBackup(backup: BackupData): List<BackupValidationIssue> = bu
             issue(BackupTable.CATEGORY_KEYWORD_RULES, index, "blank category or keyword")
         }
     }
+
+    backup.balanceSnapshots.forEachIndexed { index, row ->
+        if (row.accountId !in accountIds) {
+            issue(BackupTable.BALANCE_SNAPSHOTS, index, "unknown accountId ${row.accountId}")
+        }
+    }
+
+    val conversationIds = backup.agentConversations.mapTo(HashSet<Long>()) { it.id }
+    backup.agentMessages.forEachIndexed { index, row ->
+        if (row.conversationId !in conversationIds) {
+            issue(BackupTable.AGENT_MESSAGES, index, "unknown conversationId ${row.conversationId}")
+        }
+    }
+    val messageIds = backup.agentMessages.mapTo(HashSet<Long>()) { it.id }
+    backup.agentArtifacts.forEachIndexed { index, row ->
+        if (row.messageId !in messageIds) {
+            issue(BackupTable.AGENT_ARTIFACTS, index, "unknown messageId ${row.messageId}")
+        }
+    }
+
+    // Widget layout keys are "KIND:<tileId>" (see WidgetKind.TileOptions storage).
+    backup.widgetLayouts.keys.forEachIndexed { index, key ->
+        if (!WIDGET_LAYOUT_KEY.matches(key)) {
+            issue(BackupTable.WIDGET_LAYOUTS, index, "bad widget layout key $key")
+        }
+    }
 }
+
+private val WIDGET_LAYOUT_KEY = Regex("""[A-Z_]+:\d+""")

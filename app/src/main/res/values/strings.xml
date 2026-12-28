@@ -1155,6 +1155,8 @@
   <string name="local_ai_insights_title">Insights for you</string>
   <string name="local_ai_insights_toggle">Weekly insights notifications</string>
   <string name="local_ai_insights_toggle_desc">Unusual spends, price rises and a weekly summary. Computed on this device.</string>
+  <string name="local_ai_keep_model_title">Keep model after uninstall</string>
+  <string name="local_ai_keep_model_desc">Copy downloaded AI models to Downloads/Buckwheat so reinstalling Buckwheat does not need a re-download. Uses extra space equal to the model size.</string>
   <string name="local_ai_big_context">Larger context</string>
   <string name="local_ai_big_context_desc">Uses the model\'s full 4096-token window. For devices with 8 GB+ RAM.</string>
   <string name="local_ai_pick_model">Choose model file (.litertlm)</string>
@@ -1299,6 +1301,13 @@
   <string name="backup_table_goals">Savings goals</string>
   <string name="backup_table_budget_prefs">Budget preferences</string>
   <string name="backup_table_settings_prefs">App settings</string>
+  <string name="backup_table_balance_snapshots">Balance snapshots</string>
+  <string name="backup_table_agent_chats">AI chats</string>
+  <string name="backup_table_agent_messages">AI messages</string>
+  <string name="backup_table_agent_artifacts">AI chart artifacts</string>
+  <string name="backup_table_rule_applications">Rule history</string>
+  <string name="backup_table_bill_images">Receipt images</string>
+  <string name="backup_table_widget_layouts">Widget layouts</string>
   <string name="database_recovery_title">Database could not be opened</string>
   <string name="database_recovery_message">The previous database was unreadable, so Buckwheat started a fresh one. The old file was kept on this device, never deleted.</string>
   <string name="database_recovery_key_unavailable">The database key is no longer available, so the existing data cannot be opened. Restore a backup to continue.</string>

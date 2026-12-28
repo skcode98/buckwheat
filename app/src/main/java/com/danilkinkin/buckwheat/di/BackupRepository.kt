@@ -13,6 +13,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.withTransaction
 import com.danilkinkin.buckwheat.BuildConfig
+import com.danilkinkin.buckwheat.agent.model.ModelStore
+import com.danilkinkin.buckwheat.analytics.insights.InsightDismissals
 import com.danilkinkin.buckwheat.backup.BACKUP_VERSION
 import com.danilkinkin.buckwheat.backup.BackupData
 import com.danilkinkin.buckwheat.backup.BackupMode
@@ -110,13 +112,21 @@ class BackupRepository @Inject constructor(
             recurringTemplates = recurringDao.getAllNow(),
             savingsGoals = savingsGoalDao.getAllNow(),
             budgetPreferences = context.budgetDataStore.data.first().asBackupMap(),
-            settingsPreferences = context.settingsDataStore.data.first().asBackupMap(),
+            settingsPreferences = context.settingsDataStore.data.first().asBackupMap() +
+                (DISMISSED_INSIGHTS to BackupValue.StrSet(InsightDismissals(context).snapshot())),
             accounts = accountDao.getAllNow(),
             billDetails = billDetails,
             billItems = billItems,
             rules = database.ruleDao().getAllNow(),
+            ruleApplications = database.ruleDao().getRecentApplicationsNow(Int.MAX_VALUE),
             merchantRules = merchantRuleDao.getAllNow(),
             categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
+            balanceSnapshots = database.balanceSnapshotDao().getAllNow(),
+            agentConversations = database.agentConversationDao().getAllNow(),
+            agentMessages = database.agentMessageDao().getAllNow(),
+            agentArtifacts = database.agentArtifactDao().getAllNow(),
+            billImages = if (mode == BackupMode.FULL) exportBillImages(billDetails) else emptyMap(),
+            widgetLayouts = exportWidgetLayouts(),
         )
         val json = BackupSanitizer.sanitize(backup, mode).toJsonString(
             schemaVersion = DB_VERSION,
@@ -126,6 +136,41 @@ class BackupRepository @Inject constructor(
         // Nudge source for the smart "back up your data" reminder: any export counts.
         context.settingsDataStore.edit { it[lastBackupAtStoreKey] = System.currentTimeMillis() }
         return json
+    }
+
+    // Receipt bytes ride along (path -> base64) so restored bills keep their images.
+    // Bounded per file; oversized or unreadable images are skipped, never fatal.
+    private fun exportBillImages(
+        billDetails: List<com.danilkinkin.buckwheat.billbreakdown.data.BillDetail>,
+    ): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        val seen = HashSet<String>()
+        billDetails.forEach { bill ->
+            val path = bill.receiptImagePath ?: return@forEach
+            if (!RECEIPT_IMAGE_PATH.matches(path) || !seen.add(path)) return@forEach
+            try {
+                val file = java.io.File(context.filesDir, path)
+                if (file.isFile && file.length() in 1..MAX_BILL_IMAGE_BYTES) {
+                    result[path] = android.util.Base64.encodeToString(
+                        file.readBytes(),
+                        android.util.Base64.NO_WRAP,
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e("BackupRepository", "Bill image export skipped for $path", e)
+            }
+        }
+        return result
+    }
+
+    private fun exportWidgetLayouts(): Map<String, String> = try {
+        context.getSharedPreferences(WIDGET_LAYOUTS_PREFS, Context.MODE_PRIVATE).all
+            .entries
+            .mapNotNull { (key, value) -> (value as? String)?.let { key to it } }
+            .toMap()
+    } catch (e: Exception) {
+        Log.e("BackupRepository", "Widget layout export failed", e)
+        emptyMap()
     }
 
     // Parses + validates only; nothing is written. The UI shows the summary and asks
@@ -181,7 +226,7 @@ class BackupRepository @Inject constructor(
                         prefs[key as Preferences.Key<Any>] = value
                     }
                 }
-                prefs.applyBackupMap(payload.settingsPreferences)
+                prefs.applyBackupMap(payload.settingsPreferences - DISMISSED_INSIGHTS)
             }
         } catch (e: Exception) {
             Log.e("BackupRepository", "Preference restore failed, rolling back", e)
@@ -211,10 +256,10 @@ class BackupRepository @Inject constructor(
                     // Device-local tables the backup does not carry: after a REPLACE they
                     // would point at accounts/transactions that no longer exist.
                     database.balanceSnapshotDao().deleteAll()
+                    // Agent chats cascade to messages/artifacts, so one wipe clears all.
+                    database.agentConversationDao().deleteAll()
                     accountDao.deleteAll()
                     budgetPeriodDao.deleteAll()
-                    // Audit rows are device-local history (not backed up); wiping the
-                    // rules leaves them orphaned by design, so clear them too.
                     database.ruleDao().deleteAllApplications()
                     database.ruleDao().deleteAll()
                     merchantRuleDao.deleteAll()
@@ -243,8 +288,13 @@ class BackupRepository @Inject constructor(
                     recurringDao.insertAll(backup.recurringTemplates)
                     savingsGoalDao.insertAll(backup.savingsGoals)
                     database.ruleDao().insertAll(backup.rules)
+                    database.ruleDao().insertApplications(backup.ruleApplications)
                     merchantRuleDao.insertAll(backup.merchantRules)
                     categoryKeywordRuleDao.insertAll(backup.categoryKeywordRules)
+                    database.balanceSnapshotDao().insertAll(backup.balanceSnapshots)
+                    database.agentConversationDao().insertAll(backup.agentConversations)
+                    database.agentMessageDao().insertAll(backup.agentMessages)
+                    database.agentArtifactDao().insertAll(backup.agentArtifacts)
 
                     restored[BackupTable.ACCOUNTS] =
                         if (backup.accounts.isEmpty()) 1 else backup.accounts.size
@@ -258,8 +308,15 @@ class BackupRepository @Inject constructor(
                     restored[BackupTable.RECURRING_TEMPLATES] = backup.recurringTemplates.size
                     restored[BackupTable.SAVINGS_GOALS] = backup.savingsGoals.size
                     restored[BackupTable.RULES] = backup.rules.size
+                    restored[BackupTable.RULE_APPLICATIONS] = backup.ruleApplications.size
                     restored[BackupTable.MERCHANT_RULES] = backup.merchantRules.size
                     restored[BackupTable.CATEGORY_KEYWORD_RULES] = backup.categoryKeywordRules.size
+                    restored[BackupTable.BALANCE_SNAPSHOTS] = backup.balanceSnapshots.size
+                    restored[BackupTable.AGENT_CONVERSATIONS] = backup.agentConversations.size
+                    restored[BackupTable.AGENT_MESSAGES] = backup.agentMessages.size
+                    restored[BackupTable.AGENT_ARTIFACTS] = backup.agentArtifacts.size
+                    restored[BackupTable.BILL_IMAGES] = payload.billImages.size
+                    restored[BackupTable.WIDGET_LAYOUTS] = payload.widgetLayouts.size
                 } else {
                     val existing = ExistingBackupRows(
                         accounts = accountDao.getAllNow(),
@@ -274,8 +331,13 @@ class BackupRepository @Inject constructor(
                         billDetails = billDetailDao.getAll(),
                         billItems = billItemDao.getAll(),
                         rules = database.ruleDao().getAllNow(),
+                        ruleApplications = database.ruleDao().getRecentApplicationsNow(Int.MAX_VALUE),
                         merchantRules = merchantRuleDao.getAllNow(),
                         categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
+                        balanceSnapshots = database.balanceSnapshotDao().getAllNow(),
+                        agentConversations = database.agentConversationDao().getAllNow(),
+                        agentMessages = database.agentMessageDao().getAllNow(),
+                        agentArtifacts = database.agentArtifactDao().getAllNow(),
                     )
                     val plan: MergePlan = buildMergePlan(payload, existing)
 
@@ -296,9 +358,22 @@ class BackupRepository @Inject constructor(
                     }
                     if (plan.savingsGoals.isNotEmpty()) savingsGoalDao.insertAll(plan.savingsGoals)
                     if (plan.rules.isNotEmpty()) database.ruleDao().insertAll(plan.rules)
+                    database.ruleDao().insertApplications(plan.ruleApplications)
                     if (plan.merchantRules.isNotEmpty()) merchantRuleDao.insertAll(plan.merchantRules)
                     if (plan.categoryKeywordRules.isNotEmpty()) {
                         categoryKeywordRuleDao.insertAll(plan.categoryKeywordRules)
+                    }
+                    if (plan.balanceSnapshots.isNotEmpty()) {
+                        database.balanceSnapshotDao().insertAll(plan.balanceSnapshots)
+                    }
+                    if (plan.agentConversations.isNotEmpty()) {
+                        database.agentConversationDao().insertAll(plan.agentConversations)
+                    }
+                    if (plan.agentMessages.isNotEmpty()) {
+                        database.agentMessageDao().insertAll(plan.agentMessages)
+                    }
+                    if (plan.agentArtifacts.isNotEmpty()) {
+                        database.agentArtifactDao().insertAll(plan.agentArtifacts)
                     }
 
                     restored[BackupTable.ACCOUNTS] = plan.accounts.size
@@ -312,8 +387,15 @@ class BackupRepository @Inject constructor(
                     restored[BackupTable.RECURRING_TEMPLATES] = plan.recurringTemplates.size
                     restored[BackupTable.SAVINGS_GOALS] = plan.savingsGoals.size
                     restored[BackupTable.RULES] = plan.rules.size
+                    restored[BackupTable.RULE_APPLICATIONS] = plan.ruleApplications.size
                     restored[BackupTable.MERCHANT_RULES] = plan.merchantRules.size
                     restored[BackupTable.CATEGORY_KEYWORD_RULES] = plan.categoryKeywordRules.size
+                    restored[BackupTable.BALANCE_SNAPSHOTS] = plan.balanceSnapshots.size
+                    restored[BackupTable.AGENT_CONVERSATIONS] = plan.agentConversations.size
+                    restored[BackupTable.AGENT_MESSAGES] = plan.agentMessages.size
+                    restored[BackupTable.AGENT_ARTIFACTS] = plan.agentArtifacts.size
+                    restored[BackupTable.BILL_IMAGES] = payload.billImages.size
+                    restored[BackupTable.WIDGET_LAYOUTS] = payload.widgetLayouts.size
                     skipped = plan.skipped
                 }
             }
@@ -328,8 +410,27 @@ class BackupRepository @Inject constructor(
                 payload.budgetPreferences.applicablePreferenceCount()
         }
         if (BackupTable.SETTINGS_PREFERENCES in selected) {
+            val dismissed = payload.settingsPreferences[DISMISSED_INSIGHTS] as? BackupValue.StrSet
+            if (dismissed != null) {
+                InsightDismissals(context).restoreSnapshot(dismissed.value, mode == RestoreMode.REPLACE)
+            }
+            ModelStore(context).keepModelAfterUninstall =
+                context.settingsDataStore.data.first()[localAiKeepModelStoreKey] ?: false
             restored[BackupTable.SETTINGS_PREFERENCES] =
                 payload.settingsPreferences.applicablePreferenceCount()
+        }
+
+        // Receipt files and widget layouts live outside Room/DataStore; write them
+        // best-effort after the transaction commits so a file failure never rolls
+        // back an otherwise successful database restore.
+        if (BackupTable.BILL_IMAGES in selected) {
+            restoreBillImages(payload.billImages, replace = mode == RestoreMode.REPLACE)
+        }
+        if (BackupTable.WIDGET_LAYOUTS in selected) {
+            restoreWidgetLayouts(
+                payload.widgetLayouts,
+                replace = mode == RestoreMode.REPLACE,
+            )
         }
 
         // Alarms survive neither DataStore changes nor the DB wipe, so re-arm them from
@@ -340,6 +441,65 @@ class BackupRepository @Inject constructor(
             RestoreResult.Success(mode, restored)
         } else {
             RestoreResult.Partial(mode, restored, skipped)
+        }
+    }
+
+    private fun restoreBillImages(images: Map<String, String>, replace: Boolean) {
+        if (images.isEmpty()) return
+        try {
+            val billsDir = java.io.File(context.filesDir, "bills")
+            if (replace) {
+                billsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+            }
+            images.forEach { (path, base64) ->
+                if (!RECEIPT_IMAGE_PATH.matches(path)) return@forEach
+                try {
+                    val bytes = android.util.Base64.decode(base64, android.util.Base64.NO_WRAP)
+                    if (bytes.isEmpty() || bytes.size > MAX_BILL_IMAGE_BYTES) return@forEach
+                    val target = java.io.File(context.filesDir, path)
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(bytes)
+                } catch (e: Exception) {
+                    Log.e("BackupRepository", "Bill image restore skipped for $path", e)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("BackupRepository", "Bill image restore failed", e)
+        }
+    }
+
+    private fun restoreWidgetLayouts(layouts: Map<String, String>, replace: Boolean) {
+        if (layouts.isEmpty()) return
+        val prefs = context.getSharedPreferences(WIDGET_LAYOUTS_PREFS, Context.MODE_PRIVATE)
+        val old = prefs.all.entries.mapNotNull { (key, value) ->
+            (value as? String)?.let { key to it }
+        }.toMap()
+        try {
+            prefs.edit().apply {
+                if (replace) {
+                    val valid = layouts.entries.filter { (key, value) ->
+                        WIDGET_LAYOUT_KEY.matches(key) && value.length <= 4096
+                    }
+                    clear()
+                    valid.forEach { (key, value) -> putString(key, value) }
+                } else {
+                    layouts.forEach { (key, value) ->
+                        if (WIDGET_LAYOUT_KEY.matches(key) && value.length <= 4096) {
+                            putString(key, value)
+                        }
+                    }
+                }
+            }.apply()
+        } catch (e: Exception) {
+            Log.e("BackupRepository", "Widget layout restore failed, rolling back", e)
+            try {
+                prefs.edit().apply {
+                    clear()
+                    old.forEach { (key, value) -> putString(key, value) }
+                }.apply()
+            } catch (rollbackError: Exception) {
+                Log.e("BackupRepository", "Widget layout rollback failed", rollbackError)
+            }
         }
     }
 
@@ -472,6 +632,12 @@ private fun String.isSensitiveBackupKey(): Boolean =
 // Budget counters are stored as strings and parsed with toBigDecimal() in flows
 // collected at startup: a crafted backup with a non-numeric or wrongly-typed value
 // would crash-loop the app. Restore accepts them only as parseable decimal strings.
+private val RECEIPT_IMAGE_PATH = Regex("""bills/[A-Za-z0-9._-]+""")
+private const val MAX_BILL_IMAGE_BYTES = 4_000_000L
+private const val WIDGET_LAYOUTS_PREFS = "widget_layouts"
+private const val DISMISSED_INSIGHTS = "backup.insights.dismissed"
+private val WIDGET_LAYOUT_KEY = Regex("""[A-Z_]+:\d+""")
+
 private val moneyStringBackupKeys = setOf(
     budgetStoreKey.name,
     spentStoreKey.name,

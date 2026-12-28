@@ -3,7 +3,14 @@ package com.danilkinkin.buckwheat.backup
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
 import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.RuleApplication
 import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.data.entities.AgentArtifact
+import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
+import com.danilkinkin.buckwheat.data.entities.AgentConversation
+import com.danilkinkin.buckwheat.data.entities.AgentMessage
+import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
+import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
@@ -21,6 +28,7 @@ import java.math.BigDecimal
 // Current database rows, read before a MERGE/SELECTIVE restore so the planner can
 // match natural keys and hand out collision-free ids.
 data class ExistingBackupRows(
+    val ruleApplications: List<RuleApplication> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val periods: List<BudgetPeriod> = emptyList(),
     val archived: List<ArchivedTransaction> = emptyList(),
@@ -37,6 +45,10 @@ data class ExistingBackupRows(
     val rules: List<TransactionRule> = emptyList(),
     val merchantRules: List<MerchantRule> = emptyList(),
     val categoryKeywordRules: List<CategoryKeywordRule> = emptyList(),
+    val balanceSnapshots: List<BalanceSnapshot> = emptyList(),
+    val agentConversations: List<AgentConversation> = emptyList(),
+    val agentMessages: List<AgentMessage> = emptyList(),
+    val agentArtifacts: List<AgentArtifact> = emptyList(),
 )
 
 // old backup id -> id in the resulting database (existing row or freshly allocated).
@@ -46,10 +58,13 @@ data class BackupIdMaps(
     val transactions: Map<Int, Int> = emptyMap(),
     val archivedTransactions: Map<Int, Int> = emptyMap(),
     val billDetails: Map<Long, Long> = emptyMap(),
+    val agentConversations: Map<Long, Long> = emptyMap(),
+    val agentMessages: Map<Long, Long> = emptyMap(),
 )
 
 // Everything a MERGE/SELECTIVE restore has to insert, already remapped onto local ids.
 data class MergePlan(
+    val ruleApplications: List<RuleApplication> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val periods: List<BudgetPeriod> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
@@ -63,6 +78,10 @@ data class MergePlan(
     val rules: List<TransactionRule> = emptyList(),
     val merchantRules: List<MerchantRule> = emptyList(),
     val categoryKeywordRules: List<CategoryKeywordRule> = emptyList(),
+    val balanceSnapshots: List<BalanceSnapshot> = emptyList(),
+    val agentConversations: List<AgentConversation> = emptyList(),
+    val agentMessages: List<AgentMessage> = emptyList(),
+    val agentArtifacts: List<AgentArtifact> = emptyList(),
     val idMaps: BackupIdMaps = BackupIdMaps(),
     val skipped: Map<BackupTable, Int> = emptyMap(),
 )
@@ -105,6 +124,31 @@ fun BackupData.select(tables: Set<BackupTable>, dateRange: LongRange? = null): B
         },
         savingsGoals = if (isSelected(BackupTable.SAVINGS_GOALS)) savingsGoals else emptyList(),
         rules = if (isSelected(BackupTable.RULES)) rules else emptyList(),
+        ruleApplications = if (isSelected(BackupTable.RULE_APPLICATIONS)) {
+            ruleApplications.filter { inRange(it.appliedAt.time) }
+        } else emptyList(),
+        balanceSnapshots = if (isSelected(BackupTable.BALANCE_SNAPSHOTS)) {
+            balanceSnapshots.filter { inRange(it.date.time) }
+        } else {
+            emptyList()
+        },
+        agentConversations = if (isSelected(BackupTable.AGENT_CONVERSATIONS)) {
+            agentConversations
+        } else {
+            emptyList()
+        },
+        agentMessages = if (isSelected(BackupTable.AGENT_MESSAGES)) {
+            agentMessages
+        } else {
+            emptyList()
+        },
+        agentArtifacts = if (isSelected(BackupTable.AGENT_ARTIFACTS)) {
+            agentArtifacts
+        } else {
+            emptyList()
+        },
+        billImages = if (isSelected(BackupTable.BILL_IMAGES)) billImages else emptyMap(),
+        widgetLayouts = if (isSelected(BackupTable.WIDGET_LAYOUTS)) widgetLayouts else emptyMap(),
         budgetPreferences = if (isSelected(BackupTable.BUDGET_PREFERENCES)) {
             budgetPreferences
         } else {
@@ -320,17 +364,31 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
     }
 
     // ---- Rules: match by (name, conditions, actions) ----
-    // The audit table is device-local and not part of a backup, so no rule id is
-    // referenced anywhere else in the payload; fresh ids are enough.
     val ruleAllocator = IdAllocator(existing.rules.map { it.id })
-    val ruleIndex = HashSet<RuleKey>()
-    existing.rules.forEach { ruleIndex.add(it.naturalKey()) }
+    val ruleIndex = existing.rules.associate { it.naturalKey() to it.id }.toMutableMap()
+    val ruleMap = mutableMapOf<Long, Long>()
     val rulesToInsert = mutableListOf<TransactionRule>()
     backup.rules.forEach { rule ->
-        if (ruleIndex.add(rule.naturalKey())) {
-            rulesToInsert += rule.copy().also { it.id = ruleAllocator.allocate() }
-        } else {
-            skip(BackupTable.RULES)
+        val key = rule.naturalKey()
+        val existingId = ruleIndex[key]
+        if (existingId != null) skip(BackupTable.RULES)
+        ruleMap[rule.id] = existingId ?: ruleAllocator.allocate().also { id ->
+            rulesToInsert += rule.copy().also { it.id = id }
+            ruleIndex[key] = id
+        }
+    }
+
+    // RuleApplication equality excludes its generated primary key. Missing parents
+    // remain history only; never attach undo to a coincidentally matching local uid.
+    val historyIndex = existing.ruleApplications.toMutableSet()
+    val historyToInsert = backup.ruleApplications.mapNotNull { row ->
+        val mapped = row.copy(
+            ruleId = ruleMap[row.ruleId] ?: 0L,
+            transactionUid = row.transactionUid?.let(transactionMap::get),
+        )
+        if (historyIndex.add(mapped)) mapped else {
+            skip(BackupTable.RULE_APPLICATIONS)
+            null
         }
     }
 
@@ -359,6 +417,91 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         }
     }
 
+    // ---- Balance snapshots: match by (mapped account, date, balance) ----
+    val snapshotAllocator = IdAllocator(existing.balanceSnapshots.map { it.id })
+    val existingAccountIds = existing.accounts.mapTo(HashSet<Long>()) { it.id }
+    val snapshotIndex = HashSet<SnapshotKey>()
+    existing.balanceSnapshots.forEach { snapshotIndex.add(it.naturalKey()) }
+    val snapshotsToInsert = mutableListOf<BalanceSnapshot>()
+    backup.balanceSnapshots.forEach { snapshot ->
+        val mappedAccount = accountMap[snapshot.accountId]
+            ?: snapshot.accountId.takeIf { it in existingAccountIds }
+        if (mappedAccount == null) {
+            skip(BackupTable.BALANCE_SNAPSHOTS)
+            return@forEach
+        }
+        val mapped = snapshot.copy(accountId = mappedAccount)
+        if (snapshotIndex.add(mapped.naturalKey())) {
+            snapshotsToInsert += mapped.copy().also { it.id = snapshotAllocator.allocate() }
+        } else {
+            skip(BackupTable.BALANCE_SNAPSHOTS)
+        }
+    }
+
+    // ---- AI chats: conversations by (title, created), then messages, then artifacts ----
+    val conversationAllocator = IdAllocator(existing.agentConversations.map { it.id })
+    val conversationIndex = HashMap<ConversationKey, Long>()
+    existing.agentConversations.forEach { conversationIndex.putIfAbsent(it.naturalKey(), it.id) }
+    val conversationMap = LinkedHashMap<Long, Long>()
+    val conversationsToInsert = mutableListOf<AgentConversation>()
+    backup.agentConversations.forEach { conversation ->
+        val key = conversation.naturalKey()
+        val existingId = conversationIndex[key]
+        if (existingId != null) {
+            conversationMap[conversation.id] = existingId
+            skip(BackupTable.AGENT_CONVERSATIONS)
+        } else {
+            val newId = conversationAllocator.allocate()
+            conversationMap[conversation.id] = newId
+            conversationIndex[key] = newId
+            conversationsToInsert += conversation.copy(id = newId)
+        }
+    }
+
+    val messageAllocator = IdAllocator(existing.agentMessages.map { it.id })
+    val messageIndex = HashMap<MessageKey, Long>()
+    existing.agentMessages.forEach { messageIndex.putIfAbsent(it.naturalKey(), it.id) }
+    val messageMap = LinkedHashMap<Long, Long>()
+    val messagesToInsert = mutableListOf<AgentMessage>()
+    backup.agentMessages.forEach { message ->
+        val mappedConversation = conversationMap[message.conversationId]
+        if (mappedConversation == null) {
+            skip(BackupTable.AGENT_MESSAGES)
+            return@forEach
+        }
+        val mapped = message.copy(conversationId = mappedConversation)
+        val key = mapped.naturalKey()
+        val twinId = messageIndex[key]
+        if (twinId == null) {
+            val newId = messageAllocator.allocate()
+            messageMap[message.id] = newId
+            messageIndex[key] = newId
+            messagesToInsert += mapped.copy(id = newId)
+        } else {
+            // Map to the local twin so artifacts hanging off this message still land.
+            messageMap[message.id] = twinId
+            skip(BackupTable.AGENT_MESSAGES)
+        }
+    }
+
+    val artifactAllocator = IdAllocator(existing.agentArtifacts.map { it.id })
+    val artifactIndex = HashSet<ArtifactKey>()
+    existing.agentArtifacts.forEach { artifactIndex.add(it.naturalKey()) }
+    val artifactsToInsert = mutableListOf<AgentArtifact>()
+    backup.agentArtifacts.forEach { artifact ->
+        val mappedMessage = messageMap[artifact.messageId]
+        if (mappedMessage == null) {
+            skip(BackupTable.AGENT_ARTIFACTS)
+            return@forEach
+        }
+        val mapped = artifact.copy(messageId = mappedMessage)
+        if (artifactIndex.add(mapped.naturalKey())) {
+            artifactsToInsert += mapped.copy(id = artifactAllocator.allocate())
+        } else {
+            skip(BackupTable.AGENT_ARTIFACTS)
+        }
+    }
+
     return MergePlan(
         accounts = accountsToInsert,
         periods = periodsToInsert,
@@ -371,14 +514,21 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         recurringTemplates = recurringToInsert,
         savingsGoals = goalsToInsert,
         rules = rulesToInsert,
+        ruleApplications = historyToInsert,
         merchantRules = merchantRulesToInsert,
         categoryKeywordRules = keywordRulesToInsert,
+        balanceSnapshots = snapshotsToInsert,
+        agentConversations = conversationsToInsert,
+        agentMessages = messagesToInsert,
+        agentArtifacts = artifactsToInsert,
         idMaps = BackupIdMaps(
             accounts = accountMap,
             budgetPeriods = periodMap,
             transactions = transactionMap,
             archivedTransactions = archivedMap,
             billDetails = billMap,
+            agentConversations = conversationMap,
+            agentMessages = messageMap,
         ),
         skipped = skipped.toMap(),
     )
@@ -429,6 +579,15 @@ private data class RecurringKey(
 private data class GoalKey(val name: String, val target: String, val createdAt: Long)
 private data class RuleKey(val name: String, val conditions: String, val actions: String)
 private data class KeywordRuleKey(val category: String, val keyword: String, val kind: String)
+private data class SnapshotKey(val accountId: Long, val date: Long, val balance: String)
+private data class ConversationKey(val title: String, val createdAt: Long)
+private data class MessageKey(
+    val conversationId: Long,
+    val role: AgentMessageRole,
+    val content: String,
+    val createdAt: Long,
+)
+private data class ArtifactKey(val messageId: Long, val kind: AgentArtifactKind, val specJson: String)
 
 private fun Account.naturalKey() = AccountKey(name, type, last4Digits)
 private fun BudgetPeriod.naturalKey() = PeriodKey(startDate.time, finishDate.time)
@@ -480,6 +639,26 @@ private fun CategoryKeywordRule.naturalKey() = KeywordRuleKey(
     category = category,
     keyword = keyword,
     kind = kind,
+)
+private fun BalanceSnapshot.naturalKey() = SnapshotKey(
+    accountId = accountId,
+    date = date.time,
+    balance = balance.normalized(),
+)
+private fun AgentConversation.naturalKey() = ConversationKey(
+    title = title,
+    createdAt = createdAt.time,
+)
+private fun AgentMessage.naturalKey() = MessageKey(
+    conversationId = conversationId,
+    role = role,
+    content = content,
+    createdAt = createdAt.time,
+)
+private fun AgentArtifact.naturalKey() = ArtifactKey(
+    messageId = messageId,
+    kind = kind,
+    specJson = specJson,
 )
 
 private class IdAllocator(used: Collection<Long>) {

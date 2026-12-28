@@ -540,6 +540,13 @@ private fun BackupTable.label(): String = stringResource(
         BackupTable.RULES -> R.string.backup_table_rules
         BackupTable.BUDGET_PREFERENCES -> R.string.backup_table_budget_prefs
         BackupTable.SETTINGS_PREFERENCES -> R.string.backup_table_settings_prefs
+        BackupTable.BALANCE_SNAPSHOTS -> R.string.backup_table_balance_snapshots
+        BackupTable.AGENT_CONVERSATIONS -> R.string.backup_table_agent_chats
+        BackupTable.AGENT_MESSAGES -> R.string.backup_table_agent_messages
+        BackupTable.AGENT_ARTIFACTS -> R.string.backup_table_agent_artifacts
+        BackupTable.RULE_APPLICATIONS -> R.string.backup_table_rule_applications
+        BackupTable.BILL_IMAGES -> R.string.backup_table_bill_images
+        BackupTable.WIDGET_LAYOUTS -> R.string.backup_table_widget_layouts
     }
 )
 

@@ -30,6 +30,12 @@ class InsightDismissals @Inject constructor(
         prefs.edit().putStringSet(KEY_DISMISSED, stored - id).apply()
     }
 
+    fun snapshot(): Set<String> = prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty().toSet()
+
+    fun restoreSnapshot(ids: Set<String>, replace: Boolean) {
+        prefs.edit().putStringSet(KEY_DISMISSED, if (replace) ids else snapshot() + ids).apply()
+    }
+
     private companion object {
         const val KEY_DISMISSED = "dismissed"
     }

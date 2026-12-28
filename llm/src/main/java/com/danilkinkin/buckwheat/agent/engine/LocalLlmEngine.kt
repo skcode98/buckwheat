@@ -117,6 +117,9 @@ class LocalLlmEngine @Inject constructor(
         // Use the model's full advertised window (up to 4096). bigContext is kept
         // for API compatibility; newer catalog models all advertise 4096.
         val contextCap = minOf(model.contextTokens, 4096)
+        if (!modelStore.isInstalled(model) && modelStore.keepModelAfterUninstall) {
+            runCatching { modelStore.restoreKeptModels() }
+        }
         if (!modelStore.isInstalled(model)) {
             unloadLocked()
             return EngineState.NotDownloaded.also { _state.value = it }
