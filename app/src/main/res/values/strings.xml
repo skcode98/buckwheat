@@ -242,6 +242,15 @@
   <string name="settings_profile_background">Background color</string>
   <string name="settings_profile_save">Save</string>
   <string name="settings_profile_save_failed">Could not save your profile. Try again.</string>
+  <string name="profile_stats_title">All time</string>
+  <string name="profile_stats_member_since">Member since</string>
+  <string name="profile_stats_days">Days managing money</string>
+  <string name="profile_stats_total">Total spend</string>
+  <string name="profile_stats_top_category">Top category</string>
+  <string name="profile_stats_biggest">Biggest spend</string>
+  <string name="profile_stats_top_items">Top spend items</string>
+  <string name="profile_stats_top_months">Top months</string>
+  <string name="profile_stats_empty">No spends yet. Your all-time summary will appear here once you add your first spend.</string>
   <string name="settings_profile_avatar_initials_cd">Initials</string>
   <string name="settings_profile_avatar_cd">Avatar %1$d</string>
   <string name="settings_profile_theme_color_cd">Theme background</string>
