@@ -1196,7 +1196,12 @@
   <string name="spend_note_split">Split tags and notes at a dash</string>
   <string name="spend_note_split_description">Enter “Petrol - Highway pump” to save Petrol as the tag and Highway pump as the note. Older spends display this way too.</string>
   <string name="safe_today_details_title">Safe to spend today: %1$s</string>
-  <string name="safe_today_breakdown">Budget left at the start of today: %1$s\nSet aside for upcoming bills: %2$s\nDays left, including today: %3$d\n\nDaily allowance after bills: %4$s\nAlready spent today: %5$s\n\nWe reserve recurring bills due within the next week or by the end of this budget period, whichever comes first. An expense counts here once you save it.</string>
+  <string name="safe_row_budget_left_today">Budget left at start of today</string>
+  <string name="safe_row_bills_reserved">Set aside for upcoming bills</string>
+  <string name="safe_row_days_left">Days left, including today</string>
+  <string name="safe_row_daily_allowance">Daily allowance after bills</string>
+  <string name="safe_row_spent_today">Already spent today</string>
+  <string name="safe_today_note">We reserve recurring bills due within the next week or by the end of this budget period, whichever comes first. An expense counts here once you save it.</string>
   <string name="settings_search_hint">Search settings</string>
   <string name="search_amount_min">Min amount</string>
   <string name="history_amount_filter">Filter by amount</string>

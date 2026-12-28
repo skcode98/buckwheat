@@ -1,9 +1,17 @@
 package com.danilkinkin.buckwheat.editor
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -13,8 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -88,14 +97,39 @@ fun SafeTodayText(
             onDismissRequest = { showDetails = false },
             title = { Text(stringResource(R.string.safe_today_details_title, safeAmount)) },
             text = {
-                Text(stringResource(
-                    R.string.safe_today_breakdown,
-                    numberFormat(context, budget - periodSpent + spentToday, currency),
-                    numberFormat(context, result.upcomingRecurringTotal, currency),
-                    result.daysRemaining,
-                    numberFormat(context, result.dailyAllowance, currency),
-                    numberFormat(context, spentToday, currency),
-                ))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    DetailRow(
+                        label = stringResource(R.string.safe_row_budget_left_today),
+                        value = numberFormat(context, budget - periodSpent + spentToday, currency),
+                    )
+                    DetailRow(
+                        label = stringResource(R.string.safe_row_bills_reserved),
+                        value = numberFormat(context, result.upcomingRecurringTotal, currency),
+                    )
+                    DetailRow(
+                        label = stringResource(R.string.safe_row_days_left),
+                        value = result.daysRemaining.toString(),
+                    )
+                    DetailRow(
+                        label = stringResource(R.string.safe_row_daily_allowance),
+                        value = numberFormat(context, result.dailyAllowance, currency),
+                    )
+                    DetailRow(
+                        label = stringResource(R.string.safe_row_spent_today),
+                        value = numberFormat(context, spentToday, currency),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Divider()
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.safe_today_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showDetails = false }) {
@@ -103,5 +137,29 @@ fun SafeTodayText(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
