@@ -85,6 +85,7 @@ object BackupSanitizer {
             transactions = data.transactions.map { row ->
                 row.copy(
                     comment = MASK,
+                    note = null,
                     paymentMethod = null,
                     category = row.category?.let { categoryPlaceholders[it] },
                 ).also { it.uid = row.uid }
@@ -92,6 +93,7 @@ object BackupSanitizer {
             archivedTransactions = data.archivedTransactions.map { row ->
                 row.copy(
                     comment = MASK,
+                    note = null,
                     paymentMethod = null,
                     category = row.category?.let { categoryPlaceholders[it] },
                 ).also { it.uid = row.uid }

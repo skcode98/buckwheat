@@ -24,6 +24,11 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import androidx.compose.ui.platform.LocalContext
+import com.danilkinkin.buckwheat.base.ButtonRow
+import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes
+import kotlinx.coroutines.launch
 
 const val TAGS_MANAGEMENT_SHEET = "tagsManagement"
 
@@ -34,6 +39,10 @@ fun TagsManagementSheet(
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val tags by viewModel.allTags.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val repository = remember(context) { SettingsRepository(context) }
+    val scope = rememberCoroutineScope()
+    val splitNotes = LocalSplitSpendNotes.current
 
     val navigationBarHeight = androidx.compose.ui.unit.max(
         LocalWindowInsets.current.calculateBottomPadding(),
@@ -47,6 +56,13 @@ fun TagsManagementSheet(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.tags_management_title))
+            ButtonRow(
+                icon = painterResource(R.drawable.ic_comment),
+                text = stringResource(R.string.spend_note_split),
+                description = stringResource(R.string.spend_note_split_description),
+                onClick = { scope.launch { repository.setSplitSpendNotes(!splitNotes) } },
+                endContent = { Switch(checked = splitNotes, onCheckedChange = null) },
+            )
 
             Row(
                 modifier = Modifier

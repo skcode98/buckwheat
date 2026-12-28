@@ -43,6 +43,7 @@ data class ArchivedTransaction(
     // Category provenance preserved from the original transaction (see Transaction).
     @ColumnInfo(name = "category_source") val categorySource: CategorySource? = null,
     @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
+    val note: String? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -53,6 +54,7 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         value = this.value,
         date = this.date,
         comment = this.comment,
+        note = this.note,
         category = this.category,
         accountId = this.accountId,
         paymentMethod = this.paymentMethod,

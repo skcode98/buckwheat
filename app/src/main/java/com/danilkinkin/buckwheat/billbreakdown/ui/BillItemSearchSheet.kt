@@ -94,6 +94,7 @@ fun BillItemSearchSheet(
     val merchants by viewModel.merchants.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val openedParent by viewModel.openedParent.collectAsStateWithLifecycle()
+    val splitNotes = com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current
     val parentMissing by viewModel.parentMissing.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var detail by remember { mutableStateOf<BillItemRow?>(null) }
@@ -105,7 +106,7 @@ fun BillItemSearchSheet(
     LaunchedEffect(openedParent) {
         openedParent?.let { parent ->
             viewModel.consumeOpenedParent()
-            editorViewModel.startEditingSpent(parent)
+            editorViewModel.startEditingSpent(parent, splitNotes)
             onClose()
         }
     }

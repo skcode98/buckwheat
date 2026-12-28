@@ -73,6 +73,7 @@ val keyboardSoundEnabledStoreKey = booleanPreferencesKey("keyboardSoundEnabled")
 // Which keypad the custom keyboard starts in. Plain functional enum string, so a
 // backup keeps it: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val keyboardStartModeStoreKey = stringPreferencesKey("keyboardStartMode")
+private val splitSpendNotesKey = booleanPreferencesKey("splitSpendNotes")
 // Central money display format. Plain functional strings (never user content),
 // so a backup keeps them: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val moneyFormatStyleStoreKey = stringPreferencesKey("moneyFormatStyle")
@@ -456,6 +457,12 @@ class SettingsRepository @Inject constructor(
 
     // Feedback settings (haptics, sounds, keyboard behaviour). Missing keys read as the
     // pre-setting defaults, so an old install or an older backup keeps today's behaviour.
+    fun splitSpendNotes(): Flow<Boolean> = context.settingsDataStore.data.map { it[splitSpendNotesKey] ?: true }
+
+    suspend fun setSplitSpendNotes(enabled: Boolean) {
+        context.settingsDataStore.edit { it[splitSpendNotesKey] = enabled }
+    }
+
     fun getFeedbackPreferences(): Flow<FeedbackPreferences> =
         context.settingsDataStore.data.map { prefs ->
             FeedbackPreferences.fromRaw(

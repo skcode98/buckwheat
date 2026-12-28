@@ -131,6 +131,7 @@ fun Keyboard(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val feedbackPreferences = LocalFeedbackPreferences.current
+    val splitNotes = com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current
     val reduceMotion = LocalReduceMotion.current
     val appearance = LocalAppearance.current
     // Key height only trims the vertical inset inside a cell: row weights, column
@@ -253,7 +254,7 @@ fun Keyboard(
         // leaving the voice-parsed amount in the editor.
         val edited = editorViewModel.editedTransaction
         if (mode == EditMode.EDIT && edited != null) {
-            editorViewModel.startEditingSpent(edited)
+            editorViewModel.startEditingSpent(edited, splitNotes)
         } else {
             editorViewModel.resetEditingSpent()
         }
@@ -1002,14 +1003,15 @@ fun Keyboard(
                                          // Synchronous guard: a second tap sees COMMITTING_SPENT
                                          // and does nothing instead of inserting a duplicate.
                                          editorViewModel.commitStarted()
+                                         val text = editorViewModel.spendText(splitNotes)
                                          if (mode == EditMode.EDIT) {
                                              val edited = editorViewModel.editedTransaction ?: return@KeyboardButton
                                              val newVersionOfSpent =
                                                  edited.copy(
                                                      value = editorViewModel.currentSpent,
                                                      date = editorViewModel.currentDate,
-                                                     comment = (editorViewModel.currentComment.value
-                                                         ?: "").trim(),
+                                                     comment = text.tag,
+                                                     note = text.note,
                                                      category = editorViewModel.currentCategory.value,
                                                      paymentMethod = editorViewModel.currentPaymentMethod.value,
                                                      accountId = editorViewModel.currentAccountId.value
@@ -1029,8 +1031,8 @@ fun Keyboard(
                                                     type = TransactionType.SPENT,
                                                     value = editorViewModel.currentSpent,
                                                     date = editorViewModel.currentDate,
-                                                    comment = (editorViewModel.currentComment.value
-                                                        ?: "").trim(),
+                                                    comment = text.tag,
+                                                    note = text.note,
                                                     category = editorViewModel.currentCategory.value,
                                                     paymentMethod = editorViewModel.currentPaymentMethod.value,
                                                     accountId = editorViewModel.currentAccountId.value

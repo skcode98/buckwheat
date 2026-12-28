@@ -207,7 +207,10 @@ internal fun TimelineRowContent(
     val density = LocalUiDensity.current
     val palette = timelinePaletteFor(transaction)
     val name = category?.second ?: ""
-    val comment = transaction.comment
+    val text = com.danilkinkin.buckwheat.data.entities.SpendText.parse(
+        transaction.comment, transaction.note, com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current,
+    )
+    val comment = text.tag
     val time = prettyDate(transaction.date, showTime = true, forceHideDate = true)
 
     Row(
@@ -232,6 +235,15 @@ internal fun TimelineRowContent(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
+            if (text.note.isNotBlank()) {
+                Text(
+                    text = text.note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = buildList {

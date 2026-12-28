@@ -29,6 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,8 +128,46 @@ fun TaggingToolbar(
             extendWidth = 240.dp,
             onEdit = { isEdit = it },
         )
+        SpendNoteButton(editorViewModel)
     }
 }
+
+@Composable
+private fun SpendNoteButton(editor: EditorViewModel) {
+    val split = LocalSplitSpendNotes.current
+    var draft by rememberSaveable { mutableStateOf<String?>(null) }
+    FilledTonalIconButton(onClick = { draft = editor.spendText(split).note }) {
+        Icon(
+            painter = painterResource(R.drawable.ic_comment),
+            contentDescription = stringResource(R.string.spend_notes),
+        )
+    }
+    draft?.let { note ->
+        AlertDialog(
+            onDismissRequest = { draft = null },
+            title = { Text(stringResource(R.string.spend_notes)) },
+            text = {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { draft = it },
+                    label = { Text(stringResource(R.string.spend_note_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 5,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editor.setSpendText(editor.spendText(split).copy(note = note.trim()))
+                    draft = null
+                }) { Text(stringResource(R.string.spend_note_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { draft = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
 @Composable
 private fun TagSuggestionChip(
     tag: String,

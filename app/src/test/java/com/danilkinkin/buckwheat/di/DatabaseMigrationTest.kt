@@ -38,6 +38,22 @@ class DatabaseMigrationTest {
     )
 
     @Test
+    fun spendNotesLeaveLegacyTextIntact() {
+        helper.createDatabase(testDb, 34).apply {
+            execSQL("INSERT INTO transactions (type, value, date, comment) VALUES ('SPENT','10',123,'Petrol - Highway')")
+            close()
+        }
+        helper.runMigrationsAndValidate(testDb, 35, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT comment, note FROM transactions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Petrol - Highway", it.getString(0))
+                assertTrue(it.isNull(1))
+            }
+            close()
+        }
+    }
+
+    @Test
     fun paymentMethodsPreserveUnclassifiedHistory() {
         helper.createDatabase(testDb, 33).apply {
             execSQL("INSERT INTO transactions (type, value, date, comment) VALUES ('SPENT','10',123,'Tea')")

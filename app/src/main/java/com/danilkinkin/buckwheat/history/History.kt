@@ -84,6 +84,7 @@ fun History(
     val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
+    val splitNotes = com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current
     val clipboard = LocalClipboardManager.current
 
     // Home card layout (Settings > Preferences > Home & analytics cards). Defaults keep
@@ -343,7 +344,7 @@ fun History(
                             }
                         },
                         onEdit = { transaction ->
-                            editorViewModel.startEditingSpent(transaction)
+                            editorViewModel.startEditingSpent(transaction, splitNotes)
                             onClose()
                         },
                         onRepeat = { transaction ->
@@ -352,7 +353,7 @@ fun History(
                             val defaultId = com.danilkinkin.buckwheat.accounts.AccountBalances.defaultAccountId(accounts)
                             if (!validAccount || (!multiAccountEnabled && accountId != null && accountId != defaultId)) {
                                 appViewModel.showSnackbar(context.getString(R.string.repeat_account_unavailable))
-                            } else if (editorViewModel.repeatExpense(transaction)) {
+                            } else if (editorViewModel.repeatExpense(transaction, splitNotes)) {
                                 onClose()
                             } else {
                                 appViewModel.showSnackbar(context.getString(R.string.repeat_busy))
@@ -379,7 +380,7 @@ fun History(
                             )
                         },
                         onSwipeEdit = { transaction ->
-                            editorViewModel.startEditingSpent(transaction)
+                            editorViewModel.startEditingSpent(transaction, splitNotes)
                             onClose()
                         },
                         onOpenBill = { transaction ->
@@ -636,6 +637,7 @@ internal fun composeHistoryRows(
     }.filter { entry ->
         (!searching ||
             entry.comment.contains(searchQuery, ignoreCase = true) ||
+            entry.transaction.note?.contains(searchQuery, ignoreCase = true) == true ||
             entry.transaction.category?.contains(searchQuery, ignoreCase = true) == true) &&
             (onlyDay == null || entry.day.isEqual(onlyDay)) &&
             (dateFrom == null || !entry.day.isBefore(dateFrom)) &&

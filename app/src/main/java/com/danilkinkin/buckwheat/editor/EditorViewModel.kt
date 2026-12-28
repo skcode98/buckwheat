@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.SpendText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.danilkinkin.buckwheat.util.join
@@ -31,6 +32,21 @@ class EditorViewModel @Inject constructor(
     var currentDate: Date by mutableStateOf(Date())
     var currentSpent: BigDecimal = BigDecimal.ZERO
     var currentComment = MutableStateFlow("")
+    var currentNote by mutableStateOf("")
+        private set
+    private var literalTag: String? = null
+
+    fun spendText(split: Boolean): SpendText {
+        val tag = currentComment.value
+        val note = currentNote.takeIf { it.isNotEmpty() || tag == literalTag }
+        return SpendText.parse(tag, note, split)
+    }
+
+    fun setSpendText(text: SpendText) {
+        currentComment.value = text.tag
+        currentNote = text.note
+        literalTag = text.tag
+    }
     var rawSpentValue = MutableStateFlow("")
     var currentCategory = MutableStateFlow<String?>(null)
     // Editor category sheet toggle: when on (default), picking a category also
@@ -42,12 +58,12 @@ class EditorViewModel @Inject constructor(
     var currentAccountId = MutableStateFlow<Long?>(null)
     val currentPaymentMethod = MutableStateFlow<String?>(null)
 
-    fun startEditingSpent(transaction: Transaction) {
+    fun startEditingSpent(transaction: Transaction, splitNotes: Boolean = true) {
         pendingBillDraftStore.clear()
         editedTransaction = transaction
         currentSpent = transaction.value
         currentDate = transaction.date
-        currentComment.value = transaction.comment
+        setSpendText(SpendText.parse(transaction.comment, transaction.note, splitNotes))
         rawSpentValue.value = tryConvertStringToNumber(transaction.value.toString()).join(third = false)
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
@@ -60,7 +76,7 @@ class EditorViewModel @Inject constructor(
 
     fun selectWidgetPayment(id: Long, method: String) {
         if (stage.value != EditStage.IDLE || pendingBillDraftStore.peek() != null ||
-            editedTransaction != null || currentComment.value.isNotBlank() ||
+            editedTransaction != null || currentComment.value.isNotBlank() || currentNote.isNotBlank() ||
             currentCategory.value != null || rawSpentValue.value.isNotBlank()
         ) return
         currentAccountId.value = id
@@ -68,16 +84,16 @@ class EditorViewModel @Inject constructor(
     }
 
     // Reuse only the editable fields. No source UID, receipt, rule or original date.
-    fun repeatExpense(transaction: Transaction): Boolean {
+    fun repeatExpense(transaction: Transaction, splitNotes: Boolean = true): Boolean {
         if (stage.value != EditStage.IDLE || pendingBillDraftStore.peek() != null ||
-            currentComment.value.isNotBlank() || currentCategory.value != null ||
+            currentComment.value.isNotBlank() || currentNote.isNotBlank() || currentCategory.value != null ||
             transaction.type != com.danilkinkin.buckwheat.data.entities.TransactionType.SPENT ||
             transaction.isBudgetMarker || transaction.isDeleted || transaction.value.signum() <= 0
         ) return false
         mode.value = EditMode.ADD
         editedTransaction = null
         currentDate = Date()
-        currentComment.value = transaction.comment
+        setSpendText(SpendText.parse(transaction.comment, transaction.note, splitNotes))
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
         currentPaymentMethod.value = transaction.paymentMethod
@@ -108,6 +124,8 @@ class EditorViewModel @Inject constructor(
         currentSpent = BigDecimal.ZERO
         currentDate = Date()
         currentComment.value = ""
+        currentNote = ""
+        literalTag = null
         rawSpentValue.value = ""
         currentCategory.value = null
         currentAccountId.value = null

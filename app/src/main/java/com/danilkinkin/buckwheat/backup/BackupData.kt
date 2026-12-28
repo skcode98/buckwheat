@@ -427,6 +427,7 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
     .put("paymentMethod", paymentMethod ?: JSONObject.NULL)
+    .put("note", note)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
     .put("isBudgetMarker", isBudgetMarker)
     // Written for completeness; readers drop tombstone rows (see parseBackupData).
@@ -445,6 +446,7 @@ private fun JSONObject.toTransaction(): Transaction {
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
         paymentMethod = if (isNull("paymentMethod")) null else optString("paymentMethod"),
+        note = if (isNull("note")) null else getString("note"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
         isBudgetMarker = optBoolean("isBudgetMarker"),
         isDeleted = optBoolean("isDeleted"),
@@ -507,6 +509,7 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("category", category ?: JSONObject.NULL)
     .put("accountId", accountId ?: JSONObject.NULL)
     .put("paymentMethod", paymentMethod ?: JSONObject.NULL)
+    .put("note", note)
     .put("toAccountId", toAccountId ?: JSONObject.NULL)
     .put("isBudgetMarker", isBudgetMarker)
     .put("categoryLocked", categoryLocked)
@@ -522,6 +525,7 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         category = if (isNull("category")) null else optString("category", null),
         accountId = if (isNull("accountId")) null else optLong("accountId"),
         paymentMethod = if (isNull("paymentMethod")) null else optString("paymentMethod"),
+        note = if (isNull("note")) null else getString("note"),
         toAccountId = if (isNull("toAccountId")) null else optLong("toAccountId"),
         isBudgetMarker = optBoolean("isBudgetMarker"),
         categoryLocked = optBoolean("categoryLocked"),

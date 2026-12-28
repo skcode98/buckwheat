@@ -41,7 +41,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionRule
 
 // Database schema version used by the backup header (schemaVersion).
 // Keep in sync with @Database(version = ...) below.
-const val DB_VERSION = 34
+const val DB_VERSION = 35
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -660,9 +660,16 @@ val Migration33to34: Migration = object : Migration(33, 34) {
     }
 }
 
+val Migration34to35: Migration = object : Migration(34, 35) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE transactions ADD COLUMN note TEXT")
+        database.execSQL("ALTER TABLE archived_transactions ADD COLUMN note TEXT")
+    }
+}
+
 @Database(
     entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
-    version = 34,
+    version = DB_VERSION,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -717,7 +724,7 @@ abstract class DatabaseModule : RoomDatabase() {
             Migration23to24, Migration24to25, Migration25to26, Migration26to27, Migration27to28,
             Migration28to29, Migration29to30, Migration30to31, Migration31to32,
             Migration32to33,
-            Migration33to34
+            Migration33to34, Migration34to35
         )
     }
 }

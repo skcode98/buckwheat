@@ -78,6 +78,7 @@ data class Transaction(
     @ColumnInfo(name = "category_source")
     val categorySource: CategorySource? = null,
     @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
+    val note: String? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -96,6 +97,7 @@ fun archivedWithoutActiveCopies(
         tx.value.stripTrailingZeros().toPlainString(),
         tx.date.time.toString(),
         tx.comment,
+        tx.note.orEmpty(),
         tx.accountId?.toString() ?: "",
         tx.toAccountId?.toString() ?: "",
         tx.isBudgetMarker.toString(),
