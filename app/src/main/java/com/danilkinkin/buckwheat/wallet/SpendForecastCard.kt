@@ -1,6 +1,14 @@
 package com.danilkinkin.buckwheat.wallet
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.util.toLocalDate
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -11,8 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.accounts.AccountBalances
@@ -40,8 +46,33 @@ import java.util.Date
 import com.danilkinkin.buckwheat.ui.featureCardColors
 import com.danilkinkin.buckwheat.ui.featureCardShape
 
+const val FORECAST_SHEET = "budgetForecast"
+
 @Composable
-fun SpendForecastCard(
+internal fun ForecastSheet(model: SpendsViewModel, onBack: () -> Unit) {
+    val budget by model.budget.collectAsStateWithLifecycle()
+    val spent by model.periodSpent.collectAsStateWithLifecycle()
+    val start by model.startPeriodDate.collectAsStateWithLifecycle()
+    val end by model.finishPeriodDate.collectAsStateWithLifecycle()
+    val currency by model.currency.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        .padding(top = LocalBottomSheetScrollState.current.topPadding)
+        .padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.bill_close))
+            }
+            Text(stringResource(R.string.forecast_date, end?.let { prettyDate(it, pattern = "dd MMM") }.orEmpty()),
+                style = MaterialTheme.typography.titleLarge)
+        }
+        val finish = end ?: return@Column
+        val forecast = forecastEndOfPeriodSpend(budget, spent, start, finish, Date()) ?: return@Column
+        SpendForecastCard(forecast, currency, finish, budget, spent, start, model)
+    }
+}
+
+@Composable
+private fun SpendForecastCard(
     forecast: SpendForecast,
     currency: ExtendCurrency,
     finishDate: Date,
@@ -50,13 +81,11 @@ fun SpendForecastCard(
     start: Date,
     model: SpendsViewModel,
 ) {
-    var expanded by remember(start, finishDate) { mutableStateOf(false) }
     val context = LocalContext.current
     val remaining = (budget - forecast.projectedTotal).setScale(2, java.math.RoundingMode.HALF_UP)
     val over = remaining.signum() < 0
 
     Card(
-        onClick = { expanded = !expanded },
         shape = featureCardShape,
         modifier = Modifier.fillMaxWidth(),
         colors = featureCardColors(),
@@ -66,30 +95,60 @@ fun SpendForecastCard(
         val future = (forecast.projectedTotal - spent).max(BigDecimal.ZERO)
         fun money(amount: BigDecimal) = numberFormat(context, amount, currency, exact = true)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_equalizer), null, tint = scheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.forecast_date, prettyDate(finishDate, pattern = "dd MMM")),
-                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (!masked) Text(stringResource(R.string.forecast_usage,
-                    forecast.projectedPercent.setScale(0, RoundingMode.HALF_UP).toPlainString()),
-                    color = if (over) scheme.error else scheme.primary, style = MaterialTheme.typography.labelLarge)
-            }
             Text(stringResource(if (over) R.string.forecast_excess else R.string.forecast_balance),
                 style = MaterialTheme.typography.bodyMedium)
             Text(money(remaining.abs()), style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold, color = if (over) scheme.error else scheme.primary)
-            if (!masked) ForecastTrack(spent, future, budget.max(forecast.projectedTotal))
+            if (!masked) {
+                val transactions by model.periodBudgetSpends.collectAsStateWithLifecycle()
+                val firstDay = start.toLocalDate().toEpochDay()
+                val lastDay = finishDate.toLocalDate().toEpochDay()
+                val today = minOf(java.time.LocalDate.now().toEpochDay(), lastDay)
+                val daily = remember(transactions, firstDay, today) {
+                    transactions.filter { it.type == TransactionType.SPENT }
+                        .groupBy { it.date.toLocalDate().toEpochDay() }
+                        .filterKeys { it in firstDay..today }.toSortedMap()
+                        .mapValues { (_, rows) -> rows.sumOf { it.value } }
+                }
+                Canvas(Modifier.fillMaxWidth().height(144.dp).padding(6.dp)) {
+                    val scale = budget.max(forecast.projectedTotal).max(daily.values.sumOf { it })
+                    fun point(day: Long, amount: BigDecimal) = Offset(
+                        size.width * (day - firstDay + 1) / (lastDay - firstDay + 1),
+                        size.height * (1f - amount.divide(scale, 6, RoundingMode.HALF_UP).toFloat()),
+                    )
+                    val target = point(lastDay, budget)
+                    drawLine(scheme.outlineVariant, Offset(0f, target.y), target, 1.dp.toPx())
+                    var total = BigDecimal.ZERO
+                    var previous = Offset(0f, size.height)
+                    for ((day, amount) in daily) {
+                        total += amount
+                        val next = point(day, total)
+                        val corner = Offset(next.x, previous.y)
+                        drawLine(scheme.primary, previous, corner, 2.dp.toPx())
+                        drawLine(scheme.primary, corner, next, 2.dp.toPx())
+                        previous = next
+                    }
+                    val now = point(today, spent)
+                    val end = point(lastDay, forecast.projectedTotal)
+                    drawLine(scheme.primary, previous, now, 2.dp.toPx())
+                    drawLine(scheme.tertiary, now, end, 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                    drawCircle(scheme.primary, 4.dp.toPx(), now)
+                    drawCircle(scheme.tertiary, 4.dp.toPx(), end)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(prettyDate(start, pattern = "dd MMM"), style = MaterialTheme.typography.labelSmall)
+                    Text(prettyDate(finishDate, pattern = "dd MMM"), style = MaterialTheme.typography.labelSmall)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ForecastMetric(R.string.forecast_paid, money(spent), Modifier.weight(1f), scheme.primary)
                 ForecastMetric(R.string.forecast_extra, money(future), Modifier.weight(1f), scheme.tertiary)
             }
             Text(stringResource(R.string.forecast_total, money(forecast.projectedTotal), money(budget)),
                 style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(if (expanded) R.string.forecast_hide else R.string.forecast_show),
-                style = MaterialTheme.typography.labelLarge, color = scheme.primary)
         }
-        if (expanded) {
+        Column {
             val current by model.periodBudgetSpends.collectAsStateWithLifecycle()
             val periods by model.budgetPeriods.collectAsStateWithLifecycle()
             val history by model.archivedTransactions.collectAsStateWithLifecycle()

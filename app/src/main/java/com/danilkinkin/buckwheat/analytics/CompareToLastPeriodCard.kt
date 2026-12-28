@@ -242,6 +242,19 @@ fun CompareToLastPeriodCard(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            val combined = comparison.currentSpent + comparison.previousSpent
+            if (combined.signum() > 0 && !com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {
+                val currentShare = comparison.currentSpent.divide(combined, 6, java.math.RoundingMode.HALF_UP)
+                    .toFloat().coerceIn(0f, 1f)
+                val currentColor = MaterialTheme.colorScheme.primary
+                val previousColor = MaterialTheme.colorScheme.secondaryContainer
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(10.dp)) {
+                    val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                    drawRoundRect(previousColor, cornerRadius = radius)
+                    drawRoundRect(currentColor, size = size.copy(width = size.width * currentShare), cornerRadius = radius)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 text = if (percentText == null) deltaText else "$deltaText  ($percentText)",
                 style = MaterialTheme.typography.titleMedium,

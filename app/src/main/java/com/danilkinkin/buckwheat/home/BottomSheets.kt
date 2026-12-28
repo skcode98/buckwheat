@@ -96,6 +96,13 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = FORECAST_SHEET,
+        requiresAmounts = true,
+    ) { state ->
+        ForecastSheet(spendsViewModel, onBack = { coroutineScope.launch { state.hide() } })
+    }
+
+    BottomSheetWrapper(
         name = CURRENCY_EDITOR,
     ) { state ->
         CurrencyEditor(

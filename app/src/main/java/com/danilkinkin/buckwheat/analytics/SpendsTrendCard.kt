@@ -41,8 +41,6 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
-import com.danilkinkin.buckwheat.ui.colorMax
-import com.danilkinkin.buckwheat.ui.colorMin
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.util.harmonize
@@ -150,8 +148,8 @@ fun SpendsTrendCard(
             Spacer(modifier = Modifier.height(16.dp))
 
             val lineColor = MaterialTheme.colorScheme.primary
-            val maxColor = toPalette(harmonize(colorMax)).main
-            val minColor = toPalette(harmonize(colorMin)).main
+            val maxColor = MaterialTheme.colorScheme.tertiary
+            val minColor = MaterialTheme.colorScheme.secondary
 
             SpendsTrendAreaChart(
                 modifier = Modifier

@@ -3,6 +3,10 @@ package com.danilkinkin.buckwheat.editor
 import com.danilkinkin.buckwheat.ui.LocalHomeLayout
 import com.danilkinkin.buckwheat.settings.HomeCard
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.data.PathState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -131,7 +135,17 @@ fun Editor(
                 ) {
                     // Center the content itself: the scroll column supplies unbounded height.
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = amountMinHeight),
+                        Modifier.fillMaxWidth().heightIn(min = amountMinHeight)
+                            .pointerInput(appViewModel) {
+                                var distance = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { distance = 0f },
+                                    onDragEnd = {
+                                        if (distance < -64.dp.toPx()) appViewModel.openSheet(PathState(ANALYTICS_SHEET))
+                                    },
+                                    onHorizontalDrag = { _, delta -> distance += delta },
+                                )
+                            },
                         contentAlignment = androidx.compose.ui.Alignment.Center,
                     ) {
                         if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) {

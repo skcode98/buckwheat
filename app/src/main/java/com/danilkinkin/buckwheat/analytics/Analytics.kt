@@ -526,7 +526,7 @@ internal fun CurrentPeriodActions(
     val actualEnd by spendsViewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
     var month by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
-    var breakdown by rememberSaveable { mutableStateOf(true) }
+    var breakdown by rememberSaveable { mutableStateOf(false) }
     val displayCode = displayCurrency.value.orEmpty()
     var rangeStart by rememberSaveable { mutableStateOf<String?>(null) }
     var rangeEnd by rememberSaveable { mutableStateOf<String?>(null) }
@@ -658,24 +658,24 @@ internal fun CurrentPeriodActions(
                         else month?.let { monthLabel(it) } ?: stringResource(R.string.current_period_exports))
                 }
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    val initial = from ?: month?.let { YearMonth.parse(it).atDay(1) } ?: startPeriodDate.toLocalDate()
-                    android.app.DatePickerDialog(reportContext, { _, year, m, day ->
-                        val first = LocalDate.of(year, m + 1, day)
-                        val until = (through ?: LocalDate.now()).coerceAtLeast(first)
-                        android.app.DatePickerDialog(reportContext, { _, y, index, d ->
-                            val last = LocalDate.of(y, index + 1, d)
-                            if (last >= first) {
-                                month = null
-                                rangeStart = first.toString()
-                                rangeEnd = last.toString()
-                            }
-                        }, until.year, until.monthValue - 1, until.dayOfMonth).apply {
-                            setTitle(R.string.date_range_end)
-                            datePicker.minDate = first.toDate().time
-                        }.show()
-                    }, initial.year, initial.monthValue - 1, initial.dayOfMonth).apply {
-                        setTitle(R.string.date_range_start)
-                    }.show()
+                    val first = from ?: month?.let { YearMonth.parse(it).atDay(1) } ?: startPeriodDate.toLocalDate()
+                    val last = through ?: month?.let { YearMonth.parse(it).atEndOfMonth() }
+                        ?: currentEnd?.toLocalDate() ?: LocalDate.now().coerceAtLeast(first)
+                    appViewModel.openSheet(PathState(
+                        name = com.danilkinkin.buckwheat.wallet.FINISH_DATE_SELECTOR_SHEET,
+                        args = mapOf(
+                            "initialStartDate" to first.toDate(), "initialDate" to last.toDate(),
+                            "disableBeforeDate" to minOf(first.toDate(), history.minOfOrNull { it.date } ?: startPeriodDate),
+                            "disableAfterDate" to maxOf(last.toDate(), history.maxOfOrNull { it.date } ?: Date(), Date()),
+                        ),
+                        callback = { result ->
+                            val start = result["startDate"] as? Date ?: return@PathState
+                            val end = result["finishDate"] as? Date ?: return@PathState
+                            rangeStart = start.toLocalDate().toString()
+                            rangeEnd = end.toLocalDate().toString()
+                            month = null
+                        },
+                    ))
                 }) {
                     Text(if (from != null && through != null) stringResource(R.string.period_range,
                         java.text.DateFormat.getDateInstance().format(from.toDate()),

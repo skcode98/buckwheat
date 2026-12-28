@@ -35,19 +35,15 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.ui.colorMax
-import com.danilkinkin.buckwheat.ui.colorMin
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.combineColors
 import com.danilkinkin.buckwheat.util.getWeek
-import com.danilkinkin.buckwheat.util.harmonize
 import com.danilkinkin.buckwheat.util.isZero
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.prettyWeekDay
 import com.danilkinkin.buckwheat.util.roundToDay
 import com.danilkinkin.buckwheat.util.toDate
 import com.danilkinkin.buckwheat.util.toLocalDate
-import com.danilkinkin.buckwheat.util.toPalette
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DayOfWeek
@@ -132,8 +128,8 @@ fun SpendsWeekdayCard(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val maxColor = toPalette(harmonize(colorMax)).main
-            val minColor = toPalette(harmonize(colorMin)).main
+            val maxColor = MaterialTheme.colorScheme.primary
+            val minColor = MaterialTheme.colorScheme.secondary
             val barColors = remember(values, maxValue, maxColor, minColor) {
                 values.map { value ->
                     val fraction = if (maxValue.isZero()) {
@@ -153,7 +149,7 @@ fun SpendsWeekdayCard(
                 maxValue = maxValue,
                 barColors = barColors,
                 selectedIndex = week.indexOf(selectedWeekday),
-                highlightColor = maxColor,
+                highlightColor = MaterialTheme.colorScheme.tertiary,
                 onBarTap = { index -> selectedWeekday = week[index] },
             )
 
@@ -194,6 +190,7 @@ private fun WeekdayBars(
     highlightColor: Color,
     onBarTap: (Int) -> Unit,
 ) {
+    val track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     Canvas(
         modifier = modifier
             .clipToBounds()
@@ -211,7 +208,7 @@ private fun WeekdayBars(
         if (values.isEmpty()) return@Canvas
 
         val slotWidth = size.width / values.size
-        val barWidth = slotWidth * 0.6f
+        val barWidth = slotWidth * 0.45f
         val barHeightMin = size.height * 0.01f
 
         values.forEachIndexed { index, value ->
@@ -221,6 +218,10 @@ private fun WeekdayBars(
                 value.divide(maxValue, 4, RoundingMode.HALF_EVEN).toFloat()
             }
             val barHeight = (size.height * fraction).coerceAtLeast(barHeightMin)
+            val left = index * slotWidth + (slotWidth - barWidth) / 2f
+            drawRoundRect(track, Offset(left, 0f), Size(barWidth, size.height),
+                CornerRadius(barWidth / 2f))
+            if (value.isZero()) return@forEachIndexed
 
             drawRoundRect(
                 color = if (index == selectedIndex) highlightColor else barColors[index],

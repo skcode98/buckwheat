@@ -381,6 +381,7 @@ fun Wallet(
                         )
                     } else {
                         BudgetSummary(
+                            onForecast = { appViewModel.openSheet(PathState(FORECAST_SHEET)) },
                             onEdit = {
                                 isEdit = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

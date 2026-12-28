@@ -7,6 +7,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.ButtonRow
+import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.analytics.BudgetPausedBanner
 import com.danilkinkin.buckwheat.analytics.RestAndSpentBudgetCard
 import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
@@ -23,6 +28,7 @@ fun BudgetSummary(
     spendsViewModel: SpendsViewModel = hiltViewModel(),
     onEdit: () -> Unit = {},
     onReapply: () -> Unit = onEdit,
+    onForecast: () -> Unit = {},
 ) {
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
@@ -73,9 +79,14 @@ fun BudgetSummary(
         val start = startPeriodDate
         val finish = finishPeriodDate
         if (!paused && start != null && finish != null) {
-            forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date())?.let { forecast ->
+            if (forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date()) != null) {
                 Spacer(modifier = Modifier.height(16.dp))
-                SpendForecastCard(forecast, currency, finish, wholeBudget, spent, start, spendsViewModel)
+                ButtonRow(
+                    text = stringResource(R.string.forecast_date, prettyDate(finish, pattern = "dd MMM")),
+                    icon = painterResource(R.drawable.ic_equalizer),
+                    endIcon = painterResource(R.drawable.ic_arrow_right),
+                    onClick = onForecast,
+                )
             }
         }
         budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->
