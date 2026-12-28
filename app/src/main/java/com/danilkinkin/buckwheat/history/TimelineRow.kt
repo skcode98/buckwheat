@@ -235,7 +235,7 @@ internal fun TimelineRowContent(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            if (text.note.isNotBlank()) {
+            if (com.danilkinkin.buckwheat.ui.LocalTransactionNotesEnabled.current && text.note.isNotBlank()) {
                 Text(
                     text = text.note,
                     style = MaterialTheme.typography.bodyMedium,

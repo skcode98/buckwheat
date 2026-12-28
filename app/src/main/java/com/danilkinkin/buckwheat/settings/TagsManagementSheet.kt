@@ -56,7 +56,15 @@ fun TagsManagementSheet(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.tags_management_title))
+            val notesEnabled = com.danilkinkin.buckwheat.ui.LocalTransactionNotesEnabled.current
             ButtonRow(
+                icon = painterResource(R.drawable.ic_comment),
+                text = stringResource(R.string.transaction_notes),
+                description = stringResource(R.string.transaction_notes_description),
+                onClick = { scope.launch { repository.setTransactionNotesEnabled(!notesEnabled) } },
+                endContent = { Switch(checked = notesEnabled, onCheckedChange = null) },
+            )
+            if (notesEnabled) ButtonRow(
                 icon = painterResource(R.drawable.ic_comment),
                 text = stringResource(R.string.spend_note_split),
                 description = stringResource(R.string.spend_note_split_description),

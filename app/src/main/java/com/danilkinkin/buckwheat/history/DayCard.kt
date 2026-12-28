@@ -115,6 +115,8 @@ fun DayCard(
     onSwipeDelete: (Transaction) -> Unit = {},
     onTriedSwipe: () -> Unit = {},
     showTutorial: (Int) -> Boolean = { false },
+    noteEditable: (Transaction) -> Boolean = { false },
+    onEditNote: (Transaction) -> Unit = {},
 ) {
     val context = LocalContext.current
     val overrides = LocalCategoryOverrides.current
@@ -241,6 +243,7 @@ fun DayCard(
                                 onEnterSelection = { onEnterSelection(transaction) },
                                 onEdit = { onEdit(transaction) },
                                 onRepeat = onRepeat?.let { repeat -> { repeat(transaction) } },
+                                onEditNote = if (noteEditable(transaction)) ({ onEditNote(transaction) }) else null,
                                 onDelete = { pendingDelete = transaction to false },
                                 onCopy = { onCopy(transaction) },
                                 onOpenBill = { onOpenBill(transaction) },

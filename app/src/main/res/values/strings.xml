@@ -1201,6 +1201,10 @@
   <string name="account_transfer_amount">Amount</string>
   <string name="safe_to_spend_label">Safe today</string>
   <string name="spend_notes">Notes</string>
+  <string name="transaction_notes">Transaction notes</string>
+  <string name="transaction_notes_description">Show notes in the editor and History. Turning this off keeps saved notes.</string>
+  <string name="transaction_add_note">Add note</string>
+  <string name="transaction_edit_note">Edit note</string>
   <string name="spend_note_hint">Note for this spend</string>
   <string name="spend_note_save">Save</string>
   <string name="spend_note_split">Split tags and notes at a dash</string>

@@ -51,6 +51,15 @@ class HistoryRowsTest {
     ).also { it.uid = uid }
 
     @Test
+    fun disablingNotesExcludesNoteOnlyMatchesWithoutRemovingTheNote() {
+        val expense = spent(1, "10", "Coffee").copy(note = "Station")
+        val expenses = listOf(expense)
+        assertTrue(composeHistoryRows(expenses, emptyList(), "Station", searchNotes = false).isEmpty())
+        assertEquals(expenses, composeHistoryRows(expenses, emptyList(), "Coffee", searchNotes = false).single().transactions)
+        assertEquals(expenses, composeHistoryRows(expenses, emptyList(), "Station").single().transactions)
+    }
+
+    @Test
     fun groupsTransactionsIntoDayCardsNewestFirst() {
         val rows = composeHistoryRows(
             periodSpends = listOf(

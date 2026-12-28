@@ -58,7 +58,10 @@ class EditorViewModel @Inject constructor(
     var currentAccountId = MutableStateFlow<Long?>(null)
     val currentPaymentMethod = MutableStateFlow<String?>(null)
 
-    fun startEditingSpent(transaction: Transaction, splitNotes: Boolean = true) {
+    var openNoteEditor by mutableStateOf(false)
+
+    fun startEditingSpent(transaction: Transaction, splitNotes: Boolean = true, editNote: Boolean = false) {
+        openNoteEditor = editNote
         pendingBillDraftStore.clear()
         editedTransaction = transaction
         currentSpent = transaction.value
@@ -120,6 +123,7 @@ class EditorViewModel @Inject constructor(
     }
 
     fun resetEditingSpent() {
+        openNoteEditor = false
         pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO
         currentDate = Date()

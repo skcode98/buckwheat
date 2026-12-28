@@ -61,6 +61,7 @@ fun SpentItemActions(
     onCopy: () -> Unit,
     onRepeat: (() -> Unit)? = null,
     onOpenBill: (() -> Unit)? = null,
+    onEditNote: (() -> Unit)? = null,
 ) {
     var actionsMenuExpanded by remember(transaction.uid) { mutableStateOf(false) }
     val hidden = maskAmount || NumberDisplayConfig.maskAmounts
@@ -142,6 +143,9 @@ fun SpentItemActions(
                     expanded = actionsMenuExpanded,
                     dismiss = { actionsMenuExpanded = false },
                     onEdit = onEdit,
+                    onEditNote = onEditNote.takeIf { com.danilkinkin.buckwheat.ui.LocalTransactionNotesEnabled.current },
+                    hasNote = com.danilkinkin.buckwheat.data.entities.SpendText.parse(transaction.comment,
+                        transaction.note, com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current).note.isNotBlank(),
                     onOpenBill = onOpenBill.takeIf { transaction.type == TransactionType.SPENT },
                     onDelete = onDelete,
                     onCopy = onCopy,
@@ -159,6 +163,8 @@ private fun TransactionMenu(
     dismiss: () -> Unit,
     onEdit: () -> Unit,
     onOpenBill: (() -> Unit)?,
+    onEditNote: (() -> Unit)?,
+    hasNote: Boolean,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
     onRepeat: (() -> Unit)?,
@@ -186,6 +192,11 @@ private fun TransactionMenu(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_receipt), null) },
             )
         }
+        if (onEditNote != null) DropdownMenuItem(
+            text = { Text(stringResource(if (hasNote) R.string.transaction_edit_note else R.string.transaction_add_note)) },
+            onClick = { dismiss(); onEditNote() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_comment), null) },
+        )
         if (onPeek == null) DropdownMenuItem(
             text = { Text(stringResource(R.string.history_actions_copy)) },
             onClick = { dismiss(); onCopy() },

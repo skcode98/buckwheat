@@ -128,7 +128,7 @@ fun TaggingToolbar(
             extendWidth = 240.dp,
             onEdit = { isEdit = it },
         )
-        SpendNoteButton(editorViewModel)
+        if (com.danilkinkin.buckwheat.ui.LocalTransactionNotesEnabled.current) SpendNoteButton(editorViewModel)
     }
 }
 
@@ -136,6 +136,12 @@ fun TaggingToolbar(
 private fun SpendNoteButton(editor: EditorViewModel) {
     val split = LocalSplitSpendNotes.current
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(editor.openNoteEditor) {
+        if (editor.openNoteEditor) {
+            draft = editor.spendText(split).note
+            editor.openNoteEditor = false
+        }
+    }
     FilledTonalIconButton(onClick = { draft = editor.spendText(split).note }) {
         Icon(
             painter = painterResource(R.drawable.ic_comment),

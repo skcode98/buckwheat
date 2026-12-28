@@ -85,6 +85,7 @@ fun History(
 
     val context = LocalContext.current
     val splitNotes = com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current
+    val notesEnabled = com.danilkinkin.buckwheat.ui.LocalTransactionNotesEnabled.current
     val clipboard = LocalClipboardManager.current
 
     // Home card layout (Settings > Preferences > Home & analytics cards). Defaults keep
@@ -138,6 +139,7 @@ fun History(
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var showBulkCategoryDialog by remember { mutableStateOf(false) }
     val selectableUids = remember(sourceSpends) { sourceSpends.map { it.uid }.toSet() }
+    val editableSpends = remember(sourceSpends) { sourceSpends.associateBy { it.uid } }
     val selectedBulkTransactions = remember(sourceSpends, selectedUids) {
         BulkSelection.selectedTransactions(sourceSpends, selectedUids)
             .filter { it.type == TransactionType.SPENT }
@@ -156,6 +158,7 @@ fun History(
         sourceSpends,
         filteredArchivedTransactions,
         searchQuery,
+        notesEnabled,
         onlyDay,
         onlyCategoryKey,
         amountMin,
@@ -170,6 +173,7 @@ fun History(
                 periodSpends = sourceSpends,
                 archivedTransactions = if (budgetOnly) emptyList() else filteredArchivedTransactions,
                 searchQuery = searchQuery,
+                searchNotes = notesEnabled,
                 onlyDay = onlyDay,
                 onlyCategoryKey = onlyCategoryKey,
                 dateFrom = dateFrom,
@@ -345,6 +349,11 @@ fun History(
                         },
                         onEdit = { transaction ->
                             editorViewModel.startEditingSpent(transaction, splitNotes)
+                            onClose()
+                        },
+                        noteEditable = { transaction -> editableSpends[transaction.uid] === transaction },
+                        onEditNote = { transaction ->
+                            editorViewModel.startEditingSpent(transaction, splitNotes, editNote = true)
                             onClose()
                         },
                         onRepeat = { transaction ->
@@ -597,6 +606,7 @@ internal fun composeHistoryRows(
     dateTo: LocalDate? = null,
     tagWords: String = "",
     includeArchived: Boolean = false,
+    searchNotes: Boolean = true,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> {
     val searching = searchQuery.isNotBlank()
@@ -637,7 +647,7 @@ internal fun composeHistoryRows(
     }.filter { entry ->
         (!searching ||
             entry.comment.contains(searchQuery, ignoreCase = true) ||
-            entry.transaction.note?.contains(searchQuery, ignoreCase = true) == true ||
+            (searchNotes && entry.transaction.note?.contains(searchQuery, ignoreCase = true) == true) ||
             entry.transaction.category?.contains(searchQuery, ignoreCase = true) == true) &&
             (onlyDay == null || entry.day.isEqual(onlyDay)) &&
             (dateFrom == null || !entry.day.isBefore(dateFrom)) &&
@@ -674,9 +684,11 @@ internal fun loadHistoryRowsSync(
     dateTo: LocalDate? = null,
     tagWords: String = "",
     includeArchived: Boolean = false,
+    searchNotes: Boolean = true,
     toDay: (Date) -> LocalDate = { it.toLocalDate() },
 ): List<RowEntity> {
     return composeHistoryRows(
+        searchNotes = searchNotes,
         periodSpends = periodSpends,
         archivedTransactions = archivedTransactions,
         searchQuery = searchQuery,

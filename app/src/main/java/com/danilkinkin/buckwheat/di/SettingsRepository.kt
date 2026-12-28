@@ -74,6 +74,7 @@ val keyboardSoundEnabledStoreKey = booleanPreferencesKey("keyboardSoundEnabled")
 // backup keeps it: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val keyboardStartModeStoreKey = stringPreferencesKey("keyboardStartMode")
 private val splitSpendNotesKey = booleanPreferencesKey("splitSpendNotes")
+private val transactionNotesEnabledKey = booleanPreferencesKey("transactionNotesEnabled")
 // Central money display format. Plain functional strings (never user content),
 // so a backup keeps them: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val moneyFormatStyleStoreKey = stringPreferencesKey("moneyFormatStyle")
@@ -458,6 +459,13 @@ class SettingsRepository @Inject constructor(
     // Feedback settings (haptics, sounds, keyboard behaviour). Missing keys read as the
     // pre-setting defaults, so an old install or an older backup keeps today's behaviour.
     fun splitSpendNotes(): Flow<Boolean> = context.settingsDataStore.data.map { it[splitSpendNotesKey] ?: true }
+
+    fun transactionNotesEnabled(): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[transactionNotesEnabledKey] ?: true }
+
+    suspend fun setTransactionNotesEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[transactionNotesEnabledKey] = enabled }
+    }
 
     suspend fun setSplitSpendNotes(enabled: Boolean) {
         context.settingsDataStore.edit { it[splitSpendNotesKey] = enabled }
