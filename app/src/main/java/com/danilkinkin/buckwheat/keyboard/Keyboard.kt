@@ -39,6 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -75,7 +76,6 @@ import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalFeedbackPreferences
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
-import com.danilkinkin.buckwheat.ui.colorButton
 import com.danilkinkin.buckwheat.util.AppFeedback
 import com.danilkinkin.buckwheat.util.getFloatDivider
 import com.danilkinkin.buckwheat.util.join
@@ -533,10 +533,11 @@ fun Keyboard(
         val compactHome = com.danilkinkin.buckwheat.ui.LocalCompactHome.current
         val iconStyle = LocalAppearance.current.iconStyle
         val utility = iconStyle.palette(icon = true)
-        val original = iconStyle == ControlStyle.MATERIAL
-        val utilityFill = if (original) colorButton else utility.fill
-        val utilityInk = if (original) MaterialTheme.colorScheme.onSurface else utility.ink
-        val utilityStroke = utility.stroke ?: MaterialTheme.colorScheme.outline
+        val utilityFill = utility.fill
+        val utilityInk = utility.ink
+        // Styles that declare no stroke (Material, Tonal) render as filled
+        // containers without the legacy outline, matching the Appearance tiles.
+        val utilityStroke = utility.stroke ?: Color.Transparent
         // Reserve this slot above the shortcuts so feedback never shifts the keypad.
         if (home.isVisible(HomeCard.VOICE)) Box(
             modifier = Modifier.fillMaxWidth().height(28.dp),

@@ -35,7 +35,6 @@ import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.colorButton
 import com.danilkinkin.buckwheat.ui.colorOnButton
 import com.danilkinkin.buckwheat.ui.motionSpec
-import com.danilkinkin.buckwheat.ui.ControlStyle
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.palette
 import java.lang.Integer.MAX_VALUE
@@ -73,7 +72,7 @@ fun KeyboardButton(
     val keyShape = shape ?: RoundedCornerShape(radius.value)
 
     val themed = LocalAppearance.current.buttonStyle.takeUnless {
-        it == ControlStyle.MATERIAL || type == KeyboardButtonType.DELETE
+        type == KeyboardButtonType.DELETE
     }?.palette()
     val color = themed?.fill ?: when (type) {
         KeyboardButtonType.DEFAULT -> colorButton
