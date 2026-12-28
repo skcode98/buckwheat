@@ -90,16 +90,6 @@ internal fun ProfileEditorSheet(
     onClose: () -> Unit,
     spendsViewModel: SpendsViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
-    val repository = remember { SettingsRepository(context) }
-    val scope = rememberCoroutineScope()
-    val spacing = LocalAppearance.current.spacing
-    var name by rememberSaveable { mutableStateOf(initial.name) }
-    var bio by rememberSaveable { mutableStateOf(initial.bio) }
-    var avatarId by rememberSaveable { mutableIntStateOf(initial.avatarId) }
-    var color by rememberSaveable { mutableIntStateOf(initial.backgroundColor) }
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
     val activeSpends by spendsViewModel.spends.collectAsStateWithLifecycle(emptyList())
     val archived by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
@@ -113,6 +103,28 @@ internal fun ProfileEditorSheet(
             archivedNoCopies + activeSpends.filter { it.type == TransactionType.SPENT },
         )
     }
+
+    ProfileEditorContent(initial, onClose, stats, currency)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProfileEditorContent(
+    initial: ProfileSettings,
+    onClose: () -> Unit,
+    stats: ProfileStats,
+    currency: ExtendCurrency,
+) {
+    val context = LocalContext.current
+    val repository = remember { SettingsRepository(context) }
+    val scope = rememberCoroutineScope()
+    val spacing = LocalAppearance.current.spacing
+    var name by rememberSaveable { mutableStateOf(initial.name) }
+    var bio by rememberSaveable { mutableStateOf(initial.bio) }
+    var avatarId by rememberSaveable { mutableIntStateOf(initial.avatarId) }
+    var color by rememberSaveable { mutableIntStateOf(initial.backgroundColor) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
 
     fun save() {
         if (saving) return

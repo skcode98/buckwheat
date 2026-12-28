@@ -119,14 +119,18 @@ class CompactControlsTest {
         var closed = false
         compose.setContent {
             BuckwheatTheme {
-                ProfileEditorSheet(
+                ProfileEditorContent(
                     initial = ProfileSettings(name = "Sam"),
                     onClose = { closed = true },
+                    stats = buildProfileStats(emptyList()),
+                    currency = ExtendCurrency.getInstance("INR"),
                 )
             }
         }
-        compose.onNode(hasSetTextAction()).assertTextContains("Sam")
+        compose.onNode(hasSetTextAction() and hasText("Sam"))
             .performTextReplacement("Alex")
+        compose.onNode(hasSetTextAction() and hasText(label(R.string.profile_bio)))
+            .performTextReplacement("Saving for travel")
         compose.onNodeWithContentDescription(label(R.string.settings_profile_color_cd, 1))
             .performScrollTo().performClick()
         compose.waitForIdle()
@@ -139,6 +143,7 @@ class CompactControlsTest {
         compose.waitUntil(5_000) { closed }
         val stored = runBlocking { SettingsRepository(context).getProfile().first() }
         assertEquals("Alex", stored.name)
+        assertEquals("Saving for travel", stored.bio)
         assertEquals(1, stored.avatarId)
         assertEquals(profileBackgroundColors[1], stored.backgroundColor)
     }
