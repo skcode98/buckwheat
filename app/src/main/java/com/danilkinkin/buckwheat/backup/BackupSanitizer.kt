@@ -42,6 +42,11 @@ object BackupSanitizer {
         "analyticsCards",
         // Default landing screen: a functional navigation choice, not user content.
         "landingScreen",
+        // Home swipe destinations: functional navigation choices, not user content.
+        "homeSwipeUp",
+        "homeSwipeDown",
+        "homeSwipeLeft",
+        "homeSwipeRight",
         // Keypad start mode: a functional keyboard default, not user content.
         "keyboardStartMode",
         // Default privacy mode for exports: a functional enum name, never user content.

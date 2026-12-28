@@ -55,7 +55,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.base.SheetHeading
-import com.danilkinkin.buckwheat.base.profileAvatarGlyphs
+import com.danilkinkin.buckwheat.base.profileAvatarIcons
 import com.danilkinkin.buckwheat.base.profileBackgroundColors
 import com.danilkinkin.buckwheat.base.profileInk
 import com.danilkinkin.buckwheat.data.ProfileSettings
@@ -81,6 +81,7 @@ internal fun ProfileEditorSheet(
     val scope = rememberCoroutineScope()
     val spacing = LocalAppearance.current.spacing
     var name by rememberSaveable { mutableStateOf(initial.name) }
+    var bio by rememberSaveable { mutableStateOf(initial.bio) }
     var avatarId by rememberSaveable { mutableIntStateOf(initial.avatarId) }
     var color by rememberSaveable { mutableIntStateOf(initial.backgroundColor) }
     var saving by remember { mutableStateOf(false) }
@@ -95,6 +96,7 @@ internal fun ProfileEditorSheet(
                 repository.setProfile(
                     ProfileSettings(
                         name = name,
+                        bio = bio,
                         avatarId = avatarId,
                         backgroundColor = color,
                     ),
@@ -138,13 +140,21 @@ internal fun ProfileEditorSheet(
                     ),
                 )
 
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { bio = it.take(120) },
+                    label = { Text(stringResource(R.string.profile_bio)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    maxLines = 3,
+                )
                 SectionLabel(stringResource(R.string.settings_profile_picture))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.gap),
                     verticalArrangement = Arrangement.spacedBy(spacing.gap),
                 ) {
-                    profileAvatarGlyphs.indices.forEach { index ->
+                    profileAvatarIcons.indices.forEach { index ->
                         Choice(
                             selected = avatarId == index,
                             label = if (index == 0) {

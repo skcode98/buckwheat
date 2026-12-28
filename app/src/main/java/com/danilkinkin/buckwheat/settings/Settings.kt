@@ -226,6 +226,7 @@ fun Settings(
                                     SETTINGS_PROFILE_SHEET,
                                     args = mapOf(
                                         "name" to profile.name,
+                                        "bio" to profile.bio,
                                         "avatarId" to profile.avatarId,
                                         "color" to profile.backgroundColor,
                                     ),
@@ -259,6 +260,7 @@ fun Settings(
                 Group(SettingsSection.PREFERENCES) { showAll ->
                     if (showAll || visible(stringResource(R.string.locale_label))) LangSwitcher()
                     if (showAll || visible(stringResource(R.string.settings_landing_screen_title))) LandingScreenSetting()
+                    if (showAll || visible(stringResource(R.string.home_swipe_title))) HomeSwipeSetting()
                     if (showAll || visible(stringResource(R.string.round_values_title))) RoundValuesSetting()
                     if (showAll || visible(stringResource(R.string.blur_amounts_title))) BlurAmountsSetting()
                     if (showAll || visible(stringResource(R.string.backup_default_privacy_title))) BackupPrivacyModeSetting()

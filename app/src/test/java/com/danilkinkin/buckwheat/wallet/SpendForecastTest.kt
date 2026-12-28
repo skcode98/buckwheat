@@ -10,6 +10,18 @@ import java.time.LocalDate
 
 class SpendForecastTest {
     @Test
+    fun weekdayForecastCountsQuietDaysAndShrinksSparseHistoryTowardCurrentPace() {
+        val monday = LocalDate.of(2026, 12, 7)
+        val observed = (0L..6L).associate { day ->
+            monday.plusDays(day) to if (day == 0L) BigDecimal("70") else BigDecimal.ZERO
+        }
+        val days = predictDays(observed, BigDecimal.TEN, monday.plusDays(7), monday.plusDays(8))
+        assertEquals(listOf(BigDecimal("30.00"), BigDecimal("6.67")), days.values.toList())
+        assertEquals(BigDecimal("10.00"), predictDays(emptyMap(), BigDecimal.TEN, monday, monday)[monday])
+        assertEquals(emptyMap<LocalDate, BigDecimal>(), predictDays(observed, BigDecimal.TEN, monday.plusDays(1), monday))
+    }
+
+    @Test
     fun categoryEstimatesAllocateOnlyFutureSpendAndPreserveCents() {
         val amounts = allocateForecast(BigDecimal("10.01"), linkedMapOf(
             "A" to BigDecimal.ONE, "B" to BigDecimal.ONE, "C" to BigDecimal.ONE,

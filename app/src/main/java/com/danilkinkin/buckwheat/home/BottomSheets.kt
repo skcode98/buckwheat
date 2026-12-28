@@ -339,6 +339,7 @@ fun BottomSheets(
         ProfileEditorSheet(
             initial = ProfileSettings(
                 name = state.args["name"] as? String ?: "",
+                bio = state.args["bio"] as? String ?: "",
                 avatarId = state.args["avatarId"] as? Int ?: 0,
                 backgroundColor = state.args["color"] as? Int ?: 0,
             ),
@@ -362,6 +363,16 @@ fun BottomSheets(
         name = LANDING_SCREEN_SHEET,
     ) { state ->
         LandingScreenChooserSheet(
+            onClose = {
+                coroutineScope.launch { state.hide() }
+            },
+        )
+    }
+
+    BottomSheetWrapper(
+        name = HOME_SWIPE_SHEET,
+    ) { state ->
+        HomeSwipeChooserSheet(
             onClose = {
                 coroutineScope.launch { state.hide() }
             },

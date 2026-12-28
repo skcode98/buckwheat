@@ -10,7 +10,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.danilkinkin.buckwheat.R
-import com.danilkinkin.buckwheat.base.ButtonRow
+import androidx.compose.ui.Alignment
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.analytics.BudgetPausedBanner
 import com.danilkinkin.buckwheat.analytics.RestAndSpentBudgetCard
@@ -81,12 +82,16 @@ fun BudgetSummary(
         if (!paused && start != null && finish != null) {
             if (forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date()) != null) {
                 Spacer(modifier = Modifier.height(16.dp))
-                ButtonRow(
-                    text = stringResource(R.string.forecast_date, prettyDate(finish, pattern = "dd MMM")),
-                    icon = painterResource(R.drawable.ic_equalizer),
-                    endIcon = painterResource(R.drawable.ic_arrow_right),
-                    onClick = onForecast,
-                )
+                Surface(onClick = onForecast, shape = featureCardShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(painterResource(R.drawable.ic_equalizer), null, tint = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.forecast_date, prettyDate(finish, pattern = "dd MMM")),
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Icon(painterResource(R.drawable.ic_arrow_right), null)
+                    }
+                }
             }
         }
         budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->

@@ -26,7 +26,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ProfileAvatar
 import com.danilkinkin.buckwheat.data.ProfileSettings
 import com.danilkinkin.buckwheat.ui.LocalAppearance
-import com.danilkinkin.buckwheat.ui.featureCardShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 /**
  * The profile card on the Settings page. It previews exactly what the editor changes
@@ -40,8 +40,9 @@ internal fun ProfileSummary(
     val spacing = LocalAppearance.current.spacing
     val editLabel = stringResource(R.string.settings_profile_edit)
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = featureCardShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 10.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.gutter),
     ) {
         Row(
@@ -50,8 +51,8 @@ internal fun ProfileSummary(
                 .padding(
                     start = spacing.gutter,
                     end = spacing.gutter,
-                    top = spacing.rowPadding,
-                    bottom = spacing.rowPadding,
+                    top = 24.dp,
+                    bottom = 24.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.gap),
@@ -60,19 +61,26 @@ internal fun ProfileSummary(
                 name = profile.name,
                 avatarId = profile.avatarId,
                 backgroundColor = profile.backgroundColor,
-                size = 56.dp,
+                size = 72.dp,
                 initialsStyle = MaterialTheme.typography.titleLarge,
             )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (profile.name.isNotBlank()) {
+                    Text(stringResource(R.string.settings_profile_title), style = MaterialTheme.typography.labelMedium)
+                }
                 Text(
                     text = profile.name.ifBlank { stringResource(R.string.settings_profile_title) },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.headlineSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (profile.bio.isNotBlank()) {
+                    Text(profile.bio, style = MaterialTheme.typography.bodyMedium, maxLines = 3,
+                        overflow = TextOverflow.Ellipsis)
+                }
                 ProfilePrivacyChip()
             }
             Icon(

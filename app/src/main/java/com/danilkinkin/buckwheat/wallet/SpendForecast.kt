@@ -5,11 +5,30 @@ import com.danilkinkin.buckwheat.util.roundToDay
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Date
+import java.time.LocalDate
 
 data class SpendForecast(
     val projectedPercent: BigDecimal,
     val projectedTotal: BigDecimal,
 )
+
+/** Estimate by weekday, using two days at the current pace to temper sparse observations. */
+internal fun predictDays(
+    observed: Map<LocalDate, BigDecimal>,
+    currentPace: BigDecimal,
+    from: LocalDate,
+    through: LocalDate,
+): Map<LocalDate, BigDecimal> {
+    val rates = observed.entries.groupBy { it.key.dayOfWeek }.mapValues { (_, samples) ->
+        (samples.sumOf { it.value } + currentPace * BigDecimal("2"))
+            .divide((samples.size + 2).toBigDecimal(), 2, RoundingMode.HALF_UP)
+    }
+    val fallback = currentPace.setScale(2, RoundingMode.HALF_UP)
+    return (from.toEpochDay()..through.toEpochDay()).associate { epoch ->
+        val day = LocalDate.ofEpochDay(epoch)
+        day to (rates[day.dayOfWeek] ?: fallback).max(BigDecimal.ZERO)
+    }
+}
 
 fun forecastEndOfPeriodSpend(
     budget: BigDecimal,

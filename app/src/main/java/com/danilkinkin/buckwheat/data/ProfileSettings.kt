@@ -9,4 +9,5 @@ data class ProfileSettings(
     val name: String = "",
     val avatarId: Int = 0,
     val backgroundColor: Int = 0,
+    val bio: String = "",
 )

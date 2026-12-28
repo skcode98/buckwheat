@@ -22,6 +22,9 @@ import com.danilkinkin.buckwheat.settings.FeedbackPreferences
 import com.danilkinkin.buckwheat.settings.HOME_CARD_DEFAULT_ORDER
 import com.danilkinkin.buckwheat.settings.HomeCard
 import com.danilkinkin.buckwheat.settings.KeyboardStartMode
+import com.danilkinkin.buckwheat.settings.HomeSwipeConfig
+import com.danilkinkin.buckwheat.settings.HomeSwipeDestination
+import com.danilkinkin.buckwheat.settings.HomeSwipeDirection
 import com.danilkinkin.buckwheat.settings.LandingScreen
 import com.danilkinkin.buckwheat.util.MoneyAmountStyle
 import com.danilkinkin.buckwheat.util.MoneyFormatConfig
@@ -83,6 +86,11 @@ val analyticsCardsStoreKey = stringPreferencesKey("analyticsCards")
 // LandingScreen enum name), so a backup keeps it: see
 // BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val landingScreenStoreKey = stringPreferencesKey("landingScreen")
+// Home editor swipe destinations (HomeSwipeDestination names, functional).
+val homeSwipeUpStoreKey = stringPreferencesKey("homeSwipeUp")
+val homeSwipeDownStoreKey = stringPreferencesKey("homeSwipeDown")
+val homeSwipeLeftStoreKey = stringPreferencesKey("homeSwipeLeft")
+val homeSwipeRightStoreKey = stringPreferencesKey("homeSwipeRight")
 // Privacy mode preselected in the export dialog. Plain functional enum name
 // (BackupMode), so a backup keeps it: see BackupSanitizer.FUNCTIONAL_STRING_PREFERENCE_KEYS.
 val backupPrivacyModeStoreKey = stringPreferencesKey("backupPrivacyMode")
@@ -110,6 +118,7 @@ val budgetAlertNotifiedStoreKey = stringPreferencesKey("budgetAlertNotified")
 val budgetAlertsEnabledStoreKey = booleanPreferencesKey("budgetAlertsEnabled")
 val periodFinishEnabledStoreKey = booleanPreferencesKey("periodFinishEnabled")
 val profileNameStoreKey = stringPreferencesKey("profileName")
+private val profileBioStoreKey = stringPreferencesKey("profileBio")
 val profileAvatarStoreKey = intPreferencesKey("profileAvatar")
 val profileColorStoreKey = intPreferencesKey("profileColor")
 // Multi-account is opt-in (default off = single-account mode). Turning it off only
@@ -396,6 +405,29 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    fun getHomeSwipeConfig(): Flow<HomeSwipeConfig> =
+        context.settingsDataStore.data.map {
+            HomeSwipeConfig.parse(
+                it[homeSwipeUpStoreKey],
+                it[homeSwipeDownStoreKey],
+                it[homeSwipeLeftStoreKey],
+                it[homeSwipeRightStoreKey],
+            )
+        }
+
+    suspend fun setHomeSwipeAction(direction: HomeSwipeDirection, destination: HomeSwipeDestination) {
+        context.settingsDataStore.edit {
+            val key = when (direction) {
+                HomeSwipeDirection.UP -> homeSwipeUpStoreKey
+                HomeSwipeDirection.DOWN -> homeSwipeDownStoreKey
+                HomeSwipeDirection.LEFT -> homeSwipeLeftStoreKey
+                HomeSwipeDirection.RIGHT -> homeSwipeRightStoreKey
+            }
+            val fallback = HomeSwipeConfig.DEFAULT.destination(direction)
+            if (destination == fallback) it.remove(key) else it[key] = destination.name
+        }
+    }
+
     // Privacy mode preselected when exporting a backup. Absent/unknown values read as
     // FULL, which is what the export dialog used before this setting existed.
     fun getBackupPrivacyMode(): Flow<BackupMode> =
@@ -484,6 +516,7 @@ class SettingsRepository @Inject constructor(
             name = it[profileNameStoreKey].orEmpty(),
             avatarId = it[profileAvatarStoreKey] ?: 0,
             backgroundColor = it[profileColorStoreKey] ?: 0,
+            bio = it[profileBioStoreKey].orEmpty(),
         )
     }
 
@@ -492,6 +525,8 @@ class SettingsRepository @Inject constructor(
             val trimmed = profile.name.trim()
             if (trimmed.isBlank()) it.remove(profileNameStoreKey) else it[profileNameStoreKey] = trimmed
             if (profile.avatarId == 0) it.remove(profileAvatarStoreKey) else it[profileAvatarStoreKey] = profile.avatarId
+            val bio = profile.bio.trim()
+            if (bio.isEmpty()) it.remove(profileBioStoreKey) else it[profileBioStoreKey] = bio
             if (profile.backgroundColor == 0) it.remove(profileColorStoreKey) else it[profileColorStoreKey] = profile.backgroundColor
         }
     }

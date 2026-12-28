@@ -14,19 +14,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 
-/**
- * Built-in profile pictures. Index 0 is the initials avatar; every later index is an emoji
- * glyph, so the chooser needs no image assets, storage or a photo permission.
- */
-val profileAvatarGlyphs: List<String?> = listOf(
-    null, "🌾", "🍞", "☕", "🛒", "🏠", "🌱", "🌙", "⭐",
+// Keep persisted avatar slot numbers stable, including slot zero for initials.
+val profileAvatarIcons: List<Int?> = listOf(
+    null, R.drawable.ic_person, R.drawable.ic_light_mode, R.drawable.ic_directions,
+    R.drawable.ic_favourite_on, R.drawable.ic_home, R.drawable.ic_widgets,
+    R.drawable.ic_dark_mode, R.drawable.ic_star,
 )
 
 /** Swatches offered for the avatar background. 0 keeps the Material theme colour. */
@@ -67,7 +65,7 @@ fun ProfileAvatar(
                 .joinToString("") { it.first().uppercaseChar().toString() }
         }
     }
-    val glyph = profileAvatarGlyphs.getOrNull(avatarId)
+    val icon = profileAvatarIcons.getOrNull(avatarId)
     val fill = if (backgroundColor != 0) Color(backgroundColor) else MaterialTheme.colorScheme.primaryContainer
     val ink = if (backgroundColor != 0) profileInk(fill) else MaterialTheme.colorScheme.onPrimaryContainer
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
@@ -79,12 +77,11 @@ fun ProfileAvatar(
             contentAlignment = Alignment.Center,
         ) {
             when {
-                glyph != null -> Text(
-                    text = glyph,
-                    color = ink,
-                    style = initialsStyle.copy(
-                        fontSize = with(LocalDensity.current) { (size * 0.46f).toSp() },
-                    ),
+                icon != null -> Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(size * 0.52f),
                 )
                 trimmed.isBlank() -> Icon(
                     painter = painterResource(R.drawable.ic_person),

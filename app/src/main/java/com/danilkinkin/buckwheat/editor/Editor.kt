@@ -3,9 +3,15 @@ package com.danilkinkin.buckwheat.editor
 import com.danilkinkin.buckwheat.ui.LocalHomeLayout
 import com.danilkinkin.buckwheat.settings.HomeCard
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.analytics.VIEWER_HISTORY_SHEET
+import com.danilkinkin.buckwheat.settings.HomeSwipeConfig
+import com.danilkinkin.buckwheat.settings.HomeSwipeDestination
+import com.danilkinkin.buckwheat.settings.HomeSwipeDirection
+import com.danilkinkin.buckwheat.settings.homeSwipeDestinationLabel
+import com.danilkinkin.buckwheat.settings.homeSwipeDirectionLabel
 import com.danilkinkin.buckwheat.data.PathState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -72,6 +78,31 @@ fun Editor(
 ) {
     val focusController = remember { FocusController() }
     val openHistoryLabel = stringResource(R.string.history_title)
+    val context = LocalContext.current
+    val swipeConfig by remember { SettingsRepository(context) }.getHomeSwipeConfig()
+        .collectAsStateWithLifecycle(initialValue = HomeSwipeConfig.DEFAULT)
+
+    val accessibilitySwipeActions = mutableListOf<Pair<String, HomeSwipeDestination>>()
+    for (direction in HomeSwipeDirection.entries) {
+        val destination = swipeConfig.destination(direction)
+        if (destination != HomeSwipeDestination.NONE &&
+            !(destination == HomeSwipeDestination.HISTORY && onOpenHistory != null)
+        ) {
+            accessibilitySwipeActions += (homeSwipeDirectionLabel(direction) + ": " +
+                homeSwipeDestinationLabel(destination)) to destination
+        }
+    }
+
+    fun openSwipeDestination(destination: HomeSwipeDestination) {
+        when (destination) {
+            HomeSwipeDestination.NONE -> Unit
+            HomeSwipeDestination.HISTORY -> {
+                if (onOpenHistory != null) onOpenHistory()
+                else appViewModel.openSheet(PathState(VIEWER_HISTORY_SHEET))
+            }
+            else -> destination.sheet?.let { appViewModel.openSheet(PathState(it)) }
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -99,14 +130,20 @@ fun Editor(
                 .semantics {
                     // The History panel is otherwise reachable only by dragging the top
                     // sheet - expose it as an accessibility action (TalkBack/switch access).
+                    val actions = mutableListOf<CustomAccessibilityAction>()
                     if (onOpenHistory != null) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(openHistoryLabel) {
-                                onOpenHistory()
-                                true
-                            },
-                        )
+                        actions += CustomAccessibilityAction(openHistoryLabel) {
+                            onOpenHistory()
+                            true
+                        }
                     }
+                    accessibilitySwipeActions.forEach { (label, destination) ->
+                        actions += CustomAccessibilityAction(label) {
+                            openSwipeDestination(destination)
+                            true
+                        }
+                    }
+                    if (actions.isNotEmpty()) customActions = actions
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -136,14 +173,45 @@ fun Editor(
                     // Center the content itself: the scroll column supplies unbounded height.
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = amountMinHeight)
-                            .pointerInput(appViewModel) {
-                                var distance = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { distance = 0f },
-                                    onDragEnd = {
-                                        if (distance < -64.dp.toPx()) appViewModel.openSheet(PathState(ANALYTICS_SHEET))
+                            .pointerInput(appViewModel, swipeConfig) {
+                                var drag = Offset.Zero
+                                fun unlockTopSheet() {
+                                    appViewModel.lockDraggable.value = false
+                                    appViewModel.lockSwipeable.value = false
+                                }
+                                detectDragGestures(
+                                    onDragStart = {
+                                        drag = Offset.Zero
+                                        // Keep the TopSheet History drag out of this gesture:
+                                        // the configured destination owns the swipe.
+                                        appViewModel.lockDraggable.value = true
+                                        appViewModel.lockSwipeable.value = true
                                     },
-                                    onHorizontalDrag = { _, delta -> distance += delta },
+                                    onDragEnd = {
+                                        unlockTopSheet()
+                                        val threshold = 64.dp.toPx()
+                                        val direction = if (kotlin.math.abs(drag.x) > kotlin.math.abs(drag.y)) {
+                                            when {
+                                                drag.x > threshold -> HomeSwipeDirection.RIGHT
+                                                drag.x < -threshold -> HomeSwipeDirection.LEFT
+                                                else -> null
+                                            }
+                                        } else {
+                                            when {
+                                                drag.y > threshold -> HomeSwipeDirection.DOWN
+                                                drag.y < -threshold -> HomeSwipeDirection.UP
+                                                else -> null
+                                            }
+                                        }
+                                        if (direction != null) {
+                                            openSwipeDestination(swipeConfig.destination(direction))
+                                        }
+                                    },
+                                    onDragCancel = { unlockTopSheet() },
+                                    onDrag = { change, amount ->
+                                        drag += amount
+                                        change.consume()
+                                    },
                                 )
                             },
                         contentAlignment = androidx.compose.ui.Alignment.Center,
