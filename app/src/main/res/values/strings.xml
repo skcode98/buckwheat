@@ -226,6 +226,7 @@
   <string name="forecast_spend_through">Projected spending through %1$s</string>
   <string name="forecast_daily">Daily outlook</string>
   <string name="forecast_daily_desc">Expected spending after today, within this budget. Select a horizon to explore.</string>
+  <string name="forecast_no_future_days">No future days in this horizon.</string>
   <string name="forecast_week">Week</string>
   <string name="forecast_month">Month</string>
   <string name="forecast_period">Budget</string>

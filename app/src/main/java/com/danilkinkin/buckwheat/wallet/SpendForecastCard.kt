@@ -1,24 +1,24 @@
 package com.danilkinkin.buckwheat.wallet
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.LocalWindowInsets
@@ -32,13 +32,11 @@ import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
-import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.util.*
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.WeekFields
-import androidx.compose.ui.platform.LocalConfiguration
 
 const val FORECAST_SHEET = "budgetForecast"
 
@@ -53,7 +51,7 @@ internal fun ForecastSheet(model: SpendsViewModel, onBack: () -> Unit) {
     val history by model.archivedTransactions.collectAsStateWithLifecycle()
     val accounts by model.allAccounts.collectAsStateWithLifecycle()
     val scope by model.budgetScope.collectAsStateWithLifecycle()
-    val first = start?.toLocalDate() ?: return
+    val first = start.toLocalDate()
     val last = end?.toLocalDate() ?: return
     val today = minOf(LocalDate.now(), last)
     if (today < first) return
@@ -116,134 +114,134 @@ internal fun ForecastSheet(model: SpendsViewModel, onBack: () -> Unit) {
     fun money(amount: BigDecimal) = numberFormat(context, amount, currency, exact = true)
     val scheme = MaterialTheme.colorScheme
     val cutoffText = prettyDate(cutoff.toDate(), "dd MMM")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-        .padding(top = LocalBottomSheetScrollState.current.topPadding,
-            bottom = LocalWindowInsets.current.calculateBottomPadding())
-        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.bill_close)) }
-            Text(stringResource(R.string.forecast_date, prettyDate(last.toDate(), "dd MMM")), style = MaterialTheme.typography.titleLarge)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.forecast_period, R.string.forecast_week, R.string.forecast_month).forEachIndexed { i, label ->
-                FilterChip(selected = horizon == i, onClick = { horizon = i }, label = { Text(stringResource(label)) })
-            }
-        }
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = scheme.primaryContainer) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.forecast_spend_through, cutoffText), style = MaterialTheme.typography.labelLarge)
-                Text(money(total), style = MaterialTheme.typography.displaySmall)
-                if (!masked) {
-                    SpendingPath(first, today, cutoff, actualByDay, upcoming, total)
-                }
-                Text(stringResource(R.string.forecast_split, money(spent), money(extra)))
-                HorizontalDivider()
-                Text(stringResource(if (balance.signum() < 0) R.string.forecast_over else R.string.forecast_left, money(balance.abs())))
-            }
-        }
-        Text(stringResource(R.string.forecast_daily), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.forecast_daily_desc), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.forecast_future, upcoming.size, money(extra),
-            money(if (upcoming.isEmpty()) BigDecimal.ZERO else extra.divide(upcoming.size.toBigDecimal(), 2, RoundingMode.HALF_UP))))
-        if (upcoming.isNotEmpty()) {
-            // Each column carries a date and an exact amount, including zero-spend estimates.
-            val maximum = upcoming.values.maxOrNull() ?: BigDecimal.ZERO
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                upcoming.forEach { (date, amount) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(money(amount), style = MaterialTheme.typography.labelSmall)
-                        if (!masked) {
-                            val ratio = if (maximum.signum() == 0) 0f else amount.divide(maximum, 4, RoundingMode.HALF_UP).toFloat()
-                            Box(Modifier.padding(vertical = 4.dp).width(28.dp).height(4.dp + 64.dp * ratio)
-                                .background(scheme.tertiary, RoundedCornerShape(8.dp)))
-                        }
-                        Text(prettyDate(date.toDate(), "EEE d"), style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        }
-        Text(stringResource(R.string.forecast_model_note), style = MaterialTheme.typography.bodySmall)
-        if (prior.isNotEmpty()) Text(stringResource(R.string.forecast_history_note, prior.size), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.patterns_category_forecasts), style = MaterialTheme.typography.titleLarge)
-        val facts = StringBuilder("Budget $budget; recorded $spent; through $cutoff projected total $total; expected additional $extra. Currency ${currency.value}.")
-        upcoming.entries.take(7).forEach { facts.append("\n${it.key}: expected ${it.value}") }
-        Column(if (LocalAppearance.current.reduceMotion) Modifier else Modifier.animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ranked.forEach { key ->
-                val label = when (key) {
-                    is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
-                    is CategoryKey.Custom -> key.name
-                }
-                val recorded = paid.getOrDefault(key, BigDecimal.ZERO)
-                val projected = estimates.getOrDefault(key, BigDecimal.ZERO)
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text(money(recorded + projected), style = MaterialTheme.typography.titleMedium)
-                    }
-                    if (!masked && total.signum() > 0) {
-                        val share = (recorded + projected).divide(total, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-                        LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                    }
-                    Text(stringResource(R.string.forecast_split, money(recorded), money(projected)), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        if (!masked) {
-            ranked.take(6).forEach { key ->
-                val name = when (key) {
-                    is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
-                    is CategoryKey.Custom -> key.name
-                }
-                facts.append("\n${name.take(60)}: recorded ${paid[key] ?: 0}, expected ${estimates[key] ?: 0}")
-            }
-            ForecastExplanation(facts.toString())
-        }
-    }
-}
+    val usage = if (budget.signum() > 0) total.divide(budget, 2, RoundingMode.HALF_UP).toFloat() else 0f
 
-@Composable
-private fun SpendingPath(
-    first: LocalDate, today: LocalDate, cutoff: LocalDate,
-    recorded: Map<LocalDate, BigDecimal>, estimates: Map<LocalDate, BigDecimal>, total: BigDecimal,
-) {
-    val ink = MaterialTheme.colorScheme.onPrimaryContainer
-    val highlight = MaterialTheme.colorScheme.tertiary
-    Canvas(Modifier.fillMaxWidth().height(100.dp).padding(vertical = 6.dp, horizontal = 4.dp)) {
-        val days = cutoff.toEpochDay() - first.toEpochDay() + 1
-        val scale = total.max(BigDecimal.ONE)
-        fun x(day: LocalDate) = size.width * (day.toEpochDay() - first.toEpochDay() + 1) / days
-        fun y(value: BigDecimal) = size.height * (1f - value.divide(scale, 5, RoundingMode.HALF_UP).toFloat())
-        var cumulative = BigDecimal.ZERO
-        val actualPath = Path().apply {
-            moveTo(0f, size.height)
-            for ((day, amount) in recorded) {
-                lineTo(x(day), y(cumulative))
-                cumulative += amount
-                lineTo(x(day), y(cumulative))
+    Column(
+        Modifier.fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = LocalBottomSheetScrollState.current.topPadding, bottom = LocalWindowInsets.current.calculateBottomPadding())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // ---------- Header ----------
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.bill_close))
             }
-            lineTo(x(today), y(cumulative))
+            Text(stringResource(R.string.forecast_date, prettyDate(last.toDate(), "dd MMM")),
+                style = MaterialTheme.typography.titleLarge)
         }
-        val now = Offset(x(today), y(cumulative))
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-        drawPath(actualPath, ink, style = stroke)
-        actualPath.lineTo(now.x, size.height)
-        actualPath.close()
-        drawPath(actualPath, ink.copy(alpha = 0.09f))
-        val futurePath = Path().apply {
-            moveTo(now.x, now.y)
-            for ((day, amount) in estimates) {
-                cumulative += amount
-                lineTo(x(day), y(cumulative))
+
+        // ---------- Big projection card ----------
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = scheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(R.string.forecast_spend_through, cutoffText),
+                        style = MaterialTheme.typography.labelLarge)
+                    Text(money(total), style = MaterialTheme.typography.displaySmall)
+                }
+                // Budget usage progress bar (graphical, not text)
+                LinearProgressIndicator(
+                    progress = { usage.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    trackColor = scheme.onSurfaceVariant.copy(alpha = 0.2f),
+                )
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(if (balance.signum() < 0) R.string.forecast_over else R.string.forecast_left,
+                        money(balance.abs())), style = MaterialTheme.typography.bodyLarge)
+                    Text(if (usage >= 1f) stringResource(R.string.forecast_usage, (usage * 100).toInt())
+                    else stringResource(R.string.forecast_usage, (usage * 100).toInt()),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                // Horizon chips: Budget / Week / Month
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(R.string.forecast_period, R.string.forecast_week, R.string.forecast_month).forEachIndexed { i, label ->
+                        FilterChip(
+                            selected = horizon == i,
+                            onClick = { horizon = i },
+                            label = { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
             }
         }
-        drawPath(futurePath, highlight, style = androidx.compose.ui.graphics.drawscope.Stroke(
-            width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 3.dp.toPx()))))
-        drawCircle(ink, 4.dp.toPx(), now)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(prettyDate(first.toDate(), "MMM d"), style = MaterialTheme.typography.labelSmall)
-        Text(prettyDate(cutoff.toDate(), "MMM d"), style = MaterialTheme.typography.labelSmall)
+
+        // ---------- Daily outlook (Canvas bar chart) ----------
+        Text(stringResource(R.string.forecast_daily), style = MaterialTheme.typography.titleLarge)
+        if (upcoming.isNotEmpty()) {
+            val maximum = upcoming.values.maxOrNull() ?: BigDecimal.ZERO
+            Canvas(
+                modifier = Modifier.fillMaxWidth().height(140.dp).padding(horizontal = 16.dp),
+            ) {
+                val days = upcoming.keys.toList()
+                val width = size.width
+                val barWidth = width / days.size.coerceAtLeast(1) * 0.6f
+                val gap = (width / days.size.coerceAtLeast(1)) * 0.4f
+                val topY = 24f
+                val bottomY = size.height - 24f
+                val scale = if (maximum.signum() == 0) 1f else (bottomY - topY) / maximum.toFloat()
+                var x = 8f
+                upcoming.entries.forEach { (date, amount) ->
+                    val barH = amount.toFloat() * scale
+                    val barTop = bottomY - barH
+                    val isToday = !date.isBefore(today)
+                    drawRoundRect(
+                        color = if (isToday) scheme.tertiary else scheme.primary.copy(alpha = 0.5f),
+                        topLeft = Offset(x, barTop),
+                        size = Size(barWidth.coerceAtLeast(6f), barH.coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius(4f),
+                    )
+                    x += barWidth + gap
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(money(extra), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.forecast_future, upcoming.size, money(extra),
+                    money(if (upcoming.isEmpty()) BigDecimal.ZERO else extra.divide(upcoming.size.toBigDecimal(), 2, RoundingMode.HALF_UP))),
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+        } else {
+            Text(stringResource(R.string.forecast_no_future_days), style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant)
+        }
+
+        // ---------- Category distribution (graphical bars) ----------
+        if (ranked.isNotEmpty()) {
+            Text(stringResource(R.string.patterns_category_forecasts), style = MaterialTheme.typography.titleLarge)
+            Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ranked.take(8).forEach { key ->
+                    val label = when (key) {
+                        is CategoryKey.BuiltIn -> stringResource(key.category.labelRes)
+                        is CategoryKey.Custom -> key.name
+                    }
+                    val recorded = paid.getOrDefault(key, BigDecimal.ZERO)
+                    val projected = estimates.getOrDefault(key, BigDecimal.ZERO)
+                    val combined = recorded + projected
+                    val share = if (total.signum() > 0) combined.divide(total, 4, RoundingMode.HALF_UP).toFloat() else 0f
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            Text(money(combined), style = MaterialTheme.typography.bodyLarge)
+                        }
+                        LinearProgressIndicator(
+                            progress = { share.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            trackColor = scheme.onSurfaceVariant.copy(alpha = 0.15f),
+                        )
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.forecast_split, money(recorded), money(projected)),
+                                style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
