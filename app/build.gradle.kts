@@ -55,8 +55,8 @@ android {
         applicationId = "com.danilkinkin.buckwheat"
         minSdk = 29
         targetSdk = 36
-        versionCode = 37
-        versionName = "11.2.0"
+        versionCode = 38
+        versionName = "11.3.0"
         testInstrumentationRunner = "com.danilkinkin.buckwheat.CustomTestRunner"
     }
 
