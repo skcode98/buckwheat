@@ -74,6 +74,8 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.budget.BudgetLevel
 import com.danilkinkin.buckwheat.data.budget.budgetLevel
 import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
 import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SettingsRepository
@@ -119,7 +121,7 @@ fun Analytics(
     onClose: () -> Unit = {},
 ) {
     val periodFinished by spendsViewModel.periodFinished.collectAsStateWithLifecycle()
-    val transactions by spendsViewModel.periodTransactions.collectAsStateWithLifecycle()
+    val periodRows by spendsViewModel.periodTransactions.collectAsStateWithLifecycle()
     // Scoped to the plan's accounts for every budget metric/chart; history keeps all rows.
     val spends by spendsViewModel.periodBudgetSpends.collectAsStateWithLifecycle()
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
@@ -127,11 +129,32 @@ fun Analytics(
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
-    val budgetPeriods by spendsViewModel.budgetPeriods.collectAsStateWithLifecycle()
-    val archivedTransactions by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
+    val periods by spendsViewModel.budgetPeriods.collectAsStateWithLifecycle()
+    val archive by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
     val recurringTemplates by spendsViewModel.recurringTemplates.collectAsStateWithLifecycle()
-    val accountBalances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
+    val balances by spendsViewModel.accountBalances.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
+    val scope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
+    val ids = remember(scope) { parseAccountIds(scope.accountIds) }
+    val defaultId = AccountBalances.defaultAccountId(accounts)
+    val transactions = remember(periodRows, ids, defaultId) { analyticsRows(periodRows, ids, defaultId) }
+    val budgetPeriods = remember(periods, scope, currency, startPeriodDate) {
+        comparablePeriods(periods, scope, currency.value.orEmpty()).filter {
+            effectiveFinishDate(it).toLocalDate() <= startPeriodDate.toLocalDate()
+        }
+    }
+    val archivedTransactions = remember(archive, budgetPeriods, ids, defaultId) {
+        val eligible = budgetPeriods.map { it.id }.toSet()
+        archive.filter { it.periodId in eligible && isAccountInBudgetScope(it.accountId, ids, defaultId) }
+    }
+    val accountBalances = remember(balances, accounts, currency, ids) {
+        val display = AccountBalances.resolveCurrencyCode("", currency.value.orEmpty())
+        val included = accounts.filter {
+            (ids.isEmpty() || it.id in ids) &&
+                AccountBalances.resolveCurrencyCode(it.currencyCode, currency.value.orEmpty()) == display
+        }.map { it.id }.toSet()
+        balances.filterKeys { it in included }
+    }
     val scrollState = rememberScrollState()
     val reportContext = LocalContext.current
 
@@ -382,6 +405,7 @@ fun Analytics(
                                         finishDate = finishPeriodDate!!,
                                         currency = currency,
                                         periods = budgetPeriods,
+                                        observedThrough = elapsedEnd,
                                     )
                                     Spacer(modifier = Modifier.height(spacing.gutter))
                                 }

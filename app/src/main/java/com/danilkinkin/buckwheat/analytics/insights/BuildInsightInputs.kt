@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.analytics.insights
 
+import com.danilkinkin.buckwheat.analytics.SafeToSpend
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.phaseAnchor
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
@@ -107,26 +109,17 @@ fun upcomingBills(
     withinDays: Int = 7,
 ): List<UpcomingBill> =
     templates
-        .filter { it.enabled && it.amount.signum() > 0 }
-        .mapNotNull { template ->
-            val due = nextDueDate(template.dayOfMonth, today)
-            if (ChronoUnit.DAYS.between(today, due) > withinDays) {
-                null
-            } else {
-                UpcomingBill(template.comment, template.amount, due)
-            }
+        .filter { it.isEffectivelyActive && it.amount.signum() > 0 }
+        .flatMap { template ->
+            val first = SafeToSpend.nextDueDate(template, today)
+            val end = today.plusDays(withinDays.toLong())
+            if (first > end) return@flatMap emptyList()
+            val later = template.cadenceSpec.occurrencesBetween(
+                template.phaseAnchor(today), first.plusDays(1), end.plusDays(1),
+            )
+            (listOf(first) + later).map { UpcomingBill(template.comment, template.amount, it) }
         }
         .sortedBy { it.dueDate }
-
-// The next occurrence of a monthly day, clamped to the month's length (a 31st bill
-// falls on the 30th in a 30-day month).
-private fun nextDueDate(dayOfMonth: Int, today: LocalDate): LocalDate {
-    val day = dayOfMonth.coerceAtLeast(1)
-    fun inMonth(month: LocalDate): LocalDate =
-        month.withDayOfMonth(day.coerceAtMost(month.lengthOfMonth()))
-    val thisMonth = inMonth(today)
-    return if (!thisMonth.isBefore(today)) thisMonth else inMonth(today.plusMonths(1))
-}
 
 /**
  * Enabled templates whose latest recorded charge no longer matches the template amount.
@@ -138,7 +131,7 @@ fun subscriptionPriceChanges(
     templates: List<RecurringTemplate>,
 ): List<SubscriptionPriceChange> =
     templates
-        .filter { it.enabled && it.comment.isNotBlank() }
+        .filter { it.isEffectivelyActive && it.comment.isNotBlank() }
         .mapNotNull { template ->
             val latest = spends
                 .filter {

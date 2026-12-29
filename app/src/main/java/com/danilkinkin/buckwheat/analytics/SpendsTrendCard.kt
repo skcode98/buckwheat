@@ -70,6 +70,7 @@ fun SpendsTrendCard(
     currency: ExtendCurrency,
     periods: List<BudgetPeriod>,
     periodType: String? = null,
+    observedThrough: Date = Date(),
 ) {
     val context = LocalContext.current
 
@@ -79,12 +80,9 @@ fun SpendsTrendCard(
         dailySpendTotals(spends, startDate, finishDate)
     }
     val maxDaily = dailyTotals.maxOrNull() ?: BigDecimal.ZERO
-    val averageDaily = remember(totalSpent, dailyTotals.size) {
-        if (dailyTotals.isEmpty()) {
-            BigDecimal.ZERO
-        } else {
-            totalSpent.divide(BigDecimal(dailyTotals.size), 2, RoundingMode.HALF_EVEN)
-        }
+    val elapsedDays = countDays(observedThrough, startDate)
+    val averageDaily = remember(dailyTotals, elapsedDays) {
+        elapsedAverage(dailyTotals, elapsedDays)
     }
     val previousPeriod = remember(periods, startDate, finishDate, periodType) {
         previousPeriodBefore(periods, startDate, finishDate, periodType)
@@ -118,10 +116,8 @@ fun SpendsTrendCard(
                 }
 
                 if (previousPeriod != null && !previousPeriod.totalSpent.isZero()) {
-                    val deltaPercent = totalSpent
-                        .divide(previousPeriod.totalSpent, 2, RoundingMode.HALF_EVEN)
-                        .multiply(BigDecimal(100))
-                        .subtract(BigDecimal(100))
+                    val deltaPercent = PeriodComparison(totalSpent, previousPeriod.totalSpent)
+                        .percentChange ?: BigDecimal.ZERO
 
                     val deltaColor = when {
                         deltaPercent.signum() > 0 -> toPalette(harmonize(colorBad)).main
@@ -358,6 +354,12 @@ private fun SpendsTrendAreaChart(
             drawCircle(color = lineColor, radius = 6.dp.toPx(), center = center)
         }
     }
+}
+
+internal fun elapsedAverage(totals: List<BigDecimal>, elapsedDays: Int): BigDecimal {
+    val days = elapsedDays.coerceIn(0, totals.size)
+    if (days == 0) return BigDecimal.ZERO
+    return totals.subList(0, days).sumOf { it }.divide(days.toBigDecimal(), 2, RoundingMode.HALF_EVEN)
 }
 
 private fun formatDeltaPercent(deltaPercent: BigDecimal): String {

@@ -580,7 +580,7 @@
   <string name="budget_alert_reached_title">Budget used up</string>
   <string name="budget_alert_reached_text">You\'ve spent %1$s of your %2$s budget</string>
   <string name="min_spent">Minimum spend</string>
-  <string name="max_spent">Maximum spending</string>
+  <string name="max_spent">Maximum spend</string>
   <string name="count_spends">Total spending</string>
   <string name="average_spent">Average spend</string>
   <string name="advice_title">You are doing well</string>
@@ -663,8 +663,8 @@
   <string name="category_auto_all_done">All spends categorized</string>
   <string name="category_auto_pending">%1$d spends need a category</string>
   <string name="category_auto_started">Categorization started in the background</string>
-  <string name="spends_calendar_hint">Chart show how much you spent every day relative to your daily budget</string>
-  <string name="monthly_trend_title">Monthly trend</string>
+  <string name="spends_calendar_hint">Tap a day to see expenses. Red means you went over your daily budget.</string>
+  <string name="monthly_trend_title">Spending trend</string>
   <string name="weekday_breakdown_title">Spend by day of week</string>
   <string name="avg_per_day">avg/day %1$s</string>
   <string name="vs_previous_period">vs previous period</string>
@@ -857,7 +857,7 @@
   <string name="share_summary_transactions">Transactions</string>
   <string name="share_summary_categories">Categories</string>
   <string name="share_summary_failed">Failed to share summary</string>
-  <string name="search_history_hint">Search by tag…</string>
+  <string name="search_history_hint">Search transactions…</string>
   <string name="search_history_title">Search History</string>
   <string name="recurring_payments_title">Recurring Payments</string>
   <string name="recurring_add_new">Add new payment</string>
