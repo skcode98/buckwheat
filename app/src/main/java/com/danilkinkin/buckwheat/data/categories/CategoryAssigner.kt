@@ -36,7 +36,7 @@ class CategoryAssigner @Inject constructor(
         assignArchived(inputs)
     }
 
-    private data class ResolverInputs(
+    internal data class ResolverInputs(
         val merchantRules: List<MerchantRuleCandidate>,
         val keywordRules: List<KeywordRuleCandidate>,
         val seedCategories: List<SeedKeywordCategory>,
@@ -66,7 +66,7 @@ class CategoryAssigner @Inject constructor(
             ?.let { it to CategorySource.LEARNED }
     }
 
-    private suspend fun resolverInputs(): ResolverInputs {
+    internal suspend fun resolverInputs(): ResolverInputs {
         val merchantRules = db.merchantRuleDao().getAllNow().map {
             MerchantRuleCandidate(it.pattern, it.category, it.lockedByUser, it.sourceType)
         }

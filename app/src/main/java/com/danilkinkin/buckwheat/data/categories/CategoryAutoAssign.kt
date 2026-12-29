@@ -26,7 +26,7 @@ fun averageCategorySpend(
     val totals = linkedMapOf<String, BigDecimal>()
     nonEmpty.forEach { periodTotals ->
         periodTotals.forEach { (key, value) ->
-            val name = key.categoryName()
+            val name = key.categoryName().lowercase()
             totals[name] = (totals[name] ?: BigDecimal.ZERO) + value
         }
     }
@@ -108,7 +108,7 @@ fun autoAssignCategoryCaps(
         .fold(BigDecimal.ZERO) { acc, value -> acc + value }
         .divide(averages.size.toBigDecimal(), 4, RoundingMode.HALF_UP)
     val effective = categories.distinct().sorted().associateWith { name ->
-        averages[name] ?: fallbackAverage
+        averages[name.lowercase()] ?: fallbackAverage
     }
     return allocateBudgetByRequirement(budget, effective)
 }

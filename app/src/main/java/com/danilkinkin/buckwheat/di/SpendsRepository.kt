@@ -50,7 +50,9 @@ import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.toTransaction
+import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
 import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
+import com.danilkinkin.buckwheat.data.categories.CategoryResolution
 import com.danilkinkin.buckwheat.data.categories.KeywordRuleCandidate
 import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.MerchantRuleCandidate
@@ -191,6 +193,7 @@ class SpendsRepository @Inject constructor(
     private val budgetPeriodDao: BudgetPeriodDao,
     private val getCurrentDateUseCase: GetCurrentDateUseCase,
     private val categoryAssignmentScheduler: CategoryAssignmentScheduler,
+    private val categoryAssigner: CategoryAssigner,
     private val categoryCapTracker: CategoryCapTracker,
     private val budgetCalculator: BudgetCalculator,
     private val accountDao: AccountDao,
@@ -889,7 +892,27 @@ class SpendsRepository @Inject constructor(
             return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
         }
         val transaction = evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
-        val outcome = addSpentInternal(transaction, fromScreenshot, insideTransaction)
+        // Resolve category synchronously for new spends so the saved row is never left
+        // uncategorized when a merchant/keyword/seed rule matches. Background
+        // CategoryAssigner still runs as a follow-up for rows no rule matched (line 1114).
+        val txForSave = if (transaction.category.isNullOrBlank()) {
+            val inputs = categoryAssigner.resolverInputs()
+            MerchantRuleResolver.resolveWithSource(
+                comment = transaction.comment,
+                merchantRules = inputs.merchantRules,
+                keywordRules = inputs.keywordRules,
+                seedCategories = inputs.seedCategories,
+            )?.let { resolution ->
+                transaction.copy(
+                    category = resolution.category,
+                    categorySource = resolution.source,
+                    categoryLocked = false,
+                ).also { it.uid = transaction.uid }
+            } ?: transaction
+        } else {
+            transaction
+        }
+        val outcome = addSpentInternal(txForSave, fromScreenshot, insideTransaction)
         if (!outcome.saved) {
             // Nothing persisted (missing budget dates/counters or a DataStore write failure):
             // report a distinct failure so the UI never plays SAVE_SUCCESS and keeps the draft.
@@ -1093,6 +1116,21 @@ class SpendsRepository @Inject constructor(
             context.errorForReport = e.stackTraceToString()
             restoreCounters(counterSnapshot)
             throw e
+        }
+
+        // Keep current budget period's total_spent in sync so the stored column matches
+        // the UI's dynamic calculation (Bug #2 fix).
+        if (newTransaction.type == TransactionType.SPENT) {
+            val currentPeriod = budgetPeriodDao.getAllNow().firstOrNull { period ->
+                !newTransaction.date.before(period.startDate) && !newTransaction.date.after(period.finishDate)
+            }
+            currentPeriod?.let { period ->
+                val currentTotal = period.totalSpent
+                budgetPeriodDao.updateTotalSpent(
+                    period.id,
+                    (currentTotal + newTransaction.value).setScale(2, RoundingMode.HALF_EVEN),
+                )
+            }
         }
 
         if (notifyOverspend && (context.settingsDataStore.data.first()[overspendNotifyEnabledStoreKey] ?: false)) {
