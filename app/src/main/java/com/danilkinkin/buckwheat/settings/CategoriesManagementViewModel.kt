@@ -248,7 +248,13 @@ class CategoriesManagementViewModel @Inject constructor(
         transactionCategories: List<String>,
         savedCategories: List<SavedCategory>,
     ): List<CategoryItem> {
-        val predefined = SpendCategory.entries.map { CategoryItem(name = it.name) }
+        // Dedup by case-insensitive name so a saved custom category (e.g. "Food") does not
+        // appear alongside its predefined counterpart (e.g. "FOOD"). categoryDisplayName
+        // resolves both to the same localized label, creating a visible duplicate.
+        val savedNamesLower = savedCategories.map { it.name.lowercase() }.toSet()
+        val predefined = SpendCategory.entries
+            .filter { !savedNamesLower.contains(it.name.lowercase()) }
+            .map { CategoryItem(name = it.name) }
         val savedNames = savedCategories.map { it.name }.toSet()
         val fromSaved = savedCategories.map {
             CategoryItem(name = it.name, id = it.id, emoji = it.emoji)

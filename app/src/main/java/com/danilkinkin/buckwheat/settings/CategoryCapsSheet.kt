@@ -238,12 +238,14 @@ internal fun CategoryCapCard(
             // Progress bar
             if (hasCap && !isEditing) {
                 Spacer(Modifier.height(12.dp))
-                val limit = requireNotNull(cap)
+                // Strip trailing zeros so a fractional cap like 2000.50 displays as 2,000.5
+                // rather than 2,000.50 (stripTrailingZeros preserves significant decimals).
+                val limit = requireNotNull(cap).stripTrailingZeros()
                 val remaining = limit - spent
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.category_caps_spent), style = MaterialTheme.typography.labelMedium)
-                        Text(numberFormat(context, spent, currency, exact = true).trim(), style = MaterialTheme.typography.titleMedium)
+                        Text(numberFormat(context, spent.stripTrailingZeros(), currency, exact = true).trim(), style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
