@@ -8,6 +8,13 @@ import org.junit.Test
 class BillSaveRouteTest {
 
     @Test
+    fun firstBillCanAttachBeforeExpenseExists() {
+        val state = pendingBillState(null)
+        assertEquals(BillStage.IDLE, state.stage)
+        assertEquals(BillSaveRoute.ATTACH_PENDING, billSaveRoute(true, state.pendingMode, false, false))
+    }
+
+    @Test
     fun missingDraftRoutesToError() {
         assertEquals(
             BillSaveRoute.MISSING_DRAFT,

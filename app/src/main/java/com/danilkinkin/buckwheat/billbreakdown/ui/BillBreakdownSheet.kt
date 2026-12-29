@@ -73,8 +73,8 @@ fun BillBreakdownSheet(
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = scrollState.topPadding),
+            .padding(top = scrollState.topPadding)
+            .verticalScroll(rememberScrollState()),
     ) {
         when (state.stage) {
             BillStage.LOADING -> Column(

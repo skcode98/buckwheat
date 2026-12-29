@@ -201,6 +201,17 @@ fun BillReviewScreen(
             Text(stringResource(R.string.bill_add_item))
         }
 
+        // Show the figures read from the receipt separately from the editable items.
+        if (draft.subtotal != null || draft.discountTotal != null || draft.taxTotal != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val ink = MaterialTheme.colorScheme.onSurface
+                draft.subtotal?.let { AmountLine(R.string.bill_subtotal, it, ink) }
+                draft.discountTotal?.let { AmountLine(R.string.bill_discount, it.abs().negate(), ink) }
+                draft.taxTotal?.let { AmountLine(R.string.bill_tax, it, ink) }
+                draft.extractedTotal?.let { AmountLine(R.string.bill_total, it, ink) }
+            }
+        }
+
         // Item totals vs the parent expense: warning only, the expense is never adjusted here.
         state.reconciliation?.let { BillReconciliationBanner(reconciliation = it) }
 

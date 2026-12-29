@@ -7,6 +7,7 @@ import com.danilkinkin.buckwheat.billbreakdown.di.HomaieBillAi
 import com.danilkinkin.buckwheat.billbreakdown.di.LocalBillAi
 import com.danilkinkin.buckwheat.billbreakdown.util.suggestCategory
 import com.danilkinkin.buckwheat.screenshotimport.OcrDocument
+import com.danilkinkin.buckwheat.screenshotimport.orderReceiptLines
 import java.math.BigDecimal
 import java.util.Date
 import javax.inject.Inject
@@ -53,7 +54,7 @@ class BillReceiptScanner @Inject constructor(
             }
         }
 
-        val text = document?.flatText.orEmpty()
+        val text = document?.let { orderReceiptLines(it.lines) }.orEmpty()
         if (text.isBlank()) {
             return BillScanOutcome(
                 draft = manualDraft(fallbackMerchant, fallbackDate),
@@ -145,17 +146,18 @@ class BillReceiptScanner @Inject constructor(
         }
 
         fun isWeakDocument(document: OcrDocument): Boolean {
-            val text = document.flatText
+            val text = orderReceiptLines(document.lines)
             if (text.length < 40) return true
             if (!MONEYISH.containsMatchIn(text)) return true
-            return document.lines.none { line -> line.text.any { it.isLetter() } && MONEYISH.containsMatchIn(line.text) }
+            return text.lineSequence().none { line -> line.any { it.isLetter() } && MONEYISH.containsMatchIn(line) }
         }
 
         fun documentScore(document: OcrDocument): Int {
-            val text = document.flatText
+            val text = orderReceiptLines(document.lines)
             val money = MONEYISH.findAll(text).count()
-            val itemLike = document.lines.count { it.text.any { c -> c.isLetter() } && MONEYISH.containsMatchIn(it.text) }
-            return document.lines.size + money * 2 + itemLike * 2
+            val rows = text.lines()
+            val itemLike = rows.count { it.any { c -> c.isLetter() } && MONEYISH.containsMatchIn(it) }
+            return rows.size + money * 2 + itemLike * 2
         }
 
         private fun normalizeName(raw: String): String =

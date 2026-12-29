@@ -439,7 +439,7 @@ private fun ExpenditureChartCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     val day = selectedDay
                     if (day != null && day in dailyTotals.indices) {
                         val detailDate = remember(startDate, day) {
@@ -459,7 +459,7 @@ private fun ExpenditureChartCard(
                     }
                     if (budget > BigDecimal.ZERO) {
                         Text(
-                            text = stringResource(R.string.period_summary_budget),
+                            text = stringResource(R.string.period_summary_budget, numberFormat(context, budget, currency)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
@@ -601,8 +601,6 @@ private fun MetricTile(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -610,8 +608,6 @@ private fun MetricTile(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (caption != null) {
                 Spacer(Modifier.height(2.dp))

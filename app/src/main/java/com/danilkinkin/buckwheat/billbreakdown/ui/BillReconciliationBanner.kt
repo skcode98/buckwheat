@@ -55,7 +55,7 @@ fun BillReconciliationBanner(reconciliation: BillReconciliation?, modifier: Modi
 }
 
 @Composable
-private fun AmountLine(label: Int, amount: BigDecimal, color: Color) {
+internal fun AmountLine(label: Int, amount: BigDecimal, color: Color) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = color)
         Text(amount.toPlainString(), style = MaterialTheme.typography.bodySmall, color = color)

@@ -71,6 +71,13 @@ data class BillUiState(
     val knownCategories: List<String> = emptyList(),
 )
 
+internal fun pendingBillState(pending: PendingBillDraft?) = BillUiState(
+    stage = if (pending == null) BillStage.IDLE else BillStage.REVIEW,
+    pendingMode = true,
+    draft = pending?.draft,
+    stagedImage = pending?.stagedImage,
+)
+
 // One bill per parent expense. The parent transaction stays the only financial
 // source of truth: this ViewModel never writes a transaction, it only reads the
 // parent and saves bill rows.
@@ -114,16 +121,10 @@ class BillBreakdownViewModel @Inject constructor(
     }
 
     fun loadPending() {
-        val pending = pendingBillDraftStore.peek() ?: return
-        _state.value = _state.value.copy(stage = BillStage.LOADING)
+        val pending = pendingBillDraftStore.peek()
+        _state.value = BillUiState(stage = BillStage.LOADING, pendingMode = true)
         viewModelScope.launch {
-            _state.value = BillUiState(
-                stage = BillStage.REVIEW,
-                pendingMode = true,
-                draft = pending.draft,
-                stagedImage = pending.stagedImage,
-                knownCategories = categoryNames(),
-            )
+            _state.value = pendingBillState(pending).copy(knownCategories = categoryNames())
         }
     }
 
@@ -222,7 +223,8 @@ class BillBreakdownViewModel @Inject constructor(
     fun attachPending(verified: Boolean = false) {
         val current = _state.value
         val draft = current.draft ?: return
-        pendingBillDraftStore.set(PendingBillDraft(draft, current.stagedImage, verified = verified))
+        val savedUid = pendingBillDraftStore.peek()?.savedTransactionUid
+        pendingBillDraftStore.set(PendingBillDraft(draft, current.stagedImage, verified, savedUid))
         _state.value = current.copy(stage = BillStage.PENDING_SAVE)
     }
 
@@ -283,10 +285,11 @@ class BillBreakdownViewModel @Inject constructor(
         scanJob?.cancel()
         // In PENDING_SAVE the staged image was handed to PendingBillDraftStore:
         // the expense save still needs that file, so Done must not delete it.
-        if (discardDeletesStagedImage(_state.value.stage)) {
+        val current = _state.value
+        if (discardDeletesStagedImage(current.stage) && current.stagedImage != pendingBillDraftStore.peek()?.stagedImage) {
             _state.value.stagedImage?.let(imageStore::deleteStaged)
         }
-        _state.value = BillUiState()
+        _state.value = if (current.pendingMode) pendingBillState(null) else BillUiState()
     }
 
     private fun scanStaged(file: File) {

@@ -94,6 +94,27 @@ class BillAiFallbackTest {
     )
 
     @Test
+    fun splitReceiptColumnsAreReadAsRowsWithoutAi() = runBlocking {
+        val rows = listOf(
+            "Milk" to "49.75", "Bread" to "75.25", "SUBTOTAL" to "125.00",
+            "DISCOUNT" to "5.00", "TAX" to "6.00", "TOTAL INR" to "126.00",
+        )
+        val labels = rows.mapIndexed { i, row -> OcrLine(row.first, 0, i * 30, 120, i * 30 + 20) }
+        val prices = rows.mapIndexed { i, row -> OcrLine(row.second, 300, i * 30 + 1, 410, i * 30 + 21) }
+        val units = listOf(OcrLine("1 x 49.75", 130, 0, 265, 20), OcrLine("1 x 75.25", 130, 30, 265, 50))
+        val local = FakeAi(BillAiParseResult(null))
+        val result = scanner(FakeRecognizer(OcrDocument(labels + units + prices)), local)
+            .scan(uri, "Market", date, null)
+        val draft = requireNotNull(result.draft)
+        assertEquals(listOf("Milk", "Bread"), draft.items.map { it.itemName })
+        assertEquals(listOf("49.75", "75.25"), draft.items.map { it.lineTotal.toPlainString() })
+        assertEquals(0, BigDecimal("126").compareTo(requireNotNull(draft.extractedTotal)))
+        assertEquals(0, BigDecimal("5").compareTo(requireNotNull(draft.discountTotal)))
+        assertEquals(0, BigDecimal("6").compareTo(requireNotNull(draft.taxTotal)))
+        assertEquals(0, local.calls)
+    }
+
+    @Test
     fun strongRulesResultSkipsAiEntirely() = runBlocking {
         val local = FakeAi(BillAiParseResult(extraction))
         val outcome = scanner(FakeRecognizer(strongDoc()), local).scan(uri, "Fallback", date, null)
