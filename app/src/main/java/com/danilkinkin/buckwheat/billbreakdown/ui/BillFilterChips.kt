@@ -1,14 +1,12 @@
 package com.danilkinkin.buckwheat.billbreakdown.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
@@ -21,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,19 +32,15 @@ import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
 
-// Shared filter row: one horizontally scrollable line of tonal chips used by both
-// the bills list and the analytics sheet so their filters look and space alike.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BillFilterRow(content: @Composable RowScope.() -> Unit) {
-    Row(
+internal fun BillFilterRow(content: @Composable () -> Unit) {
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+    ) { content() }
 }
 
 // Shared From/To filter chip: tonal container, calendar icon, the picked day and a

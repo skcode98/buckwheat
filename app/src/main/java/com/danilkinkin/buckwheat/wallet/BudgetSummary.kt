@@ -16,6 +16,7 @@ import com.danilkinkin.buckwheat.R
 import androidx.compose.ui.Alignment
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.util.prettyDate
+import com.danilkinkin.buckwheat.util.toDate
 import com.danilkinkin.buckwheat.analytics.BudgetPausedBanner
 import com.danilkinkin.buckwheat.analytics.RestAndSpentBudgetCard
 import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
@@ -60,13 +61,11 @@ fun BudgetSummary(
         )
         Spacer(modifier = Modifier.height(16.dp))
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
+        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        val stacked = configuration.screenWidthDp < 360 * configuration.fontScale
+        val budgetCard: @Composable (Modifier) -> Unit = { modifier ->
             WholeBudgetCard(
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
                 bigVariant = false,
                 budget = wholeBudget,
                 currency = currency,
@@ -75,28 +74,35 @@ fun BudgetSummary(
                 level = level,
                 paused = paused,
             )
-            DaysLeftCard(
-                startDate = startPeriodDate ?: Date(),
-                finishDate = finishPeriodDate,
-            )
         }
-        val start = startPeriodDate
-        val finish = finishPeriodDate
-        if (!paused && start != null && finish != null) {
-            forecastEndOfPeriodSpend(wholeBudget, spent, start, finish, Date())?.let { forecast ->
+        if (stacked) {
+            budgetCard(Modifier.fillMaxWidth())
+            if (finishPeriodDate != null) {
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(120.dp), contentAlignment = Alignment.Center) {
+                    DaysLeftCard(startDate = startPeriodDate ?: Date(), finishDate = finishPeriodDate)
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                budgetCard(Modifier.weight(1f))
+                DaysLeftCard(startDate = startPeriodDate ?: Date(), finishDate = finishPeriodDate)
+            }
+        }
+        if (!paused && wholeBudget.signum() > 0 && spent.signum() > 0 && finishPeriodDate != null) {
+            rememberBudgetPrediction(spendsViewModel)?.let { forecast ->
                 Spacer(modifier = Modifier.height(16.dp))
                 Surface(onClick = onForecast, shape = featureCardShape,
                     color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(painterResource(R.drawable.ic_equalizer), null, tint = MaterialTheme.colorScheme.primary)
-                        val date = prettyDate(finish, pattern = "dd MMM")
+                        val date = prettyDate(forecast.cutoff.toDate(), pattern = "dd MMM")
                         val prediction = if (NumberDisplayConfig.maskAmounts) {
                             stringResource(R.string.forecast_date, date)
                         } else {
                             stringResource(R.string.forecast_projected,
-                                forecast.projectedPercent.setScale(0, java.math.RoundingMode.HALF_UP).toInt(),
-                                numberFormat(LocalContext.current, forecast.projectedTotal, currency), date)
+                                forecast.total.movePointRight(2).divide(wholeBudget, 0, java.math.RoundingMode.HALF_UP).toInt(),
+                                numberFormat(LocalContext.current, forecast.total, currency, exact = true), date)
                         }
                         Text(prediction, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Icon(painterResource(R.drawable.ic_arrow_right), null)

@@ -302,11 +302,12 @@ private fun DayCardHeader(
             ) {
                 Text(
                     text = if (onToggle == null) stringResource(R.string.total_per_day)
-                        else stringResource(R.string.history_group_toggle, count,
+                        else context.resources.getQuantityString(R.plurals.history_group_toggle, count, count,
                             stringResource(if (collapsed) R.string.settings_collapsed else R.string.settings_expanded)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 3,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(

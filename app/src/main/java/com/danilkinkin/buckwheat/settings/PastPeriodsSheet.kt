@@ -150,6 +150,7 @@ private fun PastPeriodCard(
     val context = LocalContext.current
 
     val restBudget = period.budget - period.totalSpent
+    val masked = com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts
     val restPercent = if (period.budget > BigDecimal.ZERO) {
         restBudget.multiply(BigDecimal(100)).divide(period.budget, 0, RoundingMode.HALF_UP)
     } else {
@@ -185,18 +186,9 @@ private fun PastPeriodCard(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                 )
-                if (period.paused) {
-                    BudgetStatusBadge(
-                        text = stringResource(R.string.budget_paused_badge),
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                } else {
-                    BudgetLevelBadge(level)
-                }
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_delete_forever),
@@ -205,6 +197,15 @@ private fun PastPeriodCard(
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            }
+            if (period.paused) {
+                BudgetStatusBadge(
+                    text = stringResource(R.string.budget_paused_badge),
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            } else if (!masked) {
+                BudgetLevelBadge(level)
             }
             Spacer(Modifier.height(8.dp))
             if (period.isImported) {
@@ -255,28 +256,26 @@ private fun PastPeriodCard(
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { if (period.budget > BigDecimal.ZERO) (period.totalSpent.toFloat() / period.budget.toFloat()).coerceIn(0f, 1f) else 0f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp),
-                    color = indicatorColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (restBudget >= BigDecimal.ZERO) {
-                        stringResource(R.string.rest_budget_percent, restPercent.toInt())
-                    } else {
-                        stringResource(
-                            R.string.over_budget_amount,
-                            numberFormat(context, -restBudget, currency = currency),
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = indicatorColor,
-                )
+                if (!masked && period.budget.signum() > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { period.totalSpent.divide(period.budget, 4, RoundingMode.HALF_UP)
+                            .toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = indicatorColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (restBudget.signum() >= 0) {
+                            stringResource(R.string.past_budget_spent_percent, 100 - restPercent.toInt())
+                        } else {
+                            stringResource(R.string.over_budget_amount, numberFormat(context, -restBudget, currency = currency))
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = indicatorColor,
+                    )
+                }
                 if (period.budget > BigDecimal.ZERO) {
                     Spacer(Modifier.height(2.dp))
                     Text(

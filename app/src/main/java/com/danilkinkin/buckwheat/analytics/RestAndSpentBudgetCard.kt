@@ -143,10 +143,12 @@ fun RestAndSpentBudgetCard(
                     .height(IntrinsicSize.Min)
                     .fillMaxWidth()
             ) {
-                Box(
+                if (!NumberDisplayConfig.maskAmounts) Box(
                     Modifier
-                        .fillMaxHeight()
+                        .align(Alignment.BottomCenter)
+                        .height(8.dp)
                         .fillMaxWidth()
+                        .background(textColor.copy(alpha = 0.12f))
                 ) {
                     Box(
                         modifier = Modifier
@@ -163,7 +165,7 @@ fun RestAndSpentBudgetCard(
                             .fillMaxHeight()
                             // percent goes negative when overspent (and >1 when spent is
                             // negative); fillMaxWidth requires 0f..1f or it throws.
-                            .fillMaxWidth(percent.toFloat().coerceIn(0f, 1f)),
+                            .fillMaxWidth((if (showSpentCard) 1f - percent.toFloat() else percent.toFloat()).coerceIn(0f, 1f)),
                     )
                 }
 
@@ -196,8 +198,8 @@ fun RestAndSpentBudgetCard(
                         } else {
                             stringResource(R.string.rest_budget)
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = textColor.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = textColor,
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
@@ -214,13 +216,12 @@ fun RestAndSpentBudgetCard(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(
+                            if (!NumberDisplayConfig.maskAmounts) Text(
                                 text = stringResource(
                                     R.string.rest_budget_percent,
                                     percentFormatted
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontSize = if (bigVariant) MaterialTheme.typography.labelMedium.fontSize else MaterialTheme.typography.labelSmall.fontSize,
                             )
                             if (wholeBudget > BigDecimal.ZERO && recommendedDaily > BigDecimal.ZERO) {
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -229,8 +230,8 @@ fun RestAndSpentBudgetCard(
                                         R.string.recommended_daily_spend,
                                         numberFormat(context, recommendedDaily, currency),
                                     ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textColor.copy(alpha = 0.6f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = textColor,
                                 )
                             }
                         }

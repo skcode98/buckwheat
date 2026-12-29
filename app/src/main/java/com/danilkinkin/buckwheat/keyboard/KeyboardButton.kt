@@ -32,8 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.editor.calcMaxFont
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import com.danilkinkin.buckwheat.ui.colorButton
-import com.danilkinkin.buckwheat.ui.colorOnButton
+import com.danilkinkin.buckwheat.ui.ControlStyle
 import com.danilkinkin.buckwheat.ui.motionSpec
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.palette
@@ -72,10 +71,10 @@ fun KeyboardButton(
     val keyShape = shape ?: RoundedCornerShape(radius.value)
 
     val themed = LocalAppearance.current.buttonStyle.takeUnless {
-        type == KeyboardButtonType.DELETE
+        type == KeyboardButtonType.DELETE || it == ControlStyle.MATERIAL
     }?.palette()
     val color = themed?.fill ?: when (type) {
-        KeyboardButtonType.DEFAULT -> colorButton
+        KeyboardButtonType.DEFAULT -> MaterialTheme.colorScheme.primaryContainer
         KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.primary
         KeyboardButtonType.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
         KeyboardButtonType.TERTIARY -> MaterialTheme.colorScheme.tertiaryContainer
@@ -83,24 +82,20 @@ fun KeyboardButton(
     }
 
     val contentColor = themed?.ink ?: when (type) {
-        KeyboardButtonType.DEFAULT -> colorOnButton
+        KeyboardButtonType.DEFAULT -> MaterialTheme.colorScheme.onPrimaryContainer
         KeyboardButtonType.PRIMARY -> MaterialTheme.colorScheme.onPrimary
         KeyboardButtonType.SECONDARY -> MaterialTheme.colorScheme.onSecondaryContainer
         KeyboardButtonType.TERTIARY -> MaterialTheme.colorScheme.onTertiaryContainer
         KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.onErrorContainer
     }
-    val borderColor = when (type) {
-        KeyboardButtonType.DEFAULT -> MaterialTheme.colorScheme.outline
-        KeyboardButtonType.DELETE -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    }
+    val stroke = if (type == KeyboardButtonType.DELETE) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        else themed?.stroke
 
     Surface(
         tonalElevation = 0.dp,
         shape = keyShape,
         color = color,
-        border = if (themed == null) BorderStroke(1.dp, borderColor)
-            else themed.stroke?.let { BorderStroke(1.dp, it) },
+        border = stroke?.let { BorderStroke(1.dp, it) },
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned {

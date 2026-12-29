@@ -136,7 +136,6 @@ fun Keyboard(
     val appearance = LocalAppearance.current
     // Key height only trims the vertical inset inside a cell: row weights, column
     // widths and the overall keyboard height stay untouched (320dp safe).
-    val keyVerticalGap = appearance.keyHeight.verticalGap(BUTTON_GAP)
     val keyShape = when (appearance.keyShape) {
         KeyboardKeyShape.ROUNDED -> null
         KeyboardKeyShape.SQUARE -> RoundedCornerShape(2.dp)
@@ -174,6 +173,8 @@ fun Keyboard(
     val calculatorMode = home.isVisible(HomeCard.CALCULATOR) && (calculatorModeOverride
         ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR))
     var expression by remember { mutableStateOf("") }
+    val preferredGap = appearance.keyHeight.verticalGap(BUTTON_GAP)
+    val keyVerticalGap = if (calculatorMode) minOf(preferredGap, 3.dp) else preferredGap
 
     // One feedback point for keypad presses: sound follows the effective sound switch
     // (a short custom click played through AppFeedback), haptics the effective haptics
@@ -538,6 +539,7 @@ fun Keyboard(
         // Styles that declare no stroke (Material, Tonal) render as filled
         // containers without the legacy outline, matching the Appearance tiles.
         val utilityStroke = utility.stroke ?: Color.Transparent
+        val subtleStroke = utility.stroke?.copy(alpha = 0.55f) ?: Color.Transparent
         // Reserve this slot above the shortcuts so feedback never shifts the keypad.
         if (home.isVisible(HomeCard.VOICE)) Box(
             modifier = Modifier.fillMaxWidth().height(28.dp),
@@ -575,7 +577,7 @@ fun Keyboard(
                                 .clip(utilityShape)
                                 .border(
                                     1.dp,
-                                    utilityStroke.copy(alpha = 0.55f),
+                                    subtleStroke,
                                     utilityShape,
                                 )
                                 .background(
@@ -646,7 +648,7 @@ fun Keyboard(
                                 .clip(utilityShape)
                                 .border(
                                     1.dp,
-                                    utilityStroke.copy(alpha = 0.55f),
+                                    subtleStroke,
                                     utilityShape,
                                 )
                                 .background(
@@ -676,7 +678,7 @@ fun Keyboard(
                                 .clip(utilityShape)
                                 .border(
                                     1.dp,
-                                    utilityStroke.copy(alpha = 0.55f),
+                                    subtleStroke,
                                     utilityShape,
                                 )
                                 .background(utilityFill)
@@ -711,6 +713,7 @@ fun Keyboard(
             ) {
                 Text(
                     text = expression.ifEmpty { "0" },
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -720,6 +723,7 @@ fun Keyboard(
                     is AmountExpressionResult.Success -> {
                         Text(
                             text = "=",
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(start = 8.dp),
                         )
@@ -730,7 +734,7 @@ fun Keyboard(
                         ) {
                             AnimatedNumber(
                                 value = result.value.stripTrailingZeros().toPlainString(),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                             )
                         }
                     }
@@ -750,17 +754,14 @@ fun Keyboard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    // Operators only need enough height to stay legible; giving
-                    // them a full digit-row height made tall narrow pills that
-                    // stole height from the digit rows. ~62% of a digit row.
-                    .weight(0.62F)
+                    .weight(1F)
             ) {
                 val operators = listOf("(", ")", "%", "C", "/", "*", "-", "+", "=")
                 operators.forEach { operator ->
                     KeyboardButton(
                         modifier = Modifier
                             .weight(1F)
-                            .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
+                            .padding(2.dp),
                         type = when (operator) {
                             "=" -> KeyboardButtonType.PRIMARY
                             "C" -> KeyboardButtonType.SECONDARY

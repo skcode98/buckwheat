@@ -1,6 +1,6 @@
 package com.danilkinkin.buckwheat.editor
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -81,14 +81,13 @@ fun SafeTodayText(
     val safeAmount = numberFormat(context, result.safeToday, currency)
     Surface(
         onClick = { showDetails = true },
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         shape = CircleShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Text(
             text = "${stringResource(R.string.safe_to_spend_label)} $safeAmount",
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -103,16 +102,23 @@ fun SafeTodayText(
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 ) {
-                    Text(safeAmount, style = MaterialTheme.typography.displaySmall)
-                    Text(stringResource(R.string.safe_left_today))
-                    Spacer(Modifier.height(12.dp))
-                    if (!NumberDisplayConfig.maskAmounts && result.dailyAllowance.signum() > 0) {
-                        val used = spentToday.divide(result.dailyAllowance, 4, java.math.RoundingMode.HALF_UP)
-                        LinearProgressIndicator(progress = { used.toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(8.dp))
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(R.string.safe_left_today), style = MaterialTheme.typography.labelLarge)
+                            Text(safeAmount, style = MaterialTheme.typography.displaySmall)
+                            if (!NumberDisplayConfig.maskAmounts && result.dailyAllowance.signum() > 0) {
+                                val left = result.safeToday.divide(result.dailyAllowance, 4, java.math.RoundingMode.HALF_UP)
+                                LinearProgressIndicator(progress = { left.toFloat().coerceIn(0f, 1f) },
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.14f),
+                                    modifier = Modifier.fillMaxWidth().height(8.dp))
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    DetailRow(stringResource(R.string.safe_row_daily_allowance), numberFormat(context, result.dailyAllowance, currency))
                     DetailRow(stringResource(R.string.safe_row_spent_today), numberFormat(context, spentToday, currency))
-                    TextButton(onClick = { expanded = !expanded }) {
+                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (expanded) R.string.forecast_hide_calculation else R.string.safe_calculation))
                     }
                     if (expanded) {
@@ -125,10 +131,6 @@ fun SafeTodayText(
                             value = numberFormat(context, result.upcomingRecurringTotal, currency),
                         )
                         DetailRow(stringResource(R.string.safe_row_days_left), result.daysRemaining.toString())
-                        DetailRow(
-                            label = stringResource(R.string.safe_row_daily_allowance),
-                            value = numberFormat(context, result.dailyAllowance, currency),
-                        )
                         Spacer(Modifier.height(8.dp))
                         Divider()
                         Spacer(Modifier.height(8.dp))
@@ -152,16 +154,17 @@ fun SafeTodayText(
 @Composable
 private fun DetailRow(label: String, value: String) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1.5f),
         )
-        Text(text = value, style = MaterialTheme.typography.bodyMedium,
+        Text(text = value, style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

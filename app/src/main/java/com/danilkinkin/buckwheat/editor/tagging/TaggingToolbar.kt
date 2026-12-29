@@ -92,30 +92,33 @@ fun TaggingToolbar(
         horizontalArrangement = Arrangement.End,
     ) {
         if (showAddComment && !isEdit) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState(), reverseScrolling = true),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                tags.take(5).reversed().forEach { tag ->
-                    Tag(value = tag, onClick = {
-                        editorViewModel.currentComment.value =
-                            if (tag == currentComment) "" else tag
-                    })
-                }
-                filteredSuggestions.forEach { suggestion ->
-                    TagSuggestionChip(
-                        tag = suggestion.tag,
-                        reasonRes = suggestion.reasonRes,
-                        reasonArgs = suggestion.reasonArgs,
-                        isSelected = suggestion.tag == currentComment,
-                        onClick = {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val chipWidth = maxWidth
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tags.take(5).reversed().forEach { tag ->
+                        Tag(value = tag, onClick = {
                             editorViewModel.currentComment.value =
-                                if (suggestion.tag == currentComment) "" else suggestion.tag
-                        },
-                    )
+                                if (tag == currentComment) "" else tag
+                        })
+                    }
+                    filteredSuggestions.forEach { suggestion ->
+                        TagSuggestionChip(
+                            modifier = Modifier.width(chipWidth),
+                            compact = chipWidth < 128.dp * localDensity.fontScale,
+                            tag = suggestion.tag,
+                            reasonRes = suggestion.reasonRes,
+                            reasonArgs = suggestion.reasonArgs,
+                            isSelected = suggestion.tag == currentComment,
+                            onClick = {
+                                editorViewModel.currentComment.value =
+                                    if (suggestion.tag == currentComment) "" else suggestion.tag
+                            },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -176,6 +179,8 @@ private fun SpendNoteButton(editor: EditorViewModel) {
 
 @Composable
 private fun TagSuggestionChip(
+    modifier: Modifier,
+    compact: Boolean,
     tag: String,
     reasonRes: Int,
     reasonArgs: List<Any>,
@@ -194,6 +199,7 @@ private fun TagSuggestionChip(
     }
 
     Surface(
+        modifier = modifier,
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
@@ -205,24 +211,26 @@ private fun TagSuggestionChip(
         },
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 3.dp else 12.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
+                if (!compact) Icon(
                     painter = painterResource(R.drawable.ic_star),
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = tag,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-            Text(
+            if (!compact) Text(
                 text = stringResource(reasonRes, *reasonArgs.toTypedArray()),
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 9.sp,

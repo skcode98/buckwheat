@@ -125,6 +125,7 @@ fun BillItemSearchSheet(
         ) {
             Text(
                 text = stringResource(R.string.bill_items_title),
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.weight(1f),
             )
@@ -132,6 +133,7 @@ fun BillItemSearchSheet(
                 IconButton(onClick = onOpenAnalytics) {
                     Icon(
                         painterResource(R.drawable.ic_bill_analytics),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         contentDescription = stringResource(R.string.bill_analytics_title),
                     )
                 }
@@ -139,11 +141,13 @@ fun BillItemSearchSheet(
             IconButton(onClick = { showClearReceipts = true }) {
                 Icon(
                     painterResource(R.drawable.ic_delete_forever),
+                    tint = MaterialTheme.colorScheme.onSurface,
                     contentDescription = stringResource(R.string.bill_clear_receipts),
                 )
             }
             IconButton(onClick = onClose) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.bill_close))
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.bill_close),
+                    tint = MaterialTheme.colorScheme.onSurface)
             }
         }
         if (showClearReceipts) {

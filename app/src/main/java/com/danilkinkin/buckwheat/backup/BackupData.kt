@@ -870,11 +870,11 @@ private fun AgentMessage.toJson(): JSONObject = JSONObject()
 private fun JSONObject.toAgentMessage(): AgentMessage = AgentMessage(
     id = optLong("id"),
     conversationId = optLong("conversationId"),
-    role = runCatching { AgentMessageRole.valueOf(optString("role")) }
+    role = runCatching { AgentMessageRole.valueOf(optString("role").trim().uppercase()) }
         .getOrDefault(AgentMessageRole.ASSISTANT),
     content = optString("content"),
     createdAt = Date(optLong("createdAt")),
-    status = runCatching { AgentMessageStatus.valueOf(optString("status")) }
+    status = runCatching { AgentMessageStatus.valueOf(optString("status").trim().uppercase()) }
         .getOrDefault(AgentMessageStatus.DONE),
     toolTrace = if (isNull("toolTrace")) null else optString("toolTrace", null),
     tokenCount = if (isNull("tokenCount")) null else optInt("tokenCount"),
@@ -890,7 +890,7 @@ private fun AgentArtifact.toJson(): JSONObject = JSONObject()
 private fun JSONObject.toAgentArtifact(): AgentArtifact = AgentArtifact(
     id = optLong("id"),
     messageId = optLong("messageId"),
-    kind = runCatching { AgentArtifactKind.valueOf(optString("kind")) }
+    kind = runCatching { AgentArtifactKind.valueOf(optString("kind").trim().uppercase()) }
         .getOrDefault(AgentArtifactKind.CHART),
     specJson = optString("specJson"),
     createdAt = Date(optLong("createdAt")),

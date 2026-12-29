@@ -76,7 +76,7 @@ fun DateTimeEditPill(
                     },
                     label = {
                         Text(
-                            text = prettyDate(cachedDate, forceShowDate = true, showTime = false),
+                            text = prettyDate(cachedDate, forceShowDate = true, showTime = false, shortMonth = compact),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

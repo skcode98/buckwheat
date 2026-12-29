@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -118,10 +117,10 @@ fun Editor(
         // would make availableForAmount == maxHeight and push bottom rows offscreen.
         val availableForAmount = maxHeight - topRowsHeight - bottomRowsHeight
         val rowsMeasured = topRowsHeight.value > 0f && bottomRowsHeight.value > 0f
-        val amountMinHeight = if (rowsMeasured && availableForAmount.value.isFinite()) {
-            maxOf(140.dp, availableForAmount)
+        val amountHeight = if (rowsMeasured && availableForAmount.value.isFinite()) {
+            maxOf(56.dp, availableForAmount)
         } else {
-            140.dp
+            56.dp
         }
 
         Column(
@@ -154,7 +153,7 @@ fun Editor(
                 Modifier.onSizeChanged { topRowsHeight = with(density) { it.height.toDp() } }
                     .statusBarsPadding(),
             ) {
-                HomeGreeting()
+                if (this@BoxWithConstraints.maxHeight >= 400.dp) HomeGreeting()
                 EditorToolbar()
                 DateTimeEditPill()
             }
@@ -172,7 +171,7 @@ fun Editor(
                 ) {
                     // Center the content itself: the scroll column supplies unbounded height.
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = amountMinHeight)
+                        Modifier.fillMaxWidth().height(amountHeight)
                             .pointerInput(appViewModel, swipeConfig) {
                                 var drag = Offset.Zero
                                 fun unlockTopSheet() {
@@ -222,7 +221,7 @@ fun Editor(
                                 style = MaterialTheme.typography.headlineLarge,
                             )
                         } else CurrentSpendEditor(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                             focusController = focusController,
                         )
                     }
@@ -242,7 +241,7 @@ fun Editor(
                         }
                         // Multi-account mode also allows choosing a method with one bank.
                         AccountSelector()
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }

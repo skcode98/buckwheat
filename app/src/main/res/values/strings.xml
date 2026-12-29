@@ -182,8 +182,8 @@
   <string name="forecast_why">Why this estimate?</string>
   <string name="forecast_hide_calculation">Hide calculation</string>
   <string name="forecast_bills">Scheduled bills</string>
-  <string name="forecast_everyday">Estimated spending</string>
-  <string name="forecast_categories">Estimated spending by category</string>
+  <string name="forecast_everyday">Everyday estimate</string>
+  <string name="forecast_categories">Everyday estimate by category</string>
   <string name="forecast_current_only">Based on this budget so far.</string>
   <string name="safe_left_today">Left today</string>
   <string name="safe_calculation">How it’s calculated</string>
@@ -240,11 +240,11 @@
   <string name="forecast_week">Week</string>
   <string name="forecast_month">Month</string>
   <string name="forecast_period">Budget</string>
-  <string name="forecast_model_note">Daily estimates blend this budget’s pace with spending on the same weekday. Quiet days count too.</string>
+  <string name="forecast_model_note">We use your current spending pace and past spending on each weekday, including days you spent nothing. Scheduled bills are added separately.</string>
   <string name="forecast_explain">Explain this forecast</string>
   <string name="forecast_ai_working">Reading the forecast on this device…</string>
   <string name="forecast_ai_unavailable">No local explanation available. Check that your on-device model is installed and enabled, then try again.</string>
-  <string name="forecast_history_note">Includes %1$d previous budgets with matching currency and accounts.</string>
+  <string name="forecast_history_note">Previous budgets with matching currency and accounts: %1$d</string>
   <string name="settings_profile_name">Name</string>
   <string name="settings_profile_name_desc">Shown in your app only. Stored on device.</string>
   <string name="settings_profile_name_hint">Your name (optional)</string>
@@ -1210,12 +1210,12 @@
   <string name="spend_note_split">Split tags and notes at a dash</string>
   <string name="spend_note_split_description">Enter “Petrol - Highway pump” to save Petrol as the tag and Highway pump as the note. Older spends display this way too.</string>
   <string name="safe_today_details_title">Safe to spend today: %1$s</string>
-  <string name="safe_row_budget_left_today">Budget left at start of today</string>
-  <string name="safe_row_bills_reserved">Set aside for upcoming bills</string>
-  <string name="safe_row_days_left">Days left, including today</string>
-  <string name="safe_row_daily_allowance">Daily allowance after bills</string>
-  <string name="safe_row_spent_today">Already spent today</string>
-  <string name="safe_today_note">We reserve recurring bills due within the next week or by the end of this budget period, whichever comes first. An expense counts here once you save it.</string>
+  <string name="safe_row_budget_left_today">Opening balance</string>
+  <string name="safe_row_bills_reserved">Reserved for bills</string>
+  <string name="safe_row_days_left">Days left incl. today</string>
+  <string name="safe_row_daily_allowance">Daily allowance</string>
+  <string name="safe_row_spent_today">Spent today</string>
+  <string name="safe_today_note">We set aside bills due in the next 7 days or by budget end, whichever comes first. We divide the rest across the days left.\n\nSafe today counts saved expenses. The daily budget above the editor also previews what you type.</string>
   <string name="settings_search_hint">Search settings</string>
   <string name="search_amount_min">Min amount</string>
   <string name="history_amount_filter">Filter by amount</string>
@@ -1573,7 +1573,11 @@
   <string name="date_range_start">First day</string>
   <string name="date_range_end">Last day</string>
   <string name="report_timeline">Spending over time</string>
-  <string name="history_group_toggle">%1$d transactions · %2$s</string>
+  <string name="past_budget_spent_percent">%1$d%% of budget spent</string>
+  <plurals name="history_group_toggle">
+    <item quantity="one">%1$d transaction · %2$s</item>
+    <item quantity="other">%1$d transactions · %2$s</item>
+  </plurals>
   <string name="history_quick_edit">Edit transaction</string>
   <string name="history_confirm_swipe">Delete this transaction?</string>
   <string name="history_swipe_remove">Delete</string>

@@ -30,7 +30,7 @@ class EditorViewModel @Inject constructor(
 
     var editedTransaction: Transaction? = null
     var currentDate: Date by mutableStateOf(Date())
-    var currentSpent: BigDecimal = BigDecimal.ZERO
+    var currentSpent by mutableStateOf(BigDecimal.ZERO)
     var currentComment = MutableStateFlow("")
     var currentNote by mutableStateOf("")
         private set

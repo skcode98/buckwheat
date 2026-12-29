@@ -210,8 +210,9 @@ fun MainScreen(
         val systemKeyboardHeight = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         val minKeyboardHeight = with(localDensity) { 260.dp.toPx() }
         val maxKeyboardHeight = maxOf(minKeyboardHeight, contentHeight * 0.68f)
+        val shortScreen = contentHeight < with(localDensity) { 800.dp.toPx() }
         val normalKeyboardHeight =
-            (contentHeight * 0.52f).coerceIn(minKeyboardHeight, maxKeyboardHeight)
+            (contentHeight * (if (shortScreen) 0.46f else 0.52f)).coerceIn(minKeyboardHeight, maxKeyboardHeight)
         val internalKeyboardHeight = if (windowSizeClass == WindowWidthSizeClass.Compact) {
             normalKeyboardHeight
         } else {

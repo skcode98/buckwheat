@@ -4,12 +4,11 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.di.SpendsRepository
 import com.danilkinkin.buckwheat.util.numberFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
 import java.math.BigDecimal
 import java.math.RoundingMode
 import javax.inject.Inject
@@ -37,18 +36,17 @@ class RestBudgetPillViewModel @Inject constructor(
     var newDailyBudget = MutableStateFlow("")
         private set
 
-    fun calculateValues(context: Context, currentSpent: BigDecimal) {
+    suspend fun calculateValues(context: Context, currentSpent: BigDecimal) {
         val ths = this
 
-        viewModelScope.launch {
-            val budget = spendsRepository.getBudget().first()
+        coroutineScope {
             val spentFromDailyBudget = spendsRepository.getSpentFromDailyBudget().first()
             val dailyBudget = spendsRepository.getDailyBudget().first()
             val currency = spendsRepository.getCurrency().first()
 
             if (spendsRepository.getFinishPeriodDate().first() == null) {
                 ths.state.value = DaileBudgetState.NOT_SET
-                return@launch
+                return@coroutineScope
             }
 
             if (dailyBudget <= BigDecimal.ZERO) {
@@ -58,7 +56,7 @@ class RestBudgetPillViewModel @Inject constructor(
                 ths.newDailyBudget.value = ""
                 ths.todayBudget.value = ""
 
-                return@launch
+                return@coroutineScope
             }
 
             val restFromDayBudget = dailyBudget - spentFromDailyBudget - currentSpent

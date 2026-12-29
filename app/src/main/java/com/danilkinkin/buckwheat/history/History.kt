@@ -79,8 +79,14 @@ fun History(
     dateFrom: LocalDate? = null,
     dateTo: LocalDate? = null,
     tagWords: String = "",
+    topAligned: Boolean = false,
 ) {
     val scrollState = rememberLazyListState()
+    if (topAligned) {
+        LaunchedEffect(searchQuery, amountMin, amountMax, onlyCategoryKey, dateFrom, dateTo, tagWords) {
+            scrollState.scrollToItem(0)
+        }
+    }
     val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
@@ -294,15 +300,30 @@ fun History(
             }
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                reverseLayout = true,
+                reverseLayout = !topAligned,
                 state = scrollState
             ) {
 
-                item("spacer-2") {
+                if (topAligned && searchQuery.isNotBlank()) {
+                    item("bill-search") {
+                        TextButton(
+                            onClick = {
+                                appViewModel.openSheet(
+                                    PathState(BILL_ITEM_SEARCH_SHEET, mapOf("initialQuery" to searchQuery)),
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            Text(stringResource(R.string.search_bill_items_for, searchQuery))
+                        }
+                    }
+                }
+
+                if (!topAligned) item("spacer-2") {
                     Spacer(modifier = Modifier.height(2.dp))
                 }
 
-                item("end-checker") {
+                if (!topAligned) item("end-checker") {
                     DisposableEffect(Unit) {
                         appViewModel.lockSwipeable.value = false
 
@@ -312,7 +333,7 @@ fun History(
                     }
                 }
 
-                item("spacer") {
+                if (!topAligned) item("spacer") {
                     Spacer(modifier = Modifier.height(18.dp))
                 }
 
@@ -433,23 +454,6 @@ fun History(
                     }
                 }
 
-                // reverseLayout: last emitted item sits at visual top, directly
-                // under the search field. Emitting it earlier left it floated
-                // mid-screen when the result list was empty.
-                if (searchQuery.isNotBlank()) {
-                    item("bill-search") {
-                        TextButton(
-                            onClick = {
-                                appViewModel.openSheet(
-                                    PathState(BILL_ITEM_SEARCH_SHEET, mapOf("initialQuery" to searchQuery)),
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        ) {
-                            Text(stringResource(R.string.search_bill_items_for, searchQuery))
-                        }
-                    }
-                }
             }
         }
 

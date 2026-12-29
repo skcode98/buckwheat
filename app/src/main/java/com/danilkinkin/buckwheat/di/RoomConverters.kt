@@ -1,11 +1,39 @@
 package com.danilkinkin.buckwheat.di
 
 import androidx.room.TypeConverter
+import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
+import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
+import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
 import com.danilkinkin.buckwheat.data.entities.CategorySource
 import java.math.BigDecimal
 import java.util.*
 
 class RoomConverters {
+    // Older conversations used lowercase names. Keep new writes canonical.
+    @TypeConverter
+    fun stringToArtifactKind(input: String): AgentArtifactKind =
+        AgentArtifactKind.valueOf(input.trim().uppercase())
+
+    @TypeConverter
+    fun artifactKindToString(input: AgentArtifactKind): String = input.name
+
+    @TypeConverter
+    fun stringToMessageRole(input: String): AgentMessageRole =
+        AgentMessageRole.valueOf(input.trim().uppercase())
+
+    @TypeConverter
+    fun messageRoleToString(input: AgentMessageRole): String = input.name
+
+    @TypeConverter
+    fun stringToMessageStatus(input: String): AgentMessageStatus =
+        when (val name = input.trim().uppercase()) {
+            "COMPLETE" -> AgentMessageStatus.DONE
+            else -> AgentMessageStatus.valueOf(name)
+        }
+
+    @TypeConverter
+    fun messageStatusToString(input: AgentMessageStatus): String = input.name
+
     @TypeConverter
     fun dateToDateStamp(input: Date): Long = input.time
 

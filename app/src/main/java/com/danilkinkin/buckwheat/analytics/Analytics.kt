@@ -211,6 +211,8 @@ fun Analytics(
                         )
                     }
                     Column(Modifier.fillMaxWidth()) {
+                        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+                        val stackCards = configuration.screenWidthDp < 360 * configuration.fontScale
                         // Cards render in the user's saved order (Settings > Preferences >
                         // Home & analytics cards). Each slot keeps its original trailing
                         // spacing, and its own data conditions still gate it.
@@ -242,7 +244,15 @@ fun Analytics(
                                 }
 
                                 AnalyticsCard.REST_AND_DAYS -> if (spends.isNotEmpty()) {
-                                    Row(
+                                    if (stackCards) {
+                                        RestAndSpentBudgetCard(modifier = Modifier.fillMaxWidth(), bigVariant = true)
+                                        if (!periodFinished && finishPeriodDate != null) {
+                                            Box(Modifier.fillMaxWidth().padding(top = spacing.gutter).height(120.dp),
+                                                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                                DaysLeftCard(startDate = startPeriodDate, finishDate = finishPeriodDate)
+                                            }
+                                        }
+                                    } else Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(IntrinsicSize.Min),
@@ -262,7 +272,14 @@ fun Analytics(
                                 }
 
                                 AnalyticsCard.MIN_MAX_SPENT -> if (spends.isNotEmpty()) {
-                                    Row(
+                                    if (stackCards) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(spacing.gutter)) {
+                                            for (minimum in listOf(true, false)) {
+                                                MinMaxSpentCard(Modifier.fillMaxWidth(), isMin = minimum,
+                                                    spends = spends, currency = currency)
+                                            }
+                                        }
+                                    } else Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(IntrinsicSize.Min),

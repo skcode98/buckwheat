@@ -129,6 +129,7 @@ fun SearchHistorySheet(
             History(
                 modifier = Modifier.weight(1f),
                 readOnly = true,
+                topAligned = true,
                 searchQuery = searchQuery,
                 amountMin = minAmount,
                 amountMax = maxAmount,

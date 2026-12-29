@@ -54,28 +54,11 @@ fun RowScope.RestBudgetPill(
     val percentWithNewSpent by restBudgetPillViewModel.percentWithNewSpent.collectAsStateWithLifecycle(1f)
     val tutorial by appViewModel.getTutorialStage(TUTORS.OPEN_WALLET).collectAsStateWithLifecycle(TUTORIAL_STAGE.NONE)
 
-    LaunchedEffect(Unit) {
-        spendsViewModel.dailyBudget.collect {
-            restBudgetPillViewModel.calculateValues(context, editorViewModel.currentSpent)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        spendsViewModel.spentFromDailyBudget.collect {
-            restBudgetPillViewModel.calculateValues(context, editorViewModel.currentSpent)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        editorViewModel.stage.collect {
-            restBudgetPillViewModel.calculateValues(context, editorViewModel.currentSpent)
-        }
-    }
-
-    DisposableEffect(currency) {
-        restBudgetPillViewModel.calculateValues(context, editorViewModel.currentSpent)
-
-        onDispose { }
+    val daily by spendsViewModel.dailyBudget.collectAsStateWithLifecycle()
+    val spentToday by spendsViewModel.spentFromDailyBudget.collectAsStateWithLifecycle()
+    val draft = editorViewModel.currentSpent
+    LaunchedEffect(daily, spentToday, currency, draft) {
+        restBudgetPillViewModel.calculateValues(context, draft)
     }
 
     val shift = remember { Animatable(0f) }

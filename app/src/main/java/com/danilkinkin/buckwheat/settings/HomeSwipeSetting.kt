@@ -72,11 +72,10 @@ fun HomeSwipeSetting(appViewModel: AppViewModel = hiltViewModel()) {
     ButtonRow(
         icon = painterResource(R.drawable.ic_equalizer),
         text = stringResource(R.string.home_swipe_title),
-        description = stringResource(R.string.home_swipe_desc),
-        endCaption = stringResource(
+        description = stringResource(R.string.home_swipe_desc) + "\n" + stringResource(
             R.string.home_swipe_summary,
             homeSwipeDirectionLabel(HomeSwipeDirection.DOWN),
-            homeSwipeDestinationLabel(config.down),
+            homeSwipeDestinationLabel(config.destination(HomeSwipeDirection.DOWN)),
         ),
         endIcon = painterResource(R.drawable.ic_arrow_right),
         onClick = { appViewModel.openSheet(PathState(HOME_SWIPE_SHEET)) },

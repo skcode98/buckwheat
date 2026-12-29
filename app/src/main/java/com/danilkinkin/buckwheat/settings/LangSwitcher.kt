@@ -60,7 +60,7 @@ fun LangSwitcher(appViewModel: AppViewModel = hiltViewModel()) {
                 appViewModel.openSheet(PathState(SETTINGS_CHANGE_LOCALE_SHEET))
             }
         },
-        endCaption = currentLocale.displayName.titleCase(),
+        description = currentLocale.displayName.titleCase(),
     )
 }
 
