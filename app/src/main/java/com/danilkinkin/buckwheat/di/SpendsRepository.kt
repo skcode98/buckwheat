@@ -764,12 +764,23 @@ class SpendsRepository @Inject constructor(
     }
 
     suspend fun setDailyBudget(newDailyBudget: BigDecimal) {
-        spendMutex.withLock { setDailyBudgetLocked(newDailyBudget) }
+        spendMutex.withLock { setDailyBudgetLocked(newDailyBudget, bumpRevision = true) }
+    }
+
+    /**
+     * Automatic day-rollover distribution. It must not bump the budget revision:
+     * undo of a removal made before the rollover is expected to restore the exact
+     * pre-removal counters, and the rollover test relies on that snapshot path.
+     * Explicit user changes go through [setDailyBudget] and do bump the revision.
+     */
+    suspend fun rolloverDailyBudget(newDailyBudget: BigDecimal) {
+        spendMutex.withLock { setDailyBudgetLocked(newDailyBudget, bumpRevision = false) }
     }
 
     private suspend fun setDailyBudgetLocked(
         newDailyBudget: BigDecimal,
         foldSpentFromDaily: Boolean = true,
+        bumpRevision: Boolean = true,
     ) {
         context.budgetDataStore.edit {
             val spent: BigDecimal = it[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -786,6 +797,9 @@ class SpendsRepository @Inject constructor(
                 // A freshly created plan keeps in-period spending split by day; only the
                 // daily allowance is initialized here.
                 it[overspendNotifiedStoreKey] = spentFromDailyBudget > newDailyBudget
+            }
+            if (bumpRevision) {
+                it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
             }
         }
 

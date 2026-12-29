@@ -5,10 +5,11 @@ restore and recurring-payment paths they use. Review started at `dc315cb7`; ever
 re-verified at HEAD `8a80b9b9` (`fix(app): align budget previews and compact layouts`).
 Paths below start at `app/src/main/java/com/danilkinkin/buckwheat/`.
 
-**Tests:** full suite job `20261229-153324-99b2d54b` — 1509 tests PASS, 0 failures,
+**Tests:** full suite job `20261229-154638-057826b5` — 1510 tests PASS, 0 failures,
 0 skipped (compile job `20261229-151821-c132a6e7` PASS). Second-pass remediation by
-opencode hardened all 19 fixes; 4 regression tests added. No emulator run (per
-instruction). Earlier targeted job was `20261229-125521-8c6fe6be` — 168 tests PASS.
+opencode hardened all 19 fixes; 5 regression tests added. No emulator run (per
+instruction). Earlier jobs: `20261229-153324-99b2d54b` 1509 PASS;
+`20261229-125521-8c6fe6be` targeted 168 PASS.
 
 **First priority:** protect anonymous exports, preserve rows during restore, and keep
 the original expense and receipt until an edit succeeds. Avoid sharing anonymous
@@ -299,7 +300,10 @@ partial/incorrect ones:
 - **#9/#10** All counter mutations use one `Mutex`; shared notification flag replaced
   by per-call outcome; `budgetRevision` identifies snapshots taken before later budget
   or spend changes. Undo restores exact snapshot only when revision matches, otherwise
-  re-applies restored rows' current effect without overwriting newer spending.
+  re-applies restored rows' current effect without overwriting newer spending. Manual
+  `setDailyBudget` bumps the revision; automatic day rollover uses
+  `rolloverDailyBudget` (no bump), so rollover still restores the exact snapshot while
+  a manual daily-budget change is preserved.
 - **#11** History archived dedupe preserves multiset duplicates and emits the actual
   surviving archived row.
 - **#12** `setBudget` reconciles existing in-period spending before computing daily
@@ -315,9 +319,10 @@ partial/incorrect ones:
   offers Add all.
 
 Regression tests added: `undoRestoresDeletedSpendingWithoutOverwritingNewerSpending`,
-bulk undo newer-spending test, `archivedDuplicatesPreserveMultiplicity`,
+`undoDoesNotOverwriteManualDailyBudgetChange`, bulk undo newer-spending test,
+`archivedDuplicatesPreserveMultiplicity`,
 `noteDistinctBackupTransactionsArePreservedWhenOneMatchesLocal`.
 
 Status: review done 19/19, fixes done 19/19 (second-pass hardened). Final full-suite
-job `20261229-153324-99b2d54b` PASS — 1509 tests, 0 failures, 0 skipped. No emulator
+job `20261229-154638-057826b5` PASS — 1510 tests, 0 failures, 0 skipped. No emulator
 run. Local commit only; no push.

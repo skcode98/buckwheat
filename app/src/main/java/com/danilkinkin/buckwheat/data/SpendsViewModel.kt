@@ -684,7 +684,7 @@ class SpendsViewModel @Inject constructor(
                                 RestedBudgetDistributionMethod.REST -> {
                                     val whatBudgetForDay =
                                         spendsRepository.whatBudgetForDay(applyTodaySpends = true)
-                                    setDailyBudget(whatBudgetForDay)
+                                    spendsRepository.rolloverDailyBudget(whatBudgetForDay)
                                 }
 
                                 RestedBudgetDistributionMethod.ADD_TODAY -> {
@@ -692,12 +692,12 @@ class SpendsViewModel @Inject constructor(
                                         excludeSkippedPart = true,
                                     )
 
-                                    setDailyBudget(notSpent)
+                                    spendsRepository.rolloverDailyBudget(notSpent)
                                 }
 
                                 RestedBudgetDistributionMethod.GOALS -> {
                                     spendsRepository.allocateLeftoverToNearestGoal()
-                                    setDailyBudget(
+                                    spendsRepository.rolloverDailyBudget(
                                         spendsRepository.whatBudgetForDay(applyTodaySpends = true),
                                     )
                                 }
@@ -705,7 +705,7 @@ class SpendsViewModel @Inject constructor(
                         } else {
                             val whatBudgetForDay =
                                 spendsRepository.whatBudgetForDay(applyTodaySpends = true)
-                            setDailyBudget(whatBudgetForDay)
+                            spendsRepository.rolloverDailyBudget(whatBudgetForDay)
                         }
                     }
 

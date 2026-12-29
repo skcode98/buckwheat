@@ -286,4 +286,30 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
             setOf("100", "20"))
         assert(spendsRepository.getSpentFromDailyBudget().first() == 120.toBigDecimal().setScale(2))
     }
+
+    @Test
+    fun undoDoesNotOverwriteManualDailyBudgetChange() = runTest {
+        setBudget()
+
+        val original = Transaction(
+            type = TransactionType.SPENT,
+            value = 10.toBigDecimal(),
+            date = currentDateUseCase.value,
+        )
+        spendsRepository.addSpent(original)
+        val removed = spendsRepository.removeSpent(original)!!
+
+        // Manual user change after the removal must survive undo: it bumps the budget
+        // revision, so undo restores the spending counters without restoring the old
+        // daily budget snapshot.
+        spendsRepository.setDailyBudget(50.toBigDecimal())
+        assert(spendsRepository.getDailyBudget().first() == 50.toBigDecimal().setScale(2))
+
+        spendsRepository.undoRemove(removed)
+
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
+        assert(spends.map { it.uid } == listOf(original.uid))
+        assert(spendsRepository.getDailyBudget().first() == 50.toBigDecimal().setScale(2))
+        assert(spendsRepository.getSpentFromDailyBudget().first() == 10.toBigDecimal().setScale(2))
+    }
 }

@@ -72,7 +72,7 @@ abstract class SpendsRepositoryTestBase {
 
     // Update daily budget. Should be called after change day
     protected suspend fun distributeBudget() {
-        spendsRepository.setDailyBudget(spendsRepository.whatBudgetForDay(
+        spendsRepository.rolloverDailyBudget(spendsRepository.whatBudgetForDay(
             applyTodaySpends = true,
         ))
     }
@@ -88,7 +88,7 @@ abstract class SpendsRepositoryTestBase {
             notCommittedSpent = dailyBudget,
         )
 
-        spendsRepository.setDailyBudget(notSpent)
+        spendsRepository.rolloverDailyBudget(notSpent)
     }
 
     protected fun rewindTime(days: Long, hours: Long = 0) {
