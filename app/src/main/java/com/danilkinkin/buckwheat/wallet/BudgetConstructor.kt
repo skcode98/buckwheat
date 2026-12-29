@@ -97,14 +97,17 @@ fun BudgetConstructor(
             return@remember mutableStateOf("")
         }
 
-        val restBudget =
-            (budget - spent - spentFromDailyBudget)
+        // Initialize the amount field from the TOTAL budget so it matches the Total
+        // caption and tapping Change budget untouched does not overwrite the total
+        // with the remaining/rest amount (data-corruption risk).
+        val amount =
+            budget
                 .setScale(2, RoundingMode.HALF_UP)
                 .stripTrailingZeros()
                 .toPlainString()
 
-        val converted = if (restBudget != "0") {
-            tryConvertStringToNumber(restBudget)
+        val converted = if (amount != "0") {
+            tryConvertStringToNumber(amount)
         } else {
             Triple("", "0", "")
         }
@@ -112,13 +115,15 @@ fun BudgetConstructor(
         mutableStateOf(converted.first + converted.second)
     }
     var budgetCache by remember(budget) {
-        val restBudget =
-            (budget - spent - spentFromDailyBudget)
+        // Mirror rawBudget: amount field holds the TOTAL budget (not rest), matching
+        // the Total caption so Change budget preserves the total unless the user edits it.
+        val amount =
+            budget
                 .setScale(2, RoundingMode.HALF_UP)
                 .stripTrailingZeros()
                 .toPlainString()
 
-        mutableStateOf(BigDecimal(restBudget))
+        mutableStateOf(BigDecimal(amount))
     }
     val dateToValue = remember { mutableStateOf(finishPeriodDate) }
     val startDateToValue = remember { mutableStateOf<Date?>(startPeriodDate) }
