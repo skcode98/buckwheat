@@ -2,11 +2,16 @@ package com.danilkinkin.buckwheat.widget
 
 import android.content.Context
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.accounts.PaymentMethod
 import com.danilkinkin.buckwheat.accounts.methodChoices
 import com.danilkinkin.buckwheat.accounts.preferredMethod
 import com.danilkinkin.buckwheat.analytics.SafeToSpend
+import com.danilkinkin.buckwheat.budgetDataStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.categories.*
 import com.danilkinkin.buckwheat.data.entities.*
 import com.danilkinkin.buckwheat.di.DatabaseModule
@@ -138,12 +143,22 @@ internal suspend fun WidgetReceiver.snapshot(
                 headline(money(total))
                 line(context.getString(R.string.widget_today_spent, money(spent)))
             } else if (kind == WidgetKind.SAFE || kind == WidgetKind.DASHBOARD) {
+                val budgetPrefs = context.budgetDataStore.data.first()
+                val scopeIds = parseAccountIds(budgetPrefs[budgetAccountIdsStoreKey].orEmpty())
+                val defaultAccountId = AccountBalances.defaultAccountId(
+                    databaseRepository.getAllAccounts().first(),
+                )
+                val recurring = if (isAccountInBudgetScope(null, scopeIds, defaultAccountId)) {
+                    db.recurringDao().getAllNow()
+                } else {
+                    emptyList()
+                }
                 val safe = SafeToSpend.calculate(
                     budget = budget,
                     periodSpent = databaseRepository.getPeriodSpent().first(),
                     spentToday = databaseRepository.getSpentFromDailyBudget().first(),
                     upcomingRecurringTotal = SafeToSpend.upcomingRecurringTotal(
-                        db.recurringDao().getAllNow(), today, periodFinish = finish?.toLocalDate(),
+                        recurring, today, periodFinish = finish?.toLocalDate(),
                     ),
                     today = today,
                     periodFinish = finish?.toLocalDate() ?: today,

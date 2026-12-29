@@ -29,7 +29,11 @@ import com.danilkinkin.buckwheat.backup.RestoreMode
 import com.danilkinkin.buckwheat.backup.RestoreResult
 import com.danilkinkin.buckwheat.backup.buildMergePlan
 import com.danilkinkin.buckwheat.backup.parseBackupData
+import com.danilkinkin.buckwheat.backup.remapAccountIds
 import com.danilkinkin.buckwheat.backup.select
+import com.danilkinkin.buckwheat.data.budget.budgetAccountIdsStoreKey
+import com.danilkinkin.buckwheat.data.budget.normalizeAccountIds
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.backup.toJsonString
 import com.danilkinkin.buckwheat.backup.toRestoreFailure
 import com.danilkinkin.buckwheat.backup.withDependencies
@@ -86,6 +90,7 @@ class BackupRepository @Inject constructor(
     private val billItemDao: BillItemDao,
     private val merchantRuleDao: MerchantRuleDao,
     private val categoryKeywordRuleDao: CategoryKeywordRuleDao,
+    private val spendsRepository: SpendsRepository,
 ) {
     suspend fun exportBackup(mode: BackupMode = BackupMode.FULL): String {
         // Bills of soft-deleted expenses are kept until purge, but they must not leak into
@@ -209,10 +214,41 @@ class BackupRepository @Inject constructor(
         val oldBudgetPrefs = context.budgetDataStore.data.first()
         val oldSettingsPrefs = context.settingsDataStore.data.first()
 
+        // For MERGE/SELECTIVE the merge plan is built before preferences are applied,
+        // so account-referencing prefs (budgetAccountIds, lastUsedAccountId) can be
+        // remapped through the plan's account map instead of being copied verbatim.
+        val plan: MergePlan? = if (mode != RestoreMode.REPLACE) {
+            val existing = ExistingBackupRows(
+                accounts = accountDao.getAllNow(),
+                periods = budgetPeriodDao.getAllNow(),
+                archived = budgetPeriodDao.getAllArchivedNow(),
+                transactions = transactionDao.getAllNow(),
+                deletedTransactions = transactionDao.getAllDeletedNow(),
+                savedTags = savedTagDao.getAllNow(),
+                savedCategories = savedCategoryDao.getAllNow(),
+                recurringTemplates = recurringDao.getAllNow(),
+                savingsGoals = savingsGoalDao.getAllNow(),
+                billDetails = billDetailDao.getAll(),
+                billItems = billItemDao.getAll(),
+                rules = database.ruleDao().getAllNow(),
+                ruleApplications = database.ruleDao().getRecentApplicationsNow(Int.MAX_VALUE),
+                merchantRules = merchantRuleDao.getAllNow(),
+                categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
+                balanceSnapshots = database.balanceSnapshotDao().getAllNow(),
+                agentConversations = database.agentConversationDao().getAllNow(),
+                agentMessages = database.agentMessageDao().getAllNow(),
+                agentArtifacts = database.agentArtifactDao().getAllNow(),
+            )
+            buildMergePlan(payload, existing)
+        } else null
+
         try {
             context.budgetDataStore.edit { prefs ->
                 if (mode == RestoreMode.REPLACE) prefs.clear()
-                prefs.applyBackupMap(payload.budgetPreferences)
+                prefs.applyBackupMap(
+                    if (mode == RestoreMode.REPLACE) payload.budgetPreferences
+                    else remapPrefs(payload.budgetPreferences, plan!!.idMaps.accounts)
+                )
             }
             context.settingsDataStore.edit { prefs ->
                 if (mode == RestoreMode.REPLACE) {
@@ -226,7 +262,10 @@ class BackupRepository @Inject constructor(
                         prefs[key as Preferences.Key<Any>] = value
                     }
                 }
-                prefs.applyBackupMap(payload.settingsPreferences - DISMISSED_INSIGHTS)
+                prefs.applyBackupMap(
+                    if (mode == RestoreMode.REPLACE) payload.settingsPreferences - DISMISSED_INSIGHTS
+                    else remapPrefs(payload.settingsPreferences - DISMISSED_INSIGHTS, plan!!.idMaps.accounts)
+                )
             }
         } catch (e: Exception) {
             Log.e("BackupRepository", "Preference restore failed, rolling back", e)
@@ -318,28 +357,7 @@ class BackupRepository @Inject constructor(
                     restored[BackupTable.BILL_IMAGES] = payload.billImages.size
                     restored[BackupTable.WIDGET_LAYOUTS] = payload.widgetLayouts.size
                 } else {
-                    val existing = ExistingBackupRows(
-                        accounts = accountDao.getAllNow(),
-                        periods = budgetPeriodDao.getAllNow(),
-                        archived = budgetPeriodDao.getAllArchivedNow(),
-                        transactions = transactionDao.getAllNow(),
-                        deletedTransactions = transactionDao.getAllDeletedNow(),
-                        savedTags = savedTagDao.getAllNow(),
-                        savedCategories = savedCategoryDao.getAllNow(),
-                        recurringTemplates = recurringDao.getAllNow(),
-                        savingsGoals = savingsGoalDao.getAllNow(),
-                        billDetails = billDetailDao.getAll(),
-                        billItems = billItemDao.getAll(),
-                        rules = database.ruleDao().getAllNow(),
-                        ruleApplications = database.ruleDao().getRecentApplicationsNow(Int.MAX_VALUE),
-                        merchantRules = merchantRuleDao.getAllNow(),
-                        categoryKeywordRules = categoryKeywordRuleDao.getAllNow(),
-                        balanceSnapshots = database.balanceSnapshotDao().getAllNow(),
-                        agentConversations = database.agentConversationDao().getAllNow(),
-                        agentMessages = database.agentMessageDao().getAllNow(),
-                        agentArtifacts = database.agentArtifactDao().getAllNow(),
-                    )
-                    val plan: MergePlan = buildMergePlan(payload, existing)
+                    val plan = plan!!
 
                     if (plan.accounts.isNotEmpty()) accountDao.insertAll(plan.accounts)
                     if (plan.periods.isNotEmpty()) budgetPeriodDao.insertAll(plan.periods)
@@ -403,6 +421,17 @@ class BackupRepository @Inject constructor(
             Log.e("BackupRepository", "Database restore failed, keeping previous data", e)
             rollbackPrefs(oldBudgetPrefs, oldSettingsPrefs)
             return RestoreResult.Failure(RestoreFailureReason.DATABASE_FAILED, e.message)
+        }
+
+        // After a MERGE/SELECTIVE restore, recompute counters from the restored rows so
+        // budget totals reflect the merged data rather than stale preference values.
+        if (mode != RestoreMode.REPLACE) {
+            try {
+                spendsRepository.reconcileCounters()
+            } catch (e: Exception) {
+                Log.e("BackupRepository", "Counter reconcile after merge failed", e)
+                // Never fail a successful restore because of counter recalculation.
+            }
         }
 
         if (BackupTable.BUDGET_PREFERENCES in selected) {
@@ -677,6 +706,40 @@ private fun MutablePreferences.applyBackupMap(map: Map<String, BackupValue>) {
             is BackupValue.StrSet -> this[stringSetPreferencesKey(name)] = value.value
         }
     }
+}
+
+// Remaps account-referencing preference values through the merge account map so a
+// merged backup never points a budget scope or last-used account at an unrelated
+// local account. Keys without a local counterpart are dropped (local value kept).
+private fun remapPrefs(map: Map<String, BackupValue>, accountMap: Map<Long, Long>): Map<String, BackupValue> {
+    val result = LinkedHashMap<String, BackupValue>()
+    map.forEach { (name, value) ->
+        val remapped = when (name) {
+            budgetAccountIdsStoreKey.name -> when (value) {
+                is BackupValue.Str -> {
+                    val rawIds = parseAccountIds(value.value)
+                    if (rawIds.isEmpty()) {
+                        // Empty scope means "all accounts": keep that meaning instead of
+                        // dropping the key and leaving an old local account restriction.
+                        BackupValue.Str("")
+                    } else {
+                        val mapped = rawIds.mapNotNull { accountMap[it] }
+                        if (mapped.isEmpty()) null else
+                            BackupValue.Str(normalizeAccountIds(mapped.joinToString(",")))
+                    }
+                }
+                else -> value
+            }
+            lastUsedAccountIdStoreKey.name -> when (value) {
+                is BackupValue.LongValue ->
+                    accountMap[value.value]?.let { BackupValue.LongValue(it) }
+                else -> value
+            }
+            else -> value
+        }
+        remapped?.let { result[name] = it }
+    }
+    return result
 }
 
 // Counts what applyBackupMap will actually write (sensitive / wrongly-typed entries are

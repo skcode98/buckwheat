@@ -40,6 +40,7 @@ import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
+import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.di.TUTORIAL_STAGE
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.di.SettingsRepository
@@ -633,19 +634,25 @@ internal fun composeHistoryRows(
         if (searching || onlyCategoryKey != null || includeArchived ||
             dateFrom != null || dateTo != null || tagWords.isNotBlank()
         ) {
-            archivedTransactions.forEach { tx ->
-                if (tx.type == TransactionType.SPENT) {
-                    add(
-                        HistoryEntry(
-                            "spent-archived-${tx.uid}",
-                            tx.date,
-                            toDay(tx.date),
-                            tx.value,
-                            tx.comment,
-                            tx.toTransaction(),
-                        )
+            // Drop archived copies that already appear as active rows (multiset dedupe:
+            // matching type/value/date/comment/note/accounts/marker). Genuine duplicates
+            // keep their surplus copies, so category drilldown never double-counts.
+            val archivedOnly = archivedWithoutActiveCopies(
+                periodSpends,
+                archivedTransactions.map { it.toTransaction() },
+            )
+            archivedOnly.forEach { transaction ->
+                if (transaction.type != TransactionType.SPENT) return@forEach
+                add(
+                    HistoryEntry(
+                        "spent-archived-${transaction.uid}",
+                        transaction.date,
+                        toDay(transaction.date),
+                        transaction.value,
+                        transaction.comment,
+                        transaction,
                     )
-                }
+                )
             }
         }
     }.filter { entry ->

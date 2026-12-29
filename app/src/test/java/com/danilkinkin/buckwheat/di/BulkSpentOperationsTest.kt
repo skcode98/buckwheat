@@ -126,4 +126,27 @@ class BulkSpentOperationsTest {
             BigDecimal(300).compareTo(restored[spentFromDailyBudgetStoreKey]!!.toBigDecimal()),
         )
     }
+
+    @Test
+    fun `bulk undo restores removed rows without overwriting newer spending`() = runTest {
+        setBudget()
+        val first = spend(1, 100)
+        val second = spend(2, 200)
+        spendsRepository.addSpent(first)
+        spendsRepository.addSpent(second)
+        val batch = spendsRepository.removeSpendsBulk(listOf(first, second))!!
+
+        val newer = spend(3, 20)
+        spendsRepository.addSpent(newer)
+        spendsRepository.undoRemove(batch)
+
+        val rows = transactionDao.getAllNow().filter { it.comment in setOf("tx1", "tx2", "tx3") }
+        assertEquals(3, rows.size)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val restored = context.budgetDataStore.data.first()
+        assertEquals(
+            0,
+            BigDecimal(320).compareTo(restored[spentFromDailyBudgetStoreKey]!!.toBigDecimal()),
+        )
+    }
 }

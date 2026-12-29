@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 
 @HiltViewModel
@@ -55,8 +56,10 @@ class RecurringPaymentsViewModel @Inject constructor(
         if (amount <= BigDecimal.ZERO || comment.isBlank() || dayOfMonth !in 1..31) return
         viewModelScope.launch {
             val today = LocalDate.now()
-            val anchor = anchorDate
-                ?: today.withDayOfMonth(dayOfMonth.coerceAtMost(today.lengthOfMonth()))
+            // Anchor the monthly bill to a month that actually holds dayOfMonth (e.g. Jan 31
+            // for a 31st bill). Clamping to the current (possibly short) month stores Feb 28,
+            // and phaseAnchor then drifts every later cycle to Mar 28 instead of Mar 31.
+            val anchor = anchorDate ?: anchorFor(dayOfMonth, today)
             recurringDao.insert(
                 RecurringTemplate(
                     amount = amount,
@@ -90,7 +93,7 @@ class RecurringPaymentsViewModel @Inject constructor(
             // re-derive the anchor and next date; other cadences keep their anchor.
             val updated = if (template.cadenceSpec is RecurringCadence.Monthly) {
                 val today = LocalDate.now()
-                val anchor = today.withDayOfMonth(dayOfMonth.coerceAtMost(today.lengthOfMonth()))
+                val anchor = anchorFor(dayOfMonth, today)
                 edited.copy(
                     anchorDate = anchor.toDate(),
                     nextPaymentDate = template.cadenceSpec.dueOnOrAfter(anchor, today).toDate(),
@@ -106,5 +109,19 @@ class RecurringPaymentsViewModel @Inject constructor(
         viewModelScope.launch {
             recurringDao.deleteById(id)
         }
+    }
+
+    // Places dayOfMonth in a month long enough to hold it, walking back from today.
+    // Mirrors RecurringTemplate.phaseAnchor's fallback so a 31st bill anchors at Jan 31
+    // (Jan 31, Feb 28, Mar 31) instead of clamping to Feb 28 and drifting to Mar 28.
+    private fun anchorFor(dayOfMonth: Int, today: LocalDate): LocalDate {
+        val day = dayOfMonth.coerceIn(1, 31)
+        var month = YearMonth.from(today)
+        var guard = 0
+        while (month.lengthOfMonth() < day && guard < 12) {
+            month = month.minusMonths(1)
+            guard++
+        }
+        return month.atDay(day.coerceAtMost(month.lengthOfMonth()))
     }
 }

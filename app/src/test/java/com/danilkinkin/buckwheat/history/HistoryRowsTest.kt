@@ -91,6 +91,23 @@ class HistoryRowsTest {
     }
 
     @Test
+    fun archivedDuplicatesPreserveMultiplicity() {
+        val active = spent(1, "100", "lunch", LocalDateTime.of(2026, 8, 5, 12, 0))
+        val archivedRow = archived(9, "100", "lunch", LocalDateTime.of(2026, 8, 5, 12, 0))
+        val rows = composeHistoryRows(
+            periodSpends = listOf(active),
+            archivedTransactions = listOf(archivedRow, archivedRow.copy().also { it.uid = 10 }),
+            searchQuery = "lunch",
+        )
+
+        // One active row + two genuine archived copies: duplication from the active
+        // period must be filtered (1 removed), not all matching archived rows.
+        val history = rows.single().transactions
+        assertEquals(2, history.size)
+        assertEquals(setOf(1, 10), history.map { it.uid }.toSet())
+    }
+
+    @Test
     fun archivedTransactionsIncludedOnlyWhileSearching() {
         val period = listOf(spent(1, "100", "lunch", LocalDateTime.of(2026, 8, 5, 12, 0)))
         val archivedTx = archived(9, "40", "ancient lunch", LocalDateTime.of(2025, 1, 2, 9, 0))

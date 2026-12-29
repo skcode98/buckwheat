@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -223,7 +224,7 @@ fun Keyboard(
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
-                    if (!result.blocked) editorViewModel.resetEditingSpent()
+                    if (!result.blocked && !result.saveFailed) editorViewModel.resetEditingSpent()
                 }
             }
         } else {
@@ -240,7 +241,7 @@ fun Keyboard(
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
-                    if (!result.blocked) {
+                    if (!result.blocked && !result.saveFailed && !result.attachmentFailed) {
                         appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
                         editorViewModel.resetEditingSpent()
                     }
@@ -1024,7 +1025,7 @@ fun Keyboard(
                                                  newVersionOfSpent,
                                                  learnMerchant = editorViewModel.rememberMerchant.value,
                                              ) { result ->
-                                                 if (!result.blocked) editorViewModel.resetEditingSpent()
+                                                 if (!result.blocked && !result.saveFailed) editorViewModel.resetEditingSpent()
                                                  else editorViewModel.commitFinished()
                                              }
                                          } else {
@@ -1041,7 +1042,7 @@ fun Keyboard(
                                                 ),
                                                 learnMerchant = editorViewModel.rememberMerchant.value,
                                             ) { result ->
-                                                if (!result.blocked) {
+                                                if (!result.blocked && !result.saveFailed && !result.attachmentFailed) {
                                                     appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
                                                     editorViewModel.resetEditingSpent()
                                                 } else {
@@ -1061,6 +1062,8 @@ fun Keyboard(
 
     voicePending?.let { records ->
         val isBatch = records.size > 1
+        val isEditBatch = isBatch && mode == EditMode.EDIT
+        var selectedVoiceIndex by remember(records) { mutableStateOf(0) }
         AlertDialog(
             onDismissRequest = {
                 voicePending = null
@@ -1069,41 +1072,68 @@ fun Keyboard(
             title = {
                 Text(
                     stringResource(
-                        if (isBatch) R.string.voice_confirm_batch_title
-                        else R.string.voice_confirm_title
+                        when {
+                            isEditBatch -> R.string.voice_confirm_edit_batch_title
+                            isBatch -> R.string.voice_confirm_batch_title
+                            else -> R.string.voice_confirm_title
+                        }
                     )
                 )
             },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (isEditBatch) {
+                        Text(
+                            text = stringResource(R.string.voice_confirm_edit_batch_explainer),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     if (isBatch) {
-                        records.forEach { record ->
-                            Column(
+                        records.forEachIndexed { index, record ->
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = record.amountString,
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                                Text(
-                                    text = buildString {
-                                        if (record.comment.isNotEmpty()) {
-                                            append(record.comment)
-                                            append(" · ")
+                                    .then(
+                                        if (isEditBatch) {
+                                            Modifier.clickable { selectedVoiceIndex = index }
+                                        } else {
+                                            Modifier
                                         }
-                                        append(
-                                            prettyDate(
-                                                record.date,
-                                                forceShowDate = true,
-                                                forceHideDate = false,
+                                    )
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (isEditBatch) {
+                                    RadioButton(
+                                        selected = selectedVoiceIndex == index,
+                                        onClick = { selectedVoiceIndex = index },
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = record.amountString,
+                                        style = MaterialTheme.typography.titleLarge,
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            if (record.comment.isNotEmpty()) {
+                                                append(record.comment)
+                                                append(" · ")
+                                            }
+                                            append(
+                                                prettyDate(
+                                                    record.date,
+                                                    forceShowDate = true,
+                                                    forceHideDate = false,
+                                                )
                                             )
-                                        )
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -1141,13 +1171,21 @@ fun Keyboard(
                 PrimaryAction(
                     onClick = {
                         voicePending = null
-                        commitVoiceRecords(records)
+                        val selected = if (isEditBatch) {
+                            listOf(records[selectedVoiceIndex.coerceIn(records.indices)])
+                        } else {
+                            records
+                        }
+                        commitVoiceRecords(selected)
                     }
                 ) {
                     Text(
                         stringResource(
-                            if (isBatch) R.string.voice_confirm_add_all
-                            else R.string.voice_confirm_confirm
+                            when {
+                                isEditBatch -> R.string.voice_confirm_replace_selected
+                                isBatch -> R.string.voice_confirm_add_all
+                                else -> R.string.voice_confirm_confirm
+                            }
                         )
                     )
                 }

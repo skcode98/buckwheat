@@ -447,27 +447,65 @@ class SpendsViewModel @Inject constructor(
         onResult: (RuleApplyResult) -> Unit = {},
     ) {
         viewModelScope.launch {
+            // Retry after an attachment failure: the spend already exists, so only
+            // re-attempt the bill attachment and never insert the expense twice.
+            val pendingBeforeAdd = pendingBillDraftStore.peek()
+            val savedUid = pendingBeforeAdd?.savedTransactionUid
+            if (pendingBeforeAdd != null && savedUid != null) {
+                val saved = billRepository.saveDraft(
+                    transactionUid = savedUid,
+                    draft = pendingBeforeAdd.draft,
+                    stagedImage = pendingBeforeAdd.stagedImage,
+                    verified = pendingBeforeAdd.verified,
+                )
+                if (saved.isSuccess) {
+                    pendingBillDraftStore.clear()
+                    AppFeedback.play(FeedbackEvent.SAVE_SUCCESS)
+                    onResult(RuleApplyResult())
+                } else {
+                    AppFeedback.play(FeedbackEvent.SAVE_BLOCKED)
+                    onResult(RuleApplyResult(saveFailed = true, attachmentFailed = true))
+                }
+                return@launch
+            }
+
             val result = spendsRepository.addSpent(transactionForAdd, learnMerchant)
             result.blockedByRuleName?.let { ruleBlockedBy.value = it }
-            AppFeedback.play(
-                if (result.blocked) FeedbackEvent.SAVE_BLOCKED else FeedbackEvent.SAVE_SUCCESS
-            )
+            if (result.saveFailed) {
+                AppFeedback.play(FeedbackEvent.SAVE_BLOCKED)
+                onResult(result)
+                return@launch
+            }
+            if (result.blocked) {
+                AppFeedback.play(FeedbackEvent.SAVE_BLOCKED)
+                onResult(result)
+                return@launch
+            }
 
-            if (!result.blocked) {
-                // A bill draft prepared while creating this expense attaches once
-                // the insert has assigned the row id. Failure keeps the draft.
-                val pending = pendingBillDraftStore.peek()
-                if (pending != null && transactionForAdd.uid != 0) {
-                    val saved = billRepository.saveDraft(
-                        transactionUid = transactionForAdd.uid,
-                        draft = pending.draft,
-                        stagedImage = pending.stagedImage,
-                        verified = pending.verified,
-                    )
-                    if (saved.isSuccess) pendingBillDraftStore.clear()
+            var finalResult = result
+            // A bill draft prepared while creating this expense attaches once
+            // the insert has assigned the row id. Failure keeps the draft and
+            // remembers the saved transaction so retry does not duplicate it.
+            val pending = pendingBillDraftStore.peek()
+            if (pending != null && transactionForAdd.uid != 0) {
+                val saved = billRepository.saveDraft(
+                    transactionUid = transactionForAdd.uid,
+                    draft = pending.draft,
+                    stagedImage = pending.stagedImage,
+                    verified = pending.verified,
+                )
+                if (saved.isSuccess) {
+                    pendingBillDraftStore.clear()
+                } else {
+                    pendingBillDraftStore.set(pending.copy(savedTransactionUid = transactionForAdd.uid))
+                    finalResult = result.copy(attachmentFailed = true)
                 }
             }
-            onResult(result)
+            AppFeedback.play(
+                if (finalResult.attachmentFailed) FeedbackEvent.SAVE_BLOCKED
+                else FeedbackEvent.SAVE_SUCCESS
+            )
+            onResult(finalResult)
         }
     }
 
@@ -480,6 +518,11 @@ class SpendsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = spendsRepository.editSpent(oldTransaction, newTransaction, learnMerchant)
             result.blockedByRuleName?.let { ruleBlockedBy.value = it }
+            if (result.saveFailed) {
+                AppFeedback.play(FeedbackEvent.SAVE_BLOCKED)
+                onResult(result)
+                return@launch
+            }
             AppFeedback.play(
                 if (result.blocked) FeedbackEvent.SAVE_BLOCKED else FeedbackEvent.SAVE_SUCCESS
             )
@@ -769,7 +812,10 @@ class SpendsViewModel @Inject constructor(
                 // regenerate and are retried on the next run.
                 var allInserted = true
                 dueCharges.groupBy { it.template.id }.forEach { (_, charges) ->
-                    val inserted = charges.filter { charge ->
+                    val inserted = mutableListOf<DueRecurringCharge>()
+                    // Stop at the first failed occurrence of each template: charging a
+                    // later one would advance next_payment_date past the failed date.
+                    for (charge in charges.sortedBy { it.date }) {
                         val tx = Transaction(
                             type = TransactionType.SPENT,
                             value = charge.template.amount,
@@ -777,7 +823,7 @@ class SpendsViewModel @Inject constructor(
                             comment = charge.template.comment,
                         )
                         val result = spendsRepository.addSpent(tx)
-                        val ok = !result.blocked && tx.uid != 0
+                        val ok = !result.blocked && !result.saveFailed && tx.uid != 0
                         if (!ok) {
                             allInserted = false
                             Log.w(
@@ -785,8 +831,9 @@ class SpendsViewModel @Inject constructor(
                                 "Recurring charge ${charge.date} not recorded" +
                                     (result.blockedByRuleName?.let { " (blocked by rule $it)" } ?: ""),
                             )
+                            break
                         }
-                        ok
+                        inserted += charge
                     }
                     if (inserted.isNotEmpty()) {
                         recordChargedTemplates(inserted)
@@ -858,19 +905,26 @@ class SpendsViewModel @Inject constructor(
             }
             // Advance only templates whose charge was actually inserted: a BLOCK rule
             // must not move next_payment_date, so failures regenerate and re-queue
-            // on the next run instead of disappearing.
-            val inserted = plan.filterIndexed { index, charge ->
+            // on the next run instead of disappearing. Stop at the first failed
+            // occurrence per template so a later date cannot skip past it.
+            val inserted = mutableListOf<DueRecurringCharge>()
+            val failedTemplateIds = HashSet<Int>()
+            for (index in plan.indices) {
+                val charge = plan[index]
+                if (charge.template.id in failedTemplateIds) continue
                 val tx = pending[index]
                 val result = spendsRepository.addSpent(tx)
-                val ok = !result.blocked && tx.uid != 0
+                val ok = !result.blocked && !result.saveFailed && tx.uid != 0
                 if (!ok) {
+                    failedTemplateIds += charge.template.id
                     Log.w(
                         "SpendsViewModel",
                         "Confirmed recurring charge ${charge.date} not recorded" +
                             (result.blockedByRuleName?.let { " (blocked by rule $it)" } ?: ""),
                     )
+                } else {
+                    inserted += charge
                 }
-                ok
             }
             if (inserted.isNotEmpty()) {
                 recordChargedTemplates(inserted)

@@ -11,6 +11,9 @@ data class PendingBillDraft(
     val draft: BillDraft,
     val stagedImage: File?,
     val verified: Boolean,
+    // Set when the spend was inserted but attaching this draft failed; a retry
+    // re-attempts only the attachment instead of inserting a duplicate spend.
+    val savedTransactionUid: Int? = null,
 )
 
 @Singleton

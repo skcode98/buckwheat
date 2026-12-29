@@ -76,6 +76,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import java.io.File
 import java.math.BigDecimal
@@ -101,6 +103,10 @@ val lastAutoExportedPeriodStartStoreKey = longPreferencesKey("lastAutoExportedPe
 // Transient flag: true once the daily overspend notification has been posted for the
 // current day's crossing, reset when spending returns at or under the daily budget.
 val overspendNotifiedStoreKey = booleanPreferencesKey("overspendNotified")
+// Monotonic version of the budget counters. Undo only restores an exact snapshot when
+// the counters are still at the revision produced by that removal; otherwise it applies
+// the restored rows as fresh counter deltas so newer spending/budget changes survive.
+val budgetRevisionStoreKey = longPreferencesKey("budgetRevision")
 
 // Tombstones are purged after this window on app start (bills + receipt files included).
 const val SOFT_DELETE_RETENTION_DAYS = 30L
@@ -132,16 +138,26 @@ data class BudgetCounterSnapshot(
     val overspendNotified: Boolean? = null,
 )
 
-// One soft-deleted row plus the counters captured before its removal.
+// One soft-deleted row plus the counters captured before its removal (`counters`) and
+// the budget revision produced by that removal. Undo restores the exact pre-removal
+// snapshot only while the counters are unchanged since then; otherwise it re-applies the
+// restored row against the current counters so newer spending/budget changes survive.
 data class RemovedEntry(
     val transaction: Transaction,
     val counters: BudgetCounterSnapshot? = null,
+    val revisionAfterRemoval: Long = 0,
 )
 
 // A bulk removal shares one counter snapshot (the batch was applied once).
 data class RemovedBatch(
     val entries: List<RemovedEntry>,
     val counters: BudgetCounterSnapshot? = null,
+    val revisionAfterRemoval: Long = 0,
+)
+
+private data class AddSpendOutcome(
+    val saved: Boolean,
+    val notifyOverspend: Boolean = false,
 )
 
 // What a category rename/delete touched, so the management sheet can confirm with real
@@ -182,6 +198,10 @@ class SpendsRepository @Inject constructor(
     private val billDetailDao: BillDetailDao,
     private val budgetAlertTracker: BudgetAlertTracker,
 ) {
+    // Serializes the counter read-modify-write sections of add/edit/remove/undo so two
+    // concurrent saves cannot both read the same stale total and write back only the last
+    // one (#10), and so an undo always sees the counters its removal produced (#9).
+    private val spendMutex = Mutex()
     fun getAllTransactions(): Flow<List<Transaction>> = transactionDao.getAll()
     fun getAllArchivedTransactions(): Flow<List<ArchivedTransaction>> = budgetPeriodDao.getAllArchived()
 
@@ -476,18 +496,30 @@ class SpendsRepository @Inject constructor(
         val remaining = (goal.targetAmount - goal.currentAmount).max(BigDecimal.ZERO)
         val amount = leftover.min(remaining)
         if (amount <= BigDecimal.ZERO || howMuchBudgetRest() < amount) return BigDecimal.ZERO
+        val goalTx = Transaction(
+            type = TransactionType.SPENT,
+            value = amount,
+            date = Date(),
+            comment = "\u2192 ${goal.name}",
+        )
         val newAmount = goal.currentAmount + amount
-        db.savingsGoalDao().update(
-            goal.copy(currentAmount = newAmount, completed = newAmount >= goal.targetAmount),
+        val updatedGoal = goal.copy(
+            currentAmount = newAmount,
+            completed = newAmount >= goal.targetAmount,
         )
-        addSpent(
-            Transaction(
-                type = TransactionType.SPENT,
-                value = amount,
-                date = Date(),
-                comment = "\u2192 ${goal.name}",
-            ),
-        )
+        // The spend row and the goal credit commit in the same Room transaction: a blocked
+        // rule leaves both untouched, and a failed goal update rolls the spend back.
+        val result = try {
+            addSpent(
+                goalTx,
+                insideTransaction = { db.savingsGoalDao().update(updatedGoal) },
+            )
+        } catch (e: Exception) {
+            Log.e("SpendsRepository", "allocateLeftover: goal credit failed", e)
+            context.errorForReport = e.stackTraceToString()
+            return BigDecimal.ZERO
+        }
+        if (result.blocked || result.saveFailed || goalTx.uid == 0) return BigDecimal.ZERO
         return amount
     }
 
@@ -503,63 +535,70 @@ class SpendsRepository @Inject constructor(
         newStartDate: Date? = null,
         scope: BudgetScope = BudgetScope(),
     ) {
-        val oldSpent = getSpent().firstOrNull() ?: BigDecimal.ZERO
-        val hasStoredTransactions = transactionDao.getAll().first()
-            .any { it.type == TransactionType.SPENT }
-        // Also check for archived transactions (e.g. from CSV imports for past periods)
-        val hasArchivedTransactions = budgetPeriodDao.getAllArchived().first()
-            .any { it.type == TransactionType.SPENT }
-        val startDate = normalizePeriodStart(
-            newStartDate ?: getCurrentDateUseCase(),
-            newFinishDate,
-            getCurrentDateUseCase(),
-        )
-        if (oldSpent > BigDecimal.ZERO || hasStoredTransactions || hasArchivedTransactions) {
-            archiveCurrentPeriod(startDate)
-        }
-
-        context.budgetDataStore.edit {
-            it[budgetStoreKey] = newBudget.toString()
-            it[spentStoreKey] = BigDecimal.ZERO.toString()
-            it[dailyBudgetStoreKey] = BigDecimal.ZERO.toString()
-            it[spentFromDailyBudgetStoreKey] = BigDecimal.ZERO.toString()
-            it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
-            it[startPeriodDateStoreKey] = startDate.time
-            it[finishPeriodDateStoreKey] = Date(roundToDay(newFinishDate).time + DAY - 1000).time
-            // The plan's amounts are in the currency that was active when it was set; a later
-            // display-currency switch pauses it instead of silently reinterpreting the numbers.
-            it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
-            it[budgetPeriodTypeStoreKey] = scope.periodType
-            it[budgetTrackTypeStoreKey] = scope.trackType
-            it[budgetTypeStoreKey] = scope.budgetType
-            it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
-            it.remove(finishPeriodActualDateStoreKey)
-        }
-
-        // Wipe only the old budget-marker rows — real INCOME (imported salary etc.)
-        // must survive a budget change. Out-of-period rows survive archiveCurrentPeriod.
-        transactionDao.getAllNow()
-            .filter { it.isBudgetMarker }
-            .forEach { transactionDao.deleteByIdHard(it.uid) }
-        transactionDao.insert(
-            Transaction(
-                TransactionType.INCOME,
-                newBudget,
-                startDate,
-                isBudgetMarker = true,
+        spendMutex.withLock {
+            val oldSpent = getSpent().firstOrNull() ?: BigDecimal.ZERO
+            val hasStoredTransactions = transactionDao.getAll().first()
+                .any { it.type == TransactionType.SPENT }
+            // Also check for archived transactions (e.g. from CSV imports for past periods)
+            val hasArchivedTransactions = budgetPeriodDao.getAllArchived().first()
+                .any { it.type == TransactionType.SPENT }
+            val startDate = normalizePeriodStart(
+                newStartDate ?: getCurrentDateUseCase(),
+                newFinishDate,
+                getCurrentDateUseCase(),
             )
-        )
+            if (oldSpent > BigDecimal.ZERO || hasStoredTransactions || hasArchivedTransactions) {
+                archiveCurrentPeriod(startDate)
+            }
 
-        setDailyBudget(whatBudgetForDay())
+            context.budgetDataStore.edit {
+                it[budgetStoreKey] = newBudget.toString()
+                it[spentStoreKey] = BigDecimal.ZERO.toString()
+                it[dailyBudgetStoreKey] = BigDecimal.ZERO.toString()
+                it[spentFromDailyBudgetStoreKey] = BigDecimal.ZERO.toString()
+                it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
+                it[startPeriodDateStoreKey] = startDate.time
+                it[finishPeriodDateStoreKey] = Date(roundToDay(newFinishDate).time + DAY - 1000).time
+                // The plan's amounts are in the currency that was active when it was set; a later
+                // display-currency switch pauses it instead of silently reinterpreting the numbers.
+                it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
+                it[budgetPeriodTypeStoreKey] = scope.periodType
+                it[budgetTrackTypeStoreKey] = scope.trackType
+                it[budgetTypeStoreKey] = scope.budgetType
+                it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
+                it.remove(finishPeriodActualDateStoreKey)
+                it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
+            }
 
-        hideOverspendingWarn(false)
+            // Wipe only the old budget-marker rows — real INCOME (imported salary etc.)
+            // must survive a budget change. Out-of-period rows survive archiveCurrentPeriod.
+            transactionDao.getAllNow()
+                .filter { it.isBudgetMarker }
+                .forEach { transactionDao.deleteByIdHard(it.uid) }
+            transactionDao.insert(
+                Transaction(
+                    TransactionType.INCOME,
+                    newBudget,
+                    startDate,
+                    isBudgetMarker = true,
+                )
+            )
 
-        // New period: reset per-category cap crossing bookkeeping so the 80%/100% alerts
-        // can fire again against the fresh period's spend totals.
-        categoryCapTracker.clearCategoryCapNotifiedNow()
+            // Rebuild the period counters from the rows that actually survived into the new
+            // period (confirmed screenshots, pre-existing spends) BEFORE deriving the daily
+            // allowance, so the fresh plan reflects real spending instead of starting at zero (#12).
+            reconcileCountersLocked()
+            setDailyBudgetLocked(whatBudgetForDay(), foldSpentFromDaily = false)
 
-        // A new plan starts with a clean overall-budget alert ledger as well.
-        budgetAlertTracker.clearBudgetAlertNotified()
+            hideOverspendingWarn(false)
+
+            // New period: reset per-category cap crossing bookkeeping so the 80%/100% alerts
+            // can fire again against the fresh period's spend totals.
+            categoryCapTracker.clearCategoryCapNotifiedNow()
+
+            // A new plan starts with a clean overall-budget alert ledger as well.
+            budgetAlertTracker.clearBudgetAlertNotified()
+        }
     }
 
     private suspend fun archiveCurrentPeriod(newPeriodStartDate: Date) {
@@ -656,42 +695,45 @@ class SpendsRepository @Inject constructor(
         newStartDate: Date? = null,
         scope: BudgetScope? = null,
     ) {
-        context.budgetDataStore.edit {
-            it[budgetStoreKey] = newBudget.toString()
-            it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
-            it[finishPeriodDateStoreKey] = Date(roundToDay(newFinishDate).time + DAY - 1000).time
-            if (newStartDate != null) {
-                it[startPeriodDateStoreKey] = normalizePeriodStart(
-                    newStartDate,
-                    newFinishDate,
-                    getCurrentDateUseCase(),
-                ).time
+        spendMutex.withLock {
+            context.budgetDataStore.edit {
+                it[budgetStoreKey] = newBudget.toString()
+                it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
+                it[finishPeriodDateStoreKey] = Date(roundToDay(newFinishDate).time + DAY - 1000).time
+                if (newStartDate != null) {
+                    it[startPeriodDateStoreKey] = normalizePeriodStart(
+                        newStartDate,
+                        newFinishDate,
+                        getCurrentDateUseCase(),
+                    ).time
+                }
+                it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
+                if (scope != null) {
+                    it[budgetPeriodTypeStoreKey] = scope.periodType
+                    it[budgetTrackTypeStoreKey] = scope.trackType
+                    it[budgetTypeStoreKey] = scope.budgetType
+                    it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
+                }
+                it.remove(finishPeriodActualDateStoreKey)
+                it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
             }
-            it[budgetCurrencyStoreKey] = it[currencyStoreKey].orEmpty()
-            if (scope != null) {
-                it[budgetPeriodTypeStoreKey] = scope.periodType
-                it[budgetTrackTypeStoreKey] = scope.trackType
-                it[budgetTypeStoreKey] = scope.budgetType
-                it[budgetAccountIdsStoreKey] = normalizeAccountIds(scope.accountIds)
-            }
-            it.remove(finishPeriodActualDateStoreKey)
+
+            // Only the synthetic budget-marker rows carry the budget amount; real income
+            // (e.g. imported salary) must never be rewritten to the new budget.
+            transactionDao.getAllNow()
+                .filter { it.isBudgetMarker }
+                .forEach { marker ->
+                    transactionDao.update(marker.copy(value = newBudget).also { it.uid = marker.uid })
+                }
+
+            // The account scope may have changed: rebuild the period counters from the rows
+            // that now fall inside it before re-deriving the daily allowance.
+            reconcileCountersLocked()
+
+            updateDailyBudgetLocked(whatBudgetForDay())
+            // The amount changed: drop announced levels the counters no longer justify.
+            budgetAlertTracker.resyncBudgetAlertNotified()
         }
-
-        // Only the synthetic budget-marker rows carry the budget amount; real income
-        // (e.g. imported salary) must never be rewritten to the new budget.
-        transactionDao.getAllNow()
-            .filter { it.isBudgetMarker }
-            .forEach { marker ->
-                transactionDao.update(marker.copy(value = newBudget))
-            }
-
-        // The account scope may have changed: rebuild the period counters from the rows
-        // that now fall inside it before re-deriving the daily allowance.
-        reconcileCounters()
-
-        updateDailyBudget(whatBudgetForDay())
-        // The amount changed: drop announced levels the counters no longer justify.
-        budgetAlertTracker.resyncBudgetAlertNotified()
     }
 
     suspend fun finishBudget(finishDate: Date) {
@@ -701,6 +743,10 @@ class SpendsRepository @Inject constructor(
     }
 
     suspend fun updateDailyBudget(newDailyBudget: BigDecimal) {
+        spendMutex.withLock { updateDailyBudgetLocked(newDailyBudget) }
+    }
+
+    private suspend fun updateDailyBudgetLocked(newDailyBudget: BigDecimal) {
         context.budgetDataStore.edit {
             it[dailyBudgetStoreKey] = newDailyBudget.toString()
             it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
@@ -708,26 +754,39 @@ class SpendsRepository @Inject constructor(
             // notification, and after a day-change fold the fresh crossing can notify again.
             val spentFromDailyBudget = it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             it[overspendNotifiedStoreKey] = spentFromDailyBudget > newDailyBudget
+            it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
         }
-
 
         transactionDao.getAll(TransactionType.SET_DAILY_BUDGET).first().lastOrNull()
             ?.let { setDailyBudgetTransaction ->
-                transactionDao.update(setDailyBudgetTransaction.copy(value = newDailyBudget))
+                transactionDao.update(setDailyBudgetTransaction.copy(value = newDailyBudget).also { it.uid = setDailyBudgetTransaction.uid })
             }
     }
 
     suspend fun setDailyBudget(newDailyBudget: BigDecimal) {
+        spendMutex.withLock { setDailyBudgetLocked(newDailyBudget) }
+    }
+
+    private suspend fun setDailyBudgetLocked(
+        newDailyBudget: BigDecimal,
+        foldSpentFromDaily: Boolean = true,
+    ) {
         context.budgetDataStore.edit {
             val spent: BigDecimal = it[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
             val spentFromDailyBudget: BigDecimal =
                 it[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
 
             it[dailyBudgetStoreKey] = newDailyBudget.toString()
-            it[spentStoreKey] = (spent + spentFromDailyBudget).toString()
             it[lastChangeDailyBudgetDateStoreKey] = roundToDay(getCurrentDateUseCase()).time
-            it[spentFromDailyBudgetStoreKey] = BigDecimal.ZERO.toString()
-            it[overspendNotifiedStoreKey] = false
+            if (foldSpentFromDaily) {
+                it[spentStoreKey] = (spent + spentFromDailyBudget).toString()
+                it[spentFromDailyBudgetStoreKey] = BigDecimal.ZERO.toString()
+                it[overspendNotifiedStoreKey] = false
+            } else {
+                // A freshly created plan keeps in-period spending split by day; only the
+                // daily allowance is initialized here.
+                it[overspendNotifiedStoreKey] = spentFromDailyBudget > newDailyBudget
+            }
         }
 
         transactionDao.insert(
@@ -762,6 +821,10 @@ class SpendsRepository @Inject constructor(
     // permanently drifted. In-period SPENT rows dated today rebuild `spentFromDailyBudget`;
     // in-period rows from earlier days rebuild `spent`. Out-of-period rows are ignored.
     suspend fun reconcileCounters() {
+        spendMutex.withLock { reconcileCountersLocked() }
+    }
+
+    private suspend fun reconcileCountersLocked() {
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
             ?.let { value -> Date(value) } ?: return
@@ -786,6 +849,7 @@ class SpendsRepository @Inject constructor(
         context.budgetDataStore.edit {
             it[spentStoreKey] = newSpent.toString()
             it[spentFromDailyBudgetStoreKey] = newSpentFromDailyBudget.toString()
+            it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
         }
 
         // Rebuilt counters may be lower than before: drop stale announced levels.
@@ -803,6 +867,7 @@ class SpendsRepository @Inject constructor(
         newTransaction: Transaction,
         learnMerchant: Boolean = false,
         fromScreenshot: Boolean = false,
+        insideTransaction: (suspend () -> Unit)? = null,
     ): RuleApplyResult {
         val evaluation = RuleEngine.evaluate(db.ruleDao().getActiveNow(), RuleTx.from(newTransaction))
         if (evaluation.blocked) {
@@ -810,7 +875,12 @@ class SpendsRepository @Inject constructor(
             return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
         }
         val transaction = evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
-        addSpentInternal(transaction, fromScreenshot)
+        val outcome = addSpentInternal(transaction, fromScreenshot, insideTransaction)
+        if (!outcome.saved) {
+            // Nothing persisted (missing budget dates/counters or a DataStore write failure):
+            // report a distinct failure so the UI never plays SAVE_SUCCESS and keeps the draft.
+            return RuleApplyResult(saveFailed = true)
+        }
         newTransaction.uid = transaction.uid
         if (transaction.uid != 0) {
             recordRuleApplications(evaluation, transaction.uid)
@@ -860,30 +930,57 @@ class SpendsRepository @Inject constructor(
         return copy(categorySource = source).also { it.uid = uid }
     }
 
-    private suspend fun addSpentInternal(newTransaction: Transaction, fromScreenshot: Boolean = false) {
+    private suspend fun insertConfirmedAtomic(
+        transaction: Transaction,
+        insideTransaction: (suspend () -> Unit)?,
+    ) {
+        if (insideTransaction != null) {
+            db.withTransaction {
+                transaction.uid = transactionDao.insertConfirmed(transaction).toInt()
+                insideTransaction()
+            }
+        } else {
+            transaction.uid = transactionDao.insertConfirmed(transaction).toInt()
+        }
+    }
+
+    private suspend fun addSpentInternal(
+        newTransaction: Transaction,
+        fromScreenshot: Boolean = false,
+        insideTransaction: (suspend () -> Unit)? = null,
+    ): AddSpendOutcome = spendMutex.withLock {
+        addSpentInternalLocked(newTransaction, fromScreenshot, insideTransaction)
+    }
+
+    // Caller must hold spendMutex (or be the lock wrapper above).
+    private suspend fun addSpentInternalLocked(
+        newTransaction: Transaction,
+        fromScreenshot: Boolean = false,
+        insideTransaction: (suspend () -> Unit)? = null,
+    ): AddSpendOutcome {
         // INCOME is not part of the spend plan: it is saved (analytics/reports read it) but
         // must never move the budget counters. Counting it as a spend inflated
         // spentFromDailyBudget/dailyBudget/spent.
         if (newTransaction.type == TransactionType.INCOME) {
-            newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
+            insertConfirmedAtomic(newTransaction, insideTransaction)
             if (newTransaction.category.isNullOrBlank()) {
                 categoryAssignmentScheduler.schedule()
             }
-            return
+            return AddSpendOutcome(saved = true)
         }
 
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         // A confirmed screenshot is a history entry even before a budget exists.
         if (fromScreenshot && (prefs[startPeriodDateStoreKey] == null || prefs[finishPeriodDateStoreKey] == null)) {
-            newTransaction.uid = transactionDao.insertConfirmed(newTransaction).toInt()
+            insertConfirmedAtomic(newTransaction, insideTransaction)
             if (newTransaction.category.isNullOrBlank()) categoryAssignmentScheduler.schedule()
-            return
+            return AddSpendOutcome(saved = true)
         }
         val startPeriodDate = prefs[startPeriodDateStoreKey]
-            ?.let { value -> Date(value) } ?: return
+            ?.let { value -> Date(value) } ?: return AddSpendOutcome(saved = false)
         val finishPeriodDate = prefs[finishPeriodDateStoreKey]
-            ?.let { value -> Date(value) } ?: return
+            ?.let { value -> Date(value) } ?: return AddSpendOutcome(saved = false)
 
         // Out-of-period and out-of-scope rows never move the budget counters: the row is
         // still saved (and still feeds category caps / auto-assignment), it just is not
@@ -893,18 +990,26 @@ class SpendsRepository @Inject constructor(
         val outOfScope = !isInBudgetScope(newTransaction, prefs[budgetAccountIdsStoreKey])
         if (outOfPeriod || outOfScope) {
             // Keep uid: bill_details references the expense by uid, so the row id must be known.
-            newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
+            insertConfirmedAtomic(newTransaction, insideTransaction)
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
             if (newTransaction.category.isNullOrBlank()) {
                 categoryAssignmentScheduler.schedule()
             }
-            return
+            return AddSpendOutcome(saved = true)
         }
 
-        val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return
-        val spent = prefs[spentStoreKey]?.toBigDecimal() ?: return
-        val spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: return
-        val isToday = isSameDay(newTransaction.date, getCurrentDateUseCase())
+        // Counter read-modify-write + DB insert are serialized under spendMutex so two
+        // concurrent saves cannot both read the same stale total and write back only the
+        // last one (#10).
+        val fresh = context.budgetDataStore.data.first()
+        val dailyBudget = fresh[dailyBudgetStoreKey]?.toBigDecimal()
+            ?: return AddSpendOutcome(saved = false)
+        val spent = fresh[spentStoreKey]?.toBigDecimal()
+            ?: return AddSpendOutcome(saved = false)
+        val spentFromDailyBudget = fresh[spentFromDailyBudgetStoreKey]?.toBigDecimal()
+            ?: return AddSpendOutcome(saved = false)
+        val today = getCurrentDateUseCase()
+        val isToday = isSameDay(newTransaction.date, today)
 
         var notifyOverspend = false
         var newSpentFromDailyBudget: BigDecimal? = null
@@ -915,7 +1020,7 @@ class SpendsRepository @Inject constructor(
         // Calculate new values
         if (isToday) {
             newSpentFromDailyBudget = spentFromDailyBudget + newTransaction.value
-            val alreadyNotified = prefs[overspendNotifiedStoreKey] ?: false
+            val alreadyNotified = fresh[overspendNotifiedStoreKey] ?: false
             notifyOverspend = shouldNotifyOverspend(
                 wasOver = spentFromDailyBudget > dailyBudget,
                 nowOver = newSpentFromDailyBudget!! > dailyBudget,
@@ -923,8 +1028,7 @@ class SpendsRepository @Inject constructor(
             )
             newOverspendNotified = newSpentFromDailyBudget!! > dailyBudget
         } else {
-            val restDays = countDays(finishPeriodDate, getCurrentDateUseCase())
-                .coerceAtLeast(1)
+            val restDays = countDays(finishPeriodDate, today).coerceAtLeast(1)
             val spreadDeltaSpentPerRestDays = newTransaction.value
                 .divide(
                     restDays.toBigDecimal(),
@@ -940,10 +1044,10 @@ class SpendsRepository @Inject constructor(
         // Snapshot the counters before the edit: if the DB insert below fails, the
         // DataStore counters must not stay increased without a matching row.
         val counterSnapshot = BudgetCounterSnapshot(
-            spent = prefs[spentStoreKey],
-            spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
-            dailyBudget = prefs[dailyBudgetStoreKey],
-            overspendNotified = prefs[overspendNotifiedStoreKey],
+            spent = fresh[spentStoreKey],
+            spentFromDailyBudget = fresh[spentFromDailyBudgetStoreKey],
+            dailyBudget = fresh[dailyBudgetStoreKey],
+            overspendNotified = fresh[overspendNotifiedStoreKey],
         )
 
         // Update DataStore FIRST
@@ -957,17 +1061,19 @@ class SpendsRepository @Inject constructor(
                     it[spentStoreKey] = newSpent!!.toString()
                     it[overspendNotifiedStoreKey] = false
                 }
+                it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
             }
         } catch (e: Exception) {
             Log.e("SpendsRepository", "addSpent DataStore update failed", e)
             context.errorForReport = e.stackTraceToString()
-            return // Don't insert transaction if DataStore failed
+            return AddSpendOutcome(saved = false)
         }
 
         // Insert to DB AFTER successful DataStore update; a failed insert rolls the
-        // counters back so they never drift from the saved rows.
+        // counters back so they never drift from the saved rows. The optional callback
+        // (e.g. savings-goal credit) commits in the same Room transaction (#15).
         try {
-            newTransaction.uid = this.transactionDao.insertConfirmed(newTransaction).toInt()
+            insertConfirmedAtomic(newTransaction, insideTransaction)
         } catch (e: Exception) {
             Log.e("SpendsRepository", "addSpent insert failed, restoring counters", e)
             context.errorForReport = e.stackTraceToString()
@@ -994,6 +1100,7 @@ class SpendsRepository @Inject constructor(
         if (newTransaction.category.isNullOrBlank()) {
             categoryAssignmentScheduler.schedule()
         }
+        return AddSpendOutcome(saved = true, notifyOverspend = notifyOverspend)
     }
 
     suspend fun importTransactions(
@@ -1244,17 +1351,25 @@ class SpendsRepository @Inject constructor(
             ruleChangedCategory -> CategorySource.RULE
             else -> oldTransaction.categorySource
         }.takeIf { !transaction.category.isNullOrBlank() }
-        editSpentInternal(
+        val newUid = editSpentInternal(
             oldTransaction,
             transaction.copy(categoryLocked = locked, categorySource = source),
         )
-        newTransaction.uid = transaction.uid
-        if (transaction.uid != 0) recordRuleApplications(evaluation, transaction.uid)
-        if (userChangedCategory && learnMerchant) learnFromUserCategory(transaction, transaction.category)
-        return RuleApplyResult(appliedRuleNames = evaluation.applications.map { it.ruleName })
+        newTransaction.uid = newUid
+        if (newUid != 0) {
+            recordRuleApplications(evaluation, newUid)
+            if (userChangedCategory && learnMerchant) {
+                learnFromUserCategory(transaction, transaction.category)
+            }
+        }
+        return RuleApplyResult(
+            appliedRuleNames = evaluation.applications.map { it.ruleName },
+            saveFailed = newUid == 0,
+        )
     }
 
-    private suspend fun editSpentInternal(oldTransaction: Transaction, newTransaction: Transaction) {
+    private suspend fun editSpentInternal(oldTransaction: Transaction, newTransaction: Transaction): Int =
+        spendMutex.withLock {
         // INCOME never moved the counters, so an income-to-income edit is a plain row
         // replacement. Mixed edits (income<->spent) must go through remove+add below so
         // only the spend side moves the counters.
@@ -1270,15 +1385,15 @@ class SpendsRepository @Inject constructor(
             categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
             budgetAlertTracker.resyncBudgetAlertNotified()
-            return
+            return@withLock newTransaction.uid
         }
 
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
-            ?.let { value -> Date(value) } ?: return
+            ?.let { value -> Date(value) } ?: return@withLock 0
         val finishPeriodDate = prefs[finishPeriodDateStoreKey]
-            ?.let { value -> Date(value) } ?: return
+            ?.let { value -> Date(value) } ?: return@withLock 0
 
         // If both transactions are outside the current period or budget account scope,
         // just update the DB: no budget counters are involved.
@@ -1296,7 +1411,7 @@ class SpendsRepository @Inject constructor(
             categoryCapTracker.resyncCategoryCapNotified(oldTransaction)
             categoryCapTracker.checkCategoryCapAlert(newTransaction)
             budgetAlertTracker.resyncBudgetAlertNotified()
-            return
+            return@withLock newTransaction.uid
         }
 
         val lastChangeDailyBudgetDate = prefs[lastChangeDailyBudgetDateStoreKey]
@@ -1314,30 +1429,46 @@ class SpendsRepository @Inject constructor(
         var newOverspendNotified = false
 
         if (bothToday) {
-            val spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey]?.toBigDecimal() ?: return
-            val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return
+            val spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey]?.toBigDecimal()
+                ?: return@withLock 0
+            val dailyBudget = prefs[dailyBudgetStoreKey]?.toBigDecimal() ?: return@withLock 0
             val delta = newTransaction.value.subtract(oldTransaction.value)
             newSpentFromDailyBudget = (spentFromDailyBudget + delta).coerceAtLeast(BigDecimal.ZERO)
             newOverspendNotified = newSpentFromDailyBudget!! > dailyBudget
         } else {
-            // removeSpent + addSpent re-inserts the row: keep the bill attached by repointing
-            // it to the fresh uid afterwards (or drop it if the insert never happened).
+            // Replace the row, tombstone the old one and re-point the bill in ONE Room
+            // transaction. Counter changes are compensated on any failure so the original
+            // row/bill/counters survive a failed edit (#6).
             val bill = billDetailDao.getByParentNow(oldTransaction.uid)
-            val removed = removeSpent(oldTransaction, silent = true)
-            if (removed == null) {
-                // The old row could not be tombstoned: inserting the new one would duplicate it.
-                Log.w("SpendsRepository", "editSpent: old row not removed, edit aborted (uid=${oldTransaction.uid})")
-                return
-            }
-            addSpentInternal(newTransaction)
-            if (bill != null) {
-                if (transactionDao.getById(newTransaction.uid) != null) {
-                    billDetailDao.reparentById(bill.id, newTransaction.uid, Date())
-                } else {
-                    billDetailDao.deleteById(bill.id)
+            val preEditSnapshot = BudgetCounterSnapshot(
+                spent = prefs[spentStoreKey],
+                spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
+                dailyBudget = prefs[dailyBudgetStoreKey],
+                overspendNotified = prefs[overspendNotifiedStoreKey],
+            )
+            try {
+                db.withTransaction {
+                    val removed = removeSpentLocked(oldTransaction, silent = true)
+                        ?: throw IllegalStateException("old row not removed")
+                    val outcome = addSpentInternalLocked(newTransaction)
+                    if (!outcome.saved) {
+                        throw IllegalStateException("replacement insert failed")
+                    }
+                    if (bill != null) {
+                        if (transactionDao.getById(newTransaction.uid) != null) {
+                            billDetailDao.reparentById(bill.id, newTransaction.uid, Date())
+                        } else {
+                            billDetailDao.deleteById(bill.id)
+                        }
+                    }
                 }
+            } catch (e: Exception) {
+                Log.e("SpendsRepository", "editSpent replace failed, restoring original", e)
+                context.errorForReport = e.stackTraceToString()
+                restoreCounters(preEditSnapshot)
+                return@withLock 0
             }
-            return
+            return@withLock newTransaction.uid
         }
 
         // Snapshot before the counter edit: a failed DB transaction below must not
@@ -1353,11 +1484,12 @@ class SpendsRepository @Inject constructor(
             context.budgetDataStore.edit {
                 it[spentFromDailyBudgetStoreKey] = newSpentFromDailyBudget!!.toString()
                 it[overspendNotifiedStoreKey] = newOverspendNotified
+                it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
             }
         } catch (e: Exception) {
             Log.e("SpendsRepository", "editSpent DataStore update failed", e)
             context.errorForReport = e.stackTraceToString()
-            return
+            return@withLock 0
         }
 
         val bill = billDetailDao.getByParentNow(oldTransaction.uid)
@@ -1378,6 +1510,7 @@ class SpendsRepository @Inject constructor(
         // The edit may have lowered the spend: drop stale levels first, then re-arm.
         budgetAlertTracker.resyncBudgetAlertNotified()
         budgetAlertTracker.checkBudgetAlert()
+        return@withLock newTransaction.uid
     }
 
     // ── F10 merchant/category learning ──────────────────────────────────────────────
@@ -1539,7 +1672,11 @@ class SpendsRepository @Inject constructor(
         return if (target == null) 0 else learnFromUserCategory(transaction, target)
     }
 
-    suspend fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false): RemovedEntry? {
+    suspend fun removeSpent(transactionForRemove: Transaction, silent: Boolean = false): RemovedEntry? =
+        spendMutex.withLock { removeSpentLocked(transactionForRemove, silent) }
+
+    // Caller must hold spendMutex.
+    private suspend fun removeSpentLocked(transactionForRemove: Transaction, silent: Boolean = false): RemovedEntry? {
         // Read all needed DataStore values FIRST, before any modifications
         val prefs = context.budgetDataStore.data.first()
         val startPeriodDate = prefs[startPeriodDateStoreKey]
@@ -1638,12 +1775,14 @@ class SpendsRepository @Inject constructor(
                     it[dailyBudgetStoreKey] = newDailyBudget!!.toString()
                     it[spentStoreKey] = newSpent!!.toString()
                 }
+                it[budgetRevisionStoreKey] = (it[budgetRevisionStoreKey] ?: 0L) + 1L
             }
         } catch (e: Exception) {
             Log.e("SpendsRepository", "removeSpent DataStore update failed", e)
             context.errorForReport = e.stackTraceToString()
             return null // Don't tombstone transaction if DataStore failed
         }
+        val revisionAfterRemoval = context.budgetDataStore.data.first()[budgetRevisionStoreKey] ?: 0L
 
         // Tombstone AFTER the successful DataStore update. The row keeps its uid and its
         // bill_details link until the purge window ends, so undo is exact.
@@ -1656,113 +1795,190 @@ class SpendsRepository @Inject constructor(
 
         categoryCapTracker.resyncCategoryCapNotified(transactionForRemove)
         budgetAlertTracker.resyncBudgetAlertNotified()
-        return RemovedEntry(transactionForRemove, counterSnapshot)
+        return RemovedEntry(transactionForRemove, counterSnapshot, revisionAfterRemoval)
     }
 
-    // Restores a single removed row: same uid (bill link survives) and the verbatim
-    // counter snapshot. Nothing is re-derived from dates.
+    // Restores a single removed row: same uid (bill link survives). Counters go back to the
+    // exact pre-removal snapshot only when no budget mutation happened since the delete;
+    // otherwise the restored row is added as fresh spending so intervening edits survive (#9).
     suspend fun undoRemove(entry: RemovedEntry) {
-        val restored = db.withTransaction { transactionDao.restoreById(entry.transaction.uid) }
+        var restored = 0
+        spendMutex.withLock {
+            restored = db.withTransaction { transactionDao.restoreById(entry.transaction.uid) }
+            if (restored == 0) return@withLock
+            if (entry.counters != null) {
+                val currentRevision = context.budgetDataStore.data.first()[budgetRevisionStoreKey] ?: 0L
+                if (currentRevision == entry.revisionAfterRemoval) {
+                    restoreCounters(entry.counters)
+                } else {
+                    applyRestoredCounters(listOf(entry.transaction))
+                }
+            }
+        }
         if (restored == 0) {
             Log.w("SpendsRepository", "undoRemove: transaction gone (uid=${entry.transaction.uid})")
             return
         }
-        entry.counters?.let { restoreCounters(it) }
         categoryCapTracker.checkCategoryCapAlert(entry.transaction)
         budgetAlertTracker.checkBudgetAlert()
     }
 
-    // Bulk removal with the same counter rules as removeSpent, applied ONCE for the
-    // whole batch (aggregated deltas) and one transactional tombstone update.
-    suspend fun removeSpendsBulk(transactions: List<Transaction>): RemovedBatch? {
-        if (transactions.isEmpty()) return null
+    // Applies the effect of restored rows to the CURRENT counters, used when budget state
+    // changed between removal and undo (revision mismatch).
+    private suspend fun applyRestoredCounters(entries: List<Transaction>) {
         val prefs = context.budgetDataStore.data.first()
-        val startPeriodDate = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return null
-        val finishPeriodDate = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return null
-
+        val startPeriodDate = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return
+        val finishPeriodDate = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return
         val today = getCurrentDateUseCase()
-        val lastChangeDailyBudgetDate = prefs[lastChangeDailyBudgetDateStoreKey]
-            ?.let { Date(it) }
-        val foldRanToday = lastChangeDailyBudgetDate !== null &&
-            isSameDay(lastChangeDailyBudgetDate, today)
-
-        val inPeriod = transactions.filter {
-            !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate)
-        }
-        // Only non-income rows in scope move the counters; every row is still tombstoned below.
         val scope = parseAccountIds(prefs[budgetAccountIdsStoreKey])
         val defaultAccountId = if (scope.isNotEmpty()) getDefaultAccountId() else null
-        val counted = inPeriod.filter {
-            it.type != TransactionType.INCOME && isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
+        val foldRanToday = prefs[lastChangeDailyBudgetDateStoreKey]?.let { Date(it) }
+            ?.let { isSameDay(it, today) } ?: false
+        val counted = entries.filter {
+            it.type != TransactionType.INCOME &&
+                !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate) &&
+                isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
         }
+        if (counted.isEmpty()) return
         val todayGroup = counted.filter { isSameDay(it.date, today) || !foldRanToday }
-        val previousGroup = counted.filter { !(isSameDay(it.date, today) || !foldRanToday) }
-
-        // One snapshot for the whole batch; null when no counters move (all out of period
-        // or out of scope).
-        val counterSnapshot = if (counted.isEmpty()) {
-            null
-        } else {
-            BudgetCounterSnapshot(
-                spent = prefs[spentStoreKey],
-                spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
-                dailyBudget = prefs[dailyBudgetStoreKey],
-                overspendNotified = prefs[overspendNotifiedStoreKey],
-            )
-        }
-
+        val previousGroup = counted.filter { !isSameDay(it.date, today) && foldRanToday }
         try {
             context.budgetDataStore.edit { store ->
+                var spentFrom = store[spentFromDailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+                var daily = store[dailyBudgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
                 if (todayGroup.isNotEmpty()) {
-                    val current = store[spentFromDailyBudgetStoreKey]?.toBigDecimal()
-                        ?: BigDecimal.ZERO
-                    val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
-                        ?: BigDecimal.ZERO
                     val total = todayGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
-                    val updated = (current - total).coerceAtLeast(BigDecimal.ZERO)
-                    store[spentFromDailyBudgetStoreKey] = updated.toString()
-                    store[overspendNotifiedStoreKey] = updated > dailyBudget
+                    spentFrom = spentFrom + total
                 }
                 if (previousGroup.isNotEmpty()) {
-                    val spent = store[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
-                    val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
-                        ?: BigDecimal.ZERO
                     val total = previousGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
                     val restDays = countDays(finishPeriodDate, today).coerceAtLeast(1)
                     val spread = total.divide(restDays.toBigDecimal(), 2, RoundingMode.HALF_EVEN)
-                    store[dailyBudgetStoreKey] = (dailyBudget + spread).toString()
-                    store[spentStoreKey] =
-                        (spent - total).coerceAtLeast(BigDecimal.ZERO).toString()
+                    daily = daily - spread
+                    val spent = (store[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO) + total
+                    store[spentStoreKey] = spent.toString()
                 }
+                store[spentFromDailyBudgetStoreKey] = spentFrom.toString()
+                store[dailyBudgetStoreKey] = daily.toString()
+                store[overspendNotifiedStoreKey] = spentFrom > daily
+                store[budgetRevisionStoreKey] = (store[budgetRevisionStoreKey] ?: 0L) + 1L
             }
         } catch (e: Exception) {
-            Log.e("SpendsRepository", "removeSpendsBulk DataStore update failed", e)
+            Log.e("SpendsRepository", "applyRestoredCounters DataStore update failed", e)
             context.errorForReport = e.stackTraceToString()
-            return null
         }
-
-        val marked = transactionDao.markDeletedByUids(transactions.map { it.uid }, today.time)
-        if (marked == 0) {
-            counterSnapshot?.let { restoreCounters(it) }
-            Log.w("SpendsRepository", "removeSpendsBulk: no transactions marked")
-            return null
-        }
-        transactions.forEach { categoryCapTracker.resyncCategoryCapNotified(it) }
-        budgetAlertTracker.resyncBudgetAlertNotified()
-        return RemovedBatch(
-            entries = transactions.map { RemovedEntry(it) },
-            counters = counterSnapshot,
-        )
     }
+
+    // Bulk removal with the same counter rules as removeSpent, applied ONCE for the
+    // whole batch (aggregated deltas) and one transactional tombstone update.
+    suspend fun removeSpendsBulk(transactions: List<Transaction>): RemovedBatch? =
+        spendMutex.withLock {
+            if (transactions.isEmpty()) return@withLock null
+            val prefs = context.budgetDataStore.data.first()
+            val startPeriodDate = prefs[startPeriodDateStoreKey]?.let { Date(it) } ?: return@withLock null
+            val finishPeriodDate = prefs[finishPeriodDateStoreKey]?.let { Date(it) } ?: return@withLock null
+
+            val today = getCurrentDateUseCase()
+            val lastChangeDailyBudgetDate = prefs[lastChangeDailyBudgetDateStoreKey]
+                ?.let { Date(it) }
+            val foldRanToday = lastChangeDailyBudgetDate !== null &&
+                isSameDay(lastChangeDailyBudgetDate, today)
+
+            val inPeriod = transactions.filter {
+                !it.date.before(startPeriodDate) && !it.date.after(finishPeriodDate)
+            }
+            // Only non-income rows in scope move the counters; every row is still tombstoned below.
+            val scope = parseAccountIds(prefs[budgetAccountIdsStoreKey])
+            val defaultAccountId = if (scope.isNotEmpty()) getDefaultAccountId() else null
+            val counted = inPeriod.filter {
+                it.type != TransactionType.INCOME && isAccountInBudgetScope(it.accountId, scope, defaultAccountId)
+            }
+            val todayGroup = counted.filter { isSameDay(it.date, today) || !foldRanToday }
+            val previousGroup = counted.filter { !(isSameDay(it.date, today) || !foldRanToday) }
+
+            // One snapshot for the whole batch; null when no counters move (all out of period
+            // or out of scope).
+            val counterSnapshot = if (counted.isEmpty()) {
+                null
+            } else {
+                BudgetCounterSnapshot(
+                    spent = prefs[spentStoreKey],
+                    spentFromDailyBudget = prefs[spentFromDailyBudgetStoreKey],
+                    dailyBudget = prefs[dailyBudgetStoreKey],
+                    overspendNotified = prefs[overspendNotifiedStoreKey],
+                )
+            }
+
+            try {
+                context.budgetDataStore.edit { store ->
+                    if (todayGroup.isNotEmpty()) {
+                        val current = store[spentFromDailyBudgetStoreKey]?.toBigDecimal()
+                            ?: BigDecimal.ZERO
+                        val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
+                            ?: BigDecimal.ZERO
+                        val total = todayGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                        val updated = (current - total).coerceAtLeast(BigDecimal.ZERO)
+                        store[spentFromDailyBudgetStoreKey] = updated.toString()
+                        store[overspendNotifiedStoreKey] = updated > dailyBudget
+                    }
+                    if (previousGroup.isNotEmpty()) {
+                        val spent = store[spentStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+                        val dailyBudget = store[dailyBudgetStoreKey]?.toBigDecimal()
+                            ?: BigDecimal.ZERO
+                        val total = previousGroup.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.value }
+                        val restDays = countDays(finishPeriodDate, today).coerceAtLeast(1)
+                        val spread = total.divide(restDays.toBigDecimal(), 2, RoundingMode.HALF_EVEN)
+                        store[dailyBudgetStoreKey] = (dailyBudget + spread).toString()
+                        store[spentStoreKey] =
+                            (spent - total).coerceAtLeast(BigDecimal.ZERO).toString()
+                    }
+                    if (counted.isNotEmpty()) {
+                        store[budgetRevisionStoreKey] = (store[budgetRevisionStoreKey] ?: 0L) + 1L
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("SpendsRepository", "removeSpendsBulk DataStore update failed", e)
+                context.errorForReport = e.stackTraceToString()
+                return@withLock null
+            }
+            val revisionAfterRemoval = if (counterSnapshot != null) {
+                context.budgetDataStore.data.first()[budgetRevisionStoreKey] ?: 0L
+            } else {
+                0L
+            }
+
+            val marked = transactionDao.markDeletedByUids(transactions.map { it.uid }, today.time)
+            if (marked == 0) {
+                counterSnapshot?.let { restoreCounters(it) }
+                Log.w("SpendsRepository", "removeSpendsBulk: no transactions marked")
+                return@withLock null
+            }
+            transactions.forEach { categoryCapTracker.resyncCategoryCapNotified(it) }
+            budgetAlertTracker.resyncBudgetAlertNotified()
+            RemovedBatch(
+                entries = transactions.map { RemovedEntry(it) },
+                counters = counterSnapshot,
+                revisionAfterRemoval = revisionAfterRemoval,
+            )
+        }
 
     // Restores a whole batch; counters go back only when every row was still present.
     suspend fun undoRemove(batch: RemovedBatch) {
-        val restored = db.withTransaction {
-            batch.entries.count { transactionDao.restoreById(it.transaction.uid) > 0 }
+        var restored = 0
+        spendMutex.withLock {
+            restored = db.withTransaction {
+                batch.entries.count { transactionDao.restoreById(it.transaction.uid) > 0 }
+            }
+            if (restored == batch.entries.size && batch.counters != null) {
+                val currentRevision = context.budgetDataStore.data.first()[budgetRevisionStoreKey] ?: 0L
+                if (currentRevision == batch.revisionAfterRemoval) {
+                    restoreCounters(batch.counters)
+                } else {
+                    applyRestoredCounters(batch.entries.map { it.transaction })
+                }
+            }
         }
-        if (restored == batch.entries.size) {
-            batch.counters?.let { restoreCounters(it) }
-        } else {
+        if (restored != batch.entries.size) {
             Log.w(
                 "SpendsRepository",
                 "undoRemove: restored $restored/${batch.entries.size} rows, counters left alone",
@@ -1823,6 +2039,7 @@ class SpendsRepository @Inject constructor(
                 snapshot.spentFromDailyBudget?.let { prefs[spentFromDailyBudgetStoreKey] = it }
                 snapshot.dailyBudget?.let { prefs[dailyBudgetStoreKey] = it }
                 snapshot.overspendNotified?.let { prefs[overspendNotifiedStoreKey] = it }
+                prefs[budgetRevisionStoreKey] = (prefs[budgetRevisionStoreKey] ?: 0L) + 1L
             }
         } catch (e: Exception) {
             Log.e("SpendsRepository", "restoreCounters DataStore update failed", e)

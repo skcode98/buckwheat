@@ -33,8 +33,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.SafeToSpend
+import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.budget.isAccountInBudgetScope
 import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.settings.RecurringPaymentsViewModel
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.toLocalDate
@@ -55,6 +58,8 @@ fun SafeTodayText(
     val finishDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val actualEnd by spendsViewModel.finishPeriodActualDate.collectAsStateWithLifecycle()
     val startDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
+    val budgetScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
+    val allAccounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val budgetCurrency by spendsViewModel.budgetCurrency.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle(
         com.danilkinkin.buckwheat.data.ExtendCurrency.none(),
@@ -67,7 +72,14 @@ fun SafeTodayText(
     val finish = finishDate?.toLocalDate() ?: return
     if (finish < today || startDate.toLocalDate() > today || actualEnd?.after(java.util.Date()) == false ||
         isBudgetPaused(budgetCurrency, currency.value)) return
-    val upcoming = SafeToSpend.upcomingRecurringTotal(templates, today, periodFinish = finish)
+    // Recurring templates carry no account: BudgetScope attributes them to the default
+    // account. Only count them when that account is inside the plan scope (mirrors
+    // wallet/SpendForecastCard.kt scope filter). A non-default-only plan must not include
+    // unrelated default-account bills in "safe today".
+    val scopeIds = parseAccountIds(budgetScope.accountIds)
+    val defaultAccountId = AccountBalances.defaultAccountId(allAccounts)
+    val bills = if (isAccountInBudgetScope(null, scopeIds, defaultAccountId)) templates else emptyList()
+    val upcoming = SafeToSpend.upcomingRecurringTotal(bills, today, periodFinish = finish)
     val result = SafeToSpend.calculate(
         budget = budget,
         periodSpent = periodSpent,

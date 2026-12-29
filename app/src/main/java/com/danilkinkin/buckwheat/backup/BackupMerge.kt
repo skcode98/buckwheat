@@ -23,6 +23,8 @@ import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionRule
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.budget.normalizeAccountIds
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import java.math.BigDecimal
 
 // Current database rows, read before a MERGE/SELECTIVE restore so the planner can
@@ -174,42 +176,60 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
     }
 
     // ---- Accounts: match by (name, type, last4) ----
+    // Matches are consumed one-for-one from the existing rows only. Indexing rows
+    // inserted from the backup itself would collapse two distinct backup accounts
+    // that share a key (e.g. every account in a masked backup) into one local row.
     val accountAllocator = IdAllocator(existing.accounts.map { it.id })
-    val accountIndex = HashMap<AccountKey, Long>()
-    existing.accounts.forEach { accountIndex.putIfAbsent(it.naturalKey(), it.id) }
+    val accountIndex = HashMap<AccountKey, ArrayDeque<Long>>()
+    existing.accounts.forEach { account ->
+        // Placeholder rows in a masked/anonymous backup must never be matched against
+        // real local accounts (or placeholders from another backup): their names and
+        // last4 are redaction text, not identity.
+        if (!account.isMaskedPlaceholder()) {
+            accountIndex.getOrPut(account.naturalKey()) { ArrayDeque() }.addLast(account.id)
+        }
+    }
     val accountMap = LinkedHashMap<Long, Long>()
     val accountsToInsert = mutableListOf<Account>()
     backup.accounts.forEach { account ->
         val key = account.naturalKey()
-        val existingId = accountIndex[key]
+        val existingId = if (account.isMaskedPlaceholder()) {
+            null
+        } else {
+            accountIndex[key]?.removeFirstOrNull()
+        }
         if (existingId != null) {
             accountMap[account.id] = existingId
             skip(BackupTable.ACCOUNTS)
         } else {
             val newId = accountAllocator.allocate()
             accountMap[account.id] = newId
-            accountIndex[key] = newId
             accountsToInsert += account.copy().also { it.id = newId }
         }
     }
 
     // ---- Budget periods: match by (start, finish) ----
     val periodAllocator = IdAllocator(existing.periods.map { it.id.toLong() })
-    val periodIndex = HashMap<PeriodKey, Int>()
-    existing.periods.forEach { periodIndex.putIfAbsent(it.naturalKey(), it.id) }
+    val periodIndex = HashMap<PeriodKey, ArrayDeque<Int>>()
+    existing.periods.forEach { period ->
+        periodIndex.getOrPut(period.naturalKey()) { ArrayDeque() }.addLast(period.id)
+    }
     val periodMap = LinkedHashMap<Int, Int>()
     val periodsToInsert = mutableListOf<BudgetPeriod>()
     backup.budgetPeriods.forEach { period ->
         val key = period.naturalKey()
-        val existingId = periodIndex[key]
+        val existingId = periodIndex[key]?.removeFirstOrNull()
         if (existingId != null) {
             periodMap[period.id] = existingId
             skip(BackupTable.BUDGET_PERIODS)
         } else {
             val newId = periodAllocator.allocate().toInt()
             periodMap[period.id] = newId
-            periodIndex[key] = newId
-            periodsToInsert += period.copy().also { it.id = newId }
+            // The scope CSV references backup account ids; remap it through the
+            // account map so the merged period keeps tracking the same accounts.
+            periodsToInsert += period.copy(
+                accountIds = remapAccountIds(period.accountIds, accountMap),
+            ).also { it.id = newId }
         }
     }
 
@@ -220,53 +240,119 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
             existing.deletedTransactions.map { it.uid.toLong() } +
             existing.archived.map { it.uid.toLong() }
     )
-    val transactionIndex = HashMap<TransactionKey, Int>()
-    existing.transactions.forEach { transactionIndex.putIfAbsent(it.naturalKey(), it.uid) }
+    // Existing rows are matched one-for-one (consume-once): indexing rows inserted
+    // from the backup itself would collapse legitimately repeated identical
+    // purchases in the backup into a single local row.
+    // Exact key includes note; a second pass matches ignoring note so a backup that
+    // predates a note-only edit still maps to the edited local row. Matching exact
+    // keys first keeps note-distinct genuine purchases from collapsing.
+    val transactionExactIndex = HashMap<TransactionKey, ArrayDeque<Int>>()
+    existing.transactions.forEach { transaction ->
+        transactionExactIndex.getOrPut(transaction.naturalKey()) { ArrayDeque() }
+            .addLast(transaction.uid)
+    }
     val transactionMap = LinkedHashMap<Int, Int>()
     val transactionsToInsert = mutableListOf<Transaction>()
-    backup.transactions.forEach { transaction ->
-        if (transaction.isDeleted) {
-            // Never merge a tombstone back into the live table.
-            skip(BackupTable.TRANSACTIONS)
-            return@forEach
+    val liveTransactions = backup.transactions.filter { !it.isDeleted }
+    backup.transactions.filter { it.isDeleted }.forEach { skip(BackupTable.TRANSACTIONS) }
+    val mappedTransactions = liveTransactions.map { transaction ->
+        transaction to transaction.copy(
+            accountId = transaction.accountId?.let { accountMap[it] ?: it },
+            toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
+        )
+    }
+    val matchedTransactionUids = HashMap<Int, Int>()
+    val consumedTransactionUids = HashSet<Int>()
+    mappedTransactions.forEach { (original, mapped) ->
+        val existingUid = transactionExactIndex[mapped.naturalKey()]?.removeFirstOrNull()
+        if (existingUid != null) {
+            matchedTransactionUids[original.uid] = existingUid
+            consumedTransactionUids += existingUid
         }
+    }
+    val transactionFallbackIndex = HashMap<TransactionKey, ArrayDeque<Int>>()
+    existing.transactions.forEach { transaction ->
+        if (transaction.uid !in consumedTransactionUids) {
+            transactionFallbackIndex.getOrPut(transaction.naturalKey().copy(note = "")) { ArrayDeque() }
+                .addLast(transaction.uid)
+        }
+    }
+    mappedTransactions.forEach { (original, mapped) ->
+        if (original.uid in matchedTransactionUids) return@forEach
+        val existingUid = transactionFallbackIndex[mapped.naturalKey().copy(note = "")]?.removeFirstOrNull()
+        if (existingUid != null) {
+            matchedTransactionUids[original.uid] = existingUid
+            consumedTransactionUids += existingUid
+        }
+    }
+    liveTransactions.forEach { transaction ->
         val mapped = transaction.copy(
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
         )
-        val key = mapped.naturalKey()
-        val existingUid = transactionIndex[key]
+        val existingUid = matchedTransactionUids[transaction.uid]
         if (existingUid != null) {
             transactionMap[transaction.uid] = existingUid
             skip(BackupTable.TRANSACTIONS)
         } else {
             val newUid = transactionAllocator.allocate().toInt()
             transactionMap[transaction.uid] = newUid
-            transactionIndex[key] = newUid
             transactionsToInsert += mapped.copy().also { it.uid = newUid }
         }
     }
 
     // ---- Archived transactions: same, period + account remapped ----
-    val archivedIndex = HashMap<ArchivedKey, Int>()
-    existing.archived.forEach { archivedIndex.putIfAbsent(it.naturalKey(), it.uid) }
+    val archivedExactIndex = HashMap<ArchivedKey, ArrayDeque<Int>>()
+    existing.archived.forEach { transaction ->
+        archivedExactIndex.getOrPut(transaction.naturalKey()) { ArrayDeque() }
+            .addLast(transaction.uid)
+    }
     val archivedMap = LinkedHashMap<Int, Int>()
     val archivedToInsert = mutableListOf<ArchivedTransaction>()
+    val mappedArchived = backup.archivedTransactions.map { transaction ->
+        transaction to transaction.copy(
+            periodId = periodMap[transaction.periodId] ?: transaction.periodId,
+            accountId = transaction.accountId?.let { accountMap[it] ?: it },
+            toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
+        )
+    }
+    val matchedArchivedUids = HashMap<Int, Int>()
+    val consumedArchivedUids = HashSet<Int>()
+    mappedArchived.forEach { (original, mapped) ->
+        val existingUid = archivedExactIndex[mapped.naturalKey()]?.removeFirstOrNull()
+        if (existingUid != null) {
+            matchedArchivedUids[original.uid] = existingUid
+            consumedArchivedUids += existingUid
+        }
+    }
+    val archivedFallbackIndex = HashMap<ArchivedKey, ArrayDeque<Int>>()
+    existing.archived.forEach { transaction ->
+        if (transaction.uid !in consumedArchivedUids) {
+            archivedFallbackIndex.getOrPut(transaction.naturalKey().copy(note = "")) { ArrayDeque() }
+                .addLast(transaction.uid)
+        }
+    }
+    mappedArchived.forEach { (original, mapped) ->
+        if (original.uid in matchedArchivedUids) return@forEach
+        val existingUid = archivedFallbackIndex[mapped.naturalKey().copy(note = "")]?.removeFirstOrNull()
+        if (existingUid != null) {
+            matchedArchivedUids[original.uid] = existingUid
+            consumedArchivedUids += existingUid
+        }
+    }
     backup.archivedTransactions.forEach { transaction ->
         val mapped = transaction.copy(
             periodId = periodMap[transaction.periodId] ?: transaction.periodId,
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
         )
-        val key = mapped.naturalKey()
-        val existingUid = archivedIndex[key]
+        val existingUid = matchedArchivedUids[transaction.uid]
         if (existingUid != null) {
             archivedMap[transaction.uid] = existingUid
             skip(BackupTable.ARCHIVED_TRANSACTIONS)
         } else {
             val newUid = transactionAllocator.allocate().toInt()
             archivedMap[transaction.uid] = newUid
-            archivedIndex[key] = newUid
             archivedToInsert += mapped.copy().also { it.uid = newUid }
         }
     }
@@ -540,12 +626,15 @@ private fun BigDecimal.normalized(): String = stripTrailingZeros().toPlainString
 
 private data class AccountKey(val name: String, val type: AccountType, val last4: String)
 private data class PeriodKey(val start: Long, val finish: Long)
+// Note is part of the exact key; the merge also has a note-ignoring fallback pass so
+// a note-only edit still matches the local row without collapsing two distinct
+// purchases that happen to differ only by note.
 private data class TransactionKey(
     val type: TransactionType,
     val value: String,
     val date: Long,
     val comment: String,
-    val note: String,
+    val note: String?,
     val accountId: Long?,
     val toAccountId: Long?,
     val budgetMarker: Boolean,
@@ -556,7 +645,7 @@ private data class ArchivedKey(
     val value: String,
     val date: Long,
     val comment: String,
-    val note: String,
+    val note: String?,
     val accountId: Long?,
     val toAccountId: Long?,
     val budgetMarker: Boolean,
@@ -598,7 +687,7 @@ private fun Transaction.naturalKey() = TransactionKey(
     value = value.normalized(),
     date = date.time,
     comment = comment,
-    note = note.orEmpty(),
+    note = note,
     accountId = accountId,
     toAccountId = toAccountId,
     // Included so a synthetic budget marker never collapses into a real income row.
@@ -610,11 +699,19 @@ private fun ArchivedTransaction.naturalKey() = ArchivedKey(
     value = value.normalized(),
     date = date.time,
     comment = comment,
-    note = note.orEmpty(),
+    note = note,
     accountId = accountId,
     toAccountId = toAccountId,
     budgetMarker = isBudgetMarker,
 )
+private fun Account.isMaskedPlaceholder(): Boolean = last4Digits == BackupSanitizer.MASK
+
+// Remaps a budget-scope CSV through the merge account map and returns the canonical
+// form. Ids with no local counterpart are dropped rather than kept: a backup id
+// that happens to collide with an unrelated local account must never silently
+// become that account's scope. An empty result means "all accounts" (BudgetScope).
+internal fun remapAccountIds(raw: String, accountMap: Map<Long, Long>): String =
+    normalizeAccountIds(parseAccountIds(raw).mapNotNull { accountMap[it] }.joinToString(","))
 private fun BillItem.naturalKey() = BillItemKey(
     billId = billDetailId,
     name = itemName,

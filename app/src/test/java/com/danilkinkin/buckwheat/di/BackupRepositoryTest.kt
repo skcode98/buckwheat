@@ -12,6 +12,9 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
 import com.danilkinkin.buckwheat.billbreakdown.data.BillVerificationStatus
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.data.budget.BudgetAlertTracker
+import com.danilkinkin.buckwheat.data.categories.CategoryAssigner
+import com.danilkinkin.buckwheat.data.categories.CategoryAssignmentScheduler
 import com.danilkinkin.buckwheat.data.appLockEnabledStoreKey
 import com.danilkinkin.buckwheat.data.appLockPinHashStoreKey
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
@@ -62,6 +65,22 @@ class BackupRepositoryTest {
         database = Room.inMemoryDatabaseBuilder(context, DatabaseModule::class.java)
             .allowMainThreadQueries()
             .build()
+        val currentDateUseCase = FakeGetCurrentDateUseCase()
+        val spendsRepository = SpendsRepository(
+            context = context,
+            transactionDao,
+            FakeSavedTagDao(),
+            FakeSavedCategoryDao(),
+            budgetPeriodDao,
+            currentDateUseCase,
+            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao, database)),
+            CategoryCapTracker(context, SettingsRepository(context), transactionDao),
+            BudgetCalculator(context, currentDateUseCase),
+            FakeAccountDao(),
+            database,
+            database.billDetailDao(),
+            BudgetAlertTracker(context, SettingsRepository(context)),
+        )
         backupRepository = BackupRepository(
             context = context,
             database = database,
@@ -76,6 +95,7 @@ class BackupRepositoryTest {
             billItemDao = database.billItemDao(),
             merchantRuleDao = database.merchantRuleDao(),
             categoryKeywordRuleDao = database.categoryKeywordRuleDao(),
+            spendsRepository = spendsRepository,
         )
     }
 

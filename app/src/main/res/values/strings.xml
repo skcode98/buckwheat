@@ -379,6 +379,9 @@
   <string name="voice_unavailable">Speech recognition is not available on this device</string>
   <string name="voice_confirm_title">Add record?</string>
   <string name="voice_confirm_batch_title">Add records?</string>
+  <string name="voice_confirm_edit_batch_title">Replace expense?</string>
+  <string name="voice_confirm_edit_batch_explainer">Choose one record to replace this expense. The other parsed records will be discarded.</string>
+  <string name="voice_confirm_replace_selected">Replace</string>
   <string name="voice_confirm_confirm">Confirm</string>
   <string name="voice_confirm_add_all">Add all</string>
   <string name="voice_confirm_modify">Modify</string>

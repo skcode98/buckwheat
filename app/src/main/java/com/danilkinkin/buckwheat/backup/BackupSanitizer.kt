@@ -68,14 +68,17 @@ object BackupSanitizer {
 
     private fun mask(data: BackupData, anonymous: Boolean): BackupData {
         val accountNames = data.accounts.mapIndexed { index, account ->
-            account.id to if (anonymous) "Account ${index + 1}" else MASK
+            // Numbered placeholders: an identical mask for every account would make
+            // distinct accounts indistinguishable when a masked backup is merged.
+            account.id to if (anonymous) "Account ${index + 1}" else "$MASK ${index + 1}"
         }.toMap()
 
         val categoryNames = (
             data.savedCategories.map { it.name } +
                 data.transactions.mapNotNull { it.category } +
                 data.archivedTransactions.mapNotNull { it.category } +
-                data.billItems.mapNotNull { it.category }
+                data.billItems.mapNotNull { it.category } +
+                data.recurringTemplates.mapNotNull { it.category }
             ).distinct()
         val categoryPlaceholders = categoryNames.mapIndexed { index, name ->
             name to if (anonymous) "Category ${index + 1}" else name
@@ -124,7 +127,11 @@ object BackupSanitizer {
             recurringTemplates = data.recurringTemplates.map { row ->
                 // The mandate key is a pseudonymous bank identity: keep it out of a
                 // backup that is meant to be shareable.
-                row.copy(comment = MASK, mandateKey = null)
+                row.copy(
+                    comment = MASK,
+                    mandateKey = null,
+                    category = row.category?.let { categoryPlaceholders[it] },
+                )
             },
             savingsGoals = data.savingsGoals.mapIndexed { index, goal ->
                 goal.copy(name = if (anonymous) "Goal ${index + 1}" else MASK)
@@ -133,7 +140,10 @@ object BackupSanitizer {
                 row.copy(merchantName = row.merchantName?.let { MASK }, receiptImagePath = null)
             },
             billItems = data.billItems.map { row ->
-                row.copy(itemName = MASK)
+                row.copy(
+                    itemName = MASK,
+                    category = row.category?.let { categoryPlaceholders[it] },
+                )
             },
             // Rule names and condition values are free user text (merchants, tags),
             // so a privacy-mode backup carries no rules at all.
@@ -146,7 +156,9 @@ object BackupSanitizer {
             // traces) and receipt bytes can carry merchant names, so privacy-mode
             // backups carry neither.
             balanceSnapshots = data.balanceSnapshots.map { row ->
-                row.copy(note = if (anonymous) "" else MASK)
+                // id is a class-body property, so copy() drops it; without restoring
+                // it every snapshot reads back as id 0 and the backup fails validation.
+                row.copy(note = if (anonymous) "" else MASK).also { it.id = row.id }
             },
             agentConversations = emptyList(),
             agentMessages = emptyList(),

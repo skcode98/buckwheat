@@ -258,4 +258,32 @@ class SpendsRepositorySpentTest : SpendsRepositoryTestBase() {
         assert(spendsRepository.getSpentFromDailyBudget().first() == spentFromDailyBudgetBefore)
         assert(spendsRepository.getSpent().first() == spentBefore)
     }
+
+    @Test
+    fun undoRestoresDeletedSpendingWithoutOverwritingNewerSpending() = runTest {
+        setBudget()
+
+        val original = Transaction(
+            type = TransactionType.SPENT,
+            value = 100.toBigDecimal(),
+            date = currentDateUseCase.value,
+        )
+        spendsRepository.addSpent(original)
+        val removed = spendsRepository.removeSpent(original)!!
+
+        val newer = Transaction(
+            type = TransactionType.SPENT,
+            value = 20.toBigDecimal(),
+            date = currentDateUseCase.value,
+        )
+        spendsRepository.addSpent(newer)
+        assert(spendsRepository.getSpentFromDailyBudget().first() == 20.toBigDecimal().setScale(2))
+
+        spendsRepository.undoRemove(removed)
+
+        val spends = spendsRepository.getAllSpends().first().filter { it.type == TransactionType.SPENT }
+        assert(spends.map { it.value.stripTrailingZeros().toPlainString() }.toSet() ==
+            setOf("100", "20"))
+        assert(spendsRepository.getSpentFromDailyBudget().first() == 120.toBigDecimal().setScale(2))
+    }
 }

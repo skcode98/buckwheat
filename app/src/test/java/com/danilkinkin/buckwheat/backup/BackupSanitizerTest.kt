@@ -4,6 +4,7 @@ import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillItem
 import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.AccountType
+import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.CategorySource
@@ -13,6 +14,7 @@ import com.danilkinkin.buckwheat.data.entities.SavedTag
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,6 +104,7 @@ class BackupSanitizerTest {
         ),
         billDetails = listOf(
             BillDetail(
+                id = 1,
                 parentTransactionId = 1,
                 merchantName = "secret-merchant",
                 billDate = Date(0),
@@ -230,5 +233,70 @@ class BackupSanitizerTest {
         assertTrue(settings.has("blurRecentsAmounts"))
         // The default export privacy mode is an enum name, so it survives too.
         assertTrue(settings.has("backupPrivacyMode"))
+    }
+
+    @Test
+    fun anonymousModeRedactsBillItemAndRecurringCategories() {
+        val data = secretData().copy(
+            billItems = listOf(
+                BillItem(
+                    billDetailId = 1,
+                    itemName = "secret-item",
+                    unitPrice = BigDecimal.ONE,
+                    lineTotal = BigDecimal.ONE,
+                    category = "SYNTHETIC-PRIVATE-CATEGORY",
+                )
+            ),
+            recurringTemplates = listOf(
+                RecurringTemplate(
+                    BigDecimal("5.00"), "secret-recurring", 1, true, 1,
+                    category = "SYNTHETIC-PRIVATE-CATEGORY",
+                ),
+                RecurringTemplate(
+                    BigDecimal("7.00"), "secret-recurring-2", 2, true, 2,
+                    category = "RECURRING-ONLY-CATEGORY",
+                ),
+            ),
+        )
+
+        val json = export(data, BackupMode.ANONYMOUS)
+
+        assertFalse(json.contains("SYNTHETIC-PRIVATE-CATEGORY"))
+        assertFalse(json.contains("RECURRING-ONLY-CATEGORY"))
+    }
+
+    @Test
+    fun multipleBalanceSnapshotsSurviveEveryPrivacyMode() {
+        val snapshots = listOf(
+            BalanceSnapshot(1, BigDecimal("100.00"), Date(0), "checkpoint one").also { it.id = 21 },
+            BalanceSnapshot(1, BigDecimal("200.00"), Date(1000), "checkpoint two").also { it.id = 22 },
+        )
+        val data = secretData().copy(balanceSnapshots = snapshots)
+
+        for (mode in BackupMode.entries) {
+            val json = export(data, mode)
+            val parsed = parseBackupData(json, 26)
+            assertTrue("mode $mode failed to parse: $parsed", parsed is BackupParseResult.Success)
+            val restored = (parsed as BackupParseResult.Success).data.balanceSnapshots
+            assertEquals(listOf(21L, 22L), restored.map { it.id })
+            if (mode != BackupMode.FULL) {
+                assertFalse(restored.any { it.note.contains("checkpoint") })
+            }
+        }
+    }
+
+    @Test
+    fun maskedAccountsGetDistinctPlaceholderNames() {
+        val data = secretData().copy(
+            accounts = listOf(
+                Account(name = "Bank A", type = AccountType.BANK, last4Digits = "1111").also { it.id = 1 },
+                Account(name = "Bank B", type = AccountType.BANK, last4Digits = "2222").also { it.id = 2 },
+            )
+        )
+
+        val sanitized = BackupSanitizer.sanitize(data, BackupMode.MASKED)
+
+        assertEquals(2, sanitized.accounts.map { it.name }.distinct().size)
+        assertFalse(sanitized.accounts.any { it.name.contains("Bank") || it.last4Digits.contains("1111") })
     }
 }

@@ -211,4 +211,80 @@ class BackupMergeTest {
         assertTrue(selected.savedCategories.isEmpty())
         assertTrue(selected.transactions.isEmpty())
     }
+
+    @Test
+    fun identicalBackupTransactionsAreNotCollapsed() {
+        // Two genuine purchases with identical matching fields must both survive a merge.
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(transactions = listOf(transaction(11), transaction(12))),
+            existing = ExistingBackupRows(),
+        )
+
+        assertEquals(2, plan.transactions.size)
+        assertEquals(setOf(11, 12), plan.idMaps.transactions.keys)
+        assertEquals(2, plan.idMaps.transactions.values.toSet().size)
+    }
+
+    @Test
+    fun noteOnlyDifferenceMatchesExistingTransaction() {
+        // Editing only the note locally must not make a re-merge insert a duplicate.
+        val local = transaction(5).copy(note = "station").also { it.uid = 5 }
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(transactions = listOf(transaction(11))),
+            existing = ExistingBackupRows(transactions = listOf(local)),
+        )
+
+        assertTrue(plan.transactions.isEmpty())
+        assertEquals(mapOf(11 to 5), plan.idMaps.transactions)
+    }
+
+    @Test
+    fun noteDistinctBackupTransactionsArePreservedWhenOneMatchesLocal() {
+        val local = transaction(5).copy(note = "station").also { it.uid = 5 }
+        val backupA = transaction(11).copy(note = "home").also { it.uid = 11 }
+        val backupB = transaction(12).copy(note = "station").also { it.uid = 12 }
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(transactions = listOf(backupA, backupB)),
+            existing = ExistingBackupRows(transactions = listOf(local)),
+        )
+
+        // Exact match consumes the local row; the note-distinct backup row must survive.
+        assertEquals(1, plan.transactions.size)
+        assertEquals(mapOf(11 to 6, 12 to 5), plan.idMaps.transactions)
+    }
+
+    @Test
+    fun duplicateMaskedAccountsDoNotCollapse() {
+        // Old masked exports give every bank account the same placeholder name/last4.
+        // They are still distinct source rows and must not merge into one account.
+        fun maskedBank(id: Long) = Account(
+            name = "\u2022\u2022\u2022", type = AccountType.BANK, last4Digits = "\u2022\u2022\u2022",
+        ).also { it.id = id }
+
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(accounts = listOf(maskedBank(4), maskedBank(8))),
+            existing = ExistingBackupRows(),
+        )
+
+        assertEquals(2, plan.accounts.size)
+        assertEquals(2, plan.idMaps.accounts.values.toSet().size)
+    }
+
+    @Test
+    fun periodAccountScopeIsRemappedToLocalAccount() {
+        val backupPeriod = period(1, 0, 1000).copy(accountIds = "1").also { it.id = 1 }
+        val backupTransaction = transaction(11).copy(accountId = 1).also { it.uid = 11 }
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(
+                accounts = listOf(account(1, "Bank", AccountType.BANK)),
+                budgetPeriods = listOf(backupPeriod),
+                transactions = listOf(backupTransaction),
+            ),
+            existing = ExistingBackupRows(accounts = listOf(account(5, "Cash"))),
+        )
+
+        val localBankId = plan.idMaps.accounts.getValue(1L)
+        assertEquals(localBankId.toString(), plan.periods.single().accountIds)
+        assertEquals(localBankId, plan.transactions.single().accountId)
+    }
 }

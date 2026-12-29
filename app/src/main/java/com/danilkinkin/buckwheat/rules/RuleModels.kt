@@ -143,6 +143,12 @@ data class RuleTx(
 data class RuleApplyResult(
     val blockedByRuleName: String? = null,
     val appliedRuleNames: List<String> = emptyList(),
+    // true when rules passed but nothing was persisted (missing budget dates/counters,
+    // DataStore write failure, or a blocked rollover). Callers must not report SAVE_SUCCESS.
+    val saveFailed: Boolean = false,
+    // true when the spend was saved but attaching its pending bill/receipt failed;
+    // keep the editor/draft open so the user can retry the attachment.
+    val attachmentFailed: Boolean = false,
 ) {
     val blocked: Boolean get() = blockedByRuleName != null
 
