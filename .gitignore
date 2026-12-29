@@ -10,6 +10,7 @@
 .cxx
 local.properties
 .java-version
+.revyl
 
 # Signing secrets (NEVER commit)
 keystore.properties
@@ -45,6 +46,8 @@ tmp_xlsx_head.txt
 .agent-untracked-backup/
 CustomTag-old.kt
 orig-restore.kt
+*.md
+*.html
 
 # Build outputs and logs from any subproject (server/build/** and JVM crash
 # logs were accidentally committed on master: 464 files, no server source)
