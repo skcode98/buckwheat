@@ -47,4 +47,20 @@
     <string name="method_move_to_goals_description">The leftover will be moved into the goal with the nearest target date</string>
 <string name="chat_unavailable_ai_off">AI is turned off, so I can\'t answer. Turn it on in Settings &gt; Local AI.</string>
 <string name="chat_unavailable_model_missing">The AI model isn\'t downloaded yet. Download it in Settings &gt; Local AI.</string>
+    <string name="island_budget_left_today">%1$s left today · %2$s budget</string>
+    <string name="island_budget_over_today">Over today by %1$s · %2$s budget</string>
+    <string name="island_budget_total">%1$s budget</string>
+    <string name="island_voice_listening_hint">Say what you spent</string>
+    <string name="island_voice_ready_title">Voice entry ready</string>
+    <string name="island_voice_ready_text">Review and confirm</string>
+    <string name="island_voice_ready_many">%1$d records ready to review</string>
+    <string name="island_voice_replaced_title">Expense replaced</string>
+    <string name="island_voice_replaced_text">Updated to %1$s</string>
+    <string name="island_voice_replaced_comment">Updated to %1$s — %2$s</string>
+    <string name="island_voice_error_code">Code %1$d</string>
+    <string name="island_ai_thinking">Thinking…</string>
+    <string name="island_ai_unavailable_title">AI unavailable</string>
+    <string name="island_recurring_applied_title">Recurring payments added</string>
+    <string name="island_recurring_applied_text">%1$d recorded</string>
+    <string name="island_recurring_due_text">%1$d awaiting confirmation</string>
 </resources>

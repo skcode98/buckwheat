@@ -11,6 +11,8 @@ import androidx.core.content.ContextCompat
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.settings.GOALS_SHEET
 import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 
@@ -28,7 +30,15 @@ object ProactiveAlerts {
     private const val ID_MODEL_MISSING = 1107
     private const val ID_LOW_STORAGE = 1108
 
-    fun post(context: Context, notificationId: Int, payload: NotificationRoute.Payload) {
+    fun post(
+        context: Context,
+        notificationId: Int,
+        payload: NotificationRoute.Payload,
+        tone: DynamicIslandTone = DynamicIslandTone.INFO,
+    ) {
+        // In-app island feedback is independent of notification permission. When no
+        // home screen is composed (background worker) this event is simply dropped.
+        DynamicIslandController.publish(context, payload, tone)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context, Manifest.permission.POST_NOTIFICATIONS
@@ -119,6 +129,7 @@ object ProactiveAlerts {
                 text = context.getString(R.string.proactive_savings_text, goalName, percent),
                 actionSheet = GOALS_SHEET,
             ),
+            tone = DynamicIslandTone.SUCCESS,
         )
     }
 
@@ -164,6 +175,7 @@ object ProactiveAlerts {
                 ),
                 actionSheet = LOCAL_AI_SETTINGS_SHEET,
             ),
+            tone = DynamicIslandTone.WARNING,
         )
     }
 }

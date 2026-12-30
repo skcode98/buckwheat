@@ -5,6 +5,8 @@ import androidx.core.app.NotificationCompat
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -32,21 +34,27 @@ object OverspendingNotifier {
             numberFormat(context, amountOver, currency),
             numberFormat(context, dailyBudget, currency),
         )
+        val payload = NotificationRoute.payload(
+            kind = NotificationRoute.Kind.OVERSPENDING,
+            title = title,
+            text = text,
+            details = listOf(
+                context.getString(R.string.notification_detail_amount_over) to
+                    numberFormat(context, amountOver, currency),
+                context.getString(R.string.notification_detail_daily_budget) to
+                    numberFormat(context, dailyBudget, currency),
+            ),
+            actionSheet = ANALYTICS_SHEET,
+        )
+        DynamicIslandController.publish(
+            context = context,
+            payload = payload,
+            tone = DynamicIslandTone.WARNING,
+        )
         val pendingIntent = NotificationRoute.pendingIntent(
             context = context,
             requestCode = NOTIFICATION_ID,
-            payload = NotificationRoute.payload(
-                kind = NotificationRoute.Kind.OVERSPENDING,
-                title = title,
-                text = text,
-                details = listOf(
-                    context.getString(R.string.notification_detail_amount_over) to
-                        numberFormat(context, amountOver, currency),
-                    context.getString(R.string.notification_detail_daily_budget) to
-                        numberFormat(context, dailyBudget, currency),
-                ),
-                actionSheet = ANALYTICS_SHEET,
-            ),
+            payload = payload,
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

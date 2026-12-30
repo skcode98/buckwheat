@@ -5,9 +5,14 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.billbreakdown.data.BillRepository
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
+import com.danilkinkin.buckwheat.settings.RECURRING_CHARGE_CONFIRM_SHEET
+import com.danilkinkin.buckwheat.settings.RECURRING_PAYMENTS_SHEET
 import com.danilkinkin.buckwheat.accounts.AccountBalances
 import com.danilkinkin.buckwheat.data.budget.BUDGET_TYPE_EXPENSE
 import com.danilkinkin.buckwheat.data.budget.BudgetScope
@@ -804,6 +809,7 @@ class SpendsViewModel @Inject constructor(
             )
         }
 
+        var silentInserted = 0
         when (mode) {
             RecurringAutoApplyMode.SILENT -> {
                 // Charge and mark ONE template at a time, and only advance templates
@@ -839,6 +845,7 @@ class SpendsViewModel @Inject constructor(
                     }
                     if (inserted.isNotEmpty()) {
                         recordChargedTemplates(inserted)
+                        silentInserted += inserted.size
                     }
                 }
                 if (allInserted) {
@@ -851,8 +858,18 @@ class SpendsViewModel @Inject constructor(
                 // but a BLOCK rule refuses is not lost: unadvanced templates regenerate
                 // and re-queue on the next run. A dismissed sheet still advances via
                 // skipRecurringCharges, so nothing back-charges later.
+                val wasEmpty = pendingRecurringCharges.value.isEmpty()
                 pendingChargePlan = dueCharges
                 pendingRecurringCharges.value = dueTransactions
+                if (wasEmpty) {
+                    DynamicIslandController.publish(
+                        title = context.getString(R.string.recurring_due_notification_title),
+                        text = context.getString(R.string.island_recurring_due_text, dueTransactions.size),
+                        tone = DynamicIslandTone.WARNING,
+                        iconRes = R.drawable.ic_autorenew,
+                        actionSheet = RECURRING_CHARGE_CONFIRM_SHEET,
+                    )
+                }
             }
 
             RecurringAutoApplyMode.OFF -> {
@@ -863,6 +880,20 @@ class SpendsViewModel @Inject constructor(
                 spendsRepository.setLastRecurringAppliedDate(today)
             }
         }
+        if (silentInserted > 0) {
+            publishRecurringApplied(silentInserted)
+        }
+    }
+
+    private fun publishRecurringApplied(count: Int) {
+        if (count <= 0) return
+        DynamicIslandController.publish(
+            title = context.getString(R.string.island_recurring_applied_title),
+            text = context.getString(R.string.island_recurring_applied_text, count),
+            tone = DynamicIslandTone.SUCCESS,
+            iconRes = R.drawable.ic_autorenew,
+            actionSheet = RECURRING_PAYMENTS_SHEET,
+        )
     }
 
     // A recorded charge sets the paid date, the advanced next date and ACTIVE state.
@@ -903,6 +934,7 @@ class SpendsViewModel @Inject constructor(
         viewModelScope.launch {
             if (plan.isEmpty() || plan.size != pending.size) {
                 pending.forEach { spendsRepository.addSpent(it) }
+                publishRecurringApplied(pending.size)
                 return@launch
             }
             // Advance only templates whose charge was actually inserted: a BLOCK rule
@@ -930,6 +962,7 @@ class SpendsViewModel @Inject constructor(
             }
             if (inserted.isNotEmpty()) {
                 recordChargedTemplates(inserted)
+                publishRecurringApplied(inserted.size)
             }
             if (inserted.size == plan.size) {
                 spendsRepository.setLastRecurringAppliedDate(roundToDay(Date()))

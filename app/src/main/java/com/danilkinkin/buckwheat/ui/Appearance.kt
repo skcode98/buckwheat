@@ -58,6 +58,10 @@ enum class UiDensity(val rowMinHeight: Dp, val rowPadding: Dp, val sectionPaddin
 
 enum class ControlStyle { MATERIAL, DARK, TONAL, OUTLINE }
 
+enum class DynamicIslandSize { SMALL, DEFAULT, LARGE }
+enum class DynamicIslandShape { PILL, ROUNDED, SQUARE }
+enum class DynamicIslandLocation { TOP_START, TOP_CENTER, TOP_END }
+
 data class Appearance(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     // Default follows phone Material You (dynamic) when available; user choice always wins.
@@ -81,6 +85,11 @@ data class Appearance(
     val keyboardHeightFraction: Float = -1f,
     // Home greeting can be hidden from Appearance settings.
     val showHomeGreeting: Boolean = true,
+    // Top Dynamic Island alert pill can be hidden and shaped from Appearance settings.
+    val showDynamicIsland: Boolean = true,
+    val dynamicIslandSize: DynamicIslandSize = DynamicIslandSize.DEFAULT,
+    val dynamicIslandShape: DynamicIslandShape = DynamicIslandShape.PILL,
+    val dynamicIslandLocation: DynamicIslandLocation = DynamicIslandLocation.TOP_CENTER,
 ) {
     /** True when any choice differs from [saved]; drives the Apply button. */
     fun differsFrom(saved: Appearance): Boolean = this != saved
@@ -107,6 +116,10 @@ data class Appearance(
         prefs[keyboardHeightLockedKey] = keyboardHeightLocked
         prefs[keyboardHeightFractionKey] = keyboardHeightFraction
         prefs[showHomeGreetingKey] = showHomeGreeting
+        prefs[showDynamicIslandKey] = showDynamicIsland
+        prefs[dynamicIslandSizeKey] = dynamicIslandSize.name
+        prefs[dynamicIslandShapeKey] = dynamicIslandShape.name
+        prefs[dynamicIslandLocationKey] = dynamicIslandLocation.name
     }
 
     companion object {
@@ -128,6 +141,10 @@ data class Appearance(
         private val keyboardHeightLockedKey = booleanPreferencesKey("appearance_keyboard_height_locked")
         private val keyboardHeightFractionKey = floatPreferencesKey("appearance_keyboard_height_fraction")
         private val showHomeGreetingKey = booleanPreferencesKey("appearance_show_home_greeting")
+        private val showDynamicIslandKey = booleanPreferencesKey("appearance_show_dynamic_island")
+        private val dynamicIslandSizeKey = stringPreferencesKey("appearance_island_size")
+        private val dynamicIslandShapeKey = stringPreferencesKey("appearance_island_shape")
+        private val dynamicIslandLocationKey = stringPreferencesKey("appearance_island_location")
 
         fun read(prefs: Preferences): Appearance {
             val defaults = Appearance()
@@ -153,6 +170,13 @@ data class Appearance(
                 keyboardHeightFraction = prefs[keyboardHeightFractionKey]
                     ?: defaults.keyboardHeightFraction,
                 showHomeGreeting = prefs[showHomeGreetingKey] ?: defaults.showHomeGreeting,
+                showDynamicIsland = prefs[showDynamicIslandKey] ?: defaults.showDynamicIsland,
+                dynamicIslandSize = DynamicIslandSize.entries.find { it.name == prefs[dynamicIslandSizeKey] }
+                    ?: defaults.dynamicIslandSize,
+                dynamicIslandShape = DynamicIslandShape.entries.find { it.name == prefs[dynamicIslandShapeKey] }
+                    ?: defaults.dynamicIslandShape,
+                dynamicIslandLocation = DynamicIslandLocation.entries.find { it.name == prefs[dynamicIslandLocationKey] }
+                    ?: defaults.dynamicIslandLocation,
             )
         }
     }

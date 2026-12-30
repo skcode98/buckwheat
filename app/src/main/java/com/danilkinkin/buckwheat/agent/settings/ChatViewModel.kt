@@ -37,6 +37,8 @@ import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.RemovedEntry
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.notifications.LocalAiNotifier
 import com.danilkinkin.buckwheat.util.AppFeedback
 import com.danilkinkin.buckwheat.util.FeedbackEvent
@@ -452,6 +454,12 @@ class ChatViewModel @Inject constructor(
                 }
                 unavailableState.value = UnavailableReason.MODEL_FAILED
                 if (question.isNotBlank()) retryReasonState.value = UnavailableReason.MODEL_FAILED
+                DynamicIslandController.publish(
+                    title = appContext.getString(R.string.chat_reply_failed),
+                    tone = DynamicIslandTone.ERROR,
+                    iconRes = R.drawable.ic_analytics,
+                    actionSheet = AGENT_CHAT_SHEET,
+                )
             } finally {
                 generatingState.value = false
                 streamingState.value = StreamingUiState()
@@ -539,70 +547,101 @@ class ChatViewModel @Inject constructor(
 
         streamingState.value = StreamingUiState(id)
         val answeringModel = loadEngineIfNeeded()
-
-        orchestrator.answerFlow(question, history, expectedModelId = answeringModel).collect { event ->
-            when (event) {
-                is AgentEvent.Thinking -> Unit
-                is AgentEvent.Delta -> {
-                    onDelta(event.full)
-                    streamingState.value = StreamingUiState(id, event.full)
-                }
-                is AgentEvent.Unavailable -> {
-                    unavailableState.value = event.reason
-                    if (event.reason.isRetryable) {
-                        retryReasonState.value = event.reason
-                    } else {
-                        // The notice above is consumed immediately, so a non-retryable
-                        // reason (AI off, model missing) would leave the user message
-                        // without any answer. Leave a permanent explanation instead.
-                        messageDao.insert(
+        var islandSettled = false
+        DynamicIslandController.publish(
+            title = appContext.getString(R.string.island_ai_thinking),
+            tone = DynamicIslandTone.INFO,
+            iconRes = R.drawable.ic_analytics,
+            actionSheet = AGENT_CHAT_SHEET,
+        )
+        try {
+            orchestrator.answerFlow(question, history, expectedModelId = answeringModel).collect { event ->
+                when (event) {
+                    is AgentEvent.Thinking -> Unit
+                    is AgentEvent.Delta -> {
+                        onDelta(event.full)
+                        streamingState.value = StreamingUiState(id, event.full)
+                    }
+                    is AgentEvent.Unavailable -> {
+                        islandSettled = true
+                        unavailableState.value = event.reason
+                        val unavailableText = appContext.getString(
+                            if (event.reason == UnavailableReason.AI_OFF) {
+                                R.string.chat_unavailable_ai_off
+                            } else {
+                                R.string.chat_unavailable_model_missing
+                            }
+                        )
+                        DynamicIslandController.publish(
+                            title = appContext.getString(R.string.island_ai_unavailable_title),
+                            text = unavailableText,
+                            tone = DynamicIslandTone.ERROR,
+                            iconRes = R.drawable.ic_analytics,
+                            actionSheet = AGENT_CHAT_SHEET,
+                        )
+                        if (event.reason.isRetryable) {
+                            retryReasonState.value = event.reason
+                        } else {
+                            // The notice above is consumed immediately, so a non-retryable
+                            // reason (AI off, model missing) would leave the user message
+                            // without any answer. Leave a permanent explanation instead.
+                            messageDao.insert(
+                                AgentMessage(
+                                    conversationId = id,
+                                    role = AgentMessageRole.ASSISTANT,
+                                    content = unavailableText,
+                                    status = AgentMessageStatus.FAILED,
+                                )
+                            )
+                        }
+                    }
+                    is AgentEvent.Final -> {
+                        islandSettled = true
+                        DynamicIslandController.publish(
+                            title = appContext.getString(R.string.local_ai_answer_title),
+                            text = LocalAiNotifier.notificationPreview(event.answer.text),
+                            tone = DynamicIslandTone.SUCCESS,
+                            iconRes = R.drawable.ic_analytics,
+                            actionSheet = AGENT_CHAT_SHEET,
+                        )
+                        val assistantId = messageDao.insert(
                             AgentMessage(
                                 conversationId = id,
                                 role = AgentMessageRole.ASSISTANT,
-                                content = appContext.getString(
-                                    if (event.reason == UnavailableReason.AI_OFF) {
-                                        R.string.chat_unavailable_ai_off
-                                    } else {
-                                        R.string.chat_unavailable_model_missing
-                                    }
-                                ),
-                                status = AgentMessageStatus.FAILED,
+                                content = event.answer.text,
+                                status = AgentMessageStatus.DONE,
+                                toolTrace = event.answer.toolTrace,
                             )
                         )
-                    }
-                }
-                is AgentEvent.Final -> {
-                    val assistantId = messageDao.insert(
-                        AgentMessage(
-                            conversationId = id,
-                            role = AgentMessageRole.ASSISTANT,
-                            content = event.answer.text,
-                            status = AgentMessageStatus.DONE,
-                            toolTrace = event.answer.toolTrace,
-                        )
-                    )
-                    event.answer.chartSpecJson?.let { specJson ->
-                        artifactDao.insert(
-                            AgentArtifact(
-                                messageId = assistantId,
-                                kind = AgentArtifactKind.CHART,
-                                specJson = specJson,
+                        event.answer.chartSpecJson?.let { specJson ->
+                            artifactDao.insert(
+                                AgentArtifact(
+                                    messageId = assistantId,
+                                    kind = AgentArtifactKind.CHART,
+                                    specJson = specJson,
+                                )
                             )
-                        )
-                    }
-                    if (event.answer.usedModel && answeringModel != null) {
-                        conversationDao.setModelId(id, answeringModel)
-                    }
-                    // Generation outlives the chat sheet, so a finished answer must reach
-                    // the user outside it too (notification opens the chat again).
-                    if (!AgentChatVisibility.isVisible) {
-                        LocalAiNotifier.notifyAnswerReady(appContext, event.answer.text)
-                    } else {
-                        // The answer (possibly a chart) landed in the open chat: a short pop.
-                        AppFeedback.play(FeedbackEvent.MESSAGE)
+                        }
+                        if (event.answer.usedModel && answeringModel != null) {
+                            conversationDao.setModelId(id, answeringModel)
+                        }
+                        // Generation outlives the chat sheet, so a finished answer must reach
+                        // the user outside it too (notification opens the chat again).
+                        if (!AgentChatVisibility.isVisible) {
+                            LocalAiNotifier.notifyAnswerReady(
+                                appContext,
+                                event.answer.text,
+                                publishIsland = false,
+                            )
+                        } else {
+                            // The answer (possibly a chart) landed in the open chat: a short pop.
+                            AppFeedback.play(FeedbackEvent.MESSAGE)
+                        }
                     }
                 }
             }
+        } finally {
+            if (!islandSettled) DynamicIslandController.dismiss()
         }
         refreshArtifacts(id)
     }

@@ -46,9 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -63,7 +61,6 @@ import com.danilkinkin.buckwheat.editor.dateTimeEdit.DateTimeEditPill
 import com.danilkinkin.buckwheat.editor.tagging.TaggingToolbar
 import com.danilkinkin.buckwheat.editor.toolbar.EditorToolbar
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import java.util.Calendar
 
 enum class AnimState { EDITING, COMMIT, IDLE, RESET }
 
@@ -153,7 +150,6 @@ fun Editor(
                 Modifier.onSizeChanged { topRowsHeight = with(density) { it.height.toDp() } }
                     .statusBarsPadding(),
             ) {
-                if (this@BoxWithConstraints.maxHeight >= 400.dp) HomeGreeting()
                 EditorToolbar()
                 DateTimeEditPill()
             }
@@ -247,32 +243,6 @@ fun Editor(
             }
         }
     }
-}
-
-// Time-of-day greeting with the profile name, shown above the editor.
-@Composable
-private fun HomeGreeting() {
-    if (!com.danilkinkin.buckwheat.ui.LocalAppearance.current.showHomeGreeting) return
-    val context = LocalContext.current
-    val name by remember { SettingsRepository(context) }.getProfileName()
-        .collectAsStateWithLifecycle(initialValue = "")
-    val greetingRes = remember {
-        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> R.string.greeting_morning
-            in 12..16 -> R.string.greeting_afternoon
-            in 17..21 -> R.string.greeting_evening
-            else -> R.string.greeting_night
-        }
-    }
-    val greeting = stringResource(greetingRes)
-    Text(
-        text = if (name.isBlank()) greeting else stringResource(R.string.greeting_with_name, greeting, name),
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
 }
 
 @Preview

@@ -70,6 +70,8 @@ import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.editor.EditMode
 import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.settings.KeyboardStartMode
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.KeyboardKeyShape
@@ -81,6 +83,7 @@ import com.danilkinkin.buckwheat.util.AppFeedback
 import com.danilkinkin.buckwheat.util.getFloatDivider
 import com.danilkinkin.buckwheat.util.join
 import com.danilkinkin.buckwheat.util.maxFractionDigits
+import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.util.parseAmountToBigDecimal
 import com.danilkinkin.buckwheat.util.prettyDate
 import com.danilkinkin.buckwheat.util.tryConvertStringToNumber
@@ -158,7 +161,11 @@ fun Keyboard(
     val ruleBlockedBy by spendsViewModel.ruleBlockedBy.collectAsStateWithLifecycle()
     LaunchedEffect(ruleBlockedBy) {
         ruleBlockedBy?.let { ruleName ->
-            appViewModel.showSnackbar(context.getString(R.string.rules_blocked_message, ruleName))
+            DynamicIslandController.publish(
+                title = context.getString(R.string.rules_blocked_message, ruleName),
+                tone = DynamicIslandTone.ERROR,
+                iconRes = R.drawable.ic_priority_high,
+            )
             spendsViewModel.consumeRuleBlocked()
         }
     }
@@ -190,9 +197,8 @@ fun Keyboard(
 
     var isListening by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
-    var voiceStatus by remember { mutableStateOf<String?>(null) }
     // Last AI failure reason (null when the AI parser succeeded or no key is configured).
-    // Shown in the confirmation dialog and as the status when the offline parser also fails.
+    // Shown in the confirmation dialog and in the top island when the offline parser also fails.
     var voiceAiError by remember { mutableStateOf<String?>(null) }
     // Monotonic session id: each time a recognition session starts it is bumped, so a
     // result (or AI response) that arrives after the user started a newer session can be
@@ -224,7 +230,21 @@ fun Keyboard(
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
-                    if (!result.blocked && !result.saveFailed) editorViewModel.resetEditingSpent()
+                    if (!result.blocked && !result.saveFailed) {
+                        val amountText = numberFormat(context, first.amount, currency)
+                        val comment = first.comment.trim()
+                        DynamicIslandController.publish(
+                            title = context.getString(R.string.island_voice_replaced_title),
+                            text = if (comment.isBlank()) {
+                                context.getString(R.string.island_voice_replaced_text, amountText)
+                            } else {
+                                context.getString(R.string.island_voice_replaced_comment, amountText, comment)
+                            },
+                            tone = DynamicIslandTone.SUCCESS,
+                            iconRes = R.drawable.ic_mic,
+                        )
+                        editorViewModel.resetEditingSpent()
+                    }
                 }
             }
         } else {
@@ -241,6 +261,20 @@ fun Keyboard(
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
+                    if (!result.blocked && !result.saveFailed) {
+                        val amountText = numberFormat(context, record.amount, currency)
+                        val comment = record.comment.trim()
+                        DynamicIslandController.publish(
+                            title = context.getString(R.string.voice_widget_result_title),
+                            text = if (comment.isBlank()) {
+                                context.getString(R.string.voice_widget_added, amountText)
+                            } else {
+                                context.getString(R.string.voice_widget_added_comment, amountText, comment)
+                            },
+                            tone = DynamicIslandTone.SUCCESS,
+                            iconRes = R.drawable.ic_mic,
+                        )
+                    }
                     if (!result.blocked && !result.saveFailed && !result.attachmentFailed) {
                         appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
                         editorViewModel.resetEditingSpent()
@@ -267,8 +301,6 @@ fun Keyboard(
     }
 
     val strVoiceInput = stringResource(R.string.voice_input)
-    val strVoiceListening = stringResource(R.string.voice_listening)
-    val strVoiceProcessing = stringResource(R.string.voice_processing)
     val strCalculator = stringResource(R.string.editor_key_calculator)
     val strResult = stringResource(R.string.editor_calc_result)
 
@@ -284,11 +316,14 @@ fun Keyboard(
     }
 
     fun startVoiceSession() {
-        voiceStatus = null
         voiceAiError = null
         if (isListening || isProcessing) return
         if (!recognitionAvailable) {
-            voiceStatus = context.getString(R.string.voice_unavailable)
+            DynamicIslandController.publish(
+                title = context.getString(R.string.voice_unavailable),
+                tone = DynamicIslandTone.ERROR,
+                iconRes = R.drawable.ic_mic,
+            )
             return
         }
 
@@ -310,12 +345,20 @@ fun Keyboard(
                     SpeechRecognizer.RESULTS_RECOGNITION
                 )
                 if (matches.isNullOrEmpty()) {
-                    voiceStatus = context.getString(R.string.voice_no_speech)
+                    DynamicIslandController.publish(
+                        title = context.getString(R.string.voice_no_speech),
+                        tone = DynamicIslandTone.ERROR,
+                        iconRes = R.drawable.ic_mic,
+                    )
                     return
                 }
                 val text = matches[0]
                 isProcessing = true
-                voiceStatus = context.getString(R.string.voice_processing)
+                DynamicIslandController.publish(
+                    title = context.getString(R.string.voice_processing),
+                    tone = DynamicIslandTone.INFO,
+                    iconRes = R.drawable.ic_mic,
+                )
                 coroutineScope.launch {
                     try {
                         var parsed: List<VoiceInputResult> = emptyList()
@@ -348,8 +391,12 @@ fun Keyboard(
                         if (records.isEmpty()) {
                             // Prefer surfacing the AI failure over a generic "couldn't
                             // understand" so the user can diagnose the AI path.
-                            voiceStatus = aiError
-                                ?: context.getString(R.string.voice_couldnt_understand)
+                            DynamicIslandController.publish(
+                                title = context.getString(R.string.voice_couldnt_understand),
+                                text = aiError.orEmpty(),
+                                tone = DynamicIslandTone.ERROR,
+                                iconRes = R.drawable.ic_mic,
+                            )
                             return@launch
                         }
 
@@ -357,8 +404,17 @@ fun Keyboard(
                         // (and a single-record commit) has something to work with.
                         val first = records.first()
 
-                        voiceStatus = null
                         voiceAiError = aiError
+                        DynamicIslandController.publish(
+                            title = context.getString(R.string.island_voice_ready_title),
+                            text = if (records.size > 1) {
+                                context.getString(R.string.island_voice_ready_many, records.size)
+                            } else {
+                                context.getString(R.string.island_voice_ready_text)
+                            },
+                            tone = DynamicIslandTone.SUCCESS,
+                            iconRes = R.drawable.ic_mic,
+                        )
                         editorViewModel.rawSpentValue.value = first.amountString
                         editorViewModel.currentComment.value = first.comment
                         editorViewModel.currentDate = first.date
@@ -372,7 +428,11 @@ fun Keyboard(
                     } catch (e: Exception) {
                         Log.d("VoiceAI", "Failed to commit voice input", e)
                         if (session == voiceSession) {
-                            voiceStatus = context.getString(R.string.voice_couldnt_understand)
+                            DynamicIslandController.publish(
+                                title = context.getString(R.string.voice_couldnt_understand),
+                                tone = DynamicIslandTone.ERROR,
+                                iconRes = R.drawable.ic_mic,
+                            )
                         }
                     } finally {
                         if (session == voiceSession) {
@@ -386,15 +446,26 @@ fun Keyboard(
                 if (session != voiceSession) return
                 isListening = false
                 stopActiveRecognizer()
-                voiceStatus = when (error) {
+                when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                        context.getString(R.string.voice_no_speech)
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> DynamicIslandController.publish(
+                        title = context.getString(R.string.voice_no_speech),
+                        tone = DynamicIslandTone.ERROR,
+                        iconRes = R.drawable.ic_mic,
+                    )
 
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        context.getString(R.string.voice_permission_denied)
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> DynamicIslandController.publish(
+                        title = context.getString(R.string.voice_permission_denied),
+                        tone = DynamicIslandTone.ERROR,
+                        iconRes = R.drawable.ic_mic,
+                    )
 
-                    else -> "${context.getString(R.string.voice_recognition_failed)} ($error)"
+                    else -> DynamicIslandController.publish(
+                        title = context.getString(R.string.voice_recognition_failed),
+                        text = context.getString(R.string.island_voice_error_code, error),
+                        tone = DynamicIslandTone.ERROR,
+                        iconRes = R.drawable.ic_mic,
+                    )
                 }
             }
 
@@ -417,6 +488,12 @@ fun Keyboard(
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             }
         )
+        DynamicIslandController.publish(
+            title = context.getString(R.string.voice_listening),
+            text = context.getString(R.string.island_voice_listening_hint),
+            tone = DynamicIslandTone.INFO,
+            iconRes = R.drawable.ic_mic,
+        )
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -425,7 +502,11 @@ fun Keyboard(
         if (granted) {
             startVoiceSession()
         } else {
-            voiceStatus = context.getString(R.string.voice_permission_denied)
+            DynamicIslandController.publish(
+                title = context.getString(R.string.voice_permission_denied),
+                tone = DynamicIslandTone.ERROR,
+                iconRes = R.drawable.ic_mic,
+            )
         }
     }
 
@@ -541,22 +622,6 @@ fun Keyboard(
         // containers without the legacy outline, matching the Appearance tiles.
         val utilityStroke = utility.stroke ?: Color.Transparent
         val subtleStroke = utility.stroke?.copy(alpha = 0.55f) ?: Color.Transparent
-        // Reserve this slot above the shortcuts so feedback never shifts the keypad.
-        if (home.isVisible(HomeCard.VOICE)) Box(
-            modifier = Modifier.fillMaxWidth().height(28.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val message = if (isListening) strVoiceListening else voiceStatus
-            if (message != null) Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isListening || message == strVoiceProcessing) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                } else MaterialTheme.colorScheme.error,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         val shortcuts = home.visibleInOrder().filter {
             it in listOf(HomeCard.VOICE, HomeCard.SEARCH, HomeCard.ASSISTANT, HomeCard.CALCULATOR, HomeCard.BILL)
         }
@@ -567,7 +632,9 @@ fun Keyboard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = if (compactHome) 2.dp else 8.dp),
+                    // Sit flush above the keypad: the first key row keeps its own
+                    // top inset, so shift the shortcut row into that empty band.
+                    .offset(y = keyVerticalGap),
                 horizontalArrangement = Arrangement.spacedBy(shortcutGap, Alignment.CenterHorizontally),
             ) {
                 shortcuts.forEach { shortcut ->
@@ -586,7 +653,6 @@ fun Keyboard(
                                     else utilityFill
                                 )
                                 .clickable {
-                                    voiceStatus = null
                                     voiceAiError = null
                                     // Guard against double-starting the recognizer: a tap while already
                                     // listening (or while a result is still being committed) would call

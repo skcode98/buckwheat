@@ -70,6 +70,10 @@ internal fun AppearancePanel(
     var buttons by rememberSaveable { mutableStateOf(initial.buttonStyle) }
     var heightLocked by rememberSaveable { mutableStateOf(initial.keyboardHeightLocked) }
     var showGreeting by rememberSaveable { mutableStateOf(initial.showHomeGreeting) }
+    var showIsland by rememberSaveable { mutableStateOf(initial.showDynamicIsland) }
+    var islandSize by rememberSaveable { mutableStateOf(initial.dynamicIslandSize) }
+    var islandShape by rememberSaveable { mutableStateOf(initial.dynamicIslandShape) }
+    var islandLocation by rememberSaveable { mutableStateOf(initial.dynamicIslandLocation) }
     var customize by rememberSaveable { mutableStateOf(icons != buttons) }
     val draft = Appearance(
         mode, accent, font, size, spacing, roundness, density, amoled, highContrast, reduceMotion,
@@ -77,6 +81,10 @@ internal fun AppearancePanel(
         keyboardHeightLocked = heightLocked,
         keyboardHeightFraction = initial.keyboardHeightFraction,
         showHomeGreeting = showGreeting,
+        showDynamicIsland = showIsland,
+        dynamicIslandSize = islandSize,
+        dynamicIslandShape = islandShape,
+        dynamicIslandLocation = islandLocation,
     )
     var open by rememberSaveable { mutableStateOf(0) }
     val scroll = rememberScrollState()
@@ -250,6 +258,21 @@ internal fun AppearancePanel(
                             onCheckedChange = { amoled = it },
                         )
                         ToggleSection(
+                            title = R.string.appearance_dynamic_island,
+                            supporting = R.string.appearance_dynamic_island_help,
+                            checked = showIsland,
+                            onCheckedChange = { showIsland = it },
+                        )
+                        Section(R.string.appearance_island_size) {
+                            IslandSizeChoices(islandSize) { islandSize = it }
+                        }
+                        Section(R.string.appearance_island_shape) {
+                            IslandShapeChoices(islandShape) { islandShape = it }
+                        }
+                        Section(R.string.appearance_island_location) {
+                            IslandLocationChoices(islandLocation) { islandLocation = it }
+                        }
+                        ToggleSection(
                             title = R.string.appearance_home_greeting,
                             supporting = R.string.appearance_home_greeting_help,
                             checked = showGreeting,
@@ -306,6 +329,10 @@ internal fun AppearancePanel(
                             buttonCorners = defaults.buttonCorners
                             heightLocked = defaults.keyboardHeightLocked
                             showGreeting = defaults.showHomeGreeting
+                            showIsland = defaults.showDynamicIsland
+                            islandSize = defaults.dynamicIslandSize
+                            islandShape = defaults.dynamicIslandShape
+                            islandLocation = defaults.dynamicIslandLocation
                             open = 0
                             customize = false
                             scope.launch { scroll.scrollTo(0) }
@@ -883,6 +910,109 @@ private fun KeyHeightChoices(current: KeyboardKeyHeight, onSelect: (KeyboardKeyH
                                 .background(LocalContentColor.current, MaterialTheme.shapes.small),
                         )
                     }
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandSizeChoices(current: DynamicIslandSize, onSelect: (DynamicIslandSize) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                Triple(DynamicIslandSize.SMALL, R.string.appearance_small, 22),
+                Triple(DynamicIslandSize.DEFAULT, R.string.appearance_default, 30),
+                Triple(DynamicIslandSize.LARGE, R.string.appearance_large, 38),
+            ).forEach { (value, label, width) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.width(width.dp).height(9.dp)
+                                .background(LocalContentColor.current, CircleShape),
+                        )
+                    }
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandShapeChoices(current: DynamicIslandShape, onSelect: (DynamicIslandShape) -> Unit) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                DynamicIslandShape.PILL to R.string.appearance_key_shape_pill,
+                DynamicIslandShape.ROUNDED to R.string.appearance_key_shape_rounded,
+                DynamicIslandShape.SQUARE to R.string.appearance_key_shape_square,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    val shape = when (value) {
+                        DynamicIslandShape.PILL -> CircleShape
+                        DynamicIslandShape.ROUNDED -> RoundedCornerShape(5.dp)
+                        DynamicIslandShape.SQUARE -> RoundedCornerShape(2.dp)
+                    }
+                    Box(
+                        Modifier.width(26.dp).height(10.dp)
+                            .background(LocalContentColor.current, shape),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    OptionLabel(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandLocationChoices(
+    current: DynamicIslandLocation,
+    onSelect: (DynamicIslandLocation) -> Unit,
+) {
+    OptionCard {
+        ChoiceRow {
+            listOf(
+                DynamicIslandLocation.TOP_START to R.string.appearance_island_location_left,
+                DynamicIslandLocation.TOP_CENTER to R.string.appearance_island_location_center,
+                DynamicIslandLocation.TOP_END to R.string.appearance_island_location_right,
+            ).forEach { (value, label) ->
+                ChoiceTile(
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        Modifier.width(42.dp).height(16.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(LocalContentColor.current.copy(alpha = 0.16f)),
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 3.dp),
+                            horizontalArrangement = when (value) {
+                                DynamicIslandLocation.TOP_START -> Arrangement.Start
+                                DynamicIslandLocation.TOP_CENTER -> Arrangement.Center
+                                DynamicIslandLocation.TOP_END -> Arrangement.End
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.width(15.dp).height(6.dp)
+                                    .background(LocalContentColor.current, CircleShape),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
                     OptionLabel(stringResource(label))
                 }
             }

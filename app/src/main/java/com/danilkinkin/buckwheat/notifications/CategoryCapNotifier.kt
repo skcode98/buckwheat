@@ -8,6 +8,8 @@ import com.danilkinkin.buckwheat.data.categories.CATEGORY_CAP_NEAR_PERCENT
 import com.danilkinkin.buckwheat.data.categories.CATEGORY_CAP_REACHED_BUCKET
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.settings.CATEGORY_CAPS_SHEET
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
@@ -51,22 +53,28 @@ object CategoryCapNotifier {
             )
         }
 
+        val payload = NotificationRoute.payload(
+            kind = NotificationRoute.Kind.CATEGORY_CAP,
+            title = title,
+            text = text,
+            details = listOf(
+                context.getString(R.string.notification_detail_category) to categoryName,
+                context.getString(R.string.notification_detail_budget_used) to
+                    numberFormat(context, progress, currency),
+                context.getString(R.string.notification_detail_cap) to
+                    numberFormat(context, cap, currency),
+            ),
+            actionSheet = CATEGORY_CAPS_SHEET,
+        )
+        DynamicIslandController.publish(
+            context = context,
+            payload = payload,
+            tone = if (bucket >= CATEGORY_CAP_REACHED_BUCKET) DynamicIslandTone.ERROR else DynamicIslandTone.WARNING,
+        )
         val pendingIntent = NotificationRoute.pendingIntent(
             context = context,
             requestCode = NOTIFICATION_ID,
-            payload = NotificationRoute.payload(
-                kind = NotificationRoute.Kind.CATEGORY_CAP,
-                title = title,
-                text = text,
-                details = listOf(
-                    context.getString(R.string.notification_detail_category) to categoryName,
-                    context.getString(R.string.notification_detail_budget_used) to
-                        numberFormat(context, progress, currency),
-                    context.getString(R.string.notification_detail_cap) to
-                        numberFormat(context, cap, currency),
-                ),
-                actionSheet = CATEGORY_CAPS_SHEET,
-            ),
+            payload = payload,
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

@@ -12,6 +12,8 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
 import com.danilkinkin.buckwheat.agent.settings.plainMarkdownLite
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 
 // Background results from the on-device AI: an answer that finished while the chat is
 // not on screen, and a model download that completed or failed outside the settings
@@ -22,7 +24,7 @@ object LocalAiNotifier {
     const val NOTIFICATION_ID_MODEL = NotificationIds.LOCAL_AI_MODEL
     private const val PREVIEW_CHARS = 160
 
-    fun notifyAnswerReady(context: Context, answer: String) {
+    fun notifyAnswerReady(context: Context, answer: String, publishIsland: Boolean = true) {
         if (answer.isBlank()) return
         post(
             context = context,
@@ -35,6 +37,8 @@ object LocalAiNotifier {
                 actionSheet = AGENT_CHAT_SHEET,
             ),
             preview = notificationPreview(answer),
+            tone = DynamicIslandTone.SUCCESS,
+            publishIsland = publishIsland,
         )
     }
 
@@ -55,6 +59,7 @@ object LocalAiNotifier {
                 ),
                 actionSheet = LOCAL_AI_SETTINGS_SHEET,
             ),
+            tone = DynamicIslandTone.SUCCESS,
         )
     }
 
@@ -70,6 +75,7 @@ object LocalAiNotifier {
                 actionSheet = LOCAL_AI_SETTINGS_SHEET,
             ),
             preview = reason,
+            tone = DynamicIslandTone.ERROR,
         )
     }
 
@@ -88,6 +94,7 @@ object LocalAiNotifier {
                 actionSheet = LOCAL_AI_SETTINGS_SHEET,
             ),
             preview = reason,
+            tone = DynamicIslandTone.ERROR,
         )
     }
 
@@ -115,7 +122,13 @@ object LocalAiNotifier {
         notificationId: Int,
         payload: NotificationRoute.Payload,
         preview: String = payload.text,
+        tone: DynamicIslandTone = DynamicIslandTone.INFO,
+        publishIsland: Boolean = true,
     ) {
+        // Island feedback is in-app only, so it must not depend on notification permission.
+        if (publishIsland) {
+            DynamicIslandController.publish(context, payload, tone)
+        }
         if (!canPost(context)) return
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)

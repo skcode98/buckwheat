@@ -6,6 +6,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -45,6 +47,11 @@ object LargeSpendNotifier {
             text = text,
             details = details,
             actionSheet = ANALYTICS_SHEET,
+        )
+        DynamicIslandController.publish(
+            context = context,
+            payload = payload,
+            tone = DynamicIslandTone.WARNING,
         )
         val notification = NotificationCompat.Builder(context, BudgetAlertNotifier.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)

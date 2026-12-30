@@ -3,6 +3,8 @@ package com.danilkinkin.buckwheat.notifications
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.island.DynamicIslandController
+import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.settings.GOALS_SHEET
 import com.danilkinkin.buckwheat.settings.GoalNudgeMessage
 
@@ -13,15 +15,21 @@ object GoalProgressNotifier {
     const val NOTIFICATION_ID = 104
 
     fun notify(context: Context, message: GoalNudgeMessage) {
+        val payload = NotificationRoute.payload(
+            kind = NotificationRoute.Kind.GOAL_PROGRESS,
+            title = message.title,
+            text = message.text,
+            actionSheet = GOALS_SHEET,
+        )
+        DynamicIslandController.publish(
+            context = context,
+            payload = payload,
+            tone = DynamicIslandTone.SUCCESS,
+        )
         val pendingIntent = NotificationRoute.pendingIntent(
             context = context,
             requestCode = NOTIFICATION_ID,
-            payload = NotificationRoute.payload(
-                kind = NotificationRoute.Kind.GOAL_PROGRESS,
-                title = message.title,
-                text = message.text,
-                actionSheet = GOALS_SHEET,
-            ),
+            payload = payload,
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
