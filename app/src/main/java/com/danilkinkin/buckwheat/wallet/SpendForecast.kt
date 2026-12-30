@@ -14,46 +14,48 @@ import com.danilkinkin.buckwheat.util.toLocalDate
 
 internal data class ForecastBills(val everyday: List<Transaction>, val scheduled: BigDecimal)
 
-// Auto-applied charges carry no template ID. Match one row per occurrence by the
-// same date, comment and amount that the recurring-charge writer stores.
+// Only rows written by the recurring-charge pipeline carry recurringTemplateId.
+// Rows without it are ordinary user entries or legacy rows of unknown origin; they
+// must never be reclassified just because their date, comment and amount match a bill.
 internal fun splitForecastBills(
     recorded: List<Transaction>, templates: List<RecurringTemplate>, today: LocalDate,
     through: LocalDate, pending: List<Transaction> = emptyList(),
 ): ForecastBills {
-    data class Charge(val date: LocalDate, val comment: String, val amount: BigDecimal)
-    fun Transaction.charge() = Charge(date.toLocalDate(), comment, value.stripTrailingZeros())
+    data class Occurrence(val templateId: Int, val date: LocalDate)
     val first = recorded.minOfOrNull { it.date.toLocalDate() } ?: today
-    val occurrences = mutableMapOf<Charge, Int>()
-    val due = mutableMapOf<Charge, Int>()
+    val due = mutableMapOf<Occurrence, BigDecimal>()
     for (template in templates.filter { it.isEffectivelyActive }) {
         val anchor = template.anchorDate?.toLocalDate() ?: if (template.cadence == "MONTHLY") {
             template.copy(nextPaymentDate = null).phaseAnchor(first.minusMonths(1))
         } else template.phaseAnchor(first)
         val next = template.resolvedNextPaymentDate(today)
         val amount = template.amount.stripTrailingZeros()
-        for (date in template.cadenceSpec.occurrencesBetween(anchor, first, today.plusDays(1), Int.MAX_VALUE)) {
-            val key = Charge(date, template.comment, amount)
-            occurrences[key] = occurrences.getOrDefault(key, 0) + 1
-        }
         var date = next
         while (date <= through) {
-            val key = Charge(date, template.comment, amount)
-            due[key] = due.getOrDefault(key, 0) + 1
+            due[Occurrence(template.id, date)] = amount
             date = template.cadenceSpec.nextOccurrence(anchor, date)
         }
     }
-    for ((key, count) in pending.filter { it.date.toLocalDate() <= through }.groupingBy { it.charge() }.eachCount()) {
-        due[key] = maxOf(count, due.getOrDefault(key, 0))
+    // Pending charges are already expected recurring entries from the same pipeline.
+    // Keep one scheduled occurrence even if its template became inactive mid-sheet.
+    for (row in pending) {
+        val templateId = row.recurringTemplateId ?: continue
+        val date = row.date.toLocalDate()
+        val key = Occurrence(templateId, date)
+        if (date <= through && key !in due) {
+            due[key] = row.value.stripTrailingZeros()
+        }
     }
-    val everyday = recorded.filter { row ->
-        val key = row.charge()
-        val reserved = due.getOrDefault(key, 0)
-        val expected = occurrences.getOrDefault(key, 0)
-        if (reserved > 0) due[key] = reserved - 1
-        if (expected > 0) occurrences[key] = expected - 1
-        reserved == 0 && expected == 0
+    val recordedOccurrences = recorded.mapNotNull { row ->
+        row.recurringTemplateId?.let { Occurrence(it, row.date.toLocalDate()) }
     }
-    return ForecastBills(everyday, due.entries.sumOf { (key, count) -> key.amount * count.toBigDecimal() })
+    // Pending rows are still expected charges: they keep their scheduled amount until
+    // a recorded charge with matching provenance settles that occurrence.
+    val settled = recordedOccurrences.toHashSet()
+    val everyday = recorded.filter { it.recurringTemplateId == null }
+    val scheduled = due.filterKeys { it !in settled }
+        .values.fold(BigDecimal.ZERO, BigDecimal::add)
+    return ForecastBills(everyday, scheduled)
 }
 
 data class SpendForecast(

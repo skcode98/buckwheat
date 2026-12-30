@@ -201,6 +201,47 @@ class BackupDataTest {
     }
 
     @Test
+    fun recurringProvenanceRoundTripsAndLegacyRowsParseUnknown() {
+        val original = emptyData().copy(
+            budgetPeriods = listOf(
+                BudgetPeriod(
+                    budget = BigDecimal("100.00"),
+                    startDate = Date(0),
+                    finishDate = Date(86_400_000L),
+                    actualFinishDate = null,
+                    currencyCode = "INR",
+                    totalSpent = BigDecimal("10.00"),
+                ).also { it.id = 1 }
+            ),
+            transactions = listOf(
+                Transaction(
+                    TransactionType.SPENT, BigDecimal("10.00"), Date(0), "Bill",
+                    recurringTemplateId = 4,
+                ).also { it.uid = 1 }
+            ),
+            archivedTransactions = listOf(
+                ArchivedTransaction(
+                    1, TransactionType.SPENT, BigDecimal("10.00"), Date(0), "Bill",
+                    recurringTemplateId = 4,
+                ).also { it.uid = 2 }
+            ),
+        )
+        val parsed = success(original.toJsonString(schemaVersion = schema)).data
+        assertEquals(4, parsed.transactions.single().recurringTemplateId)
+        assertEquals(4, parsed.archivedTransactions.single().recurringTemplateId)
+
+        val root = JSONObject(original.toJsonString(schemaVersion = schema))
+        root.getJSONArray(BackupTable.TRANSACTIONS.jsonKey)
+            .getJSONObject(0).remove("recurringTemplateId")
+        root.getJSONArray(BackupTable.ARCHIVED_TRANSACTIONS.jsonKey)
+            .getJSONObject(0).remove("recurringTemplateId")
+        root.put(BACKUP_CHECKSUM_KEY, computeBackupChecksum(root))
+        val legacy = success(root.toString()).data
+        assertNull(legacy.transactions.single().recurringTemplateId)
+        assertNull(legacy.archivedTransactions.single().recurringTemplateId)
+    }
+
+    @Test
     fun transactionWithNullCategoryRoundTrips() {
         val original = emptyData().copy(
             transactions = listOf(

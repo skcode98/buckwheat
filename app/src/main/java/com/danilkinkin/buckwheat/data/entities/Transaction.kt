@@ -79,6 +79,11 @@ data class Transaction(
     val categorySource: CategorySource? = null,
     @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
     val note: String? = null,
+    // Provenance for charges recorded automatically from a recurring template. Null is
+    // an ordinary user entry or a legacy row whose origin is unknown; forecast must not
+    // guess that a matching date/amount/comment came from a bill.
+    @ColumnInfo(name = "recurring_template_id")
+    val recurringTemplateId: Int? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }

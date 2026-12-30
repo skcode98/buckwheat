@@ -436,6 +436,7 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("categoryLocked", categoryLocked)
     // Nullable: old files omit it and parse as unknown.
     .put("categorySource", categorySource?.name ?: JSONObject.NULL)
+    .put("recurringTemplateId", recurringTemplateId ?: JSONObject.NULL)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -459,6 +460,7 @@ private fun JSONObject.toTransaction(): Transaction {
         } else {
             CategorySource.fromStored(optString("categorySource", null))
         },
+        recurringTemplateId = if (isNull("recurringTemplateId")) null else optInt("recurringTemplateId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -514,6 +516,7 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("isBudgetMarker", isBudgetMarker)
     .put("categoryLocked", categoryLocked)
     .put("categorySource", categorySource?.name ?: JSONObject.NULL)
+    .put("recurringTemplateId", recurringTemplateId ?: JSONObject.NULL)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -536,6 +539,7 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         } else {
             CategorySource.fromStored(optString("categorySource", null))
         },
+        recurringTemplateId = if (isNull("recurringTemplateId")) null else optInt("recurringTemplateId"),
     )
     transaction.uid = optInt("uid")
     return transaction

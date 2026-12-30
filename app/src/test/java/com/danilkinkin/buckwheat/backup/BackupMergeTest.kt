@@ -7,6 +7,7 @@ import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
@@ -52,6 +53,14 @@ class BackupMergeTest {
         date = Date(0),
         comment = comment,
     ).also { it.uid = uid }
+
+    private fun template(id: Int, comment: String = "Bill") = RecurringTemplate(
+        amount = BigDecimal.TEN,
+        comment = comment,
+        dayOfMonth = 15,
+        enabled = true,
+        id = id,
+    )
 
     private fun emptyBackup() = BackupData(
         version = 1,
@@ -194,6 +203,58 @@ class BackupMergeTest {
 
         assertEquals(6, plan.transactions.single().uid)
         assertEquals(mapOf(1 to 6), plan.idMaps.transactions)
+    }
+
+    @Test
+    fun recurringProvenanceFollowsNewTemplateIdForLiveAndArchivedRows() {
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(
+                recurringTemplates = listOf(template(7)),
+                transactions = listOf(
+                    transaction(1).copy(recurringTemplateId = 7).also { it.uid = 1 }
+                ),
+                budgetPeriods = listOf(period(3, 100, 200)),
+                archivedTransactions = listOf(
+                    archived(9, 3).copy(recurringTemplateId = 7)
+                ),
+            ),
+            existing = ExistingBackupRows(recurringTemplates = listOf(template(20, "Other"))),
+        )
+
+        val newId = plan.recurringTemplates.single().id
+        assertEquals(21, newId)
+        assertEquals(newId, plan.transactions.single().recurringTemplateId)
+        assertEquals(newId, plan.archivedTransactions.single().recurringTemplateId)
+    }
+
+    @Test
+    fun recurringProvenanceFollowsMatchedExistingTemplateId() {
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(
+                recurringTemplates = listOf(template(7)),
+                transactions = listOf(
+                    transaction(1).copy(recurringTemplateId = 7).also { it.uid = 1 }
+                ),
+            ),
+            existing = ExistingBackupRows(recurringTemplates = listOf(template(20))),
+        )
+
+        assertTrue(plan.recurringTemplates.isEmpty())
+        assertEquals(20, plan.transactions.single().recurringTemplateId)
+    }
+
+    @Test
+    fun recurringProvenanceIsDroppedWhenTemplateIsNotRestored() {
+        val plan = buildMergePlan(
+            backup = emptyBackup().copy(
+                transactions = listOf(
+                    transaction(1).copy(recurringTemplateId = 7).also { it.uid = 1 }
+                ),
+            ),
+            existing = ExistingBackupRows(),
+        )
+
+        assertTrue(plan.transactions.single().recurringTemplateId == null)
     }
 
     @Test

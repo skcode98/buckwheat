@@ -117,7 +117,9 @@ fun SpendsBudgetCard(
             Box(
                 modifier = Modifier
                     .background(
-                        harmonizedColor.main,
+                        // The wave extends behind the StatCard text, so keep it translucent
+                        // enough to preserve text contrast in both themes.
+                        harmonizedColor.main.copy(alpha = 0.35f),
                         shape = WavyShape(
                             period = 30.dp,
                             amplitude = 2.dp,

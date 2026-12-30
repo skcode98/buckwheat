@@ -681,6 +681,7 @@ class SpendsRepository @Inject constructor(
                     isBudgetMarker = tx.isBudgetMarker,
                     categoryLocked = tx.categoryLocked,
                     categorySource = tx.categorySource,
+                    recurringTemplateId = tx.recurringTemplateId,
                 )
             }
         )
@@ -1361,6 +1362,7 @@ class SpendsRepository @Inject constructor(
                         isBudgetMarker = tx.isBudgetMarker,
                         categoryLocked = tx.categoryLocked,
                         categorySource = tx.categorySource,
+                        recurringTemplateId = tx.recurringTemplateId,
                     )
                 }
             )

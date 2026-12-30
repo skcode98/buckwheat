@@ -800,6 +800,7 @@ class SpendsViewModel @Inject constructor(
                 value = charge.template.amount,
                 date = charge.date.toDate(),
                 comment = charge.template.comment,
+                recurringTemplateId = charge.template.id,
             )
         }
 
@@ -821,6 +822,7 @@ class SpendsViewModel @Inject constructor(
                             value = charge.template.amount,
                             date = charge.date.toDate(),
                             comment = charge.template.comment,
+                            recurringTemplateId = charge.template.id,
                         )
                         val result = spendsRepository.addSpent(tx)
                         val ok = !result.blocked && !result.saveFailed && tx.uid != 0

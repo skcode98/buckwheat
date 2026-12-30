@@ -13,14 +13,27 @@ import java.time.LocalDate
 
 class SpendForecastTest {
     @Test
+    fun ordinaryPurchaseMatchingFutureBillRemainsEverydayAndDoesNotCancelBill() {
+        val day = LocalDate.of(2026, 12, 15)
+        val bill = RecurringTemplate(BigDecimal.TEN, "Pass", 15, nextPaymentDate = day.toDate())
+        val purchase = Transaction(TransactionType.SPENT, BigDecimal.TEN, day.toDate(), "Pass")
+
+        val split = splitForecastBills(listOf(purchase), listOf(bill), day, day)
+
+        assertEquals(listOf(purchase), split.everyday)
+        assertEquals(0, BigDecimal.TEN.compareTo(split.scheduled))
+    }
+
+    @Test
     fun recordedBillIsNotEstimatedOrReservedAgain() {
         val today = LocalDate.of(2026, 8, 10)
         val bill = RecurringTemplate(
-            BigDecimal("100"), "Rent", 10, nextPaymentDate = today.toDate(),
+            BigDecimal("100"), "Rent", 10, id = 1, nextPaymentDate = today.toDate(),
         )
         val payment = Transaction(
             TransactionType.SPENT,
             BigDecimal("100.00"), today.toDate(), "Rent",
+            recurringTemplateId = 1,
         )
         val split = splitForecastBills(listOf(payment), listOf(bill), today, today.plusMonths(1))
         assertEquals(emptyList<Transaction>(), split.everyday)
@@ -30,13 +43,61 @@ class SpendForecastTest {
     @Test
     fun pendingAndScheduledOccurrenceCountOnceAndExtraPurchaseStaysEveryday() {
         val day = LocalDate.of(2026, 12, 15)
-        val bill = RecurringTemplate(BigDecimal.TEN, "Pass", 15, nextPaymentDate = day.toDate())
-        val payment = Transaction(TransactionType.SPENT, BigDecimal.TEN, day.toDate(), "Pass")
+        val bill = RecurringTemplate(
+            BigDecimal.TEN, "Pass", 15, id = 1, nextPaymentDate = day.toDate(),
+        )
+        val payment = Transaction(
+            TransactionType.SPENT, BigDecimal.TEN, day.toDate(), "Pass",
+            recurringTemplateId = 1,
+        )
+        val purchase = Transaction(TransactionType.SPENT, BigDecimal.TEN, day.toDate(), "Pass")
         val open = splitForecastBills(emptyList(), listOf(bill), day, day, listOf(payment))
         assertEquals(0, BigDecimal.TEN.compareTo(open.scheduled))
-        val paid = splitForecastBills(listOf(payment, payment), listOf(bill), day, day, listOf(payment))
-        assertEquals(listOf(payment), paid.everyday)
+        val paid = splitForecastBills(listOf(payment), listOf(bill), day, day, listOf(payment))
+        assertEquals(emptyList<Transaction>(), paid.everyday)
         assertEquals(0, paid.scheduled.signum())
+        val withPurchase = splitForecastBills(
+            listOf(payment, purchase), listOf(bill), day, day, listOf(payment),
+        )
+        assertEquals(listOf(purchase), withPurchase.everyday)
+        assertEquals(0, withPurchase.scheduled.signum())
+    }
+
+    @Test
+    fun recurringProvenanceSurvivesEditedAmountAndCommentButStaleLinkIsNotEveryday() {
+        val today = LocalDate.of(2026, 8, 10)
+        val bill = RecurringTemplate(
+            BigDecimal("100"), "Rent", 10, id = 1, nextPaymentDate = today.toDate(),
+        )
+        val editedCharge = Transaction(
+            TransactionType.SPENT, BigDecimal("105.00"), today.toDate(), "Rent adjusted",
+            recurringTemplateId = 1,
+        )
+        val split = splitForecastBills(
+            listOf(editedCharge), listOf(bill), today, today.plusMonths(1),
+        )
+        assertEquals(emptyList<Transaction>(), split.everyday)
+        assertEquals(0, BigDecimal("100").compareTo(split.scheduled))
+
+        val orphanCharge = Transaction(
+            TransactionType.SPENT, BigDecimal("105.00"), today.toDate(), "Rent adjusted",
+            recurringTemplateId = 99,
+        )
+        val orphan = splitForecastBills(listOf(orphanCharge), emptyList(), today, today)
+        assertEquals(emptyList<Transaction>(), orphan.everyday)
+        assertEquals(0, orphan.scheduled.signum())
+    }
+
+    @Test
+    fun pendingProvenanceKeepsUnconfirmedChargeScheduled() {
+        val day = LocalDate.of(2026, 12, 15)
+        val pendingCharge = Transaction(
+            TransactionType.SPENT, BigDecimal("12.50"), day.toDate(), "Gym",
+            recurringTemplateId = 7,
+        )
+        val split = splitForecastBills(emptyList(), emptyList(), day, day, listOf(pendingCharge))
+        assertEquals(0, BigDecimal("12.50").compareTo(split.scheduled))
+        assertEquals(emptyList<Transaction>(), split.everyday)
     }
 
     @Test

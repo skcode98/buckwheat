@@ -44,6 +44,9 @@ data class ArchivedTransaction(
     @ColumnInfo(name = "category_source") val categorySource: CategorySource? = null,
     @ColumnInfo(name = "payment_method") val paymentMethod: String? = null,
     val note: String? = null,
+    // Template provenance preserved on archive (see Transaction).
+    @ColumnInfo(name = "recurring_template_id")
+    val recurringTemplateId: Int? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -62,4 +65,5 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         isBudgetMarker = this.isBudgetMarker,
         categoryLocked = this.categoryLocked,
         categorySource = this.categorySource,
+        recurringTemplateId = this.recurringTemplateId,
     ).also { it.uid = this.uid }

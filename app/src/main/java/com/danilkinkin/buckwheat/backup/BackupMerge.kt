@@ -233,6 +233,28 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         }
     }
 
+    // ---- Recurring templates: match by natural key, remember the id map ----
+    // Transaction provenance references backup template ids, so this map must exist
+    // before live/archived transaction copies are remapped onto local ids.
+    val recurringAllocator = IdAllocator(existing.recurringTemplates.map { it.id.toLong() })
+    val recurringIndex = HashMap<RecurringKey, Int>()
+    existing.recurringTemplates.forEach { recurringIndex.putIfAbsent(it.naturalKey(), it.id) }
+    val recurringMap = LinkedHashMap<Int, Int>()
+    val recurringToInsert = mutableListOf<RecurringTemplate>()
+    backup.recurringTemplates.forEach { template ->
+        val key = template.naturalKey()
+        val existingId = recurringIndex[key]
+        if (existingId != null) {
+            recurringMap[template.id] = existingId
+            skip(BackupTable.RECURRING_TEMPLATES)
+        } else {
+            val newId = recurringAllocator.allocate().toInt()
+            recurringMap[template.id] = newId
+            recurringIndex[key] = newId
+            recurringToInsert += template.copy(id = newId)
+        }
+    }
+
     // ---- Transactions: match by natural key, remap accounts ----
     // One allocator for current + archived rows: a bill parent id must stay unambiguous.
     val transactionAllocator = IdAllocator(
@@ -259,6 +281,7 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         transaction to transaction.copy(
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
+            recurringTemplateId = transaction.recurringTemplateId?.let(recurringMap::get),
         )
     }
     val matchedTransactionUids = HashMap<Int, Int>()
@@ -289,6 +312,7 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         val mapped = transaction.copy(
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
+            recurringTemplateId = transaction.recurringTemplateId?.let(recurringMap::get),
         )
         val existingUid = matchedTransactionUids[transaction.uid]
         if (existingUid != null) {
@@ -314,6 +338,7 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
             periodId = periodMap[transaction.periodId] ?: transaction.periodId,
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
+            recurringTemplateId = transaction.recurringTemplateId?.let(recurringMap::get),
         )
     }
     val matchedArchivedUids = HashMap<Int, Int>()
@@ -345,6 +370,7 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
             periodId = periodMap[transaction.periodId] ?: transaction.periodId,
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
+            recurringTemplateId = transaction.recurringTemplateId?.let(recurringMap::get),
         )
         val existingUid = matchedArchivedUids[transaction.uid]
         if (existingUid != null) {
@@ -422,18 +448,6 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
                 .also { it.id = categoryAllocator.allocate().toInt() }
         } else {
             skip(BackupTable.SAVED_CATEGORIES)
-        }
-    }
-
-    val recurringAllocator = IdAllocator(existing.recurringTemplates.map { it.id.toLong() })
-    val recurringIndex = HashSet<RecurringKey>()
-    existing.recurringTemplates.forEach { recurringIndex.add(it.naturalKey()) }
-    val recurringToInsert = mutableListOf<RecurringTemplate>()
-    backup.recurringTemplates.forEach { template ->
-        if (recurringIndex.add(template.naturalKey())) {
-            recurringToInsert += template.copy(id = recurringAllocator.allocate().toInt())
-        } else {
-            skip(BackupTable.RECURRING_TEMPLATES)
         }
     }
 

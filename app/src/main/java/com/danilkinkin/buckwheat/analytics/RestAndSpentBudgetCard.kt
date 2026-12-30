@@ -151,7 +151,9 @@ fun RestAndSpentBudgetCard(
                     Box(
                         modifier = Modifier
                             .background(
-                                harmonizedColor.main,
+                                // The wave extends behind the card text, so keep it translucent
+                                // enough to preserve text contrast in both themes.
+                                harmonizedColor.main.copy(alpha = 0.35f),
                                 shape = WavyShape(
                                     period = if (bigVariant) 70.dp else 40.dp,
                                     amplitude = percent

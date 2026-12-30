@@ -38,6 +38,39 @@ class DatabaseMigrationTest {
     )
 
     @Test
+    fun recurringProvenanceColumnsAreNullableForLegacyRows() {
+        helper.createDatabase(testDb, 35).apply {
+            execSQL(
+                "INSERT INTO transactions (type, value, date, comment) " +
+                    "VALUES ('SPENT', '10.00', 1, 'Pass')",
+            )
+            execSQL(
+                "INSERT INTO budget_periods (budget, start_date, finish_date, currency_code, total_spent) " +
+                    "VALUES ('0', 1, 2, '', '0')",
+            )
+            execSQL(
+                "INSERT INTO archived_transactions (period_id, type, value, date, comment) " +
+                    "VALUES (1, 'SPENT', '10.00', 1, 'Pass')",
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 36, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT comment, recurring_template_id FROM transactions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Pass", it.getString(0))
+                assertTrue(it.isNull(1))
+            }
+            query("SELECT comment, recurring_template_id FROM archived_transactions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Pass", it.getString(0))
+                assertTrue(it.isNull(1))
+            }
+            close()
+        }
+    }
+
+    @Test
     fun spendNotesLeaveLegacyTextIntact() {
         helper.createDatabase(testDb, 34).apply {
             execSQL("INSERT INTO transactions (type, value, date, comment) VALUES ('SPENT','10',123,'Petrol - Highway')")
