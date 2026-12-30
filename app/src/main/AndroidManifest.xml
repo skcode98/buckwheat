@@ -250,6 +250,21 @@
         </activity>
 
         <activity
+            android:name=".wealth.WealthActivity"
+            android:exported="true"
+            android:label="@string/wealth_title"
+            android:icon="@drawable/ic_wealth"
+            android:theme="@style/Theme.Buckwheat"
+            android:taskAffinity="${applicationId}.wealth"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
