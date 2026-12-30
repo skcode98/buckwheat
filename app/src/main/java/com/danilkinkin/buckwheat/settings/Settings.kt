@@ -76,6 +76,7 @@ enum class SettingsSection(
     @DrawableRes val icon: Int,
 ) {
     PREFERENCES("preferences", R.string.settings_preferences, R.string.settings_preferences_desc, R.drawable.ic_settings),
+    EXPERIMENTS("experiments", R.string.experiment_title, R.string.experiment_summary, R.drawable.ic_widgets),
     FEEDBACK("feedback", R.string.settings_section_feedback, R.string.settings_feedback_desc, R.drawable.ic_keyboard),
     BUDGET("budget", R.string.settings_section_budget, R.string.settings_budget_desc, R.drawable.ic_balance_wallet),
     REPORTS("reports", R.string.settings_reports, R.string.settings_reports_desc, R.drawable.ic_analytics),
@@ -271,6 +272,12 @@ fun Settings(
                         OpenRow(R.drawable.ic_widgets, R.string.cards_settings_title, CARDS_SETTINGS_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.app_lock_title))) AppLockSetting(viewModel = appLockViewModel)
+                }
+
+                Group(SettingsSection.EXPERIMENTS) { showAll ->
+                    if (showAll || visible(stringResource(R.string.dashboard_title))) {
+                        com.danilkinkin.buckwheat.home.DashboardSettings()
+                    }
                 }
 
                 Group(SettingsSection.FEEDBACK) {

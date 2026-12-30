@@ -1911,4 +1911,24 @@
   <string name="wealth_event_day">%1$s · %2$d events</string>
   <string name="wealth_all_days">All dates</string>
   <string name="wealth_term_missing">Add remaining months for a payoff estimate.</string>
+  <string name="experiment_title">Experimental features</string>
+  <string name="experiment_summary">Try a different spending home</string>
+  <string name="dashboard_title">Spending dashboard</string>
+  <string name="dashboard_description">Show spending first. Add Spend opens your keyboard. Turn this off to return to the original home.</string>
+  <string name="dashboard_add">Add Spend</string>
+  <string name="dashboard_home">Home</string>
+  <string name="dashboard_history">History</string>
+  <string name="dashboard_recent">Recent spending</string>
+  <string name="dashboard_week">Daily spending</string>
+  <string name="dashboard_week_desc">Explore the last seven days of this period.</string>
+  <string name="dashboard_budget">Budget comparison</string>
+  <string name="dashboard_spent">Spent this period</string>
+  <string name="dashboard_today">Spent today</string>
+  <string name="dashboard_left">%1$s left in your budget</string>
+  <string name="dashboard_over">%1$s over budget</string>
+  <string name="dashboard_peak">Highest day shown: %1$s (%2$s)</string>
+  <string name="dashboard_day">%1$s: %2$s</string>
+  <string name="dashboard_action">Customize</string>
+  <string name="dashboard_expense">Expense</string>
+  <string name="dashboard_empty">Use Add Spend to record an expense and see your daily chart.</string>
 </resources>

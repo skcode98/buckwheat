@@ -60,6 +60,11 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import com.danilkinkin.buckwheat.editor.EditStage
+import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.LocalWindowSize
 import com.danilkinkin.buckwheat.R
@@ -285,7 +290,32 @@ fun MainScreen(
             animationSpec = tween(durationMillis = motionDuration(reduceMotion, 350)),
         )
 
-        Row {
+        val experiment = dashboardOption(DashboardOption.Enabled)
+        var keyboard by rememberSaveable(experiment) { mutableStateOf(false) }
+        val dashboard = if (experiment) {
+            val editor: EditorViewModel = viewModel()
+            val stage by editor.stage.collectAsStateWithLifecycle()
+            val payment by editor.currentPaymentMethod.collectAsStateWithLifecycle()
+            val sheets by appViewModel.sheetStates.collectAsStateWithLifecycle()
+            LaunchedEffect(editor) {
+                var previous = editor.stage.value
+                editor.stage.collect { current ->
+                    if (current != EditStage.IDLE) keyboard = true
+                    else if (previous == EditStage.COMMITTING_SPENT) keyboard = false
+                    previous = current
+                }
+            }
+            LaunchedEffect(payment) { if (payment != null) keyboard = true }
+            BackHandler(
+                keyboard && stage != EditStage.COMMITTING_SPENT && sheets.isEmpty() && !isShowSystemKeyboard &&
+                    topSheetState.currentValue == TopSheetValue.HalfExpanded
+            ) { keyboard = false }
+            !keyboard
+        } else false
+
+        if (dashboard) {
+            SpendingHome(spendsViewModel, appViewModel, onAdd = { keyboard = true })
+        } else Row {
             if (windowSizeClass != WindowWidthSizeClass.Compact) {
                 Surface(
                     color = colorEditor,
@@ -459,7 +489,7 @@ fun MainScreen(
             modifier = Modifier.zIndex(Float.MAX_VALUE),
         )
 
-        if (windowSizeClass == WindowWidthSizeClass.Compact) {
+        if (dashboard || windowSizeClass == WindowWidthSizeClass.Compact) {
             SnackbarHost()
         }
     }
