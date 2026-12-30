@@ -43,6 +43,7 @@ class ImportAutoCategorizeTest {
             budgetPeriodDao,
             currentDateUseCase,
             CategoryAssignmentScheduler(categoryAssigner),
+            categoryAssigner,
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),
@@ -69,6 +70,20 @@ class ImportAutoCategorizeTest {
     }
 
     private fun spentRows() = transactionDao.spends.filter { it.type == TransactionType.SPENT }
+
+    @Test
+    fun `auto categorized spend returns persisted transaction id`() = runTest {
+        setBudget()
+        val transaction = spend("lunch at the cafe")
+
+        val result = spendsRepository.addSpent(transaction)
+
+        assertEquals(false, result.saveFailed)
+        val saved = spentRows().single()
+        assertEquals("FOOD", saved.category)
+        assertEquals(saved.uid, transaction.uid)
+        org.junit.Assert.assertTrue(transaction.uid > 0)
+    }
 
     @Test
     fun `assigner persists offline provenance for seed categories`() = runTest {

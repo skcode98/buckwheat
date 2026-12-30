@@ -918,6 +918,7 @@ class SpendsRepository @Inject constructor(
             // report a distinct failure so the UI never plays SAVE_SUCCESS and keeps the draft.
             return RuleApplyResult(saveFailed = true)
         }
+        transaction.uid = txForSave.uid
         newTransaction.uid = transaction.uid
         if (transaction.uid != 0) {
             recordRuleApplications(evaluation, transaction.uid)

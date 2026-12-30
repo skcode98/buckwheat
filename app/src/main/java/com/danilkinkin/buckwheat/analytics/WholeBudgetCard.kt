@@ -95,24 +95,10 @@ fun WholeBudgetCard(
                             CountDaysChip(
                                 Modifier
                                     .align(Alignment.Center)
-                                    .offset(6.dp, (-12).dp)
-                                    .rotate(6f)
                                     .zIndex(1f),
                                 fromDate = startDate,
                                 toDate = actualFinishDate
                             )
-                            val finish = finishDate
-                            if (finish !== null) {
-                                Cross(
-                                    modifier = Modifier.align(Alignment.Center)
-                                ) {
-                                    CountDaysChip(
-                                        Modifier,
-                                        fromDate = startDate,
-                                        toDate = finish
-                                    )
-                                }
-                            }
                         } else if (finishDate !== null && bigVariant) {
                             CountDaysChip(
                                 Modifier.align(Alignment.Center),
@@ -123,12 +109,9 @@ fun WholeBudgetCard(
                     }
 
                     Column(horizontalAlignment = Alignment.End) {
-                        Box {
+                        Column(horizontalAlignment = Alignment.End) {
                             if (actualFinishDate !== null) {
                                 Text(
-                                    modifier = Modifier
-                                        .offset((-4).dp, (-20).dp)
-                                        .rotate(6f),
                                     text = prettyDate(
                                         actualFinishDate,
                                         pattern = "dd MMM",
@@ -306,10 +289,10 @@ fun growByMiddleChildRowMeasurePolicy(localDensity: Density) =
                 )
             )
 
-        val height = listOf(first, last).minOf { it.height }
+        val height = listOf(first, last).maxOf { it.height }
 
         layout(constraints.maxWidth, height) {
-            first.placeRelative(0, 0, 0f)
+            first.placeRelative(0, (height - first.height) / 2, 0f)
 
             val middleWidth =
                 (constraints.maxWidth - first.width - last.width).coerceAtLeast(minMiddleWidth)

@@ -51,6 +51,7 @@ class SoftDeletePurgeTest {
         }
         transactionDao.spends.clear()
         db = inMemoryDatabase(context)
+        val categoryAssigner = CategoryAssigner(context, transactionDao, budgetPeriodDao, db)
         spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -58,7 +59,8 @@ class SoftDeletePurgeTest {
             FakeSavedCategoryDao(),
             budgetPeriodDao,
             currentDateUseCase,
-            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao, db)),
+            CategoryAssignmentScheduler(categoryAssigner),
+            categoryAssigner,
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),

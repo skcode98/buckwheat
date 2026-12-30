@@ -115,7 +115,7 @@ fun BottomSheetWrapper(
         style = {
             SystemBarState(
                 statusBarColor = Color.Transparent,
-                statusBarDarkIcons = false,
+                statusBarDarkIcons = !isNightModeNow,
                 navigationBarDarkIcons = !isNightModeNow,
                 navigationBarColor = Color.Transparent,
             )

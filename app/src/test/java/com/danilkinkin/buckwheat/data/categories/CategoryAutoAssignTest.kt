@@ -22,9 +22,9 @@ class CategoryAutoAssignTest {
             )
         )
 
-        assertEquals(BigDecimal("4000.00"), averages[SpendCategory.FOOD.name])
-        assertEquals(BigDecimal("333.33"), averages[SpendCategory.TRANSPORT.name])
-        assertEquals(BigDecimal("666.67"), averages[SpendCategory.HEALTH.name])
+        assertEquals(BigDecimal("4000.00"), averages[SpendCategory.FOOD.name.lowercase()])
+        assertEquals(BigDecimal("333.33"), averages[SpendCategory.TRANSPORT.name.lowercase()])
+        assertEquals(BigDecimal("666.67"), averages[SpendCategory.HEALTH.name.lowercase()])
     }
 
     @Test
@@ -38,7 +38,7 @@ class CategoryAutoAssignTest {
             )
         )
 
-        assertEquals(BigDecimal("2000.00"), averages[SpendCategory.FOOD.name])
+        assertEquals(BigDecimal("2000.00"), averages[SpendCategory.FOOD.name.lowercase()])
         assertEquals(1, averages.size)
     }
 
@@ -54,7 +54,17 @@ class CategoryAutoAssignTest {
             listOf(listOf(CategoryKey.Custom("Coffee") to BigDecimal("500")))
         )
 
-        assertEquals(BigDecimal("500.00"), averages["Coffee"])
+        assertEquals(BigDecimal("500.00"), averages["coffee"])
+    }
+
+    @Test
+    fun averageCategorySpendCombinesCaseVariants() {
+        val averages = averageCategorySpend(
+            listOf(listOf(CategoryKey.Custom("Coffee") to BigDecimal("300"),
+                CategoryKey.Custom("coffee") to BigDecimal("200")))
+        )
+
+        assertEquals(mapOf("coffee" to BigDecimal("500.00")), averages)
     }
 
     @Test

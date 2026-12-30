@@ -39,6 +39,7 @@ fun buildTestUiHarness(): TestUiHarness {
     val settingsRepository = SettingsRepository(context)
     val currentDateUseCase = FakeGetCurrentDateUseCase()
     val sqlDb = inMemoryDatabase(context)
+    val categoryAssigner = CategoryAssigner(context, transactionDao, budgetPeriodDao, sqlDb)
     val spendsRepository = SpendsRepository(
         context = context,
         transactionDao = transactionDao,
@@ -46,9 +47,8 @@ fun buildTestUiHarness(): TestUiHarness {
         savedCategoryDao = FakeSavedCategoryDao(),
         budgetPeriodDao = budgetPeriodDao,
         getCurrentDateUseCase = currentDateUseCase,
-        categoryAssignmentScheduler = CategoryAssignmentScheduler(
-            CategoryAssigner(context, transactionDao, budgetPeriodDao, sqlDb)
-        ),
+        categoryAssignmentScheduler = CategoryAssignmentScheduler(categoryAssigner),
+        categoryAssigner = categoryAssigner,
         categoryCapTracker = CategoryCapTracker(context, settingsRepository, transactionDao),
         budgetCalculator = BudgetCalculator(context, currentDateUseCase),
         accountDao = FakeAccountDao(),

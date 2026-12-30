@@ -66,6 +66,7 @@ class BackupRepositoryTest {
             .allowMainThreadQueries()
             .build()
         val currentDateUseCase = FakeGetCurrentDateUseCase()
+        val categoryAssigner = CategoryAssigner(context, transactionDao, budgetPeriodDao, database)
         val spendsRepository = SpendsRepository(
             context = context,
             transactionDao,
@@ -73,7 +74,8 @@ class BackupRepositoryTest {
             FakeSavedCategoryDao(),
             budgetPeriodDao,
             currentDateUseCase,
-            CategoryAssignmentScheduler(CategoryAssigner(context, transactionDao, budgetPeriodDao, database)),
+            CategoryAssignmentScheduler(categoryAssigner),
+            categoryAssigner,
             CategoryCapTracker(context, SettingsRepository(context), transactionDao),
             BudgetCalculator(context, currentDateUseCase),
             FakeAccountDao(),

@@ -145,10 +145,8 @@ fun RestAndSpentBudgetCard(
             ) {
                 if (!NumberDisplayConfig.maskAmounts) Box(
                     Modifier
-                        .align(Alignment.BottomCenter)
-                        .height(8.dp)
+                        .fillMaxHeight()
                         .fillMaxWidth()
-                        .background(textColor.copy(alpha = 0.12f))
                 ) {
                     Box(
                         modifier = Modifier
@@ -165,7 +163,7 @@ fun RestAndSpentBudgetCard(
                             .fillMaxHeight()
                             // percent goes negative when overspent (and >1 when spent is
                             // negative); fillMaxWidth requires 0f..1f or it throws.
-                            .fillMaxWidth((if (showSpentCard) 1f - percent.toFloat() else percent.toFloat()).coerceIn(0f, 1f)),
+                            .fillMaxWidth(percent.toFloat().coerceIn(0f, 1f)),
                     )
                 }
 
