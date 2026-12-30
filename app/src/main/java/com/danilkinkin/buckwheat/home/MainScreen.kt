@@ -351,7 +351,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(32.dp)
+                                    .height(12.dp)
                                     .pointerInput(contentHeight, internalKeyboardHeight, heightLocked) {
                                         if (!heightLocked) {
                                             detectVerticalDragGestures(
@@ -380,7 +380,7 @@ fun MainScreen(
                             }
                             Keyboard(
                                 modifier = Modifier
-                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 32.dp)
+                                    .height(with(localDensity) { adjustableKeyboardHeight.toDp() } - 12.dp)
                                     .fillMaxWidth()
                             )
                         }

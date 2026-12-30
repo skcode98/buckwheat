@@ -94,9 +94,8 @@ import kotlinx.coroutines.launch
 
 val BUTTON_GAP = 8.dp
 
-// Utility-row controls are touch targets first: keep the circles at the 48dp
-// minimum instead of the old 40dp so the top of the keyboard is easier to hit.
-private val UTILITY_BUTTON_SIZE = 48.dp
+// Compact shortcut buttons keep the utility row tight under the keyboard handle.
+private val UTILITY_BUTTON_SIZE = 40.dp
 private val UTILITY_ICON_SIZE = 24.dp
 
 enum class KeyboardAction {
@@ -611,7 +610,7 @@ fun Keyboard(
     Column(
         modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 14.dp)
     ) {
         val compactHome = com.danilkinkin.buckwheat.ui.LocalCompactHome.current
         val iconStyle = LocalAppearance.current.iconStyle
@@ -632,8 +631,6 @@ fun Keyboard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // Sit flush above the keypad: the first key row keeps its own
-                    // top inset, so shift the shortcut row into that empty band.
                     .offset(y = keyVerticalGap),
                 horizontalArrangement = Arrangement.spacedBy(shortcutGap, Alignment.CenterHorizontally),
             ) {
