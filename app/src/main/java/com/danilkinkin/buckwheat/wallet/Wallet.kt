@@ -37,7 +37,9 @@ import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ITEM_SEARCH_SHEET
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.normalizePeriodStart
 import com.danilkinkin.buckwheat.data.budget.BudgetScope
+import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -72,8 +74,7 @@ fun Wallet(
     // remember{} without a key would freeze the pre-load values (Apply stuck disabled,
     // phantom "changed" state). User edits mutate the cache, not the flow, so they survive.
     var budgetCache by remember(budget) { mutableStateOf(budget) }
-    val spent by spendsViewModel.spent.collectAsStateWithLifecycle()
-    val spentFromDailyBudget by spendsViewModel.spentFromDailyBudget.collectAsStateWithLifecycle()
+    val allSpends by spendsViewModel.spends.collectAsStateWithLifecycle(initialValue = null)
     val startPeriodDate by spendsViewModel.startPeriodDate.collectAsStateWithLifecycle()
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val dateToValue = remember(finishPeriodDate) { mutableStateOf(finishPeriodDate) }
@@ -97,9 +98,6 @@ fun Wallet(
         editorViewModel.currentPaymentMethod.value = accounts.firstOrNull { it.id == accountId }?.preferredMethod()
         showAccountPicker = false
     }
-
-    val restBudget =
-        (budgetCache - spent - spentFromDailyBudget)
 
     val openConfirmFinishBudgetDialog = remember { mutableStateOf(false) }
     // Set by the paused-budget banner: the constructor confirmation re-applies the
@@ -490,9 +488,25 @@ fun Wallet(
                 ) {
                     Column {
                         Divider()
+                        val finish = dateToValue.value
+                        val dailyPreview = if (finish != null && allSpends != null) {
+                            val today = Date()
+                            val start = normalizePeriodStart(
+                                startDateToValue.value ?: today, finish, today,
+                            )
+                            previewDailyBudget(
+                                budget = budgetCache,
+                                transactions = allSpends!!,
+                                start = start.toLocalDate(),
+                                finish = finish.toLocalDate(),
+                                days = days,
+                                accountIds = parseAccountIds(scopeCache.accountIds),
+                                defaultAccountId = AccountBalances.defaultAccountId(accounts),
+                            )
+                        } else null
                         Total(
                             budget = budgetCache,
-                            restBudget = restBudget,
+                            dailyPreview = dailyPreview,
                             days = days,
                             currency = currency ?: ExtendCurrency.none(),
                         )

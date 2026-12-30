@@ -17,12 +17,11 @@ import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.util.numberFormat
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 @Composable
 fun Total(
     budget: BigDecimal,
-    restBudget: BigDecimal,
+    dailyPreview: BigDecimal?,
     days: Int,
     currency: ExtendCurrency,
 ) {
@@ -38,18 +37,16 @@ fun Total(
                 modifier = Modifier.padding(start = 64.dp, end = 16.dp)
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(
-                    R.string.per_day,
-                    numberFormat(
-                        context,
-                        budget.divide(days.toBigDecimal(), 0, RoundingMode.FLOOR),
-                        currency,
+            if (dailyPreview != null) {
+                Text(
+                    text = stringResource(
+                        R.string.per_day,
+                        numberFormat(context, dailyPreview, currency),
                     ),
-                ),
-                color = textColor.copy(alpha = 0.7f),
-                modifier = Modifier.padding(start = 64.dp, end = 16.dp)
-            )
+                    color = textColor.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(start = 64.dp, end = 16.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
         } else {
             var description = ""
