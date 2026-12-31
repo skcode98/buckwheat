@@ -140,20 +140,21 @@ fun BudgetConstructor(
         derivedStateOf {
             val useBudget = budget != budgetCache && !budget.isZero()
 
-            val length = if (finishPeriodDate !== null) {
+            val currentFinishDate = finishPeriodDate
+            val length = if (currentFinishDate !== null) {
                 countDays(
-                    finishPeriodDate!!,
+                    currentFinishDate,
                     startPeriodDate,
                 )
             } else {
                 0
             }
-            val finishDate = LocalDate.now().plusDays(length.toLong() - 1).toDate()
+            val suggestedFinishDate = LocalDate.now().plusDays(length.toLong() - 1).toDate()
 
             val useDate = length != 0
-                    && (finishPeriodDate == null || !isSameDay(
-                finishDate.time,
-                finishPeriodDate!!.time
+                    && (currentFinishDate == null || !isSameDay(
+                suggestedFinishDate.time,
+                currentFinishDate.time
             ))
 
             useBudget || useDate
@@ -211,7 +212,8 @@ fun BudgetConstructor(
     }
 
     Column {
-        val days = if (dateToValue.value != null) countDaysToToday(dateToValue.value!!) else 0
+        val selectedEndDate = dateToValue.value
+        val days = if (selectedEndDate != null) countDaysToToday(selectedEndDate) else 0
 
         Row(
             modifier = Modifier.padding(start = 16.dp),
@@ -318,9 +320,10 @@ fun BudgetConstructor(
         ButtonRow(
             icon = painterResource(R.drawable.ic_calendar),
             text = if (days > 0) {
+                val selectedDate = dateToValue.value ?: startDateToValue.value ?: Date()
                 String.format(
                     pluralStringResource(R.plurals.finish_date_label, days),
-                    prettyDate(dateToValue.value!!, showTime = false, forceShowDate = true, shortMonth = true),
+                    prettyDate(selectedDate, showTime = false, forceShowDate = true, shortMonth = true),
                     days,
                 )
             } else {

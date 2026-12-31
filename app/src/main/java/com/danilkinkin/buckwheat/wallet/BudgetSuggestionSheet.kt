@@ -124,8 +124,9 @@ private fun BudgetSuggestionContent(
     val previousPeriods = remember(history, lookback) { history.previousFor(lookback, LocalDate.now()) }
 
     val currentSaved = budget.takeIf { it > BigDecimal.ZERO }
-    val currentLength = if (finishPeriodDate != null) {
-        countDays(finishPeriodDate!!, startPeriodDate)
+    val finishDate = finishPeriodDate
+    val currentLength = if (finishDate != null) {
+        countDays(finishDate, startPeriodDate)
     } else {
         null
     }

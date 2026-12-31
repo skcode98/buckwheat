@@ -80,9 +80,11 @@ fun NotificationToggleSetting(
     LaunchedEffect(Unit) {
         context.settingsDataStore.data.collect { prefs ->
             enabled = prefs[enabledKey] ?: defaultEnabled
-            if (hasTime) {
-                hour = prefs[hourKey!!] ?: defaultHour
-                minute = prefs[minuteKey!!] ?: defaultMinute
+            val hKey = hourKey
+            val mKey = minuteKey
+            if (hKey != null && mKey != null) {
+                hour = prefs[hKey] ?: defaultHour
+                minute = prefs[mKey] ?: defaultMinute
             }
         }
     }
@@ -171,7 +173,9 @@ fun NotificationToggleSetting(
         extraContent?.invoke()
     }
 
-    if (hasTime && showTimePicker) {
+    val hKey = hourKey
+    val mKey = minuteKey
+    if (hKey != null && mKey != null && showTimePicker) {
         TimePickerDialog(
             initTime = LocalTime.of(hour, minute),
             onSelect = { selectedHour, selectedMinute, _ ->
@@ -180,8 +184,8 @@ fun NotificationToggleSetting(
                 showTimePicker = false
                 coroutineScope.launch {
                     context.settingsDataStore.edit {
-                        it[hourKey!!] = selectedHour
-                        it[minuteKey!!] = selectedMinute
+                        it[hKey] = selectedHour
+                        it[mKey] = selectedMinute
                     }
                 }
                 schedule?.invoke(context, selectedHour, selectedMinute)

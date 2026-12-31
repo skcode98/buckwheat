@@ -711,7 +711,13 @@ private fun AccentOption(value: Accent, label: Int, dark: Boolean, selected: Boo
     }
     val wheel = remember {
         Brush.sweepGradient(
-            listOf(colorSeed, Accent.FOREST.seed!!, Accent.OCEAN.seed!!, Accent.PLUM.seed!!, colorSeed),
+            listOf(
+                colorSeed,
+                Accent.FOREST.seed ?: colorSeed,
+                Accent.OCEAN.seed ?: colorSeed,
+                Accent.PLUM.seed ?: colorSeed,
+                colorSeed,
+            ),
         )
     }
     Column(
