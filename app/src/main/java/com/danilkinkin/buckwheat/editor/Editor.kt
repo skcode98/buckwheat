@@ -46,7 +46,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -74,6 +76,7 @@ fun Editor(
 ) {
     val focusController = remember { FocusController() }
     val openHistoryLabel = stringResource(R.string.history_title)
+    val currentComment by editorViewModel.currentComment.collectAsStateWithLifecycle("")
     val context = LocalContext.current
     val swipeConfig by remember { SettingsRepository(context) }.getHomeSwipeConfig()
         .collectAsStateWithLifecycle(initialValue = HomeSwipeConfig.DEFAULT)
@@ -152,6 +155,30 @@ fun Editor(
             ) {
                 EditorToolbar()
                 DateTimeEditPill()
+                // Keep the selected tag visible above the amount after the tag
+                // editor closes, so it can be read on the main editor screen.
+                if (currentComment.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(percent = 50),
+                        ) {
+                            Text(
+                                text = currentComment,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .widthIn(max = 280.dp)
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
             }
             Box(
                 Modifier
