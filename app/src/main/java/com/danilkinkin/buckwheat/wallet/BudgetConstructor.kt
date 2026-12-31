@@ -50,6 +50,12 @@ import com.danilkinkin.buckwheat.data.budget.PERIOD_TYPE_YEARLY
 import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.data.budget.presetFinishDate
 import com.danilkinkin.buckwheat.data.entities.Account
+import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.tools.FilterableTransaction
+import com.danilkinkin.buckwheat.tools.InfoCallout
+import com.danilkinkin.buckwheat.tools.ToolsStore
+import com.danilkinkin.buckwheat.tools.budgetFilterPreview
+import com.danilkinkin.buckwheat.tools.rememberToolsPref
 import com.danilkinkin.buckwheat.util.*
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -80,6 +86,9 @@ fun BudgetConstructor(
     val storedScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
+    val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
+    val periodTransactions by spendsViewModel.periodTransactions.collectAsStateWithLifecycle()
+    val (budgetFilters, _) = rememberToolsPref(ToolsStore::budgetFilters, ToolsStore::setBudgetFilters)
 
     var periodPreset by remember(storedScope.periodType) { mutableStateOf(storedScope.periodType) }
     var selectedAccountIds by remember(storedScope.accountIds) {
@@ -154,6 +163,23 @@ fun BudgetConstructor(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val suggestedBudget by spendsViewModel.suggestedBudget.collectAsStateWithLifecycle()
+    val filteredPreview = remember(periodTransactions, selectedAccountIds, budgetFilters) {
+        val scoped = if (selectedAccountIds.isEmpty()) {
+            periodTransactions
+        } else {
+            periodTransactions.filter { it.accountId in selectedAccountIds }
+        }.filterNot { it.isBudgetMarker }
+        val filterable = scoped.map { tx ->
+            FilterableTransaction(
+                amount = tx.value.abs(),
+                category = tx.category.orEmpty(),
+                isIncome = tx.type == TransactionType.INCOME,
+                isTransfer = tx.type == TransactionType.TRANSFER,
+                addedToBudget = true,
+            )
+        }
+        budgetFilterPreview(filterable, budgetFilters)
+    }
 
     fun openBudgetDetails(mode: String) {
         appViewModel.openSheet(
@@ -337,6 +363,26 @@ fun BudgetConstructor(
                     )
                 },
                 onClick = { showAccountPicker = true },
+            )
+        }
+
+        if (periodTransactions.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            InfoCallout(text = stringResource(R.string.tools_filters_hint))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.tools_filter_preview_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(
+                    R.string.tools_filter_preview_summary,
+                    filteredPreview.includedCount,
+                    filteredPreview.totalCount,
+                    numberFormat(context, filteredPreview.total, currency, exact = true).trim(),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

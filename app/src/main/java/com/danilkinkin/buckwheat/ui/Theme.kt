@@ -15,6 +15,8 @@ import com.danilkinkin.buckwheat.appAppearance
 import com.danilkinkin.buckwheat.appCategoryOverrides
 import com.danilkinkin.buckwheat.appTheme
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.tools.TextContrast
+import com.danilkinkin.buckwheat.tools.rememberToolsExtras
 import com.danilkinkin.buckwheat.ui.harmonize.palettes.CorePalette
 import com.danilkinkin.buckwheat.util.combineColors
 import kotlinx.coroutines.flow.first
@@ -161,6 +163,7 @@ fun BuckwheatTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val (toolsExtras, _) = rememberToolsExtras()
     val seed = appearance.accent.seed
     val baseScheme = when {
         seed == null && dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
@@ -171,7 +174,13 @@ fun BuckwheatTheme(
     }
     val scheme = baseScheme
         .let { if (darkTheme && appearance.amoled) it.withAmoled() else it }
-        .let { if (appearance.highContrast) it.withHighContrast(darkTheme) else it }
+        .let {
+            if (appearance.highContrast || toolsExtras.textContrast == TextContrast.HIGH) {
+                it.withHighContrast(darkTheme)
+            } else {
+                it
+            }
+        }
     val type = remember(context, appearance.font, appearance.size) {
         typography(context, appearance.font, appearance.size)
     }

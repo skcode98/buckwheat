@@ -518,6 +518,29 @@ data class FilterableTransaction(
     val addedToBudget: Boolean = true,
 )
 
+data class BudgetFilterPreview(
+    val includedCount: Int,
+    val totalCount: Int,
+    val total: BigDecimal,
+)
+
+fun budgetFilterPreview(
+    transactions: List<FilterableTransaction>,
+    filters: BudgetTransactionFilters,
+): BudgetFilterPreview {
+    val included = transactions.filter(filters::accepts)
+    val total = included.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount.abs() }
+    return BudgetFilterPreview(included.size, transactions.size, total)
+}
+
+fun formatPercent(value: Double, precision: Int = 0, locale: Locale = Locale.getDefault()): String {
+    val digits = precision.coerceIn(0, 2)
+    val format = java.text.NumberFormat.getPercentInstance(locale)
+    format.minimumFractionDigits = digits
+    format.maximumFractionDigits = digits
+    return format.format(value / 100.0)
+}
+
 // ---------------------------------------------------------------- budget category limits
 
 enum class LimitMode { ABSOLUTE, PERCENT }

@@ -297,4 +297,30 @@ class ToolsLogicTest {
         assertEquals(listOf("Food", "Fun", "Transport"), top.map { it.category })
         assertEquals(emptyList<String>(), priorityBudgetLimitRows(rows, 0).map { it.category })
     }
+
+    @Test fun budgetFilterPreviewCountsAndSumsAcceptedRows() {
+        val rows = listOf(
+            FilterableTransaction(BigDecimal("100"), "Food"),
+            FilterableTransaction(BigDecimal("250"), "Salary", isIncome = true),
+            FilterableTransaction(BigDecimal("40"), "Food", isTransfer = true),
+            FilterableTransaction(BigDecimal("60"), "Travel"),
+        )
+        val defaults = budgetFilterPreview(rows, BudgetTransactionFilters())
+        assertEquals(2, defaults.includedCount)
+        assertEquals(4, defaults.totalCount)
+        assertEquals(0, defaults.total.compareTo(BigDecimal("160")))
+
+        val inclusive = budgetFilterPreview(
+            rows,
+            BudgetTransactionFilters(includeIncome = true, includeTransfers = true, excludedCategories = setOf("Travel")),
+        )
+        assertEquals(3, inclusive.includedCount)
+        assertEquals(0, inclusive.total.compareTo(BigDecimal("390")))
+    }
+
+    @Test fun formatPercentUsesConfiguredPrecision() {
+        assertEquals("12%", formatPercent(12.0, 0, java.util.Locale.US))
+        assertEquals("12.5%", formatPercent(12.5, 1, java.util.Locale.US))
+        assertEquals("12.50%", formatPercent(12.5, 2, java.util.Locale.US))
+    }
 }

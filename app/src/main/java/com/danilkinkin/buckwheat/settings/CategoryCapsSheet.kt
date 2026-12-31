@@ -52,6 +52,8 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.categories.categoryCapPercent
 import com.danilkinkin.buckwheat.data.categories.categoryBatteryFraction
+import com.danilkinkin.buckwheat.tools.formatPercent
+import com.danilkinkin.buckwheat.tools.rememberToolsExtras
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LinearProgressIndicator
@@ -308,6 +310,7 @@ internal fun CategoryCapCard(
     state: SwipeToDismissBoxState,
 ) {
     val context = LocalContext.current
+    val (toolsExtras, _) = rememberToolsExtras()
     val capDisplay = cap?.toPlainString()
 
     var capText by remember(name, cap) { mutableStateOf(capDisplay ?: "") }
@@ -387,8 +390,14 @@ internal fun CategoryCapCard(
                 Spacer(Modifier.height(6.dp))
                 val over = remaining.signum() < 0
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.category_cap_progress, percent),
-                        style = MaterialTheme.typography.labelMedium, color = tone)
+                    Text(
+                        stringResource(
+                            R.string.tools_category_cap_progress_value,
+                            formatPercent(percent.toDouble(), toolsExtras.percentPrecision),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tone,
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (remaining.signum() == 0) stringResource(R.string.category_cap_reached_label)

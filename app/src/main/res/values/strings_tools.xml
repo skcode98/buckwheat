@@ -149,4 +149,7 @@
     <string name="tools_bulk_edit_note">Add note prefix</string>
     <string name="tools_bulk_apply">Apply to selected</string>
     <string name="tools_undo">Undo</string>
+    <string name="tools_category_cap_progress_value">%1$s of cap</string>
+    <string name="tools_filter_preview_title">Filtered preview</string>
+    <string name="tools_filter_preview_summary">%1$d of %2$d transactions • %3$s</string>
 </resources>
