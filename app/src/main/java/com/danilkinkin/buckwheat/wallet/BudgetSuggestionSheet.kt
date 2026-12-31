@@ -218,32 +218,65 @@ private fun BudgetSuggestionContent(
                     text = stringResource(R.string.budget_previous_empty),
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = buildList {
                     if (currentSaved != null) {
-                        PreviousOptionCard(
-                            selected = resolvedKey == CURRENT_BUDGET_KEY,
-                            onClick = { selectedKey = CURRENT_BUDGET_KEY },
-                            iconRes = R.drawable.ic_balance_wallet,
-                            title = stringResource(R.string.budget_current_saved),
-                            subtitle = currentDateRange(startPeriodDate.toLocalDate(), finishPeriodDate?.toLocalDate()).orEmpty(),
-                            amount = money(currentSaved),
-                            spentText = money(spentThisPeriod),
-                            spent = spentThisPeriod,
-                            budget = currentSaved,
+                        add(
+                            PreviousOption(
+                                key = CURRENT_BUDGET_KEY,
+                                iconRes = R.drawable.ic_balance_wallet,
+                                title = stringResource(R.string.budget_current_saved),
+                                subtitle = currentDateRange(
+                                    startPeriodDate.toLocalDate(),
+                                    finishPeriodDate?.toLocalDate(),
+                                ).orEmpty(),
+                                amount = money(currentSaved),
+                                spentText = money(spentThisPeriod),
+                                spent = spentThisPeriod,
+                                budget = currentSaved,
+                            )
                         )
                     }
                     previousPeriods.forEach { period ->
-                        PreviousOptionCard(
-                            selected = resolvedKey == period.id,
-                            onClick = { selectedKey = period.id },
-                            iconRes = R.drawable.ic_calendar,
-                            title = dateRangeLabel(period.start, period.finish),
-                            subtitle = pluralStringResource(R.plurals.days_count, period.days, period.days.toString()),
-                            amount = money(period.budget),
-                            spentText = money(period.spent),
-                            spent = period.spent,
-                            budget = period.budget,
+                        add(
+                            PreviousOption(
+                                key = period.id,
+                                iconRes = R.drawable.ic_calendar,
+                                title = dateRangeLabel(period.start, period.finish),
+                                subtitle = pluralStringResource(
+                                    R.plurals.days_count,
+                                    period.days,
+                                    period.days.toString(),
+                                ),
+                                amount = money(period.budget),
+                                spentText = money(period.spent),
+                                spent = period.spent,
+                                budget = period.budget,
+                            )
                         )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.chunked(2).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEach { option ->
+                                PreviousOptionCard(
+                                    modifier = Modifier.weight(1f),
+                                    selected = resolvedKey == option.key,
+                                    onClick = { selectedKey = option.key },
+                                    iconRes = option.iconRes,
+                                    title = option.title,
+                                    subtitle = option.subtitle,
+                                    amount = option.amount,
+                                    spentText = option.spentText,
+                                    spent = option.spent,
+                                    budget = option.budget,
+                                )
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -262,8 +295,20 @@ private fun BudgetSuggestionContent(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    suggestion.months.asReversed().forEach { month ->
-                        MonthHistoryRow(month = month, money = ::money)
+                    suggestion.months.asReversed().chunked(2).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEach { month ->
+                                MonthHistoryCard(
+                                    month = month,
+                                    money = ::money,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -630,9 +675,10 @@ private fun MonthBar(
 }
 
 @Composable
-private fun MonthHistoryRow(
+private fun MonthHistoryCard(
     month: BudgetHistoryMonth,
     money: (BigDecimal) -> String,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
@@ -646,52 +692,84 @@ private fun MonthHistoryRow(
         "${from.dayOfMonth}–${formatter.format(to)}"
     }
     val overBudget = month.budget != null && month.spent > month.budget
-    val dotColor = when {
-        overBudget -> colors.error
-        month.spent > BigDecimal.ZERO -> colors.primary
-        else -> colors.outline
-    }
+    val usage = month.budget?.takeIf { it > BigDecimal.ZERO }?.let { budget ->
+        month.spent.divide(budget, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
+    } ?: 0f
+    val iconContainer = if (overBudget) colors.errorContainer else colors.primaryContainer
+    val iconTint = if (overBudget) colors.onErrorContainer else colors.onPrimaryContainer
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         shape = featureCardShape,
         color = colors.surfaceContainer,
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(Modifier.size(9.dp).clip(CircleShape).background(dotColor))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = monthLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = dateRange,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
+            Surface(
+                modifier = Modifier.size(32.dp),
+                shape = CircleShape,
+                color = iconContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_calendar),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = iconTint,
+                    )
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = money(month.spent),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = month.budget?.let {
-                        stringResource(R.string.period_summary_budget, money(it))
-                    } ?: stringResource(R.string.budget_suggestion_no_limit),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = monthLabel,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = dateRange,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                text = money(month.spent),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LinearProgressIndicator(
+                progress = { usage },
+                color = if (overBudget) colors.error else colors.primary,
+                trackColor = colors.surfaceVariant,
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+            )
+            Text(
+                text = month.budget?.let {
+                    stringResource(R.string.period_summary_budget, money(it))
+                } ?: stringResource(R.string.budget_suggestion_no_limit),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (overBudget) colors.error else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
+
+private data class PreviousOption(
+    val key: Int,
+    val iconRes: Int,
+    val title: String,
+    val subtitle: String,
+    val amount: String,
+    val spentText: String,
+    val spent: BigDecimal,
+    val budget: BigDecimal,
+)
 
 @Composable
 private fun PreviousHero(
@@ -793,6 +871,7 @@ private fun PreviousHero(
 
 @Composable
 private fun PreviousOptionCard(
+    modifier: Modifier = Modifier,
     selected: Boolean,
     onClick: () -> Unit,
     iconRes: Int,
@@ -817,8 +896,7 @@ private fun PreviousOptionCard(
     }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
@@ -826,73 +904,75 @@ private fun PreviousOptionCard(
         border = if (selected) BorderStroke(1.5.dp, colors.primary) else null,
     ) {
         Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(34.dp),
                     shape = CircleShape,
-                    color = if (selected) colors.primary else colors.surfaceVariant,
+                    color = if (selected) colors.primary else colors.secondaryContainer,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             painter = painterResource(iconRes),
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                            tint = if (selected) colors.onPrimary else colors.onSecondaryContainer,
                         )
                     }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Text(
-                    text = amount,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
+                Spacer(Modifier.weight(1f))
                 SelectionDot(selected)
             }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = amount,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             LinearProgressIndicator(
                 progress = { usage },
                 color = progressColor,
                 trackColor = colors.surfaceVariant,
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.spent_budget),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
+                Icon(
+                    painter = painterResource(R.drawable.ic_money),
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                    tint = colors.onSurfaceVariant,
                 )
                 Text(
                     text = spentText,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
