@@ -210,7 +210,11 @@
             android:exported="false" />
 
         <receiver
-            android:name=".notifications.ReminderBootReceiver"
+            android:name=".notifications.WealthReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.WealthReminderBootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -251,18 +255,12 @@
 
         <activity
             android:name=".wealth.WealthActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/wealth_title"
-            android:icon="@drawable/ic_wealth"
             android:theme="@style/Theme.Buckwheat"
             android:taskAffinity="${applicationId}.wealth"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".MainActivity"

@@ -108,7 +108,7 @@ internal fun EntryCard(row: Entry, closed: Boolean, household: List<Entry>, edit
 
 @Composable
 internal fun ColumnScope.EntryEditor(
-    initial: Entry, household: List<Entry>, busy: Boolean, save: (Entry) -> Unit, remove: () -> Unit
+    initial: Entry, household: List<Entry>, busy: Boolean, save: (Entry) -> Unit, remove: () -> Unit, existing: List<Entry> = household
 ) {
     val group = initial.group
     val focus = LocalFocusManager.current
@@ -135,6 +135,7 @@ internal fun ColumnScope.EntryEditor(
     val valid = row.name.isNotEmpty() && (amounts.any { it > 0 } || group == Group.ACCOUNT) &&
         (day.isEmpty() || row.day in 1..31) && (end.isEmpty() || date != null) &&
         (statement.isEmpty() || row.statementDay > 0) && row.validStatement()
+    var dupConfirm by remember { mutableStateOf<List<Entry>?>(null) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringArrayResource(R.array.wealth_groups)[group.ordinal] + " · " + row.month,
@@ -207,8 +208,29 @@ internal fun ColumnScope.EntryEditor(
         else -> R.string.wealth_invalid
     }), Modifier.padding(horizontal = 20.dp),
         color = MaterialTheme.colorScheme.error)
-    Button({ attempted = true; if (valid) save(row) }, Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
+    Button({
+        attempted = true
+        if (!valid) return@Button
+        val dups = duplicates(row, existing)
+        if (dups.isNotEmpty() && dupConfirm == null) { dupConfirm = dups; return@Button }
+        save(row)
+    }, Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
         enabled = !busy && linksValid) { Text(stringResource(R.string.wealth_save)) }
+    dupConfirm?.let { dups ->
+        AlertDialog(onDismissRequest = { dupConfirm = null },
+            title = { Text(stringResource(R.string.wealth_duplicate_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.wealth_duplicate_confirm_msg))
+                    Text(stringResource(R.string.wealth_duplicate_confirm_existing))
+                    dups.forEach { d ->
+                        Text("${d.name} · ${d.month} · ${money(if (d.group == Group.ACCOUNT || d.group == Group.GOAL) d.balance else d.actual)}")
+                    }
+                }
+            },
+            confirmButton = { TextButton({ dupConfirm = null; save(row) }) { Text(stringResource(R.string.wealth_duplicate_confirm_save_anyway)) } },
+            dismissButton = { TextButton({ dupConfirm = null }) { Text(stringResource(R.string.wealth_duplicate_confirm_cancel)) } })
+    }
     active?.let { field ->
         AmountPad(field, row.amount(field), { active = null }) { value ->
             val changed = if (field == R.string.wealth_actual && group == Group.INVEST &&

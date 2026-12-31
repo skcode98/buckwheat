@@ -6,8 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -73,6 +75,10 @@ internal fun QuickActions(select: (Group?) -> Unit) {
 @Composable
 internal fun PaydayCards(rows: List<Entry>, automatic: Boolean, busy: Boolean, toggle: (Boolean) -> Unit, open: (Page) -> Unit) {
     val plan = PaydayPlan(rows)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var experimentalEnabled by rememberSaveable { mutableStateOf(com.danilkinkin.buckwheat.notifications.loadExperimentalEnabled(context)) }
+    var reminderEnabled by rememberSaveable { mutableStateOf(com.danilkinkin.buckwheat.notifications.loadReminderPrefs(context).first) }
+    var leadDays by rememberSaveable { mutableIntStateOf(com.danilkinkin.buckwheat.notifications.loadReminderPrefs(context).second) }
     Panel(stringResource(R.string.wealth_payday)) {
         val salary = plan.salary
         if (salary == null) Text(stringResource(R.string.wealth_salary_help))
@@ -97,5 +103,38 @@ internal fun PaydayCards(rows: List<Entry>, automatic: Boolean, busy: Boolean, t
             Switch(automatic, toggle, enabled = !busy)
         }
         Text(stringResource(R.string.wealth_automatic_help))
+    }
+    Panel(stringResource(R.string.wealth_experimental_features)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.wealth_experimental_features), Modifier.weight(1f))
+            Switch(experimentalEnabled, {
+                experimentalEnabled = it
+                com.danilkinkin.buckwheat.notifications.saveExperimentalEnabled(context, it)
+                if (!it) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, false)
+                else if (reminderEnabled) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, true)
+            })
+        }
+        Text(stringResource(R.string.wealth_experimental_features_help))
+        if (experimentalEnabled) {
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.wealth_reminder_enabled), Modifier.weight(1f))
+                Switch(reminderEnabled, {
+                    reminderEnabled = it
+                    com.danilkinkin.buckwheat.notifications.saveReminderPrefs(context, it, leadDays)
+                    com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, it && experimentalEnabled)
+                })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.danilkinkin.buckwheat.notifications.LEAD_DAYS.forEach { option ->
+                    FilterChip(selected = leadDays == option, onClick = {
+                        leadDays = option
+                        com.danilkinkin.buckwheat.notifications.saveReminderPrefs(context, reminderEnabled, option)
+                        if (reminderEnabled && experimentalEnabled) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, true)
+                    }, label = { Text("$option") })
+                }
+            }
+            Text(stringResource(R.string.wealth_reminder_permission_rationale))
+        }
     }
 }

@@ -38,6 +38,8 @@ internal fun Page.reportTitle() = when (this) {
     Page.TRENDS -> R.string.wealth_trends
     Page.SEARCH -> R.string.wealth_search
     Page.TOOLS -> R.string.wealth_tools
+    Page.HEALTH -> R.string.wealth_financial_health
+    Page.XIRR -> R.string.wealth_xirr_title
     else -> R.string.wealth_title
 }
 
@@ -93,7 +95,8 @@ internal fun PlanningMenu(insights: Boolean, open: (Page) -> Unit) {
         Page.STORY to R.drawable.ic_star)
     else listOf(Page.DUES to R.drawable.ic_clock, Page.PAYDAY to R.drawable.ic_autorenew, Page.BUDGET to R.drawable.ic_balance_wallet,
         Page.TARGETS to R.drawable.ic_star, Page.DEBT to R.drawable.ic_payment_card,
-        Page.TOOLS to R.drawable.ic_equalizer)
+        Page.TOOLS to R.drawable.ic_equalizer, Page.HEALTH to R.drawable.ic_analytics,
+        Page.XIRR to R.drawable.ic_bill_analytics)
     ActionGrid(pages.map { it.first.reportTitle() to it.second }) { open(pages[it].first) }
 }
 
@@ -355,5 +358,109 @@ internal fun Calculators() {
             Figure(R.string.wealth_growth, end - paid)
         }
         HelpNote(R.string.wealth_assumptions)
+    }
+}
+
+@Composable
+internal fun HealthReport(rows: List<Entry>, groups: Array<String>) {
+    val health = FinancialHealth(rows)
+    Panel(stringResource(R.string.wealth_financial_health)) {
+        health.cover?.let { Figure(R.string.wealth_cover, (it * 100).toLong()) }
+        health.dti?.let { Figure(R.string.wealth_dti, it.toLong()) }
+        health.savingsRate?.let { Figure(R.string.wealth_savings_rate, it.toLong()) }
+        health.score?.let { Figure(R.string.wealth_score, it.toLong()) }
+        if (health.cover == null && health.dti == null && health.score == null) {
+            Text(stringResource(R.string.wealth_no_data))
+        }
+    }
+}
+
+@Composable
+internal fun XirrScreen() {
+    var amount by rememberSaveable { mutableLongStateOf(0L) }
+    var pad by rememberSaveable { mutableStateOf(false) }
+    var valuationDate by rememberSaveable { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var contribDate by rememberSaveable { mutableStateOf(java.time.LocalDate.now().minusMonths(1).toString()) }
+    var contribAmount by rememberSaveable { mutableLongStateOf(0L) }
+    var contribPad by rememberSaveable { mutableStateOf(false) }
+    var contributions by rememberSaveable { mutableStateOf(listOf<Pair<String, Long>>()) }
+    var result by rememberSaveable { mutableStateOf<Double?>(null) }
+    var error by rememberSaveable { mutableStateOf(false) }
+
+    Panel(stringResource(R.string.wealth_xirr_title)) {
+        OutlinedButton({ pad = true }, Modifier.fillMaxWidth()) {
+            Text(" · ")
+        }
+        if (pad) AmountPad(R.string.wealth_value, amount, { pad = false }) { amount = it; pad = false }
+        OutlinedTextField(valuationDate, { valuationDate = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.wealth_xirr_valuation_date)) })
+        OutlinedTextField(contribDate, { contribDate = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.wealth_xirr_date_format)) })
+        OutlinedButton({ contribPad = true }, Modifier.fillMaxWidth()) {
+            Text(" · ")
+        }
+        if (contribPad) AmountPad(R.string.wealth_xirr_contribution, contribAmount, { contribPad = false }) { contribAmount = it; contribPad = false }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({
+                val d = runCatching { java.time.LocalDate.parse(contribDate) }.getOrNull()
+                if (d != null && contribAmount > 0L) {
+                    contributions = contributions + (contribDate to contribAmount)
+                    contribAmount = 0L
+                    error = false
+                } else error = true
+            }) { Text(stringResource(R.string.wealth_xirr_add)) }
+        }
+        contributions.forEachIndexed { index, (d, a) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(" · ")
+                TextButton({ contributions = contributions.toMutableList().also { it.removeAt(index) } }) {
+                    Text(stringResource(R.string.wealth_xirr_remove))
+                }
+            }
+        }
+        Button({
+            val vd = runCatching { java.time.LocalDate.parse(valuationDate) }.getOrNull()
+            val parsed = contributions.mapNotNull { (ds, am) ->
+                runCatching { java.time.LocalDate.parse(ds) }.getOrNull()?.let { it to am }
+            }
+            result = if (vd != null) xirr(parsed, vd, amount) else null
+            error = result == null
+        }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.wealth_done)) }
+        when {
+            result != null -> Text(stringResource(R.string.wealth_xirr_percent).replace("{0}", String.format("%.2f", result)))
+            error -> Text(stringResource(R.string.wealth_xirr_invalid_help))
+        }
+    }
+}
+
+@Composable
+internal fun PrepaymentPanel(name: String, balance: Long, basis: Long, actual: Long, due: java.time.LocalDate?, months: Int, manage: (Entry?) -> Unit) {
+    var rate by rememberSaveable { mutableStateOf("") }
+    var extra by rememberSaveable { mutableLongStateOf(0L) }
+    var pad by rememberSaveable { mutableStateOf(false) }
+    var result by rememberSaveable { mutableStateOf<Prepayment?>(null) }
+    var error by rememberSaveable { mutableStateOf(false) }
+    val rateBps = paise(rate.replace(',', '.')) ?: -1L
+    Panel(stringResource(R.string.wealth_loan_prepayment_calculate)) {
+        OutlinedTextField(rate, { rate = it.take(6) }, Modifier.fillMaxWidth(), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            label = { Text(stringResource(R.string.wealth_loan_prepayment_rate)) })
+        OutlinedButton({ pad = true }, Modifier.fillMaxWidth()) {
+            Text(" · ")
+        }
+        if (pad) AmountPad(R.string.wealth_loan_prepayment_extra, extra, { pad = false }) { extra = it; pad = false }
+        Button({
+            val r = prepay(balance, rateBps, months, extra)
+            result = r
+            error = r == null
+        }, enabled = balance > 0L && months > 0) {
+            Text(stringResource(R.string.wealth_loan_prepayment_calculate))
+        }
+        result?.let {
+            Figure(R.string.wealth_loan_prepayment_months_saved, (months - it.months).toLong())
+            Figure(R.string.wealth_loan_prepayment_interest_saved, it.saved)
+            Text(stringResource(R.string.wealth_loan_prepayment_emi_unchanged))
+        }
+        if (error) Text(stringResource(R.string.wealth_loan_prepayment_invalid))
     }
 }

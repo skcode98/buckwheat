@@ -99,6 +99,9 @@ internal fun DebtReview(review: MonthlyReview, manage: (Entry?) -> Unit) {
             Figure(R.string.wealth_emi_left, loan.unpaid)
             if (loan.unpaid > 0) loan.due?.let { Text(stringResource(R.string.wealth_due_label, it.toString())) }
             if (loan.months > 0) Text(stringResource(R.string.wealth_term, loan.months))
+            if (loan.balance > 0L && loan.months > 0) {
+                PrepaymentPanel(loan.name, loan.balance, loan.basis, loan.actual, loan.due, loan.months, manage)
+            }
             TextButton({ manage(loan) }) { Text(stringResource(R.string.wealth_manage, loan.name)) }
         }
     }

@@ -14,6 +14,8 @@ internal class FinancialHealth(rows: List<Entry>) {
     private val savings = rows.filter { it.group == Group.SAVING || it.group == Group.INVEST }.sumOf { it.actual }
     val cover = if (spending > 0 && rows.any { it.group == Group.ACCOUNT }) cash.toDouble() / spending else null
     val dti = if (income > 0 && rows.any { it.group == Group.LOAN }) debt * 100.0 / income else null
+    val savingsRate = if (income > 0L) savings * 100.0 / income else null
+    val noLoanDti = if (!rows.any { it.group == Group.LOAN }) 0.0 else dti?.coerceAtLeast(0.0) ?: 0.0
     val score = if (cover != null && dti != null && income > 0) {
         (if (cover >= 3) 40 else 0) + (if (dti <= 30) 30 else 0) + (if (savings * 100.0 / income >= 20) 30 else 0)
     } else null

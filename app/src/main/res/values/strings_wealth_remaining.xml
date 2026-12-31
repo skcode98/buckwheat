@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FinancialHealth -->
+    <string name="wealth_financial_health">Financial Health</string>
+    <string name="wealth_dti">DTI</string>
+    <string name="wealth_savings_rate">Savings Rate</string>
+    <string name="wealth_score">Score</string>
+
+    <!-- XIRR UI -->
+    <string name="wealth_xirr_title">XIRR Calculator</string>
+    <string name="wealth_xirr_valuation_date">Valuation Date</string>
+    <string name="wealth_xirr_contribution">Contribution</string>
+    <string name="wealth_xirr_date_format">YYYY-MM-DD</string>
+    <string name="wealth_xirr_add">Add</string>
+    <string name="wealth_xirr_remove">Remove</string>
+    <string name="wealth_xirr_invalid_help">Please enter at least one dated contribution with positive amount before the valuation date.</string>
+    <string name="wealth_xirr_percent">XIRR: {0}%</string>
+    <string name="wealth_xirr_error">Invalid XIRR input</string>
+
+    <!-- Loan Prepayment -->
+    <string name="wealth_loan_prepayment_rate">Rate %</string>
+    <string name="wealth_loan_prepayment_extra">Extra</string>
+    <string name="wealth_loan_prepayment_calculate">Calculate</string>
+    <string name="wealth_loan_prepayment_months_saved">Months Saved</string>
+    <string name="wealth_loan_prepayment_interest_saved">Interest Saved</string>
+    <string name="wealth_loan_prepayment_emi_unchanged">EMI Unchanged</string>
+    <string name="wealth_loan_prepayment_no_loan">Loan must have balance > 0 and term > 0</string>
+    <string name="wealth_loan_prepayment_invalid">Invalid input</string>
+
+    <!-- Duplicate Detection -->
+    <string name="wealth_duplicate_found">Duplicate Entry Found</string>
+    <string name="wealth_duplicate_name">Name</string>
+    <string name="wealth_duplicate_month">Month</string>
+    <string name="wealth_duplicate_amount">Amount</string>
+    <string name="wealth_duplicate_cancel">Cancel</string>
+    <string name="wealth_duplicate_review">Review</string>
+    <string name="wealth_duplicate_save_anyway">Save Anyway</string>
+    <string name="wealth_duplicate_dialog_title">Duplicate Entry</string>
+    <string name="wealth_duplicate_dialog_msg">This entry matches an existing entry. Save anyway?</string>
+    <string name="wealth_duplicate_dialog_existing">Existing entry:</string>
+    <string name="wealth_duplicate_dialog_name">Name: {0}</string>
+    <string name="wealth_duplicate_dialog_month">Month: {0}</string>
+    <string name="wealth_duplicate_dialog_amount">Amount: {1}</string>
+
+    <!-- Reminders -->
+    <string name="wealth_reminders">Reminders</string>
+    <string name="wealth_reminder_enabled">Enabled</string>
+    <string name="wealth_reminder_lead_days_1">1 day</string>
+    <string name="wealth_reminder_lead_days_3">3 days</string>
+    <string name="wealth_reminder_lead_days_7">7 days</string>
+    <string name="wealth_reminder_save">Save</string>
+    <string name="wealth_reminder_cancel">Cancel</string>
+    <string name="wealth_reminder_notification_title">Wealth Reminder</string>
+    <string name="wealth_reminder_payment_due">Payment Due Soon</string>
+    <string name="wealth_reminder_month_close">Month Close</string>
+    <string name="wealth_reminder_tap_to_open">Tap to open</string>
+    <string name="wealth_reminder_no_notifications">Notifications disabled</string>
+    <string name="wealth_reminder_permission_rationale">This app needs permission to show notifications.</string>
+
+    <!-- EntryEditor Duplicate Confirm -->
+    <string name="wealth_duplicate_confirm_title">Duplicate Entry</string>
+    <string name="wealth_duplicate_confirm_msg">This entry matches an existing entry. Save anyway?</string>
+    <string name="wealth_duplicate_confirm_existing">Existing entry:</string>
+    <string name="wealth_duplicate_confirm_name">Name: {0}</string>
+    <string name="wealth_duplicate_confirm_month">Month: {0}</string>
+    <string name="wealth_duplicate_confirm_amount">Amount: {1}</string>
+    <string name="wealth_duplicate_confirm_save_anyway">Save Anyway</string>
+    <string name="wealth_duplicate_confirm_cancel">Cancel</string>
+    <string name="wealth_experimental_features">Experimental features</string>
+    <string name="wealth_experimental_features_help">Enable experimental wealth features (reminders, health insights).</string>
+</resources>

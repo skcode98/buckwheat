@@ -65,6 +65,8 @@ internal object WealthSchema : SupportSQLiteOpenHelper.Callback(4) {
 internal class WealthStore(private val helper: SupportSQLiteOpenHelper, private val adapter: Unit) : java.io.Closeable {
     override fun close() = helper.close()
 
+    fun current(): Book = read(helper.readableDatabase)
+
     private fun read(db: SQLiteDatabase): Book {
         val rows = buildList {
             db.query("""SELECT id,period,kind,title,owner,planned,actual,balance,basis,day,deadline,months,origin,account,destination

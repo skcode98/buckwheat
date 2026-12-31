@@ -98,7 +98,7 @@ internal fun money(value: Long): String =
 
 internal enum class Page {
     MONTH, YEAR, CALENDAR, DETAILS, PICK, BUDGET, PORTFOLIO, DUES, TARGETS, TRENDS, SEARCH, TOOLS,
-    REVIEW, CARRY, DEBT, HISTORY, PAYDAY, SETUP, STORY
+    REVIEW, CARRY, DEBT, HISTORY, PAYDAY, SETUP, STORY, HEALTH, XIRR
 }
 
 @Composable
@@ -186,7 +186,7 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
             }
             if (draft != null && !closed) {
                 key(draft.id, group) {
-                    EntryEditor(draft, household, book.busy, { submit(Change.Save(it)) }, { confirmation = Change.Remove(draft) })
+                    EntryEditor(draft, household, book.busy, { submit(Change.Save(it)) }, { confirmation = Change.Remove(draft) }, existing = filtered)
                 }
                 return@Column
             }
@@ -337,6 +337,8 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                             if (month !in book.closed) editing = it.id
                         }
                         Page.TOOLS -> Calculators()
+                        Page.HEALTH -> HealthReport(rows, groups)
+                        Page.XIRR -> XirrScreen()
                         Page.STORY -> MonthlyStory(rows)
                     }
                 }
