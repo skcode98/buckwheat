@@ -136,6 +136,10 @@ data class SpendingPrediction(
     val hasVariableHistory: Boolean get() = historyFrom != null
 }
 
+const val PREDICTION_MIN_HISTORY_MONTHS = 3
+const val PREDICTION_MIN_HISTORY_DAYS = 90
+const val PREDICTION_MIN_HISTORY_SAMPLES = 8
+
 // Recent behaviour matters more, while older data still gives weekday/category context.
 private const val HALF_LIFE_DAYS = 120.0
 // Pseudo-days used to shrink weekday frequency and amount toward the user's overall pattern.
@@ -147,7 +151,7 @@ private const val DAY_OF_MONTH_PRIOR = 6.0
 private const val DAY_OF_MONTH_MIN_SPAN_DAYS = 180
 private const val DAY_OF_MONTH_MIN_SPEND_DAYS = 10
 // Small, capped weekly trend so the forecast reacts without extrapolating wildly.
-private const val TREND_MIN_SPAN_DAYS = 90
+private const val TREND_MIN_SPAN_DAYS = PREDICTION_MIN_HISTORY_DAYS
 private const val TREND_MIN_WEEKS = 10
 private const val TREND_DAMPING = 0.5
 private const val TREND_MIN_FACTOR = 0.85

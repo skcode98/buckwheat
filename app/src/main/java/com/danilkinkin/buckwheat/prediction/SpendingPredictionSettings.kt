@@ -73,7 +73,10 @@ fun SpendingPredictionSetting() {
             },
         )
         Text(
-            text = stringResource(R.string.prediction_setting_requirement),
+            text = stringResource(
+                R.string.prediction_setting_requirement,
+                PREDICTION_MIN_HISTORY_MONTHS,
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),

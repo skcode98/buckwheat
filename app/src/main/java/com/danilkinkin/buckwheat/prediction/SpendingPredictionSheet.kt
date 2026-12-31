@@ -87,6 +87,30 @@ import kotlinx.coroutines.withContext
 
 const val SPENDING_PREDICTION_SHEET = "spendingPrediction"
 
+private data class BacktestCacheKey(
+    val today: LocalDate,
+    val lookback: PredictionLookback,
+    val spendsHash: Int,
+    val archivedHash: Int,
+    val transactionsHash: Int,
+    val spendsCount: Int,
+    val archivedCount: Int,
+    val transactionsCount: Int,
+)
+
+private object BacktestCache {
+    private var key: BacktestCacheKey? = null
+    private var result: PredictionBacktestResult? = null
+
+    fun get(key: BacktestCacheKey): PredictionBacktestResult? =
+        if (key == this.key) result else null
+
+    fun put(key: BacktestCacheKey, value: PredictionBacktestResult) {
+        this.key = key
+        result = value
+    }
+}
+
 @Composable
 internal fun SpendingPredictionSheet(
     model: SpendsViewModel,
@@ -176,7 +200,23 @@ private fun SpendingPredictionContent(
             backtest = null
             return@LaunchedEffect
         }
-        backtest = withContext(Dispatchers.Default) {
+        val cacheKey = BacktestCacheKey(
+            today = today,
+            lookback = lookback,
+            spendsHash = activeSpends.hashCode(),
+            archivedHash = archived.hashCode(),
+            transactionsHash = activeTransactions.hashCode(),
+            spendsCount = activeSpends.size,
+            archivedCount = archived.size,
+            transactionsCount = activeTransactions.size,
+        )
+        val cached = BacktestCache.get(cacheKey)
+        if (cached != null) {
+            backtest = cached
+            return@LaunchedEffect
+        }
+        backtest = null
+        val computed = withContext(Dispatchers.Default) {
             runPredictionBacktest(
                 activeSpends = activeSpends,
                 archivedTransactions = archived,
@@ -188,6 +228,8 @@ private fun SpendingPredictionContent(
                 activeTransactions = activeTransactions,
             )
         }
+        BacktestCache.put(cacheKey, computed)
+        backtest = computed
     }
 
     fun money(value: BigDecimal) = numberFormat(context, value, currency, exact = true)
@@ -548,9 +590,14 @@ private fun PredictionHero(
                 val spanDays = prediction.historyTo?.let { to ->
                     ChronoUnit.DAYS.between(from, to).toInt() + 1
                 } ?: 0
-                if (prediction.historySampleSize < 8 || spanDays < 90) {
+                if (prediction.historySampleSize < PREDICTION_MIN_HISTORY_SAMPLES ||
+                    spanDays < PREDICTION_MIN_HISTORY_DAYS
+                ) {
                     Text(
-                        text = stringResource(R.string.prediction_low_data),
+                        text = stringResource(
+                            R.string.prediction_low_data,
+                            PREDICTION_MIN_HISTORY_MONTHS,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.error,
