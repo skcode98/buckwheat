@@ -31,7 +31,7 @@ plugins {
     id("com.android.library") version "9.5.3" apply false
     // org.jetbrains.kotlin.android removed: AGP 9 built-in Kotlin (KGP pinned in buildscript above)
     id("com.google.dagger.hilt.android") version "2.61" apply false
-    id("com.diffplug.spotless") version "8.9.0"
+    id("com.diffplug.spotless") version "8.12.0"
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin") version "2.0.1" apply false
     id("com.github.ben-manes.versions") version "0.67.0"
     id("com.google.devtools.ksp") version "2.3.15" apply false
