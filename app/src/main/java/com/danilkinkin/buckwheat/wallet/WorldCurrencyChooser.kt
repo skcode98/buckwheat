@@ -5,13 +5,17 @@ import androidx.compose.ui.text.font.FontWeight
 
 import OverrideLocalize
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -19,9 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +58,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -106,7 +111,7 @@ fun WorldCurrencyChooserContent(
     }
     val selectCurrency = remember { mutableStateOf(defaultCurrency) }
     var searchValue by remember { mutableStateOf("") }
-    val scrollState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     LaunchedEffect(Unit) {
         if (defaultCurrency == null) return@LaunchedEffect
@@ -114,7 +119,7 @@ fun WorldCurrencyChooserContent(
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val index = list.indexOfFirst { it.currencyCode == defaultCurrency.currencyCode }
 
-            scrollState.scrollToItem(index)
+            if (index >= 0) gridState.scrollToItem(index)
         }
     }
 
@@ -194,18 +199,35 @@ fun WorldCurrencyChooserContent(
                 }
 
             if (filteredList.isNotEmpty()) {
-                Box(Modifier.weight(1F)) {
-                    LazyColumn(
-                        state = scrollState,
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1F)
+                        .fillMaxWidth(),
+                ) {
+                    val columns = if (maxWidth < 320.dp) 2 else 3
+
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(columns),
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 4.dp,
+                            bottom = 8.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        filteredList.forEach {
-                            itemsCurrency(
-                                currency = it,
-                                selected = selectCurrency.value?.currencyCode == it.currencyCode,
+                        items(
+                            items = filteredList,
+                            key = { it.currencyCode },
+                        ) { currency ->
+                            CurrencyCard(
+                                currency = currency,
+                                selected = selectCurrency.value?.currencyCode == currency.currencyCode,
                                 onClick = {
-                                    selectCurrency.value = it
+                                    selectCurrency.value = currency
                                 },
                             )
                         }
@@ -250,86 +272,94 @@ fun WorldCurrencyChooserContent(
     }
 }
 
-private fun LazyListScope.itemsCurrency(
+@Composable
+private fun CurrencyCard(
     currency: Currency,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    item(currency.currencyCode) {
-        // Card row: leading symbol disc + name/code + radio. Selected card uses
-        // primaryContainer so the choice reads at a glance (was plain text rows
-        // with no currency symbol shown at all).
-        val symbol = runCatching { currency.getSymbol(Locale.getDefault()) }
-            .getOrDefault(currency.currencyCode)
-        Surface(
-            shape = MaterialTheme.shapes.large,
+    val symbol = runCatching { currency.getSymbol(Locale.getDefault()) }
+        .getOrDefault(currency.currencyCode)
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
             color = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
+                MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
             },
-            contentColor = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .toggleable(
-                    value = selected,
-                    onValueChange = { onClick() },
-                    role = Role.Checkbox
-                ),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = selected,
+                onValueChange = { onClick() },
+                role = Role.RadioButton,
+            ),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.secondaryContainer
+                    ),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                ) {
-                    Text(
-                        text = symbol,
-                        style = if (symbol.length > 2) {
-                            MaterialTheme.typography.labelMedium
-                        } else {
-                            MaterialTheme.typography.titleMedium
-                        },
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = currency.displayName.titleCase(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = currency.currencyCode,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                RadioButton(selected = selected, onClick = null)
+                Text(
+                    text = symbol,
+                    style = if (symbol.length > 2) {
+                        MaterialTheme.typography.labelMedium
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = currency.displayName.titleCase(),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                minLines = 2,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = currency.currencyCode,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+            )
         }
     }
 }
