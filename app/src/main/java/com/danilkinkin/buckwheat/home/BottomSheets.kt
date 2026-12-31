@@ -103,6 +103,18 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = BUDGET_SUGGESTION_SHEET,
+        requiresAmounts = true,
+    ) { state ->
+        BudgetSuggestionSheet(
+            model = spendsViewModel,
+            mode = state.args[BUDGET_SUGGESTION_MODE] as? String ?: BUDGET_SUGGESTION_MODE_SUGGESTED,
+            onBack = { coroutineScope.launch { state.hide() } },
+            onApply = { result -> coroutineScope.launch { state.hide(result) } },
+        )
+    }
+
+    BottomSheetWrapper(
         name = CURRENCY_EDITOR,
     ) { state ->
         CurrencyEditor(

@@ -45,6 +45,8 @@ import com.danilkinkin.buckwheat.patterns.TagSuggestion
 import com.danilkinkin.buckwheat.patterns.buildTagSuggestions
 import com.danilkinkin.buckwheat.patterns.forecast
 import com.danilkinkin.buckwheat.rules.RuleApplyResult
+import com.danilkinkin.buckwheat.wallet.BudgetLookback
+import com.danilkinkin.buckwheat.wallet.buildBudgetHistory
 import com.danilkinkin.buckwheat.util.AppFeedback
 import com.danilkinkin.buckwheat.util.FeedbackEvent
 import com.danilkinkin.buckwheat.util.countDaysToToday
@@ -215,62 +217,10 @@ class SpendsViewModel @Inject constructor(
         budgetPeriods,
         archivedTransactions,
         spends,
-        currency,
-    ) { periods, archived, currentSpends, cur ->
-        if (periods.isEmpty()) return@combine null
-
-        val today = java.time.LocalDate.now()
-        // Archived periods keep copies of rows that may still be active: dedupe first.
-        val archivedNoCopies = archivedWithoutActiveCopies(
-            currentSpends,
-            archived.map { it.toTransaction() },
-        )
-        val allTransactions = archivedNoCopies.map { tx ->
-            PatternSpend(
-                date = tx.date,
-                value = tx.value,
-                category = tx.category,
-                comment = tx.comment,
-            )
-        } + currentSpends.filter { it.type == TransactionType.SPENT }.map { tx ->
-            PatternSpend(
-                date = tx.date,
-                value = tx.value,
-                category = tx.category,
-                comment = tx.comment,
-            )
-        }
-
-        val patternPeriods = periods.map { p ->
-            PatternPeriod(
-                start = p.startDate,
-                finish = p.finishDate,
-                budget = p.budget,
-                totalSpent = p.totalSpent,
-                isImported = p.isImported,
-            )
-        }
-
-        val dataset = PatternDataset(
-            spends = allTransactions,
-            periods = patternPeriods,
-            currencyCode = cur.value ?: "",
-            today = today,
-        )
-
-        val fc = forecast(dataset, BigDecimal.ZERO)
-        val avg = fc.monthlyAverage ?: return@combine null
-        if (avg <= BigDecimal.ZERO) return@combine null
-
-        val scaled = avg.setScale(0, java.math.RoundingMode.CEILING)
-        val magnitude = if (scaled >= BigDecimal(1000)) {
-            BigDecimal(100)
-        } else if (scaled >= BigDecimal(100)) {
-            BigDecimal(10)
-        } else {
-            BigDecimal(5)
-        }
-        (scaled / magnitude).setScale(0, java.math.RoundingMode.CEILING) * magnitude
+    ) { periods, archived, currentSpends ->
+        buildBudgetHistory(currentSpends, archived, periods, LocalDate.now())
+            .suggestionFor(BudgetLookback.THREE)
+            ?.suggested
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val tagSuggestions: StateFlow<List<TagSuggestion>> = combine(

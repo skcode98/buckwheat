@@ -1961,4 +1961,23 @@
   <string name="dashboard_action">Customize</string>
   <string name="dashboard_expense">Expense</string>
   <string name="dashboard_empty">Use Add Spend to record an expense and see your daily chart.</string>
+  <string name="budget_suggestion_title">Suggested budget</string>
+  <string name="budget_previous_title">Previous values</string>
+  <string name="budget_current_saved">Saved budget</string>
+  <string name="budget_previous_period">Past period</string>
+  <string name="budget_suggestion_value">Suggested</string>
+  <string name="budget_suggestion_history">Monthly history</string>
+  <string name="budget_suggestion_window">Window</string>
+  <string name="budget_suggestion_empty">Finish a budget period to see a suggestion.</string>
+  <string name="budget_previous_empty">No saved budgets yet.</string>
+  <string name="budget_suggestion_no_limit">No limit</string>
+  <string name="budget_lookback_1m">1M</string>
+  <string name="budget_lookback_3m">3M</string>
+  <string name="budget_lookback_6m">6M</string>
+  <string name="budget_lookback_12m">12M</string>
+  <string name="budget_lookback_all">All</string>
+  <plurals name="budget_suggestion_months_used">
+    <item quantity="one">%1$d month used</item>
+    <item quantity="other">%1$d months used</item>
+  </plurals>
 </resources>

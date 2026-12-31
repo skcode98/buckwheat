@@ -155,6 +155,35 @@ fun BudgetConstructor(
 
     val suggestedBudget by spendsViewModel.suggestedBudget.collectAsStateWithLifecycle()
 
+    fun openBudgetDetails(mode: String) {
+        appViewModel.openSheet(
+            PathState(
+                name = BUDGET_SUGGESTION_SHEET,
+                args = mapOf(BUDGET_SUGGESTION_MODE to mode),
+                callback = { result ->
+                    val amount = result["budget"] as? BigDecimal
+                    if (amount != null) {
+                        rawBudget = tryConvertStringToNumber(amount.toString()).join(third = false)
+                        budgetCache = amount
+
+                        val days = result["days"] as? Int
+                        if (days != null && days > 0) {
+                            dateToValue.value = LocalDate.now().plusDays(days.toLong() - 1).toDate()
+                        }
+
+                        onChange(
+                            budgetCache,
+                            startDateToValue.value,
+                            dateToValue.value,
+                            currentScope(),
+                        )
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                },
+            )
+        )
+    }
+
     Column {
         val days = if (dateToValue.value != null) countDaysToToday(dateToValue.value!!) else 0
 
@@ -164,49 +193,12 @@ fun BudgetConstructor(
         ) {
             UseLastSuggestionChip(
                 visible = showUseSuggestion,
-                onClick = {
-                    rawBudget =
-                        if (!budget.isZero()) {
-                            tryConvertStringToNumber(budget.toString()).join(
-                                third = false
-                            )
-                        } else {
-                            Triple("", "0", "").join(third = false)
-                        }
-
-                    budgetCache = budget
-
-                    // finishPeriodDate can be null while the chip shows via useBudget alone
-                    // (budget set, no finish date yet): keep the current date then.
-                    val finish = finishPeriodDate
-                    val finishDate = if (finish !== null) {
-                        val length = countDays(finish, startPeriodDate)
-                        LocalDate.now().plusDays(length.toLong() - 1).toDate()
-                    } else {
-                        dateToValue.value
-                    }
-
-                    dateToValue.value = finishDate
-
-                    onChange(
-                        budgetCache,
-                        startDateToValue.value,
-                        finishDate,
-                        currentScope(),
-                    )
-
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
+                onClick = { openBudgetDetails(BUDGET_SUGGESTION_MODE_PREVIOUS) }
             )
 
             SuggestedBudgetChip(
                 suggested = suggestedBudget,
-                onClick = { amount ->
-                    rawBudget = tryConvertStringToNumber(amount.toString()).join(third = false)
-                    budgetCache = amount
-                    onChange(budgetCache, startDateToValue.value, dateToValue.value, currentScope())
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
+                onClick = { openBudgetDetails(BUDGET_SUGGESTION_MODE_SUGGESTED) }
             )
         }
 
@@ -414,7 +406,7 @@ fun UseLastSuggestionChip(
 @Composable
 fun SuggestedBudgetChip(
     suggested: BigDecimal?,
-    onClick: (BigDecimal) -> Unit,
+    onClick: () -> Unit,
 ) {
     val localDensity = LocalDensity.current
     val currency by hiltViewModel<SpendsViewModel>().currency.collectAsStateWithLifecycle()
@@ -462,7 +454,7 @@ fun SuggestedBudgetChip(
                     Text(text = stringResource(R.string.suggested_budget, formatted))
                 },
                 onClick = {
-                    if (suggested != null) onClick(suggested)
+                    if (suggested != null) onClick()
                 }
             )
         }
