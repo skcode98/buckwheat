@@ -259,13 +259,32 @@ class BillBreakdownViewModel @Inject constructor(
         }
         val parentUid = parent?.uid
         val approvedDraft = draft ?: return
+        val saveParentUid = if (existing == null) {
+            parentUid ?: run {
+                _state.value = current.copy(
+                    stage = BillStage.REVIEW,
+                    error = "Open this bill from an expense",
+                )
+                return
+            }
+        } else {
+            null
+        }
         _state.value = current.copy(saving = true, error = null)
         viewModelScope.launch {
             val result = try {
                 if (existing != null) {
                     billRepository.replaceDraft(existing.detail.id, approvedDraft, verify)
                 } else {
-                    billRepository.saveDraft(parentUid!!, approvedDraft, current.stagedImage, verify)
+                    val uid = saveParentUid ?: run {
+                        _state.value = _state.value.copy(
+                            saving = false,
+                            stage = BillStage.REVIEW,
+                            error = "Open this bill from an expense",
+                        )
+                        return@launch
+                    }
+                    billRepository.saveDraft(uid, approvedDraft, current.stagedImage, verify)
                 }
             } catch (e: CancellationException) {
                 throw e
