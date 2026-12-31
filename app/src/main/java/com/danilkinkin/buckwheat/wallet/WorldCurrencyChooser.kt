@@ -260,7 +260,8 @@ fun WorldCurrencyChooserContent(
                 Spacer(Modifier.width(8.dp))
                 PrimaryAction(
                     onClick = {
-                        onSelect(selectCurrency.value!!)
+                        val selected = selectCurrency.value ?: return@PrimaryAction
+                        onSelect(selected)
                         onClose()
                     },
                     enabled = selectCurrency.value !== null,

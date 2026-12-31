@@ -46,19 +46,22 @@ class NormalizationSheetTest {
     @Test fun allLongTargetsRemainReachableOnNarrowScreen() {
         val names = listOf("monthly grocery shopping", "Monthly Grocery Shopping", "MONTHLY GROCERY SHOPPING",
             "Monthly grocery shopping", "monthly GROCERY shopping")
+        var applied = 0
         compose.setContent {
             BuckwheatTheme {
                 Box(Modifier.size(320.dp, 600.dp)) {
                     NormalizationContent(
                         NormalizationUiState(tagGroups = buildNormalizationGroups(names.map { NameUsage(it) })),
-                        onRefresh = {}, onExact = {}, onApply = { _, _, _ -> },
+                        onRefresh = {}, onExact = {}, onApply = { _, _, _ -> applied++ },
                     )
                 }
             }
         }
-        compose.onNodeWithText(names.last(), substring = false).performScrollTo().assertIsDisplayed().performClick()
+        compose.onAllNodesWithText(names.last(), substring = false).onFirst().performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Apply").performScrollTo().performClick()
         compose.onNodeWithText("Confirm merge").assertIsDisplayed()
         compose.onNodeWithText("Merge these names into ${names.last()}?", substring = true).assertIsDisplayed()
+        compose.onNode(hasText("Apply") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(1, applied)
     }
 }

@@ -211,9 +211,16 @@ internal fun Payments(rows: List<Entry>, locked: Boolean, mark: (Entry) -> Unit)
         if (due.isEmpty()) Text(stringResource(R.string.wealth_none_due))
     }
     due.forEach { item ->
+        val dueDate = item.due
         Panel(listOf(item.name, item.owner).filter { it.isNotBlank() }.joinToString(" · ")) {
-            Text(stringResource(if (item.due!!.isBefore(today)) R.string.wealth_overdue else R.string.wealth_due_label,
-                item.due.toString()))
+            if (dueDate != null) {
+                Text(
+                    stringResource(
+                        if (dueDate.isBefore(today)) R.string.wealth_overdue else R.string.wealth_due_label,
+                        dueDate.toString(),
+                    )
+                )
+            }
             Figure(R.string.wealth_remaining, item.unpaid)
             Meter(item.actual, item.plan)
             OutlinedButton({ mark(item) }, enabled = !locked) { Text(stringResource(R.string.wealth_mark)) }

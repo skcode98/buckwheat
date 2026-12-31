@@ -69,21 +69,21 @@ fun TagsManagementSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "preferences") {
-                    SectionCard(title = stringResource(R.string.transaction_notes)) {
+                    SectionCard(title = stringResource(R.string.settings_title)) {
                         CompactSwitchRow(
                             text = stringResource(R.string.transaction_notes),
                             checked = notesEnabled,
                             onClick = { scope.launch { repository.setTransactionNotesEnabled(!notesEnabled) } },
                         )
                         if (notesEnabled) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                             CompactSwitchRow(
                                 text = stringResource(R.string.spend_note_split),
                                 checked = splitNotes,
                                 onClick = { scope.launch { repository.setSplitSpendNotes(!splitNotes) } },
                             )
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                         CompactActionRow(
                             icon = R.drawable.ic_edit,
                             text = stringResource(R.string.normalization_title),
@@ -187,52 +187,48 @@ private fun TagItemRow(
     onSave: (() -> Unit)?,
     onDelete: (() -> Unit)?,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+        Row(
             modifier = Modifier
-                .heightIn(min = 48.dp)
-                .weight(1f),
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                Text(
-                    text = tag.name,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            Text(
+                text = tag.name,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (onSave != null) {
+                IconButton(onClick = onSave, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = stringResource(R.string.tags_management_add_hint),
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        if (onSave != null) {
-            IconButton(onClick = onSave) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = stringResource(R.string.tags_management_add_hint),
-                )
+            if (onEdit != null) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = stringResource(R.string.tags_management_edit),
+                    )
+                }
             }
-        }
-        if (onEdit != null) {
-            IconButton(onClick = onEdit) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_edit),
-                    contentDescription = stringResource(R.string.tags_management_edit),
-                )
-            }
-        }
-        if (onDelete != null) {
-            IconButton(onClick = onDelete) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete_forever),
-                    contentDescription = stringResource(R.string.tags_management_delete),
-                )
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete_forever),
+                        contentDescription = stringResource(R.string.tags_management_delete),
+                    )
+                }
             }
         }
     }

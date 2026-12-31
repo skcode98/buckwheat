@@ -86,10 +86,11 @@ fun FinishDateSelector(
             onDayClicked = { calendarState.setSelectedDay(it) },
             onBackPressed = onBackPressed,
             onApply = {
-                onApply(
-                    calendarState.calendarUiState.value.selectedStartDate!!.toDate(),
-                    calendarState.calendarUiState.value.selectedEndDate!!.toDate(),
-                )
+                val selectedStart = calendarState.calendarUiState.value.selectedStartDate
+                val selectedEnd = calendarState.calendarUiState.value.selectedEndDate
+                if (selectedStart != null && selectedEnd != null) {
+                    onApply(selectedStart.toDate(), selectedEnd.toDate())
+                }
             }
         )
     }
@@ -168,11 +169,10 @@ private fun FinishDateSelectorTopAppBar(
                         },
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
-                    val days = if (calendarState.calendarUiState.value.hasSelectedDates) {
-                        countDays(
-                            calendarState.calendarUiState.value.selectedEndDate!!.toDate(),
-                            calendarState.calendarUiState.value.selectedStartDate!!.toDate(),
-                        )
+                    val startDate = calendarState.calendarUiState.value.selectedStartDate
+                    val endDate = calendarState.calendarUiState.value.selectedEndDate
+                    val days = if (calendarState.calendarUiState.value.hasSelectedDates && startDate != null && endDate != null) {
+                        countDays(endDate.toDate(), startDate.toDate())
                     } else {
                         0
                     }

@@ -46,8 +46,8 @@ fun rememberExportCSV(
 
     val fileNamePattern = stringResource(R.string.export_to_csv_file_name)
 
-    val fileName = if (finishPeriodDate != null) {
-        val finishDate = finishPeriodDate!!
+    val finishDate = finishPeriodDate
+    val fileName = if (finishDate != null) {
         val fromDate = startPeriodDate.toLocalDate()
         val toDate = LocalDate.now().coerceAtMost(finishDate.toLocalDate())
 

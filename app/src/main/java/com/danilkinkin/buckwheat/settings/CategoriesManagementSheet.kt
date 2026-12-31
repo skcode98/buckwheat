@@ -135,7 +135,7 @@ fun CategoriesManagementSheet(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_add),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.categories_management_add_hint),
                         )
                     }
                 }
@@ -580,9 +580,11 @@ private fun MerchantRuleRow(rule: MerchantRule, onDelete: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = rule.category,
+                text = categoryDisplayName(rule.category),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -594,36 +596,27 @@ private fun MerchantRuleRow(rule: MerchantRule, onDelete: () -> Unit) {
                 MaterialTheme.colorScheme.surfaceContainerHigh
             },
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (rule.lockedByUser) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lock),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = stringResource(
-                        if (rule.lockedByUser) R.string.categories_management_merchant_rule_locked
-                        else R.string.categories_management_merchant_rule_auto
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (rule.lockedByUser) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+            Text(
+                text = stringResource(
+                    if (rule.lockedByUser) R.string.categories_management_merchant_rule_locked
+                    else R.string.categories_management_merchant_rule_auto
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (rule.lockedByUser) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                maxLines = 1,
+            )
         }
-        Spacer(Modifier.width(4.dp))
-        TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.delete))
+        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_delete_forever),
+                contentDescription = stringResource(R.string.delete),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

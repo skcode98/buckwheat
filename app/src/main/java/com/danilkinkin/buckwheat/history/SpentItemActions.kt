@@ -181,32 +181,37 @@ private fun TransactionMenu(
     onRepeat: (() -> Unit)?,
     onPeek: (() -> Unit)?,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = dismiss,
+        shape = MaterialTheme.shapes.large,
+    ) {
         if (onPeek != null) DropdownMenuItem(
             text = { Text(stringResource(R.string.history_peek)) },
             onClick = { dismiss(); onPeek() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_money), contentDescription = null) },
         )
         if (onRepeat != null) DropdownMenuItem(
             text = { Text(stringResource(R.string.history_repeat_draft)) },
             onClick = { dismiss(); onRepeat() },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_autorenew), null) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_autorenew), contentDescription = null) },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.history_actions_edit)) },
             onClick = { dismiss(); onEdit() },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
         )
         if (onOpenBill != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.bill_sheet_title)) },
                 onClick = { dismiss(); onOpenBill() },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_receipt), null) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_receipt), contentDescription = null) },
             )
         }
         if (onEditNote != null) DropdownMenuItem(
             text = { Text(stringResource(if (hasNote) R.string.transaction_edit_note else R.string.transaction_add_note)) },
             onClick = { dismiss(); onEditNote() },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_comment), null) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_comment), contentDescription = null) },
         )
         if (onPeek == null) DropdownMenuItem(
             text = { Text(stringResource(R.string.history_actions_copy)) },

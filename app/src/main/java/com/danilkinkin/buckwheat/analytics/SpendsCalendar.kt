@@ -181,9 +181,10 @@ fun SpendsCalendar(
                         val currentDay =
                             beginningWeek.with(TemporalAdjusters.previousOrSame(getWeek()[0]))
 
+                        val disabledAfter = calendarUiState.disabledAfter
                         if (
                             currentDay.plusDays(6).isAfter(calendarUiState.disabledBefore) &&
-                            currentDay.isBefore(calendarUiState.disabledAfter!!.plusDays(1))
+                            (disabledAfter == null || currentDay.isBefore(disabledAfter.plusDays(1)))
                         ) {
                             Week(
                                 week = week,
@@ -282,11 +283,7 @@ internal fun Day(
     modifier: Modifier = Modifier,
     onDayClick: (LocalDate) -> Unit = {},
 ) {
-    val spendingDay = if (spendingDays[day] === null || spendingDays[day]!!.spending.isZero()) {
-        null
-    } else {
-        spendingDays[day]
-    }
+    val spendingDay = spendingDays[day]?.takeUnless { it.spending.isZero() }
 
     val harmonizedColor = if (spendingDay !== null) toPalette(
         harmonize(

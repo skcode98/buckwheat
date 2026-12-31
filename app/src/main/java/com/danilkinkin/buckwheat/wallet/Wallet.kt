@@ -496,14 +496,15 @@ fun Wallet(
                     Column {
                         Divider()
                         val finish = dateToValue.value
-                        val dailyPreview = if (finish != null && allSpends != null) {
+                        val transactions = allSpends
+                        val dailyPreview = if (finish != null && transactions != null) {
                             val today = Date()
                             val start = normalizePeriodStart(
                                 startDateToValue.value ?: today, finish, today,
                             )
                             previewDailyBudget(
                                 budget = budgetCache,
-                                transactions = allSpends!!,
+                                transactions = transactions,
                                 start = start.toLocalDate(),
                                 finish = finish.toLocalDate(),
                                 days = days,

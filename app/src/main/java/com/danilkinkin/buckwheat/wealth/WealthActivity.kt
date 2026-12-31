@@ -496,13 +496,24 @@ private fun Summary(rows: List<Entry>, review: MonthlyReview, payments: () -> Un
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().clickable(onClick = payments).heightIn(min = 52.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(painterResource(R.drawable.ic_clock), null)
+                    Icon(painterResource(R.drawable.ic_clock), contentDescription = null)
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.wealth_pending, money(review.outstanding)), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.wealth_first_due, next.name, next.due!!.format(DateTimeFormatter.ofPattern("d MMM"))),
-                            style = MaterialTheme.typography.bodySmall)
+                        val dueDate = next.due
+                        if (dueDate != null) {
+                            Text(
+                                stringResource(
+                                    R.string.wealth_first_due,
+                                    next.name,
+                                    dueDate.format(DateTimeFormatter.ofPattern("d MMM")),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            Text(next.name, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
-                    Icon(painterResource(R.drawable.ic_arrow_right), null)
+                    Icon(painterResource(R.drawable.ic_arrow_right), contentDescription = null)
                 }
             }
         }

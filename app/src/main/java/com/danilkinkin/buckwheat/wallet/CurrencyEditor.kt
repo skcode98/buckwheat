@@ -87,7 +87,7 @@ fun CurrencyEditor(
                     onValueChange = { openCustomCurrencyEditorDialog.value = true },
                     text = stringResource(R.string.currency_custom),
                     endCaption = if (currency.type === ExtendCurrency.Type.CUSTOM) {
-                        currency.value!!
+                        currency.value ?: ""
                     } else {
                         ""
                     },

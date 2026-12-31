@@ -78,9 +78,10 @@ fun BottomSheetWrapper(
 
     LaunchedEffect(Unit) {
         appViewModel.sheetStates.collect { sheets ->
-            if (sheets.containsKey(name)) {
-                state.bindCallback(sheets[name]!!.callback)
-                coroutineScope.launch { state.show(sheets[name]!!.args) }
+            val sheet = sheets[name]
+            if (sheet != null) {
+                state.bindCallback(sheet.callback)
+                coroutineScope.launch { state.show(sheet.args) }
             } else if (state.targetValue !== ModalBottomSheetValue.Hidden) {
                 coroutineScope.launch { state.hide() }
             }

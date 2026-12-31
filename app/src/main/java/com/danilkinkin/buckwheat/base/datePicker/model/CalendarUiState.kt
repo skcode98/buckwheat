@@ -56,12 +56,10 @@ data class CalendarUiState(
 
     fun hasSelectedPeriodOverlap(start: LocalDate, end: LocalDate): Boolean {
         if (!hasSelectedDates) return false
-        if (selectedStartDate == null && selectedEndDate == null) return false
-        if (selectedStartDate == start || selectedStartDate == end) return true
-        if (selectedEndDate == null) {
-            return !selectedStartDate!!.isBefore(start) && !selectedStartDate.isAfter(end)
-        }
-        return !end.isBefore(selectedStartDate) && !start.isAfter(selectedEndDate)
+        val startDate = selectedStartDate ?: return false
+        if (startDate == start || startDate == end) return true
+        val endDate = selectedEndDate ?: return !startDate.isBefore(start) && !startDate.isAfter(end)
+        return !end.isBefore(startDate) && !start.isAfter(endDate)
     }
 
     fun isDateInSelectedPeriod(date: LocalDate): Boolean {

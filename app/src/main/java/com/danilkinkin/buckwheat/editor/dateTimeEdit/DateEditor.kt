@@ -74,9 +74,10 @@ fun DatePickerDialog(
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .fillMaxWidth(),
                     )
+                    val selectedDate = datePickerState.calendarUiState.value.selectedStartDate ?: LocalDate.now()
                     Text(
                         text = prettyDate(
-                            date = datePickerState.calendarUiState.value.selectedStartDate!!.toDate(),
+                            date = selectedDate.toDate(),
                             pattern = "EEEE, dd MMM",
                             simplifyIfToday = true,
                         ),
@@ -110,9 +111,8 @@ fun DatePickerDialog(
 
                         TextButton(
                             onClick = {
-                                onSelect(
-                                    datePickerState.calendarUiState.value.selectedStartDate!!
-                                )
+                                val selected = datePickerState.calendarUiState.value.selectedStartDate ?: return@TextButton
+                                onSelect(selected)
                             }
                         ) {
                             Text(text = stringResource(R.string.apply))

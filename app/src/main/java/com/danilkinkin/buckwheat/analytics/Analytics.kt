@@ -347,13 +347,14 @@ fun Analytics(
                                 }
 
                                 AnalyticsCard.SPENDS_CALENDAR -> if (spends.isNotEmpty() && !afterMigrationToTransactions.value) {
-                                    if (finishPeriodDate != null) {
+                                    val finishDate = finishPeriodDate
+                                    if (finishDate != null) {
                                         SpendsCalendar(
                                             modifier = Modifier.zIndex(-1f),
                                             budget = wholeBudget,
                                             transactions = transactions,
                                             startDate = startPeriodDate,
-                                            finishDate = finishPeriodDate!!,
+                                            finishDate = finishDate,
                                             actualFinishDate = finishPeriodActualDate,
                                             currency = currency,
                                             dailyBudget = dailyBudget,
@@ -401,26 +402,30 @@ fun Analytics(
                                     Spacer(modifier = Modifier.height(spacing.gutter))
                                 }
 
-                                AnalyticsCard.SPENDS_TREND -> if (spends.isNotEmpty() && finishPeriodDate != null) {
-                                    SpendsTrendCard(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        spends = spends,
-                                        startDate = startPeriodDate,
-                                        finishDate = finishPeriodDate!!,
-                                        currency = currency,
-                                        periods = budgetPeriods,
-                                        observedThrough = elapsedEnd,
-                                    )
-                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                AnalyticsCard.SPENDS_TREND -> {
+                                    val finishDate = finishPeriodDate
+                                    if (spends.isNotEmpty() && finishDate != null) {
+                                        SpendsTrendCard(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            spends = spends,
+                                            startDate = startPeriodDate,
+                                            finishDate = finishDate,
+                                            currency = currency,
+                                            periods = budgetPeriods,
+                                            observedThrough = elapsedEnd,
+                                        )
+                                        Spacer(modifier = Modifier.height(spacing.gutter))
+                                    }
                                 }
 
                                 AnalyticsCard.SPENDS_WEEKDAY -> if (spends.isNotEmpty()) {
-                                    if (finishPeriodDate != null) {
+                                    val finishDate = finishPeriodDate
+                                    if (finishDate != null) {
                                         SpendsWeekdayCard(
                                             modifier = Modifier.fillMaxWidth(),
                                             spends = spends,
                                             startDate = startPeriodDate,
-                                            finishDate = finishPeriodDate!!,
+                                            finishDate = finishDate,
                                             currency = currency,
                                         )
                                     }

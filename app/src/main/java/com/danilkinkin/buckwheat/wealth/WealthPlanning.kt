@@ -17,7 +17,13 @@ internal val Entry.cycleStart get() = YearMonth.from(statementDate).minusMonths(
 internal class PaydayPlan(rows: List<Entry>) {
     val salary = rows.filter { it.group == Group.INCOME && it.day > 0 && it.plan > 0 }
         .maxByOrNull { it.plan }
-    val beforeSalary = obligations(rows).filter { it.due!! < (salary?.due ?: return@filter false) }.sumOf { it.unpaid }
+    val beforeSalary = obligations(rows)
+        .filter { row ->
+            val dueDate = row.due ?: return@filter false
+            val salaryDue = salary?.due ?: return@filter false
+            dueDate < salaryDue
+        }
+        .sumOf { it.unpaid }
     val threeMonths = rows.filter { it.group in listOf(Group.HOME, Group.INSURANCE, Group.LOAN) }
         .sumOf { maxOf(it.plan, it.actual) } * 3
     val reserves = rows.filter { it.group == Group.ACCOUNT }.sumOf { it.basis.coerceAtMost(it.balance.coerceAtLeast(0)) }
