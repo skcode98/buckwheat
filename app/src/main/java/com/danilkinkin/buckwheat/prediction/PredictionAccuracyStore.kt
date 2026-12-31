@@ -71,7 +71,7 @@ class PredictionAccuracyStore(context: Context) {
             it.rangeFrom == current.rangeFrom && it.rangeTo == current.rangeTo
         }
         stillPending += current
-        saveSnapshots(stillPending.takeLast(MAX_PENDING_SNAPSHOTS))
+        saveSnapshots(stillPending.sortedBy { it.rangeTo }.take(MAX_PENDING_SNAPSHOTS))
         val keptEvaluations = evaluations.takeLast(MAX_EVALUATIONS)
         saveEvaluations(keptEvaluations)
         return keptEvaluations.lastOrNull()
@@ -167,7 +167,7 @@ class PredictionAccuracyStore(context: Context) {
         const val PREFS_NAME = "spending_prediction_accuracy"
         const val KEY_SNAPSHOTS = "snapshots"
         const val KEY_EVALUATIONS = "evaluations"
-        const val MAX_PENDING_SNAPSHOTS = 20
+        const val MAX_PENDING_SNAPSHOTS = 512
         const val MAX_EVALUATIONS = 10
     }
 }

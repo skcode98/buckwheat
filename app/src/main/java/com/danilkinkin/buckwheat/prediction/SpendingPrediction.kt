@@ -109,7 +109,7 @@ data class PredictionBacktestSample(
 data class PredictionBacktestResult(
     val samples: List<PredictionBacktestSample>,
     val mae: BigDecimal,
-    val wapePercent: BigDecimal,
+    val wapePercent: BigDecimal?,
     val bias: BigDecimal,
     val intervalCoveragePercent: Int,
 )
@@ -550,6 +550,7 @@ private fun detectRecurringCharges(
             if (dates.size < RECURRING_DETECT_MIN_OCCURRENCES) return@mapNotNull null
             val gaps = dates.zipWithNext { first, second -> ChronoUnit.DAYS.between(first, second) }
             val cadence = RecurringCadence.bestFit(gaps) ?: return@mapNotNull null
+            if (cadence.isStale(dates.last(), today)) return@mapNotNull null
             val amounts = byDate.values.sorted()
             val median = amounts[amounts.size / 2]
             if (median <= BigDecimal.ZERO) return@mapNotNull null
@@ -1085,12 +1086,14 @@ fun predictSpending(
         .coerceAtLeast(total)
 
     val confidence = when {
+        historyDates.maxOrNull()?.isBefore(today.minusDays(30)) == true -> PredictionConfidence.LOW
         historyFrom != null &&
             spanDays >= 180 &&
             distinctSpendDays >= 25 &&
-            totalWeight >= 60.0 -> PredictionConfidence.HIGH
+            totalWeight >= 60.0 &&
+            residualSigma <= globalMean * 3.0 -> PredictionConfidence.HIGH
         historyFrom != null &&
-            spanDays >= 60 &&
+            spanDays >= PREDICTION_MIN_HISTORY_DAYS &&
             distinctSpendDays >= 10 -> PredictionConfidence.MEDIUM
         else -> PredictionConfidence.LOW
     }
@@ -1167,14 +1170,14 @@ fun runPredictionBacktest(
     lookback: PredictionLookback = PredictionLookback.TWELVE,
     horizonDays: Int = 30,
     origins: Int = 4,
-    stepDays: Int = 7,
+    stepDays: Int = 30,
     activeTransactions: List<Transaction> = emptyList(),
 ): PredictionBacktestResult {
     if (horizonDays <= 0 || origins <= 0 || stepDays <= 0) {
         return PredictionBacktestResult(
             samples = emptyList(),
             mae = BigDecimal.ZERO.setScale(2),
-            wapePercent = BigDecimal.ZERO.setScale(2),
+            wapePercent = null,
             bias = BigDecimal.ZERO.setScale(2),
             intervalCoveragePercent = 0,
         )
@@ -1186,7 +1189,7 @@ fun runPredictionBacktest(
     val samples = mutableListOf<PredictionBacktestSample>()
     for (index in origins - 1 downTo 0) {
         val origin = today.minusDays(
-            horizonDays.toLong() + (index + 1).toLong() * stepDays.toLong()
+            horizonDays.toLong() + index.toLong() * stepDays.toLong() + 1L
         )
         val historyActive = activeSpends.filter { it.date.toLocalDate().isBefore(origin) }
         val historyArchived = archivedTransactions.filter { it.date.toLocalDate().isBefore(origin) }
@@ -1223,7 +1226,7 @@ fun runPredictionBacktest(
         return PredictionBacktestResult(
             samples = emptyList(),
             mae = BigDecimal.ZERO.setScale(2),
-            wapePercent = BigDecimal.ZERO.setScale(2),
+            wapePercent = null,
             bias = BigDecimal.ZERO.setScale(2),
             intervalCoveragePercent = 0,
         )
@@ -1241,7 +1244,7 @@ fun runPredictionBacktest(
     val wape = if (sumActual > BigDecimal.ZERO) {
         sumAbs.multiply(BigDecimal(100)).divide(sumActual, 2, RoundingMode.HALF_UP)
     } else {
-        BigDecimal.ZERO.setScale(2)
+        null
     }
     val covered = samples.count { sample ->
         sample.actual >= sample.low && sample.actual <= sample.high

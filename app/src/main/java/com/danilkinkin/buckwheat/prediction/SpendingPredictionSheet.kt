@@ -1,6 +1,8 @@
 package com.danilkinkin.buckwheat.prediction
 
 import androidx.compose.animation.AnimatedContent
+import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.Transaction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -90,12 +92,9 @@ const val SPENDING_PREDICTION_SHEET = "spendingPrediction"
 private data class BacktestCacheKey(
     val today: LocalDate,
     val lookback: PredictionLookback,
-    val spendsHash: Int,
-    val archivedHash: Int,
-    val transactionsHash: Int,
-    val spendsCount: Int,
-    val archivedCount: Int,
-    val transactionsCount: Int,
+    val spends: List<Transaction>,
+    val archived: List<ArchivedTransaction>,
+    val transactions: List<Transaction>,
 )
 
 private object BacktestCache {
@@ -203,12 +202,9 @@ private fun SpendingPredictionContent(
         val cacheKey = BacktestCacheKey(
             today = today,
             lookback = lookback,
-            spendsHash = activeSpends.hashCode(),
-            archivedHash = archived.hashCode(),
-            transactionsHash = activeTransactions.hashCode(),
-            spendsCount = activeSpends.size,
-            archivedCount = archived.size,
-            transactionsCount = activeTransactions.size,
+            spends = activeSpends.toList(),
+            archived = archived.toList(),
+            transactions = activeTransactions.toList(),
         )
         val cached = BacktestCache.get(cacheKey)
         if (cached != null) {
@@ -224,7 +220,7 @@ private fun SpendingPredictionContent(
                 lookback = lookback,
                 horizonDays = 30,
                 origins = 4,
-                stepDays = 7,
+                stepDays = 30,
                 activeTransactions = activeTransactions,
             )
         }
@@ -873,9 +869,9 @@ private fun PredictionBacktestCard(
     if (result.samples.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val wape = result.wapePercent
-        .setScale(1, RoundingMode.HALF_UP)
-        .stripTrailingZeros()
-        .toPlainString()
+        ?.setScale(1, RoundingMode.HALF_UP)
+        ?.stripTrailingZeros()
+        ?.toPlainString()
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = featureCardShape,
@@ -901,11 +897,13 @@ private fun PredictionBacktestCard(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            Text(
-                text = stringResource(R.string.prediction_backtest_wape, wape),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (wape != null) {
+                Text(
+                    text = stringResource(R.string.prediction_backtest_wape, wape),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
                 text = stringResource(R.string.prediction_backtest_bias, money(result.bias)),
                 style = MaterialTheme.typography.bodySmall,

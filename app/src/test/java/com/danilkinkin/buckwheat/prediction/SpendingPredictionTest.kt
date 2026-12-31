@@ -446,8 +446,93 @@ class SpendingPredictionTest {
         assertEquals(2, result.samples.size)
         assertTrue(result.samples.all { it.range.to < today })
         assertTrue(result.mae >= BigDecimal.ZERO)
-        assertTrue(result.wapePercent >= BigDecimal.ZERO)
+        assertTrue(result.wapePercent!! >= BigDecimal.ZERO)
         assertTrue(result.intervalCoveragePercent in 0..100)
+    }
+
+    @Test
+    fun backtestWithNoActualSpendingHasNoPercentageError() {
+        val today = LocalDate.of(2027, 1, 15)
+        val history = (50..100).map { days ->
+            spend("20", today.minusDays(days.toLong()), comment = "food")
+        }
+        val result = runPredictionBacktest(
+            activeSpends = history,
+            archivedTransactions = emptyList(),
+            today = today,
+            lookback = PredictionLookback.ALL,
+            horizonDays = 7,
+            origins = 1,
+            stepDays = 7,
+        )
+        assertEquals(1, result.samples.size)
+        assertTrue(result.samples.single().predicted > BigDecimal.ZERO)
+        assertEquals(BigDecimal.ZERO.setScale(2), result.samples.single().actual)
+        assertNull(result.wapePercent)
+    }
+
+    @Test
+    fun oldRecurringPatternIsNotProjectedIndefinitely() {
+        val today = LocalDate.of(2027, 1, 15)
+        val history = listOf(180L, 150L, 120L).map {
+            spend("50", today.minusDays(it), comment = "Old subscription")
+        } + spend("10", today.minusDays(1), comment = "Food")
+        val prediction = predictSpending(
+            activeSpends = history,
+            archivedTransactions = emptyList(),
+            recurringTemplates = emptyList(),
+            pendingRecurringCharges = emptyList(),
+            today = today,
+            period = PredictionPeriod.NEXT_30_DAYS,
+        )!!
+        assertTrue(prediction.detectedRecurring.isEmpty())
+        assertEquals(BigDecimal.ZERO.setScale(2), prediction.recurringTotal)
+    }
+
+    @Test
+    fun lessThanNinetyDaysNeverGetsMediumConfidence() {
+        val today = LocalDate.of(2027, 1, 15)
+        val history = (1..70).map { spend("10", today.minusDays(it.toLong())) }
+        val prediction = predictSpending(
+            activeSpends = history,
+            archivedTransactions = emptyList(),
+            recurringTemplates = emptyList(),
+            pendingRecurringCharges = emptyList(),
+            today = today,
+            period = PredictionPeriod.NEXT_30_DAYS,
+        )!!
+        assertEquals(PredictionConfidence.LOW, prediction.confidence)
+    }
+
+    @Test
+    fun defaultBacktestWindowsDoNotOverlap() {
+        val today = LocalDate.of(2027, 1, 15)
+        val history = (1..300).map { spend("10", today.minusDays(it.toLong())) }
+        val result = runPredictionBacktest(
+            activeSpends = history,
+            archivedTransactions = emptyList(),
+            today = today,
+            lookback = PredictionLookback.ALL,
+        )
+        assertEquals(4, result.samples.size)
+        assertTrue(result.samples.zipWithNext().all { (first, second) ->
+            first.range.to.isBefore(second.range.from)
+        })
+    }
+
+    @Test
+    fun staleRecordingHistoryHasLowConfidence() {
+        val today = LocalDate.of(2027, 1, 15)
+        val history = (45..245).map { spend("10", today.minusDays(it.toLong())) }
+        val prediction = predictSpending(
+            activeSpends = history,
+            archivedTransactions = emptyList(),
+            recurringTemplates = emptyList(),
+            pendingRecurringCharges = emptyList(),
+            today = today,
+            period = PredictionPeriod.NEXT_30_DAYS,
+        )!!
+        assertEquals(PredictionConfidence.LOW, prediction.confidence)
     }
 
     @Test
