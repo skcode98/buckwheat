@@ -25,6 +25,7 @@ import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.budget.BudgetLevel
 import com.danilkinkin.buckwheat.data.budget.budgetLevel
 import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
+import com.danilkinkin.buckwheat.prediction.rememberSpendingPredictionEnabled
 import java.math.BigDecimal
 import java.util.*
 
@@ -43,6 +44,7 @@ fun BudgetSummary(
     val finishPeriodDate by spendsViewModel.finishPeriodDate.collectAsStateWithLifecycle()
     val budgetCurrency by spendsViewModel.budgetCurrency.collectAsStateWithLifecycle()
     val budgetScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
+    val predictionEnabled = rememberSpendingPredictionEnabled()
 
     val paused = isBudgetPaused(budgetCurrency, currency.value)
     val level = if (wholeBudget > BigDecimal.ZERO) budgetLevel(spent, wholeBudget) else BudgetLevel.OK
@@ -111,43 +113,45 @@ fun BudgetSummary(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        Surface(
-            onClick = onPrediction,
-            shape = featureCardShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        if (predictionEnabled) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                onClick = onPrediction,
+                shape = featureCardShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
-                Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_bill_analytics),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_bill_analytics),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.prediction_entry_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = stringResource(R.string.prediction_entry_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Icon(painterResource(R.drawable.ic_arrow_right), null)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.prediction_entry_title),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = stringResource(R.string.prediction_entry_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(painterResource(R.drawable.ic_arrow_right), null)
             }
         }
         budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->

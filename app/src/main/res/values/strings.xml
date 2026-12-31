@@ -1925,7 +1925,7 @@
   <string name="wealth_all_days">All dates</string>
   <string name="wealth_term_missing">Add remaining months for a payoff estimate.</string>
   <string name="experiment_title">Experimental features</string>
-  <string name="experiment_summary">Try a different spending home</string>
+  <string name="experiment_summary">Optional spending home and prediction features</string>
   <string name="dashboard_title">Spending dashboard</string>
   <string name="dashboard_description">Add spends with a form or open the classic keyboard. Turn this off to return to the original home.</string>
   <string name="dashboard_keyboard">Classic keyboard</string>
@@ -2021,7 +2021,7 @@
   <string name="prediction_confidence_low">Low confidence</string>
   <string name="prediction_confidence_medium">Medium confidence</string>
   <string name="prediction_confidence_high">High confidence</string>
-  <string name="prediction_low_data">Limited history — treat this estimate as rough</string>
+  <string name="prediction_low_data">Less than 3 months of history - treat this estimate as rough</string>
   <string name="prediction_invalid_range">End date must be on or after start date</string>
   <string name="prediction_budget_title">Against remaining budget</string>
   <string name="prediction_budget_remaining">Remaining now: %1$s</string>
@@ -2060,4 +2060,7 @@
   <string name="prediction_backtest_bias">Average bias: %1$s</string>
   <string name="prediction_backtest_coverage">Range hit rate: %1$d%%</string>
   <string name="prediction_backtest_samples">Tested on %1$d recent periods</string>
+  <string name="prediction_setting_title">Spending prediction</string>
+  <string name="prediction_setting_description">Show the spending prediction card in the budget screen</string>
+  <string name="prediction_setting_requirement">Needs at least 3 months of spending history. Shorter history still works, but estimates are rough and low-confidence.</string>
 </resources>

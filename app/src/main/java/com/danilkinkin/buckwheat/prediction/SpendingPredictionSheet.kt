@@ -548,7 +548,7 @@ private fun PredictionHero(
                 val spanDays = prediction.historyTo?.let { to ->
                     ChronoUnit.DAYS.between(from, to).toInt() + 1
                 } ?: 0
-                if (prediction.historySampleSize < 8 || spanDays < 28) {
+                if (prediction.historySampleSize < 8 || spanDays < 90) {
                     Text(
                         text = stringResource(R.string.prediction_low_data),
                         style = MaterialTheme.typography.labelSmall,

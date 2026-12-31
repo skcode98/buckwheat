@@ -57,6 +57,7 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
+import com.danilkinkin.buckwheat.prediction.SpendingPredictionSetting
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
@@ -289,6 +290,9 @@ fun Settings(
                 Group(SettingsSection.EXPERIMENTS) { showAll ->
                     if (showAll || visible(stringResource(R.string.dashboard_title))) {
                         com.danilkinkin.buckwheat.home.DashboardSettings()
+                    }
+                    if (showAll || visible(stringResource(R.string.prediction_setting_title))) {
+                        SpendingPredictionSetting()
                     }
                 }
 
