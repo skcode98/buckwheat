@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -365,12 +367,43 @@ internal fun Calculators() {
 internal fun HealthReport(rows: List<Entry>, groups: Array<String>) {
     val health = FinancialHealth(rows)
     Panel(stringResource(R.string.wealth_financial_health)) {
-        health.cover?.let { Figure(R.string.wealth_cover, (it * 100).toLong()) }
-        health.dti?.let { Figure(R.string.wealth_dti, it.toLong()) }
-        health.savingsRate?.let { Figure(R.string.wealth_savings_rate, it.toLong()) }
-        health.score?.let { Figure(R.string.wealth_score, it.toLong()) }
-        if (health.cover == null && health.dti == null && health.score == null) {
+        @Composable
+        fun Metric(label: Int, value: String, tone: androidx.compose.ui.graphics.Color = LocalContentColor.current) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(label), Modifier.weight(1f))
+                Text(value, style = MaterialTheme.typography.titleMedium, color = tone)
+            }
+        }
+
+        health.score?.let {
+            val tone = when {
+                it >= 70 -> MaterialTheme.colorScheme.primary
+                it >= 40 -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.error
+            }
+            Metric(R.string.wealth_score, "${it}/100", tone)
+            LinearProgressIndicator(progress = { (it / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+        }
+        health.cover?.let { Metric(R.string.wealth_cover, stringResource(R.string.wealth_cover_months, String.format("%.1f", it))) }
+        health.dti?.let {
+            val tone = if (it <= 30.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            Metric(R.string.wealth_dti, String.format("%.1f%%", it), tone)
+        }
+        health.savingsRate?.let {
+            val tone = if (it >= 20.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            Metric(R.string.wealth_savings_rate, String.format("%.1f%%", it), tone)
+        }
+
+        if (health.cover == null && health.dti == null && health.score == null && health.savingsRate == null) {
             Text(stringResource(R.string.wealth_no_data))
+        } else {
+            val tips = buildList {
+                if (health.cover != null && health.cover < 3.0) add(stringResource(R.string.wealth_health_tip_cover))
+                if (health.dti != null && health.dti > 30.0) add(stringResource(R.string.wealth_health_tip_dti))
+                if (health.savingsRate != null && health.savingsRate < 20.0) add(stringResource(R.string.wealth_health_tip_savings))
+                if (isEmpty()) add(stringResource(R.string.wealth_health_tip_good))
+            }
+            tips.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

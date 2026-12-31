@@ -76,9 +76,51 @@ internal fun QuickActions(select: (Group?) -> Unit) {
 internal fun PaydayCards(rows: List<Entry>, automatic: Boolean, busy: Boolean, toggle: (Boolean) -> Unit, open: (Page) -> Unit) {
     val plan = PaydayPlan(rows)
     val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? android.app.Activity
     var experimentalEnabled by rememberSaveable { mutableStateOf(com.danilkinkin.buckwheat.notifications.loadExperimentalEnabled(context)) }
-    var reminderEnabled by rememberSaveable { mutableStateOf(com.danilkinkin.buckwheat.notifications.loadReminderPrefs(context).first) }
-    var leadDays by rememberSaveable { mutableIntStateOf(com.danilkinkin.buckwheat.notifications.loadReminderPrefs(context).second) }
+    val initial = remember { com.danilkinkin.buckwheat.notifications.loadReminderPrefs(context) }
+    var reminderEnabled by rememberSaveable { mutableStateOf(initial.enabled) }
+    var leadDays by rememberSaveable { mutableIntStateOf(initial.leadDays) }
+    var reminderHour by rememberSaveable { mutableIntStateOf(initial.hour) }
+    var notifyPayments by rememberSaveable { mutableStateOf(initial.notifyPayments) }
+    var notifyMonthClose by rememberSaveable { mutableStateOf(initial.notifyMonthClose) }
+    var permissionGranted by remember {
+        mutableStateOf(
+            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
+    }
+    fun saveAndSchedule(enabled: Boolean = reminderEnabled) {
+        val prefs = com.danilkinkin.buckwheat.notifications.ReminderPrefs(
+            enabled = enabled,
+            leadDays = leadDays,
+            hour = reminderHour,
+            notifyPayments = notifyPayments,
+            notifyMonthClose = notifyMonthClose,
+        )
+        com.danilkinkin.buckwheat.notifications.saveReminderPrefs(context, prefs)
+        com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, enabled && experimentalEnabled, reminderHour)
+    }
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+        if (granted) {
+            reminderEnabled = true
+            saveAndSchedule(true)
+        }
+    }
+    fun openNotificationSettings() {
+        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(android.net.Uri.parse("package:" + context.packageName))
+        }
+        context.startActivity(intent)
+    }
+
     Panel(stringResource(R.string.wealth_payday)) {
         val salary = plan.salary
         if (salary == null) Text(stringResource(R.string.wealth_salary_help))
@@ -110,8 +152,8 @@ internal fun PaydayCards(rows: List<Entry>, automatic: Boolean, busy: Boolean, t
             Switch(experimentalEnabled, {
                 experimentalEnabled = it
                 com.danilkinkin.buckwheat.notifications.saveExperimentalEnabled(context, it)
-                if (!it) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, false)
-                else if (reminderEnabled) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, true)
+                if (!it) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, false, reminderHour)
+                else saveAndSchedule(reminderEnabled)
             })
         }
         Text(stringResource(R.string.wealth_experimental_features_help))
@@ -119,22 +161,46 @@ internal fun PaydayCards(rows: List<Entry>, automatic: Boolean, busy: Boolean, t
             HorizontalDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.wealth_reminder_enabled), Modifier.weight(1f))
-                Switch(reminderEnabled, {
-                    reminderEnabled = it
-                    com.danilkinkin.buckwheat.notifications.saveReminderPrefs(context, it, leadDays)
-                    com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, it && experimentalEnabled)
+                Switch(reminderEnabled, { checked ->
+                    if (checked && !permissionGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        reminderEnabled = checked
+                        saveAndSchedule(checked)
+                    }
                 })
             }
+            Text(stringResource(R.string.wealth_reminder_permission_rationale))
+            if (!permissionGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                Text(stringResource(R.string.wealth_reminder_no_notifications), color = MaterialTheme.colorScheme.error)
+                TextButton({ openNotificationSettings() }) { Text(stringResource(R.string.wealth_reminder_open_settings)) }
+            }
+            Text(stringResource(R.string.wealth_reminder_lead_days))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.danilkinkin.buckwheat.notifications.LEAD_DAYS.forEach { option ->
                     FilterChip(selected = leadDays == option, onClick = {
                         leadDays = option
-                        com.danilkinkin.buckwheat.notifications.saveReminderPrefs(context, reminderEnabled, option)
-                        if (reminderEnabled && experimentalEnabled) com.danilkinkin.buckwheat.notifications.scheduleWealthReminder(context, true)
-                    }, label = { Text("$option") })
+                        saveAndSchedule()
+                    }, label = { Text(stringResource(R.string.wealth_reminder_days, option)) })
                 }
             }
-            Text(stringResource(R.string.wealth_reminder_permission_rationale))
+            Text(stringResource(R.string.wealth_reminder_time))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.danilkinkin.buckwheat.notifications.REMINDER_HOURS.forEach { hour ->
+                    FilterChip(selected = reminderHour == hour, onClick = {
+                        reminderHour = hour
+                        saveAndSchedule()
+                    }, label = { Text(stringResource(R.string.wealth_reminder_hour, hour)) })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.wealth_reminder_payment_due), Modifier.weight(1f))
+                Switch(notifyPayments, { notifyPayments = it; saveAndSchedule() })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.wealth_reminder_month_close), Modifier.weight(1f))
+                Switch(notifyMonthClose, { notifyMonthClose = it; saveAndSchedule() })
+            }
         }
     }
 }

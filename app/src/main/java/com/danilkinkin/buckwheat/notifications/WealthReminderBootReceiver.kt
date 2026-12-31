@@ -6,8 +6,8 @@ import android.content.Intent
 
 class WealthReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val (enabled, _) = loadReminderPrefs(context)
+        val prefs = loadReminderPrefs(context)
         val experimental = loadExperimentalEnabled(context)
-        if (enabled && experimental) scheduleWealthReminder(context, true)
+        if (prefs.enabled && experimental) scheduleWealthReminder(context, true, prefs.hour)
     }
 }

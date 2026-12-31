@@ -15,16 +15,34 @@ private const val PREF_FILE = "wealth-reminders"
 private const val KEY_ENABLED = "enabled"
 private const val KEY_LEAD_DAYS = "leadDays"
 private const val KEY_EXPERIMENTAL = "experimental_enabled"
+private const val KEY_HOUR = "hour"
+private const val KEY_NOTIFY_PAYMENTS = "notify_payments"
+private const val KEY_NOTIFY_MONTH_CLOSE = "notify_month_close"
 internal val LEAD_DAYS = listOf(1, 3, 7)
+internal val REMINDER_HOURS = listOf(8, 9, 12, 18, 20)
+
+internal data class ReminderPrefs(
+    val enabled: Boolean = false,
+    val leadDays: Int = LEAD_DAYS.first(),
+    val hour: Int = 9,
+    val notifyPayments: Boolean = true,
+    val notifyMonthClose: Boolean = true,
+)
 
 internal fun reminderPrefs(context: Context) =
     context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
 
-internal fun loadReminderPrefs(context: Context): Pair<Boolean, Int> {
+internal fun loadReminderPrefs(context: Context): ReminderPrefs {
     val prefs = reminderPrefs(context)
-    val enabled = prefs.getBoolean(KEY_ENABLED, false)
     val leadDays = prefs.getInt(KEY_LEAD_DAYS, LEAD_DAYS.first())
-    return enabled to leadDays.coerceIn(LEAD_DAYS.first(), LEAD_DAYS.last())
+    val hour = prefs.getInt(KEY_HOUR, 9)
+    return ReminderPrefs(
+        enabled = prefs.getBoolean(KEY_ENABLED, false),
+        leadDays = if (leadDays in LEAD_DAYS) leadDays else LEAD_DAYS.first(),
+        hour = if (hour in REMINDER_HOURS) hour else 9,
+        notifyPayments = prefs.getBoolean(KEY_NOTIFY_PAYMENTS, true),
+        notifyMonthClose = prefs.getBoolean(KEY_NOTIFY_MONTH_CLOSE, true),
+    )
 }
 
 internal fun loadExperimentalEnabled(context: Context): Boolean =
@@ -34,10 +52,13 @@ internal fun saveExperimentalEnabled(context: Context, enabled: Boolean) {
     reminderPrefs(context).edit().putBoolean(KEY_EXPERIMENTAL, enabled).apply()
 }
 
-internal fun saveReminderPrefs(context: Context, enabled: Boolean, leadDays: Int) {
+internal fun saveReminderPrefs(context: Context, prefs: ReminderPrefs) {
     reminderPrefs(context).edit()
-        .putBoolean(KEY_ENABLED, enabled)
-        .putInt(KEY_LEAD_DAYS, leadDays.coerceIn(LEAD_DAYS.first(), LEAD_DAYS.last()))
+        .putBoolean(KEY_ENABLED, prefs.enabled)
+        .putInt(KEY_LEAD_DAYS, prefs.leadDays.coerceIn(LEAD_DAYS.first(), LEAD_DAYS.last()))
+        .putInt(KEY_HOUR, if (prefs.hour in REMINDER_HOURS) prefs.hour else 9)
+        .putBoolean(KEY_NOTIFY_PAYMENTS, prefs.notifyPayments)
+        .putBoolean(KEY_NOTIFY_MONTH_CLOSE, prefs.notifyMonthClose)
         .apply()
 }
 
@@ -63,7 +84,7 @@ internal fun wealthReminderSummary(
     return paymentCount to monthClose
 }
 
-internal fun scheduleWealthReminder(context: Context, enabled: Boolean) {
+internal fun scheduleWealthReminder(context: Context, enabled: Boolean, hour: Int = 9) {
     val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val intent = Intent(context, WealthReminderReceiver::class.java).setPackage(context.packageName)
     val pending = PendingIntent.getBroadcast(
@@ -75,7 +96,7 @@ internal fun scheduleWealthReminder(context: Context, enabled: Boolean) {
     val now = System.currentTimeMillis()
     val calendar = Calendar.getInstance().apply {
         timeInMillis = now
-        set(Calendar.HOUR_OF_DAY, 9)
+        set(Calendar.HOUR_OF_DAY, if (hour in REMINDER_HOURS) hour else 9)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)

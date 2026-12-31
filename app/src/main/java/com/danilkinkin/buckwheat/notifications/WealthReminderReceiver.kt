@@ -20,18 +20,18 @@ import java.time.LocalDate
 
 class WealthReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val (enabled, leadDays) = loadReminderPrefs(context)
+        val prefs = loadReminderPrefs(context)
         val experimental = loadExperimentalEnabled(context)
-        if (!enabled || !experimental) return
+        if (!prefs.enabled || !experimental) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val book = withWealth(context.applicationContext as android.app.Application) { it.current() }
                 val today = LocalDate.now()
-                val (paymentCount, monthClose) = wealthReminderSummary(book.rows, book.closed, today, leadDays)
-                if (paymentCount > 0) postNotification(context, 1001, R.string.wealth_reminder_payment_due)
-                if (monthClose) postNotification(context, 1002, R.string.wealth_reminder_month_close)
-                scheduleWealthReminder(context, true)
+                val (paymentCount, monthClose) = wealthReminderSummary(book.rows, book.closed, today, prefs.leadDays)
+                if (prefs.notifyPayments && paymentCount > 0) postNotification(context, 1001, R.string.wealth_reminder_payment_due)
+                if (prefs.notifyMonthClose && monthClose) postNotification(context, 1002, R.string.wealth_reminder_month_close)
+                scheduleWealthReminder(context, true, prefs.hour)
             } finally {
                 pendingResult.finish()
             }

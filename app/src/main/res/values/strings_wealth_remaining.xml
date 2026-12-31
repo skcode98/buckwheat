@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- FinancialHealth -->
     <string name="wealth_financial_health">Financial Health</string>
@@ -24,7 +24,7 @@
     <string name="wealth_loan_prepayment_months_saved">Months Saved</string>
     <string name="wealth_loan_prepayment_interest_saved">Interest Saved</string>
     <string name="wealth_loan_prepayment_emi_unchanged">EMI Unchanged</string>
-    <string name="wealth_loan_prepayment_no_loan">Loan must have balance > 0 and term > 0</string>
+    <string name="wealth_loan_prepayment_no_loan">Loan must have balance &gt; 0 and term &gt; 0</string>
     <string name="wealth_loan_prepayment_invalid">Invalid input</string>
 
     <!-- Duplicate Detection -->
@@ -56,6 +56,11 @@
     <string name="wealth_reminder_tap_to_open">Tap to open</string>
     <string name="wealth_reminder_no_notifications">Notifications disabled</string>
     <string name="wealth_reminder_permission_rationale">This app needs permission to show notifications.</string>
+    <string name="wealth_reminder_open_settings">Open notification settings</string>
+    <string name="wealth_reminder_lead_days">Lead days</string>
+    <string name="wealth_reminder_days">%1$d days</string>
+    <string name="wealth_reminder_time">Reminder time</string>
+    <string name="wealth_reminder_hour">%1$d:00</string>
 
     <!-- EntryEditor Duplicate Confirm -->
     <string name="wealth_duplicate_confirm_title">Duplicate Entry</string>
@@ -68,4 +73,11 @@
     <string name="wealth_duplicate_confirm_cancel">Cancel</string>
     <string name="wealth_experimental_features">Experimental features</string>
     <string name="wealth_experimental_features_help">Enable experimental wealth features (reminders, health insights).</string>
+
+    <!-- Health UI -->
+    <string name="wealth_cover_months">%1$s months</string>
+    <string name="wealth_health_tip_cover">Build cash cover toward 3 months of spending.</string>
+    <string name="wealth_health_tip_dti">Debt-to-income is high; reduce planned debt load.</string>
+    <string name="wealth_health_tip_savings">Savings rate is below 20%; try to save a fixed amount monthly.</string>
+    <string name="wealth_health_tip_good">Health looks stable. Keep tracking monthly.</string>
 </resources>
