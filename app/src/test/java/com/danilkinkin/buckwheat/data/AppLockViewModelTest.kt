@@ -124,6 +124,19 @@ class AppLockViewModelTest {
         Thread.sleep(millis)
     }
 
+    /**
+     * Waits for armLock()'s launched work to finish all DataStore writes. Waiting only for the
+     * first persisted value can let teardown cancel the second write on a loaded full-suite JVM.
+     */
+    private suspend fun awaitArmLockIdle() {
+        withTimeoutOrNull(5_000) {
+            viewModel.viewModelScope.coroutineContext.job.children
+                .filter { it.isActive }
+                .toList()
+                .forEach { it.join() }
+        } ?: fail("armLock() jobs did not finish")
+    }
+
     @Test
     fun initialState_noPin_notLocked() = runBlocking {
         viewModel.refresh()
@@ -161,6 +174,7 @@ class AppLockViewModelTest {
         repository.setEnabled(true)
         viewModel.armLock()
         awaitUntil("view model did not lock after armLock()") { viewModel.isLocked }
+        awaitArmLockIdle()
         assertTrue(viewModel.isLocked)
         assertNotEquals(0L, repository.getLastBackgroundTime())
     }
@@ -172,6 +186,7 @@ class AppLockViewModelTest {
         awaitUntil("armLock() did not record the background time") {
             repository.getLastBackgroundTime() != 0L
         }
+        awaitArmLockIdle()
         assertFalse(viewModel.isLocked)
     }
 
