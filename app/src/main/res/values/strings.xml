@@ -2088,10 +2088,10 @@
   <string name="prediction_setting_requirement">Needs at least %1$d months of spending history. Shorter history still works, but estimates are rough and low-confidence.</string>
   <string name="mood_setting_title">Mood forecast (experimental)</string>
   <string name="mood_setting_description">Estimate mood from spending context with on-device rules and pattern matching</string>
-  <string name="mood_setting_note">Runs fully on this device in the background using local rules. Experimental estimates, not verified emotions. Manual slider choices are never overwritten.</string>
+  <string name="mood_setting_note">On-device rules label spending immediately in the background. If Local AI is enabled with an already-downloaded model, it may refine automatic moods at night or when the app opens. Nothing goes to the cloud; models are never auto-downloaded. Experimental estimates, not verified emotions. Manual slider choices are never overwritten.</string>
   <string name="mood_title">Mood forecast</string>
   <string name="mood_card_subtitle">%1$d spends analyzed · experimental local estimate</string>
-  <string name="mood_card_disclaimer">Experimental local estimate · on-device rules</string>
+  <string name="mood_card_disclaimer">Experimental local estimate · on-device rules or Local AI</string>
   <string name="mood_open_details">Open mood details</string>
   <string name="mood_empty_title">No mood signal yet</string>
   <string name="mood_empty_description">Add a spend in this range to see a local estimate.</string>
@@ -2117,7 +2117,7 @@
   <string name="mood_patterns_title">Detected spending patterns</string>
   <string name="mood_cluster_meta">%1$d spends · %2$s–%3$s</string>
   <string name="mood_cluster_score">%1$.1f / 5</string>
-  <string name="mood_details_disclaimer">Experimental local estimate from on-device rules and spending context. Nothing leaves your device.</string>
+  <string name="mood_details_disclaimer">Experimental local estimate from on-device rules and optional Local AI refinement using spending context. Nothing leaves your device.</string>
   <string name="mood_clear_history">Clear mood history</string>
   <string name="mood_clear_title">Clear mood history?</string>
   <string name="mood_clear_description">This removes manual and automatic mood labels from active and archived spends and turns mood tracking off, so background tagging cannot recreate them.</string>

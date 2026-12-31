@@ -216,6 +216,9 @@ class MainActivity : FragmentActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        // Optional Local AI mood refinement catches up when the app opens, if due and a
+        // model is already installed; lightweight rules still run immediately on save.
+        com.danilkinkin.buckwheat.mood.MoodAiScheduler.onAppOpened(context)
 
         // Opened from the voice widget's mic button (or its "permission needed" notification):
         // prompt for the microphone so the widget can work without ever opening the app again.

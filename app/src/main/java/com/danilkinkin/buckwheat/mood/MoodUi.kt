@@ -695,6 +695,7 @@ fun MoodAnalyticsSheet(
                 TextButton(
                     onClick = {
                         setMoodTrackingEnabled(context, false)
+                        MoodAiScheduler.cancel(context)
                         viewModel.clearMoodHistory()
                         showClearDialog = false
                     },

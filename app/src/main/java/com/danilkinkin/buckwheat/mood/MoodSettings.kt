@@ -23,6 +23,7 @@ import androidx.lifecycle.ViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ButtonRow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 private const val MOOD_PREFS = "mood_tracking_settings"
@@ -62,9 +63,11 @@ fun rememberMoodTrackingEnabled(): Boolean {
 @HiltViewModel
 class MoodTrackingViewModel @Inject constructor(
     val scheduler: MoodTaggingScheduler,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     fun onEnabledChanged(enabled: Boolean) {
-        scheduler.schedule()
+        if (enabled) scheduler.schedule()
+        MoodAiScheduler.onEnabled(context, enabled)
     }
 }
 
