@@ -110,6 +110,11 @@ class ListAnimationTest {
         assertEquals(BigDecimal(90), composite.first { it.item.key == "day-2026-08-05" }.item.dayTotal)
         val ids = composite.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
+        // The old state must not be mutated: otherwise State sees an equal list and
+        // skips recomposition, hiding the new spend until History is reopened.
+        assertEquals(BigDecimal(10), oldList.single().item.dayTotal)
+        assertTrue(oldList != composite)
+        assertEquals(oldList.single().id, composite.single().id)
     }
 
     @Test

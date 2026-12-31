@@ -40,11 +40,18 @@ internal fun dispatchAnimatedItems(
         val oldIndex = oldKeyToIndex[row.key]
         if (oldIndex != null && !consumedOld[oldIndex]) {
             consumedOld[oldIndex] = true
-            val animated = oldList[oldIndex]
-            if (animated.item.transactions != row.transactions ||
-                animated.item.dayTotal != row.dayTotal
-            ) {
-                animated.item = row
+            val oldItem = oldList[oldIndex]
+            // Replace changed rows with a new AnimatedItem instead of mutating `item`:
+            // state.value must see a different element to recompose, otherwise a new
+            // spend added to an already-visible day card stays hidden until reopen.
+            val animated = if (oldItem.item != row) {
+                AnimatedItem(
+                    visibility = oldItem.visibility,
+                    item = row,
+                    id = oldItem.id,
+                )
+            } else {
+                oldItem
             }
             animated.visibility.targetState = true
             compositeList.add(animated)
