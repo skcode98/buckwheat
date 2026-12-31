@@ -73,6 +73,8 @@ import com.danilkinkin.buckwheat.editor.EditorViewModel
 import com.danilkinkin.buckwheat.island.DynamicIslandController
 import com.danilkinkin.buckwheat.island.DynamicIslandTone
 import com.danilkinkin.buckwheat.settings.KeyboardStartMode
+import com.danilkinkin.buckwheat.tools.KeypadLayout
+import com.danilkinkin.buckwheat.tools.rememberToolsExtras
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.KeyboardKeyShape
 import com.danilkinkin.buckwheat.ui.LocalAppearance
@@ -134,6 +136,7 @@ fun Keyboard(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val feedbackPreferences = LocalFeedbackPreferences.current
+    val (toolsExtras, _) = rememberToolsExtras()
     val splitNotes = com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes.current
     val reduceMotion = LocalReduceMotion.current
     val appearance = LocalAppearance.current
@@ -188,7 +191,7 @@ fun Keyboard(
     // switch (the platform haptics already honour the Android system setting through
     // LocalHapticFeedback).
     fun keyFeedback(type: HapticFeedbackType) {
-        if (feedbackPreferences.isKeyboardHapticsActive) {
+        if (feedbackPreferences.isKeyboardHapticsActive && toolsExtras.haptics) {
             haptic.performHapticFeedback(type)
         }
         AppFeedback.playKeyClick()
@@ -854,12 +857,18 @@ fun Keyboard(
                 }
             }
         }
+        val topDigits = if (toolsExtras.keypadLayout == KeypadLayout.LAYOUT_789) 7..9 else 1..3
+        val middleDigitRows = if (toolsExtras.keypadLayout == KeypadLayout.LAYOUT_789) {
+            listOf(4..6, 1..3)
+        } else {
+            listOf(4..6, 7..9)
+        }
         Row(
             Modifier
                 .fillMaxSize()
                 .weight(1F)
         ) {
-            for (i in 7..9) {
+            for (i in topDigits) {
                 KeyboardButton(
                     modifier = Modifier
                         .weight(1F)
@@ -914,25 +923,27 @@ fun Keyboard(
                     .fillMaxSize()
                     .weight(3F)
             ) {
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .weight(1F)
-                ) {
-                    for (i in 4..6) {
-                        KeyboardButton(
-                            modifier = Modifier
-                                .weight(1F)
-                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
-                            type = KeyboardButtonType.DEFAULT,
-                            shape = keyShape,
-                            text = i.toString(),
-                            onClick = {
-                                onKey(KeyboardAction.PUT_NUMBER, i.toString())
-                                debugProgress = 0
-                                keyFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        )
+                for (digits in middleDigitRows) {
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .weight(1F)
+                    ) {
+                        for (i in digits) {
+                            KeyboardButton(
+                                modifier = Modifier
+                                    .weight(1F)
+                                    .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
+                                type = KeyboardButtonType.DEFAULT,
+                                shape = keyShape,
+                                text = i.toString(),
+                                onClick = {
+                                    onKey(KeyboardAction.PUT_NUMBER, i.toString())
+                                    debugProgress = 0
+                                    keyFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            )
+                        }
                     }
                 }
                 Row(
@@ -940,40 +951,48 @@ fun Keyboard(
                         .fillMaxSize()
                         .weight(1F)
                 ) {
-                    for (i in 1..3) {
+                    if (toolsExtras.extraZeroButton) {
                         KeyboardButton(
                             modifier = Modifier
                                 .weight(1F)
                                 .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
                             type = KeyboardButtonType.DEFAULT,
                             shape = keyShape,
-                            text = i.toString(),
+                            text = "0",
                             onClick = {
-                                onKey(KeyboardAction.PUT_NUMBER, i.toString())
-                                debugProgress = 0
+                                onKey(KeyboardAction.PUT_NUMBER, "0")
+                                debugProgress += 1
                                 keyFeedback(HapticFeedbackType.TextHandleMove)
-                            }
+                            },
+                        )
+                        KeyboardButton(
+                            modifier = Modifier
+                                .weight(1F)
+                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
+                            type = KeyboardButtonType.DEFAULT,
+                            shape = keyShape,
+                            text = "00",
+                            onClick = {
+                                onKey(KeyboardAction.PUT_NUMBER, "00")
+                                debugProgress += 2
+                                keyFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                        )
+                    } else {
+                        KeyboardButton(
+                            modifier = Modifier
+                                .weight(2F)
+                                .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
+                            type = KeyboardButtonType.DEFAULT,
+                            shape = keyShape,
+                            text = "0",
+                            onClick = {
+                                onKey(KeyboardAction.PUT_NUMBER, "0")
+                                debugProgress += 1
+                                keyFeedback(HapticFeedbackType.TextHandleMove)
+                            },
                         )
                     }
-                }
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .weight(1F)
-                ) {
-                    KeyboardButton(
-                        modifier = Modifier
-                            .weight(2F)
-                            .padding(horizontal = BUTTON_GAP, vertical = keyVerticalGap),
-                        type = KeyboardButtonType.DEFAULT,
-                        shape = keyShape,
-                        text = "0",
-                        onClick = {
-                            onKey(KeyboardAction.PUT_NUMBER, "0")
-                            debugProgress += 1
-                            keyFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    )
                     KeyboardButton(
                         modifier = Modifier
                             .weight(1F)

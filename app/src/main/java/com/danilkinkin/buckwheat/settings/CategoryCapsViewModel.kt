@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.budgetDataStore
+import com.danilkinkin.buckwheat.tools.ToolsStore
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.autoAssignCategoryCaps
@@ -49,9 +50,40 @@ class CategoryCapsViewModel @Inject constructor(
     private val _currency = MutableStateFlow(ExtendCurrency.none())
     val currency: StateFlow<ExtendCurrency> = _currency
 
+    private val _budget = MutableStateFlow(BigDecimal.ZERO)
+    val budget: StateFlow<BigDecimal> = _budget
+
+    private val _periodLimits = MutableStateFlow<List<com.danilkinkin.buckwheat.tools.BudgetCategoryLimit>>(emptyList())
+    val periodLimits: StateFlow<List<com.danilkinkin.buckwheat.tools.BudgetCategoryLimit>> = _periodLimits
+
+    private var periodKey: String = "current"
+    private val startedAt = System.currentTimeMillis() / 1000
+
     init {
         loadCategorySpends()
         loadCurrency()
+    }
+
+    private fun loadPeriodLimits(start: Date?, budgetValue: BigDecimal) {
+        periodKey = start?.time?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
+            .toLocalDate().toEpochDay().toString() } ?: "current"
+        _budget.value = budgetValue
+        _periodLimits.value = ToolsStore.limitsForPeriod(context, periodKey)
+    }
+
+    fun addOrUpdatePeriodLimit(category: String, value: BigDecimal, mode: com.danilkinkin.buckwheat.tools.LimitMode) {
+        val clean = category.trim()
+        if (clean.isEmpty() || value <= BigDecimal.ZERO) return
+        val next = _periodLimits.value.filterNot { it.category.equals(clean, ignoreCase = true) } +
+            com.danilkinkin.buckwheat.tools.BudgetCategoryLimit(clean, value, mode)
+        _periodLimits.value = next
+        ToolsStore.setLimitsForPeriod(context, periodKey, next)
+    }
+
+    fun removePeriodLimit(category: String) {
+        val next = _periodLimits.value.filterNot { it.category == category }
+        _periodLimits.value = next
+        ToolsStore.setLimitsForPeriod(context, periodKey, next)
     }
 
     fun loadCategorySpends() {
@@ -65,6 +97,10 @@ class CategoryCapsViewModel @Inject constructor(
             val prefs = context.budgetDataStore.data.first()
             _currency.value = prefs[currencyStoreKey]?.let { ExtendCurrency.getInstance(it) }
                 ?: ExtendCurrency.none()
+            loadPeriodLimits(
+                prefs[startPeriodDateStoreKey]?.let { Date(it) },
+                prefs[budgetStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
+            )
         }
     }
 

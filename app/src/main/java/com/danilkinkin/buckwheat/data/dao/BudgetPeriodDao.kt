@@ -67,6 +67,9 @@ interface BudgetPeriodDao {
     @Query("DELETE FROM budget_periods WHERE id = :id")
     suspend fun deleteById(id: Int)
 
+    @Query("DELETE FROM archived_transactions WHERE period_id = :periodId")
+    suspend fun deleteArchivedByPeriod(periodId: Int)
+
     @Query("UPDATE archived_transactions SET category = :category, category_source = :source WHERE uid = :uid")
     suspend fun updateCategory(uid: Int, category: String?, source: CategorySource?)
 

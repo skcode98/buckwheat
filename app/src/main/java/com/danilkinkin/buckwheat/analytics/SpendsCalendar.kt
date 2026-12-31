@@ -174,12 +174,12 @@ fun SpendsCalendar(
                         yearMonth = month.yearMonth
                     )
 
-                    DaysOfWeek(locale)
+                    DaysOfWeek()
 
                     month.weeks.forEach { week ->
                         val beginningWeek = week.yearMonth.atDay(1).plusWeeks(week.number.toLong())
                         val currentDay =
-                            beginningWeek.with(TemporalAdjusters.previousOrSame(getWeek(locale)[0]))
+                            beginningWeek.with(TemporalAdjusters.previousOrSame(getWeek()[0]))
 
                         if (
                             currentDay.plusDays(6).isAfter(calendarUiState.disabledBefore) &&
@@ -215,8 +215,8 @@ internal fun MonthHeader(modifier: Modifier = Modifier, yearMonth: YearMonth) {
 
 
 @Composable
-internal fun DaysOfWeek(locale: Locale) {
-    val week = getWeek(locale)
+internal fun DaysOfWeek() {
+    val week = getWeek()
 
     for (day in week) {
         DayOfWeekHeading(

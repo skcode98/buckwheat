@@ -116,7 +116,20 @@ fun numberFormat(
 
     val groupingOverride = moneyFormat.grouping
     val symbolOverride = moneyFormat.symbolPosition
-    val formattedValue = if (groupingOverride == null && symbolOverride == null) {
+    val customFormatter = NumberDisplayConfig.customNumberFormat
+        .takeIf { it.isNotBlank() && !trimDecimalPlaces }
+        ?.let { pattern ->
+            runCatching {
+                java.text.DecimalFormat(pattern, java.text.DecimalFormatSymbols.getInstance(locale))
+            }.getOrNull()
+        }
+    val formattedValue = if (customFormatter != null) {
+        val position = symbolOverride ?: when (currency.type) {
+            ExtendCurrency.Type.CUSTOM -> CurrencySymbolPosition.AFTER
+            else -> defaultCurrencySymbolPosition(locale, currency.value)
+        }
+        formatMoneyWithSymbol(customFormatter.format(valueFinal), currencySymbol(currency), position)
+    } else if (groupingOverride == null && symbolOverride == null) {
         // Locale-native path (unchanged pre-existing behavior): NumberFormat
         // decides grouping, symbol and spacing.
         val formatter = if (currency.type === ExtendCurrency.Type.FROM_LIST) {

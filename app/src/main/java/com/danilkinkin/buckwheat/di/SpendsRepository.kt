@@ -67,6 +67,8 @@ import com.danilkinkin.buckwheat.rules.RuleEngine
 import com.danilkinkin.buckwheat.rules.RuleEvaluation
 import com.danilkinkin.buckwheat.rules.RuleJson
 import com.danilkinkin.buckwheat.rules.RuleTx
+import com.danilkinkin.buckwheat.tools.ToolsStore
+import com.danilkinkin.buckwheat.tools.matchAssociatedTitle
 import com.danilkinkin.buckwheat.errorForReport
 import com.danilkinkin.buckwheat.notifications.LargeSpendNotifier
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
@@ -1095,19 +1097,28 @@ class SpendsRepository @Inject constructor(
         // uncategorized when a merchant/keyword/seed rule matches. Background
         // CategoryAssigner still runs as a follow-up for rows no rule matched (line 1114).
         val txForSave = if (transaction.category.isNullOrBlank()) {
-            val inputs = categoryAssigner.resolverInputs()
-            MerchantRuleResolver.resolveWithSource(
-                comment = transaction.comment,
-                merchantRules = inputs.merchantRules,
-                keywordRules = inputs.keywordRules,
-                seedCategories = inputs.seedCategories,
-            )?.let { resolution ->
+            val titleMatch = matchAssociatedTitle(ToolsStore.titles(context), transaction.comment)
+            if (titleMatch != null) {
                 transaction.copy(
-                    category = resolution.category,
-                    categorySource = resolution.source,
+                    category = titleMatch.category,
+                    categorySource = CategorySource.RULE,
                     categoryLocked = false,
                 ).also { it.uid = transaction.uid }
-            } ?: transaction
+            } else {
+                val inputs = categoryAssigner.resolverInputs()
+                MerchantRuleResolver.resolveWithSource(
+                    comment = transaction.comment,
+                    merchantRules = inputs.merchantRules,
+                    keywordRules = inputs.keywordRules,
+                    seedCategories = inputs.seedCategories,
+                )?.let { resolution ->
+                    transaction.copy(
+                        category = resolution.category,
+                        categorySource = resolution.source,
+                        categoryLocked = false,
+                    ).also { it.uid = transaction.uid }
+                } ?: transaction
+            }
         } else {
             transaction
         }
@@ -1441,29 +1452,38 @@ class SpendsRepository @Inject constructor(
         // uncategorized (display falls back to OTHER).
         val learnedCategories = MerchantCategoryMemory.learn(existingTxs)
         val ruleInputs = merchantRuleInputs()
+        val associatedTitles = ToolsStore.titles(context)
         val categorized = filtered.map { transaction ->
             if (transaction.category.isNullOrBlank()) {
-                val resolved = MerchantRuleResolver.resolveWithSource(
-                    comment = transaction.comment,
-                    merchantRules = ruleInputs.merchantRules,
-                    keywordRules = ruleInputs.keywordRules,
-                    seedCategories = ruleInputs.seedCategories,
-                )
-                val learnedCategory = resolved?.category
-                    ?: MerchantCategoryMemory.categoryFor(transaction.comment, learnedCategories)
-                when {
-                    learnedCategory != null -> transaction.copy(
-                        category = learnedCategory,
-                        categorySource = resolved?.source ?: CategorySource.LEARNED,
+                val titleMatch = matchAssociatedTitle(associatedTitles, transaction.comment)
+                if (titleMatch != null) {
+                    transaction.copy(
+                        category = titleMatch.category,
+                        categorySource = CategorySource.RULE,
                     )
-                    else -> offlineCategoryOrNull(transaction.comment)
-                        ?.let {
-                            transaction.copy(
-                                category = it.name,
-                                categorySource = CategorySource.OFFLINE,
-                            )
-                        }
-                        ?: transaction
+                } else {
+                    val resolved = MerchantRuleResolver.resolveWithSource(
+                        comment = transaction.comment,
+                        merchantRules = ruleInputs.merchantRules,
+                        keywordRules = ruleInputs.keywordRules,
+                        seedCategories = ruleInputs.seedCategories,
+                    )
+                    val learnedCategory = resolved?.category
+                        ?: MerchantCategoryMemory.categoryFor(transaction.comment, learnedCategories)
+                    when {
+                        learnedCategory != null -> transaction.copy(
+                            category = learnedCategory,
+                            categorySource = resolved?.source ?: CategorySource.LEARNED,
+                        )
+                        else -> offlineCategoryOrNull(transaction.comment)
+                            ?.let {
+                                transaction.copy(
+                                    category = it.name,
+                                    categorySource = CategorySource.OFFLINE,
+                                )
+                            }
+                            ?: transaction
+                    }
                 }
             } else {
                 transaction

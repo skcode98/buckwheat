@@ -35,6 +35,9 @@ import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.settings.CategoriesManagementViewModel
 import com.danilkinkin.buckwheat.settings.CategoryItem
+import com.danilkinkin.buckwheat.tools.associatedTitleSuggestions
+import com.danilkinkin.buckwheat.tools.matchAssociatedTitle
+import com.danilkinkin.buckwheat.tools.rememberToolsTitles
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalCategoryOverrides
 import com.danilkinkin.buckwheat.ui.colorFor
@@ -60,6 +63,15 @@ fun CategorySelectorSheet(
     val comment by editorViewModel.currentComment.collectAsStateWithLifecycle()
     val rememberMerchant by editorViewModel.rememberMerchant.collectAsStateWithLifecycle()
     val merchant = remember(comment) { MerchantCategoryMemory.normalizeMerchant(comment) }
+    val associatedTitles = rememberToolsTitles()
+    val suggestedCategories = remember(associatedTitles, comment) {
+        val exact = matchAssociatedTitle(associatedTitles, comment)
+        if (exact != null) {
+            listOf(exact.category)
+        } else {
+            associatedTitleSuggestions(associatedTitles, comment).map { it.category }
+        }
+    }
 
     val darkTheme = isNightMode()
     val highContrast = LocalAppearance.current.highContrast
@@ -78,6 +90,10 @@ fun CategorySelectorSheet(
         } else {
             categories
         }
+    }
+    val orderedEntries = remember(entries, suggestedCategories) {
+        val ranks = suggestedCategories.withIndex().associate { it.value to it.index }
+        entries.sortedBy { ranks[it.name] ?: Int.MAX_VALUE }
     }
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
@@ -109,7 +125,7 @@ fun CategorySelectorSheet(
                     },
                     text = stringResource(R.string.category_auto),
                 )
-                entries.forEach { item ->
+                orderedEntries.forEach { item ->
                     val isSelected = selected == item.name
                     val itemColor = overrides.colorFor(item.name, darkTheme, highContrast)
                     CheckedRow(

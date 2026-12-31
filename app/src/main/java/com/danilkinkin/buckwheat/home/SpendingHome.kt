@@ -22,8 +22,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.tools.ToolsScreen
+import com.danilkinkin.buckwheat.tools.DashboardConfig
+import com.danilkinkin.buckwheat.tools.PeriodCycleConfig
+import com.danilkinkin.buckwheat.tools.LoanPolarity
+import com.danilkinkin.buckwheat.tools.goalProgress
+import com.danilkinkin.buckwheat.tools.rememberDashboardConfig
+import com.danilkinkin.buckwheat.settings.GOALS_SHEET
+import com.danilkinkin.buckwheat.settings.GoalsViewModel
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
@@ -47,13 +56,22 @@ import java.time.format.FormatStyle
 internal fun SpendingHome(spends: SpendsViewModel, app: AppViewModel, onAdd: () -> Unit) {
     var history by rememberSaveable { mutableStateOf(false) }
     var form by rememberSaveable { mutableStateOf(false) }
+    var toolsOpen by rememberSaveable { mutableStateOf(false) }
+    var fullScreenCard by rememberSaveable { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     if (form) {
         SpendForm(spends, onClose = { form = false })
         return
     }
-    BackHandler(history) { history = false }
+    if (toolsOpen) {
+        ToolsScreen(spends, app, onClose = { toolsOpen = false })
+        return
+    }
+    BackHandler(toolsOpen || history) {
+        if (fullScreenCard != null) fullScreenCard = null else history = false
+    }
+    BackHandler(fullScreenCard != null) { fullScreenCard = null }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (history) {
@@ -74,8 +92,14 @@ internal fun SpendingHome(spends: SpendsViewModel, app: AppViewModel, onAdd: () 
                                 mapOf("section" to SettingsSection.EXPERIMENTS.key)))
                         }) { Text(stringResource(R.string.dashboard_action)) }
                     }
-                    SpendingOverview(spends, app, onHistory = { history = true })
-                    if (dashboardOption(DashboardOption.Tools)) FeatureDirectory(app, spends)
+                    SpendingOverview(
+                        spends, app,
+                        onHistory = { history = true },
+                        onOpenTools = { toolsOpen = true },
+                        onlyCard = fullScreenCard,
+                        onOpenFullScreen = { fullScreenCard = it },
+                        onCloseFullScreen = { fullScreenCard = null },
+                    )
                 }
             }
             HorizontalDivider()
@@ -125,7 +149,15 @@ private fun RowScope.Destination(icon: Int, title: Int, active: Boolean = false,
 }
 
 @Composable
-private fun SpendingOverview(spends: SpendsViewModel, app: AppViewModel, onHistory: () -> Unit) {
+private fun SpendingOverview(
+    spends: SpendsViewModel,
+    app: AppViewModel,
+    onHistory: () -> Unit,
+    onOpenTools: () -> Unit = {},
+    onlyCard: String? = null,
+    onOpenFullScreen: (String) -> Unit = {},
+    onCloseFullScreen: () -> Unit = {},
+) {
     val context = LocalContext.current
     val currency by spends.currency.collectAsStateWithLifecycle()
     val rows by spends.periodBudgetSpends.collectAsStateWithLifecycle()
@@ -133,6 +165,11 @@ private fun SpendingOverview(spends: SpendsViewModel, app: AppViewModel, onHisto
     val budgetCurrency by spends.budgetCurrency.collectAsStateWithLifecycle()
     val scope by spends.budgetScope.collectAsStateWithLifecycle()
     val start by spends.startPeriodDate.collectAsStateWithLifecycle()
+    val (config, _) = rememberDashboardConfig()
+    val goalsViewModel = hiltViewModel<GoalsViewModel>()
+    val goals by goalsViewModel.goals.collectAsStateWithLifecycle()
+    val goalLoanStats by goalsViewModel.loanStatsByGoal.collectAsStateWithLifecycle()
+    val goalLoanPolarities by goalsViewModel.loanPolarities.collectAsStateWithLifecycle()
     val today by produceState(LocalDate.now()) {
         while (true) {
             value = LocalDate.now()
@@ -144,55 +181,182 @@ private fun SpendingOverview(spends: SpendsViewModel, app: AppViewModel, onHisto
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     fun money(value: BigDecimal) = numberFormat(context, value, currency)
-
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.dashboard_spent), style = type.titleMedium)
-            if (scope.accountIds.isNotBlank()) {
-                Text(stringResource(R.string.budget_scope_accounts_title), style = type.labelMedium)
-            }
-            Text(money(summary.total), style = type.displaySmall, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.dashboard_day, stringResource(R.string.dashboard_today),
-                money(summary.days.last())), style = type.titleMedium)
-            if (isBudgetPaused(budgetCurrency, currency.value)) {
-                Text(stringResource(R.string.budget_paused_description, budgetCurrency, currency.value.orEmpty()))
-            } else if (dashboardOption(DashboardOption.Budget) && budget.signum() > 0 &&
-                !NumberDisplayConfig.maskAmounts) {
-                val left = budget - summary.total
-                val used = summary.total.divide(budget, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-                LinearProgressIndicator(progress = { used }, modifier = Modifier.fillMaxWidth(),
-                    color = if (left.signum() < 0) colors.error else colors.primary,
-                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.14f))
-                Text(stringResource(if (left.signum() < 0) R.string.dashboard_over
-                    else R.string.dashboard_left, money(left.abs())), style = type.bodyMedium)
-            }
+    fun visible(key: String) = (onlyCard == null || onlyCard == key) && config.isVisible(key)
+    fun cardSummary(key: String): SpendingSummary {
+        val cycle = config.cycles[key] ?: return summary
+        val (from, to) = cycle.resolve(today)
+        val filtered = rows.filter { tx ->
+            val d = tx.date.toLocalDate()
+            (from == null || d >= from) && (to == null || d <= to)
         }
+        return spendingSummary(filtered, today)
     }
-    if (summary.recent.isEmpty()) {
-        Text(stringResource(R.string.no_spends), style = type.titleMedium)
-        Text(stringResource(R.string.dashboard_empty))
-    }
-    if (dashboardOption(DashboardOption.Highlights)) PeriodHighlights(summary, ::money)
-    if (dashboardOption(DashboardOption.Week) && !NumberDisplayConfig.maskAmounts) {
-        WeekChart(summary.days, today, start.toLocalDate(), ::money)
-    }
-    if (summary.expenses.isNotEmpty() && !NumberDisplayConfig.maskAmounts) {
-        DashboardCharts(spends, app, summary.expenses)
-    }
-    if (dashboardOption(DashboardOption.Recent)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.dashboard_recent), Modifier.weight(1f), style = type.titleLarge)
-            TextButton(onClick = onHistory) { Text(stringResource(R.string.dashboard_history)) }
-        }
-        summary.recent.forEach { row ->
-            Row(Modifier.fillMaxWidth().clickable(onClick = onHistory).heightIn(min = 52.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(row.comment.ifBlank { stringResource(R.string.dashboard_expense) },
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = type.titleMedium)
-                    Text(date.format(row.date.toLocalDate()), style = type.bodySmall, color = colors.onSurfaceVariant)
+    @Composable
+    fun Heading(key: String, label: Int) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(label), Modifier.weight(1f), style = type.titleLarge)
+            if (config.cycles.containsKey(key)) {
+                val c = config.cycleFor(key)
+                val (f, t) = c.resolve(today)
+                Text("$f–$t", style = type.labelSmall, color = colors.onSurfaceVariant)
+            }
+            if (onlyCard == null && key in config.fullScreen) {
+                TextButton(onClick = { onOpenFullScreen(key) }) {
+                    Text(stringResource(R.string.tools_full_screen))
                 }
-                Text(money(row.value), style = type.titleMedium)
+            }
+        }
+    }
+
+    if (onlyCard != null) {
+        TextButton(onClick = onCloseFullScreen) {
+            Text(stringResource(R.string.tools_exit_full_screen))
+        }
+    }
+
+    val ordered = config.orderedKeys().filter { it != "enabled" && visible(it) }
+    for (key in ordered) {
+        when (key) {
+            "budget" -> {
+                Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.dashboard_spent), style = type.titleMedium)
+                        if (scope.accountIds.isNotBlank()) {
+                            Text(stringResource(R.string.budget_scope_accounts_title), style = type.labelMedium)
+                        }
+                        Text(money(summary.total), style = type.displaySmall, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.dashboard_day, stringResource(R.string.dashboard_today),
+                            money(summary.days.last())), style = type.titleMedium)
+                        if (isBudgetPaused(budgetCurrency, currency.value)) {
+                            Text(stringResource(R.string.budget_paused_description, budgetCurrency, currency.value.orEmpty()))
+                        } else if (budget.signum() > 0 && !NumberDisplayConfig.maskAmounts) {
+                            val left = budget - summary.total
+                            val used = summary.total.divide(budget, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
+                            LinearProgressIndicator(progress = { used }, modifier = Modifier.fillMaxWidth(),
+                                color = if (left.signum() < 0) colors.error else colors.primary,
+                                trackColor = colors.onPrimaryContainer.copy(alpha = 0.14f))
+                            Text(stringResource(if (left.signum() < 0) R.string.dashboard_over
+                                else R.string.dashboard_left, money(left.abs())), style = type.bodyMedium)
+                        }
+                    }
+                }
+            }
+            "highlights" -> {
+                Heading("highlights", R.string.dashboard_stats)
+                val s = cardSummary("highlights")
+                if (s.recent.isEmpty() && onlyCard != null) {
+                    Text(stringResource(R.string.no_spends), style = type.titleMedium)
+                    Text(stringResource(R.string.dashboard_empty))
+                }
+                PeriodHighlights(s, ::money)
+            }
+            "week" -> if (!NumberDisplayConfig.maskAmounts) {
+                Heading("week", R.string.dashboard_week)
+                WeekChart(summary.days, today, start.toLocalDate(), ::money)
+            }
+            "categories" -> if (summary.expenses.isNotEmpty() && !NumberDisplayConfig.maskAmounts) {
+                Heading("categories", R.string.dashboard_categories)
+                DashboardCharts(spends, app, cardSummary("categories").expenses,
+                    categoriesEnabled = true, trendsEnabled = false)
+            }
+            "trends" -> if (summary.expenses.isNotEmpty() && !NumberDisplayConfig.maskAmounts) {
+                Heading("trends", R.string.dashboard_trends)
+                DashboardCharts(spends, app, cardSummary("trends").expenses,
+                    categoriesEnabled = false, trendsEnabled = true)
+            }
+            "recent" -> {
+                Heading("recent", R.string.dashboard_recent)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onHistory) { Text(stringResource(R.string.dashboard_history)) }
+                }
+                val recent = cardSummary("recent").recent
+                if (recent.isEmpty()) {
+                    Text(stringResource(R.string.no_spends), style = type.titleMedium)
+                }
+                recent.forEach { row ->
+                    Row(Modifier.fillMaxWidth().clickable(onClick = onHistory).heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(row.comment.ifBlank { stringResource(R.string.dashboard_expense) },
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = type.titleMedium)
+                            Text(date.format(row.date.toLocalDate()), style = type.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        Text(money(row.value), style = type.titleMedium)
+                    }
+                }
+            }
+            "goals" -> {
+                Heading("goals", R.string.goals_title)
+                val pinned = if (config.pinnedGoalIds.isEmpty()) goals else goals.filter { it.id in config.pinnedGoalIds }
+                val shown = if (pinned.isEmpty()) goals else pinned
+                if (shown.isEmpty()) {
+                    Text(stringResource(R.string.goals_empty), style = type.bodyMedium,
+                        color = colors.onSurfaceVariant)
+                }
+                shown.forEach { goal ->
+                    val loanPolarity = goalLoanPolarities[goal.id] ?: LoanPolarity.NONE
+                    val isLoan = loanPolarity != LoanPolarity.NONE
+                    val loanStats = goalLoanStats[goal.id]
+                    val savedAmount = if (isLoan) {
+                        loanStats?.paidBack ?: goal.currentAmount
+                    } else {
+                        goal.currentAmount
+                    }
+                    val progress = goalProgress(goal.targetAmount, savedAmount, BigDecimal.ZERO)
+                    val outstanding = loanStats?.outstanding
+                        ?: goal.targetAmount.subtract(savedAmount).max(BigDecimal.ZERO)
+                    val loanTypeLabel = when (loanPolarity) {
+                        LoanPolarity.LENT -> R.string.tools_goal_loan_lent
+                        LoanPolarity.BORROWED -> R.string.tools_goal_loan_borrowed
+                        LoanPolarity.NONE -> null
+                    }
+                    Surface(
+                        onClick = { app.openSheet(PathState(GOALS_SHEET)) },
+                        shape = MaterialTheme.shapes.large,
+                        color = colors.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(goal.name, Modifier.weight(1f), style = type.titleMedium,
+                                    fontWeight = FontWeight.SemiBold)
+                                Text("${money(progress.total)} / ${money(progress.target)}",
+                                    style = type.labelLarge)
+                            }
+                            if (isLoan && loanTypeLabel != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(loanTypeLabel),
+                                        style = type.labelSmall,
+                                        color = colors.secondary,
+                                    )
+                                    Text(
+                                        stringResource(
+                                            R.string.tools_goal_loan_outstanding,
+                                            money(outstanding),
+                                        ),
+                                        style = type.labelSmall,
+                                        color = if (outstanding.signum() > 0) {
+                                            colors.error
+                                        } else {
+                                            colors.primary
+                                        },
+                                    )
+                                }
+                            }
+                            LinearProgressIndicator(progress = { progress.fraction },
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            "tools" -> {
+                if (onlyCard == null) FeatureDirectory(app, spends, onOpenTools)
             }
         }
     }

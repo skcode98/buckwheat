@@ -68,6 +68,8 @@ class Application : Application(), Configuration.Provider {
 
         // Keep amounts private until the saved preference is available.
         NumberDisplayConfig.maskAmounts = true
+        NumberDisplayConfig.customNumberFormat =
+            com.danilkinkin.buckwheat.tools.ToolsStore.extras(this).customNumberFormat.trim()
         configScope.launch {
             settingsDataStore.data
                 .map { blurRecentsAmounts(it) }

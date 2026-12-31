@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -145,6 +146,9 @@ fun History(
     var selectedUids by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var showBulkCategoryDialog by remember { mutableStateOf(false) }
+    var showBulkEditDialog by remember { mutableStateOf(false) }
+    var bulkNotePrefix by remember { mutableStateOf("") }
+    var bulkAccountId by remember { mutableStateOf<Long?>(null) }
     val selectableUids = remember(sourceSpends) { sourceSpends.map { it.uid }.toSet() }
     val editableSpends = remember(sourceSpends) { sourceSpends.associateBy { it.uid } }
     val selectedBulkTransactions = remember(sourceSpends, selectedUids) {
@@ -267,6 +271,12 @@ fun History(
                             enabled = visibleSelectableUids.isNotEmpty(),
                         ) {
                             Text(stringResource(R.string.bulk_select_all))
+                        }
+                        TextButton(
+                            onClick = { showBulkEditDialog = true },
+                            enabled = selectedUids.isNotEmpty() && !readOnly,
+                        ) {
+                            Text(stringResource(R.string.tools_bulk_apply))
                         }
                         TextButton(
                             onClick = { showBulkCategoryDialog = true },
@@ -585,6 +595,69 @@ fun History(
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { showBulkCategoryDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (showBulkEditDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkEditDialog = false },
+                title = { Text(stringResource(R.string.tools_bulk_apply)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.tools_bulk_drag_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(
+                            value = bulkNotePrefix,
+                            onValueChange = { bulkNotePrefix = it },
+                            label = { Text(stringResource(R.string.tools_bulk_edit_note)) },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        )
+                        if (allAccounts.size > 1) {
+                            Text(stringResource(R.string.tools_bulk_edit_category),
+                                style = MaterialTheme.typography.labelLarge)
+                            val options = listOf<Long?>(null) + allAccounts.map { it.id }
+                            Row(Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (option in options) {
+                                    val name = allAccounts.firstOrNull { it.id == option }?.name
+                                        ?: stringResource(R.string.bulk_no_category)
+                                    val selected = bulkAccountId == option
+                                    TextButton(onClick = { bulkAccountId = option }) {
+                                        Text(if (selected) "[$name]" else name)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = bulkNotePrefix.isNotBlank() || bulkAccountId != null,
+                        onClick = {
+                            val toUpdate = selectedBulkTransactions
+                            val prefix = bulkNotePrefix
+                            val targetAccount = bulkAccountId
+                            showBulkEditDialog = false
+                            bulkNotePrefix = ""
+                            bulkAccountId = null
+                            exitSelectionMode()
+                            for (tx in toUpdate) {
+                                val edited = tx.copy(
+                                    comment = if (prefix.isNotBlank()) "$prefix${tx.comment}" else tx.comment,
+                                    accountId = targetAccount ?: tx.accountId,
+                                )
+                                if (edited != tx) spendsViewModel.editSpent(tx, edited, learnMerchant = false)
+                            }
+                        },
+                    ) { Text(stringResource(R.string.tools_bulk_apply)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkEditDialog = false }) {
                         Text(stringResource(R.string.cancel))
                     }
                 },

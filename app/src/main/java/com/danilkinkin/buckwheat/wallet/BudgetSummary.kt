@@ -10,6 +10,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.util.numberFormat
 import com.danilkinkin.buckwheat.R
@@ -20,12 +21,21 @@ import com.danilkinkin.buckwheat.util.toDate
 import com.danilkinkin.buckwheat.analytics.BudgetPausedBanner
 import com.danilkinkin.buckwheat.analytics.RestAndSpentBudgetCard
 import com.danilkinkin.buckwheat.analytics.WholeBudgetCard
+import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.budget.BudgetLevel
 import com.danilkinkin.buckwheat.data.budget.budgetLevel
 import com.danilkinkin.buckwheat.data.budget.isBudgetPaused
+import com.danilkinkin.buckwheat.editor.category.categoryDisplayName
 import com.danilkinkin.buckwheat.prediction.rememberSpendingPredictionEnabled
+import com.danilkinkin.buckwheat.settings.CATEGORY_CAPS_SHEET
+import com.danilkinkin.buckwheat.settings.CategoryCapsViewModel
+import com.danilkinkin.buckwheat.tools.LimitStatus
+import com.danilkinkin.buckwheat.tools.budgetCategoryTotals
+import com.danilkinkin.buckwheat.tools.priorityBudgetLimitRows
+import com.danilkinkin.buckwheat.tools.resolveBudgetCategoryRows
 import java.math.BigDecimal
 import java.util.*
 
@@ -45,6 +55,16 @@ fun BudgetSummary(
     val budgetCurrency by spendsViewModel.budgetCurrency.collectAsStateWithLifecycle()
     val budgetScope by spendsViewModel.budgetScope.collectAsStateWithLifecycle()
     val predictionEnabled = rememberSpendingPredictionEnabled()
+    val context = LocalContext.current
+    val appViewModel: AppViewModel = hiltViewModel()
+    val capsViewModel: CategoryCapsViewModel = hiltViewModel()
+    val periodLimits by capsViewModel.periodLimits.collectAsStateWithLifecycle()
+    val categorySpends by capsViewModel.categorySpends.collectAsStateWithLifecycle()
+    val limitRows = remember(periodLimits, wholeBudget, categorySpends) {
+        resolveBudgetCategoryRows(periodLimits, wholeBudget, categorySpends)
+    }
+    val limitTotals = remember(limitRows) { budgetCategoryTotals(limitRows) }
+    val topLimitRows = remember(limitRows) { priorityBudgetLimitRows(limitRows, 3) }
 
     val paused = isBudgetPaused(budgetCurrency, currency.value)
     val level = if (wholeBudget > BigDecimal.ZERO) budgetLevel(spent, wholeBudget) else BudgetLevel.OK
@@ -89,6 +109,103 @@ fun BudgetSummary(
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 budgetCard(Modifier.weight(1f))
                 DaysLeftCard(startDate = startPeriodDate ?: Date(), finishDate = finishPeriodDate)
+            }
+        }
+        if (limitRows.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                onClick = { appViewModel.openSheet(PathState(CATEGORY_CAPS_SHEET)) },
+                shape = featureCardShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tools_budget_limits_card_title),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.tools_budget_limits_summary_value,
+                                numberFormat(context, limitTotals.second, currency, exact = true).trim(),
+                                numberFormat(context, limitTotals.first, currency, exact = true).trim(),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    topLimitRows.forEach { row ->
+                        val tone = when (row.status) {
+                            LimitStatus.OVER -> MaterialTheme.colorScheme.error
+                            LimitStatus.NEAR -> MaterialTheme.colorScheme.tertiary
+                            LimitStatus.OK -> MaterialTheme.colorScheme.primary
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = categoryDisplayName(row.category),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.tools_budget_limits_summary_value,
+                                        numberFormat(context, row.spent, currency, exact = true).trim(),
+                                        numberFormat(context, row.limit, currency, exact = true).trim(),
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = tone,
+                                    maxLines = 1,
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { (row.percent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(5.dp),
+                                color = tone,
+                                trackColor = tone.copy(alpha = 0.16f),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (limitRows.size > topLimitRows.size) {
+                                stringResource(R.string.tools_budget_limits_manage_all, limitRows.size)
+                            } else {
+                                stringResource(R.string.tools_budget_limits_manage)
+                            },
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_right),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
         if (!paused && wholeBudget.signum() > 0 && spent.signum() > 0 && finishPeriodDate != null) {

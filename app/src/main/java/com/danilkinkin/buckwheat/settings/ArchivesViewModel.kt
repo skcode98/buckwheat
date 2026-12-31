@@ -60,4 +60,13 @@ class ArchivesViewModel @Inject constructor(
         }
         budgetPeriodDao.deleteById(periodId)
     }
+
+    /** Removes the archived period and all of its archived transactions (explicit confirm only). */
+    fun deletePeriodWithTransactions(periodId: Int) = viewModelScope.launch {
+        if (_selectedPeriodId.value == periodId) {
+            _selectedPeriodId.value = null
+        }
+        budgetPeriodDao.deleteArchivedByPeriod(periodId)
+        budgetPeriodDao.deleteById(periodId)
+    }
 }

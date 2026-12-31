@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.settings
 
+import androidx.compose.runtime.LaunchedEffect
 import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -55,10 +56,15 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.tools.ToolsStore
+import com.danilkinkin.buckwheat.tools.ParsedQuery
+import com.danilkinkin.buckwheat.tools.SearchFilters
+import com.danilkinkin.buckwheat.tools.parseNaturalQuery
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.categories.categoryKeyForName
 import com.danilkinkin.buckwheat.history.History
 import com.danilkinkin.buckwheat.parser.StatementParser
+import kotlinx.coroutines.delay
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -105,16 +111,55 @@ fun SearchHistorySheet(
     categoriesViewModel: CategoriesManagementViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val categories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val persisted = remember { ToolsStore.searchFilters(context, "history") }
+    var searchQuery by rememberSaveable { mutableStateOf(persisted.query) }
     var filters by rememberSaveable(stateSaver = HistoryFilterValuesSaver) {
-        mutableStateOf(HistoryFilterValues())
+        mutableStateOf(
+            HistoryFilterValues(
+                minAmount = persisted.minAmount,
+                maxAmount = persisted.maxAmount,
+                category = persisted.category,
+                monthKey = persisted.dateFrom?.let { YearMonth.from(it).toString() }.orEmpty(),
+                tagWords = persisted.tagWords,
+            )
+        )
     }
+    var appliedQuery by remember { mutableStateOf(searchQuery) }
+    LaunchedEffect(searchQuery) {
+        if (appliedQuery != searchQuery) {
+            delay(500)
+            appliedQuery = searchQuery
+        }
+    }
+    LaunchedEffect(searchQuery, filters) {
+        ToolsStore.setSearchFilters(
+            context, "history",
+            SearchFilters(
+                query = searchQuery,
+                minAmount = filters.minAmount,
+                maxAmount = filters.maxAmount,
+                category = filters.category,
+                dateFrom = filters.month?.atDay(1),
+                dateTo = filters.month?.atEndOfMonth(),
+                tagWords = filters.tagWords,
+            ),
+        )
+    }
+    // Natural query syntax is parsed once per debounced query; explicit filter fields win
+    // when both specify the same dimension.
+    val parsed = remember(appliedQuery) { parseNaturalQuery(appliedQuery) }
     // Locale-tolerant parse ("12,50" is 12.50, "1,500" is 1500) — stripping commas
     // turned 12,5 into 125 and silently disabled the filter on invalid input.
-    val minAmount = StatementParser.parseStatementAmount(filters.minAmount)
-    val maxAmount = StatementParser.parseStatementAmount(filters.maxAmount)
+    val minAmount = StatementParser.parseStatementAmount(filters.minAmount) ?: parsed.minAmount
+    val maxAmount = StatementParser.parseStatementAmount(filters.maxAmount) ?: parsed.maxAmount
     val month = filters.month
+    val activeCategory = filters.category ?: parsed.category
+    val fromDate = month?.atDay(1) ?: parsed.from
+    val toDate = month?.atEndOfMonth() ?: parsed.to
+    val combinedTags = listOf(filters.tagWords, parsed.tags.joinToString(" "))
+        .filter { it.isNotBlank() }.joinToString(" ")
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column(Modifier.fillMaxSize()) {
@@ -124,22 +169,40 @@ fun SearchHistorySheet(
                 filters = filters,
                 onFiltersChange = { filters = it },
                 categories = categories.map { it.name },
+                parsed = parsed,
             )
 
             History(
                 modifier = Modifier.weight(1f),
                 readOnly = true,
                 topAligned = true,
-                searchQuery = searchQuery,
+                searchQuery = parsed.freeText,
                 amountMin = minAmount,
                 amountMax = maxAmount,
-                onlyCategoryKey = filters.category?.let { categoryKeyForName(it) },
-                dateFrom = month?.atDay(1),
-                dateTo = month?.atEndOfMonth(),
-                tagWords = filters.tagWords,
+                onlyCategoryKey = activeCategory?.let { categoryKeyForName(it) },
+                dateFrom = fromDate,
+                dateTo = toDate,
+                tagWords = combinedTags,
             )
         }
     }
+}
+
+/** Removes query tokens belonging to one parsed dimension when its chip is dismissed. */
+internal fun stripQueryTokens(query: String, kind: String): String {
+    val amountRegex = Regex("^(amount\\s*)?(>=|<=|>|<|=|:)?\\s*-?\\d+(?:[.,]\\d+)?$", RegexOption.IGNORE_CASE)
+    return query.split(Regex("\\s+")).filter { token ->
+        val lower = token.lowercase(Locale.ROOT)
+        when (kind) {
+            "amount" -> !(amountRegex.matches(token) && (lower.startsWith("amount") ||
+                token.any { it in "><=:" || token.contains("..") }))
+            "date" -> !(lower.startsWith("from:") || lower.startsWith("to:") ||
+                lower.startsWith("after:") || lower.startsWith("before:") || lower.startsWith("date:"))
+            "category" -> !lower.startsWith("category:")
+            "tag" -> !(lower.startsWith("tag:") || lower.startsWith("#"))
+            else -> true
+        }
+    }.joinToString(" ")
 }
 
 @Composable
@@ -149,6 +212,7 @@ internal fun HistorySearchControls(
     filters: HistoryFilterValues,
     onFiltersChange: (HistoryFilterValues) -> Unit,
     categories: List<String>,
+    parsed: ParsedQuery = ParsedQuery(),
 ) {
     Column {
         Row(
@@ -187,7 +251,9 @@ internal fun HistorySearchControls(
             },
             singleLine = true,
         )
-        if (filters.isActive) {
+        val parsedActive = parsed.minAmount != null || parsed.maxAmount != null || parsed.from != null ||
+            parsed.to != null || parsed.tags.isNotEmpty() || parsed.category != null
+        if (filters.isActive || parsedActive) {
             val hidden = com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 if (filters.monthKey.isNotBlank()) ActiveFilter(monthLabel(filters.monthKey)) {
@@ -202,6 +268,22 @@ internal fun HistorySearchControls(
                 ) { onFiltersChange(filters.copy(maxAmount = "")) }
                 if (filters.tagWords.isNotBlank()) ActiveFilter(filters.tagWords) {
                     onFiltersChange(filters.copy(tagWords = ""))
+                }
+                // Query-derived filters are chips too; dismissing one edits the query text.
+                if (parsed.minAmount != null || parsed.maxAmount != null) ActiveFilter(
+                    if (hidden) stringResource(R.string.search_amount_min) else listOfNotNull(
+                        parsed.minAmount?.let { "≥ ${it.toPlainString()}" },
+                        parsed.maxAmount?.let { "≤ ${it.toPlainString()}" },
+                    ).joinToString(" "),
+                ) { onQueryChange(stripQueryTokens(searchQuery, "amount")) }
+                if (parsed.from != null || parsed.to != null) ActiveFilter(
+                    listOfNotNull(parsed.from?.toString(), parsed.to?.toString()).joinToString("–"),
+                ) { onQueryChange(stripQueryTokens(searchQuery, "date")) }
+                parsed.category?.let { cat ->
+                    ActiveFilter(cat) { onQueryChange(stripQueryTokens(searchQuery, "category")) }
+                }
+                if (parsed.tags.isNotEmpty()) ActiveFilter(parsed.tags.joinToString(" ") { "#$it" }) {
+                    onQueryChange(stripQueryTokens(searchQuery, "tag"))
                 }
             }
         }
@@ -317,6 +399,13 @@ internal fun HistoryFilterButton(
                     shape = MaterialTheme.shapes.large,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = stringResource(R.string.tools_search_parse_hint) + "\n" +
+                        stringResource(R.string.tools_search_persisted),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 if (dirty) {

@@ -2,8 +2,19 @@ package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.ui.text.font.FontWeight
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.danilkinkin.buckwheat.tools.ArchivedBudgetCopy
+import com.danilkinkin.buckwheat.tools.BudgetDeleteMode
+import com.danilkinkin.buckwheat.tools.ToolsStore
+import com.danilkinkin.buckwheat.tools.InfoCallout
+import com.danilkinkin.buckwheat.tools.StickyMetricHeader
+import com.danilkinkin.buckwheat.tools.duplicateBudgetName
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -67,32 +78,49 @@ fun PastPeriodsSheet(
             onDismissRequest = { periodToDelete = null },
             title = { Text(stringResource(R.string.past_periods_delete_title)) },
             text = {
-                Text(
-                    stringResource(
-                        R.string.past_periods_delete_message,
-                        prettyDate(period.startDate, showTime = false, forceShowDate = true),
-                        prettyDate(period.finishDate, showTime = false, forceShowDate = true),
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.past_periods_delete_message,
+                            prettyDate(period.startDate, showTime = false, forceShowDate = true),
+                            prettyDate(period.finishDate, showTime = false, forceShowDate = true),
+                        )
                     )
-                )
+                    InfoCallout(
+                        text = "Remove budget only keeps archived transactions. Delete budget and transactions is permanent.",
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val deleteJob = archivesViewModel.deletePeriod(period.id)
                         periodToDelete = null
-                        // Only claim success once the delete actually finished.
                         scope.launch {
                             deleteJob.join()
                             appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
                         }
                     }
                 ) {
-                    Text(stringResource(R.string.history_actions_delete))
+                    Text(stringResource(R.string.tools_delete_budget_only))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { periodToDelete = null }) {
-                    Text(stringResource(R.string.cancel))
+                Row {
+                    TextButton(onClick = {
+                        val deleteJob = archivesViewModel.deletePeriodWithTransactions(period.id)
+                        periodToDelete = null
+                        scope.launch {
+                            deleteJob.join()
+                            appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
+                        }
+                    }) {
+                        Text(stringResource(R.string.tools_delete_budget_and_transactions),
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { periodToDelete = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
                 }
             },
         )
@@ -123,6 +151,25 @@ fun PastPeriodsSheet(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item(key = "budget_history_graph") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StickyMetricHeader(
+                                title = stringResource(R.string.tools_budget_history_graph),
+                                metric = "${periods.size}",
+                            )
+                            InfoCallout(
+                                text = stringResource(R.string.tools_filters_hint) + " " +
+                                    stringResource(R.string.tools_budget_history_graph),
+                            )
+                            if (periods.size >= 2) {
+                                BudgetHistoryGraph(periods.sortedBy { it.startDate.time })
+                            } else {
+                                Text(stringResource(R.string.tools_budget_history_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                     items(periods, key = { it.id }) { period ->
                         PastPeriodCard(
                             period = period,
@@ -132,6 +179,23 @@ fun PastPeriodsSheet(
                                 appViewModel.openSheet(PathState(PERIOD_DETAIL_SHEET))
                             },
                             onDelete = { periodToDelete = period },
+                            onDuplicate = {
+                                val extras = ToolsStore.budgetExtras(context)
+                                val name = duplicateBudgetName(
+                                    period.startDate.toLocalDate().toString()
+                                )
+                                val copy = ArchivedBudgetCopy(
+                                    name = name,
+                                    amount = period.budget,
+                                    startEpochDay = period.startDate.toLocalDate().toEpochDay(),
+                                    finishEpochDay = period.finishDate.toLocalDate().toEpochDay(),
+                                    spent = period.totalSpent,
+                                )
+                                ToolsStore.setBudgetExtras(context, extras.copy(
+                                    archivedBudgetCopies = extras.archivedBudgetCopies + copy,
+                                ))
+                                appViewModel.showSnackbar(name)
+                            },
                         )
                     }
                 }
@@ -146,6 +210,7 @@ private fun PastPeriodCard(
     currency: ExtendCurrency,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    onDuplicate: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -186,6 +251,9 @@ private fun PastPeriodCard(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onDuplicate) {
+                    Text(stringResource(R.string.tools_duplicate_budget))
+                }
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier.size(48.dp),
@@ -298,6 +366,44 @@ private fun PastPeriodCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetHistoryGraph(periods: List<BudgetPeriod>) {
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                Text("● Spent", color = primary, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.width(12.dp))
+                Text("● Budget", color = tertiary, style = MaterialTheme.typography.labelSmall)
+            }
+            Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 8.dp)) {
+                val max = periods.maxOf {
+                    maxOf(it.budget.toFloat(), it.totalSpent.toFloat(), 1f)
+                }
+                val stepX = if (periods.size > 1) size.width / (periods.size - 1) else size.width
+                fun x(i: Int) = i * stepX
+                fun y(v: Float) = size.height - (v / max) * (size.height - 8f) - 4f
+                val budgetPath = Path()
+                val spentPath = Path()
+                periods.forEachIndexed { i, p ->
+                    val bx = x(i); val by = y(p.budget.toFloat())
+                    val sx = x(i); val sy = y(p.totalSpent.toFloat())
+                    if (i == 0) { budgetPath.moveTo(bx, by); spentPath.moveTo(sx, sy) }
+                    else { budgetPath.lineTo(bx, by); spentPath.lineTo(sx, sy) }
+                }
+                drawPath(budgetPath, tertiary, style = Stroke(width = 3f, cap = StrokeCap.Round))
+                drawPath(spentPath, primary, style = Stroke(width = 4f, cap = StrokeCap.Round))
+                periods.forEachIndexed { i, p ->
+                    drawCircle(tertiary, radius = 4f, center = Offset(x(i), y(p.budget.toFloat())))
+                    drawCircle(primary, radius = 5f, center = Offset(x(i), y(p.totalSpent.toFloat())))
                 }
             }
         }

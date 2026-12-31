@@ -113,6 +113,10 @@ class FakeBudgetPeriodDao : BudgetPeriodDao {
         periods.removeIf { it.id == id }
     }
 
+    override suspend fun deleteArchivedByPeriod(periodId: Int) {
+        archivedTransactions.removeIf { it.periodId == periodId }
+    }
+
     override suspend fun setPaymentMethod(uid: Int, method: String?) {
         val i = archivedTransactions.indexOfFirst { it.uid == uid && it.type.name == "SPENT" }
         if (i >= 0) archivedTransactions[i] = archivedTransactions[i].copy(paymentMethod = method).also { it.uid = uid }

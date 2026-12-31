@@ -1,4 +1,4 @@
-﻿package com.danilkinkin.buckwheat.settings
+package com.danilkinkin.buckwheat.settings
 
 import com.danilkinkin.buckwheat.util.parsePositiveMoney
 
@@ -37,6 +37,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenu as ExposedDropdownMenuExt
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +78,10 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
+import com.danilkinkin.buckwheat.tools.LoanPolarity
+import com.danilkinkin.buckwheat.tools.GoalLoanTotals
+import com.danilkinkin.buckwheat.tools.goalProgress
+import com.danilkinkin.buckwheat.tools.loanOutstanding
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
@@ -105,6 +110,9 @@ fun GoalsSheet(
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val linkedByGoal by viewModel.linkedByGoal.collectAsStateWithLifecycle()
+    val loanPolarities by viewModel.loanPolarities.collectAsStateWithLifecycle()
+    val loanStatsByGoal by viewModel.loanStatsByGoal.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -135,11 +143,15 @@ fun GoalsSheet(
     var deadlineMillis by remember { mutableStateOf<Long?>(null) }
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
     var showDatePickerDialog by remember { mutableStateOf(false) }
+    var createLoanPolarity by remember { mutableStateOf(LoanPolarity.NONE) }
     var showAllocateDialog by remember { mutableStateOf<Long?>(null) }
+    var showLoanPaymentDialog by remember { mutableStateOf<Long?>(null) }
+    var loanPaymentAmount by remember { mutableStateOf("") }
     var editingGoalId by remember { mutableStateOf<Long?>(null) }
     var editNameText by remember { mutableStateOf("") }
     var editTargetText by remember { mutableStateOf("") }
     var editDeadlineMillis by remember { mutableStateOf<Long?>(null) }
+    var editLoanPolarity by remember { mutableStateOf(LoanPolarity.NONE) }
     var showEditDatePickerDialog by remember { mutableStateOf(false) }
     var allocateAmount by remember { mutableStateOf("") }
 
@@ -147,10 +159,11 @@ fun GoalsSheet(
         val target = parsePositiveMoney(targetText)
         if (target != null && nameText.isNotBlank()) {
             val deadline = deadlineMillis?.let { Date(it) }
-            viewModel.addGoal(nameText, target, deadline)
+            viewModel.addGoal(nameText, target, deadline, createLoanPolarity)
             nameText = ""
             targetText = ""
             deadlineMillis = null
+            createLoanPolarity = LoanPolarity.NONE
             showCreateForm = false
         }
     }
@@ -215,6 +228,7 @@ fun GoalsSheet(
                                 editNameText = goal.name
                                 editTargetText = goal.targetAmount.toPlainString()
                                 editDeadlineMillis = goal.deadline?.time
+                                editLoanPolarity = loanPolarities[goal.id] ?: LoanPolarity.NONE
                             },
                         ),
                         endActionsConfig = SwipeActionsConfig(
@@ -230,11 +244,14 @@ fun GoalsSheet(
                     ) { state ->
                         GoalCard(
                             goal = goal,
+                            linked = linkedByGoal[goal.id] ?: BigDecimal.ZERO,
+                            loanPolarity = loanPolarities[goal.id] ?: LoanPolarity.NONE,
+                            loanStats = loanStatsByGoal[goal.id],
                             currency = currency,
                             onAllocate = { showAllocateDialog = goal.id },
+                            onRecordLoanPayment = { showLoanPaymentDialog = goal.id },
                             onAutoAllocate = {
                                 viewModel.autoAllocateLeftoverToGoal(goal.id)
-                                Unit
                             },
                             state = state,
                         )
@@ -257,12 +274,15 @@ fun GoalsSheet(
                             hasDeadline = deadlineMillis != null,
                             onDeadlineClick = { showDatePickerDialog = true },
                             onClearDeadline = { deadlineMillis = null },
+                            loanPolarity = createLoanPolarity,
+                            onLoanPolarityChange = { createLoanPolarity = it },
                             onConfirm = { createGoal() },
                             onCancel = {
                                 showCreateForm = false
                                 nameText = ""
                                 targetText = ""
                                 deadlineMillis = null
+                                createLoanPolarity = LoanPolarity.NONE
                             },
                         )
                     }
@@ -329,6 +349,60 @@ fun GoalsSheet(
                     onClick = {
                         showAllocateDialog = null
                         allocateAmount = ""
+                    },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showLoanPaymentDialog != null) {
+        ImeAwareAlertDialog(
+            onDismissRequest = {
+                showLoanPaymentDialog = null
+                loanPaymentAmount = ""
+            },
+            title = { Text(stringResource(R.string.tools_goal_loan_payment_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        stringResource(R.string.tools_goal_loan_payment_prompt),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        shape = MaterialTheme.shapes.large,
+                        value = loanPaymentAmount,
+                        isError = loanPaymentAmount.isNotBlank() &&
+                            parsePositiveMoney(loanPaymentAmount) == null,
+                        onValueChange = { loanPaymentAmount = it },
+                        placeholder = { Text(stringResource(R.string.goal_allocate_hint)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val amount = parsePositiveMoney(loanPaymentAmount)
+                        val goalId = showLoanPaymentDialog
+                        if (amount != null && goalId != null) {
+                            viewModel.recordLoanPayment(goalId, amount)
+                            showLoanPaymentDialog = null
+                            loanPaymentAmount = ""
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.tools_goal_loan_payment))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLoanPaymentDialog = null
+                        loanPaymentAmount = ""
                     },
                 ) {
                     Text(stringResource(R.string.cancel))
@@ -493,6 +567,11 @@ fun GoalsSheet(
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    LoanPolaritySelector(
+                        value = editLoanPolarity,
+                        onChange = { editLoanPolarity = it },
+                    )
                 }
             },
             confirmButton = {
@@ -507,10 +586,12 @@ fun GoalsSheet(
                                 target,
                                 editDeadlineMillis?.let { Date(it) },
                             )
+                            viewModel.setGoalLoan(goalId, editLoanPolarity)
                             editingGoalId = null
                             editNameText = ""
                             editTargetText = ""
                             editDeadlineMillis = null
+                            editLoanPolarity = LoanPolarity.NONE
                         }
                     },
                 ) {
@@ -524,6 +605,7 @@ fun GoalsSheet(
                         editNameText = ""
                         editTargetText = ""
                         editDeadlineMillis = null
+                        editLoanPolarity = LoanPolarity.NONE
                     },
                 ) {
                     Text(stringResource(R.string.cancel))
@@ -642,18 +724,24 @@ fun GoalsSheet(
 @Composable
 private fun GoalCard(
     goal: SavingsGoal,
+    linked: BigDecimal,
+    loanPolarity: LoanPolarity,
+    loanStats: GoalLoanTotals?,
     currency: ExtendCurrency,
     onAllocate: () -> Unit,
+    onRecordLoanPayment: () -> Unit,
     onAutoAllocate: () -> Unit,
     state: SwipeToDismissBoxState,
 ) {
     val context = LocalContext.current
-    val progress = if (goal.targetAmount > BigDecimal.ZERO) {
+    val loanPaidBack = if (loanPolarity != LoanPolarity.NONE) {
+        loanStats?.paidBack ?: goal.currentAmount
+    } else {
         goal.currentAmount
-            .divide(goal.targetAmount, 6, RoundingMode.DOWN)
-            .toFloat()
-            .coerceIn(0f, 1f)
-    } else 0f
+    }
+    val progressState = goalProgress(goal.targetAmount, loanPaidBack, BigDecimal.ZERO)
+    val progress = progressState.fraction
+    val progressPercent = (progress * 100f).toInt().coerceIn(0, 100)
 
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
 
@@ -676,7 +764,7 @@ private fun GoalCard(
         ) {
             GoalRing(
                 progress = progress,
-                percent = goalProgressPercent(goal),
+                percent = progressPercent,
                 color = ringColor,
                 modifier = Modifier.size(with(LocalDensity.current) {
                     (14.sp.toDp() * 3.2f + 20.dp).coerceAtLeast(64.dp)
@@ -695,6 +783,17 @@ private fun GoalCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (loanPolarity != LoanPolarity.NONE) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (loanPolarity == LoanPolarity.LENT) R.string.tools_goal_loan_lent
+                                else R.string.tools_goal_loan_borrowed,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
                     if (goal.completed) {
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -710,14 +809,38 @@ private fun GoalCard(
                 Text(
                     text = stringResource(
                         R.string.goal_progress,
-                        numberFormat(context, goal.currentAmount, currency).trim(),
+                        numberFormat(context, loanPaidBack, currency).trim(),
                         numberFormat(context, goal.targetAmount, currency).trim(),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
 
-                val remaining = goal.targetAmount - goal.currentAmount
+                if (loanPolarity == LoanPolarity.NONE && linked > BigDecimal.ZERO) {
+                    Text(
+                        text = stringResource(
+                            R.string.tools_goal_linked,
+                            numberFormat(context, linked, currency).trim(),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (loanPolarity != LoanPolarity.NONE) {
+                    val outstanding = loanStats?.outstanding
+                        ?: loanOutstanding(goal.targetAmount, loanPaidBack)
+                    if (outstanding > BigDecimal.ZERO) {
+                        Text(
+                            text = stringResource(
+                                R.string.tools_goal_loan_outstanding,
+                                numberFormat(context, outstanding, currency).trim(),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                }
+                val remaining = progressState.remaining
                 if (!goal.completed && remaining > BigDecimal.ZERO) {
                     Text(
                         stringResource(R.string.goal_left_amount, numberFormat(context, remaining, currency, exact = true)),
@@ -764,23 +887,35 @@ private fun GoalCard(
 
                 if (!goal.completed) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onAllocate,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.goal_allocate),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                        TextButton(
-                            onClick = onAutoAllocate,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.goal_allocate_leftover),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
+                        if (loanPolarity == LoanPolarity.NONE) {
+                            OutlinedButton(
+                                onClick = onAllocate,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.goal_allocate),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                            TextButton(
+                                onClick = onAutoAllocate,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.goal_allocate_leftover),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onRecordLoanPayment,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.tools_goal_loan_payment),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
                         }
                     }
                 }
@@ -848,6 +983,8 @@ private fun CreateGoalCard(
     hasDeadline: Boolean,
     onDeadlineClick: () -> Unit,
     onClearDeadline: () -> Unit,
+    loanPolarity: LoanPolarity,
+    onLoanPolarityChange: (LoanPolarity) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -919,6 +1056,13 @@ private fun CreateGoalCard(
                 }
             }
 
+            Spacer(Modifier.height(4.dp))
+
+            LoanPolaritySelector(
+                value = loanPolarity,
+                onChange = onLoanPolarityChange,
+            )
+
             Spacer(Modifier.height(8.dp))
 
             Row(
@@ -940,6 +1084,34 @@ private fun CreateGoalCard(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LoanPolaritySelector(
+    value: LoanPolarity,
+    onChange: (LoanPolarity) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = value == LoanPolarity.NONE,
+            onClick = { onChange(LoanPolarity.NONE) },
+            label = { Text(stringResource(R.string.tools_goal_loan_none), maxLines = 1) },
+        )
+        FilterChip(
+            selected = value == LoanPolarity.LENT,
+            onClick = { onChange(LoanPolarity.LENT) },
+            label = { Text(stringResource(R.string.tools_goal_loan_lent), maxLines = 1) },
+        )
+        FilterChip(
+            selected = value == LoanPolarity.BORROWED,
+            onClick = { onChange(LoanPolarity.BORROWED) },
+            label = { Text(stringResource(R.string.tools_goal_loan_borrowed), maxLines = 1) },
+        )
     }
 }
 

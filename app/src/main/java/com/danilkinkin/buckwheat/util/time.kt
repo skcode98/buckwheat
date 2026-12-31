@@ -59,18 +59,21 @@ fun isSameDay(dateA: Date, dateB: Date): Boolean {
 @Composable
 fun getWeek(): Array<DayOfWeek> {
     val locale = LocalConfiguration.current.locales[0]
-
-    return getWeek(locale)
+    val context = LocalContext.current
+    val (extras, _) = com.danilkinkin.buckwheat.tools.rememberToolsExtras()
+    val firstDay = if (com.danilkinkin.buckwheat.tools.ToolsStore.hasExtras(context)) {
+        DayOfWeek.of(extras.firstDayOfWeek.coerceIn(1, 7))
+    } else {
+        WeekFields.of(locale).firstDayOfWeek
+    }
+    return getWeek(locale, firstDay)
 }
 
-fun getWeek(locale: Locale): Array<DayOfWeek> {
-    val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
-
-    return if (firstDayOfWeek == DayOfWeek.MONDAY) {
-        arrayOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
-    } else {
-        arrayOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)
-    }
+fun getWeek(
+    locale: Locale,
+    firstDay: DayOfWeek = WeekFields.of(locale).firstDayOfWeek,
+): Array<DayOfWeek> = Array(7) { offset ->
+    DayOfWeek.of((firstDay.value - 1 + offset) % 7 + 1)
 }
 
 @Composable
@@ -119,7 +122,14 @@ fun prettyDate(
     } else {
         DateTimeFormatter.ofPattern("dd MMMM", locale)
     }
-    val timeFormatter = if (DateFormat.is24HourFormat(LocalContext.current)) {
+    val context = LocalContext.current
+    val (extras, _) = com.danilkinkin.buckwheat.tools.rememberToolsExtras()
+    val use24Hour = if (com.danilkinkin.buckwheat.tools.ToolsStore.hasExtras(context)) {
+        extras.use24Hour
+    } else {
+        DateFormat.is24HourFormat(context)
+    }
+    val timeFormatter = if (use24Hour) {
         DateTimeFormatter.ofPattern("HH:mm", locale)
     } else {
         DateTimeFormatter.ofPattern("h:mm a", locale)

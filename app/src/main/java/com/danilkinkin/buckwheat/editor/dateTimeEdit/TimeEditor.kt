@@ -42,8 +42,14 @@ fun TimePickerDialog(
     var inputMode by remember {
         mutableStateOf(false)
     }
-    val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-    val timePickerState = remember {
+    val context = LocalContext.current
+    val (extras, _) = com.danilkinkin.buckwheat.tools.rememberToolsExtras()
+    val is24Hour = if (com.danilkinkin.buckwheat.tools.ToolsStore.hasExtras(context)) {
+        extras.use24Hour
+    } else {
+        DateFormat.is24HourFormat(context)
+    }
+    val timePickerState = remember(is24Hour) {
         TimePickerState(initTime.hour, initTime.minute, is24Hour)
     }
 

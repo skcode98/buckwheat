@@ -8,6 +8,9 @@ import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.DatabaseModule
+import com.danilkinkin.buckwheat.tools.AssociatedTitle
+import com.danilkinkin.buckwheat.tools.ToolsStore
+import com.danilkinkin.buckwheat.tools.matchAssociatedTitle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,7 +58,9 @@ class CategoryAssigner @Inject constructor(
         comment: String,
         inputs: ResolverInputs,
         learned: Map<String, String>,
+        titles: List<AssociatedTitle>,
     ): Pair<String, CategorySource>? {
+        matchAssociatedTitle(titles, comment)?.let { return it.category to CategorySource.RULE }
         MerchantRuleResolver.resolveWithSource(
             comment = comment,
             merchantRules = inputs.merchantRules,
@@ -96,8 +101,9 @@ class CategoryAssigner @Inject constructor(
         // Merchant memory last: a merchant the user already categorized keeps that category
         // when no persisted rule/keyword matched.
         val learned = MerchantCategoryMemory.learn(all)
+        val titles = ToolsStore.titles(context)
         val resolvedAssigned = uncategorized.mapNotNull { transaction ->
-            resolveAssignment(transaction.comment, inputs, learned)
+            resolveAssignment(transaction.comment, inputs, learned, titles)
                 ?.let { (category, source) ->
                     AssignedCategory(transaction.uid, category, source)
                 }
@@ -132,8 +138,9 @@ class CategoryAssigner @Inject constructor(
         val learned = MerchantCategoryMemory.learn(
             all.map { it.toTransaction() } + transactionDao.getAllNow()
         )
+        val titles = ToolsStore.titles(context)
         val resolvedAssigned = uncategorized.mapNotNull { transaction ->
-            resolveAssignment(transaction.comment, inputs, learned)
+            resolveAssignment(transaction.comment, inputs, learned, titles)
                 ?.let { (category, source) ->
                     AssignedCategory(transaction.uid, category, source)
                 }

@@ -16,4 +16,7 @@ object NumberDisplayConfig {
     var roundValues by mutableStateOf(false)
 
     var moneyFormat by mutableStateOf(MoneyFormatConfig())
+
+    /** Optional DecimalFormat pattern from Tools extras; blank keeps locale-native formatting. */
+    var customNumberFormat by mutableStateOf("")
 }

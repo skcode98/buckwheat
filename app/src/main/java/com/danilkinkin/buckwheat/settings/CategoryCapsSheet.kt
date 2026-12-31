@@ -1,4 +1,4 @@
-﻿package com.danilkinkin.buckwheat.settings
+package com.danilkinkin.buckwheat.settings
 
 import com.danilkinkin.buckwheat.ui.PrimaryAction
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +75,7 @@ fun CategoryCapsSheet(
     categoriesViewModel: CategoriesManagementViewModel = hiltViewModel(),
     capsViewModel: CategoryCapsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
     val categories by categoriesViewModel.allCategories.collectAsStateWithLifecycle()
     val overrides = LocalCategoryOverrides.current
@@ -88,6 +89,15 @@ fun CategoryCapsSheet(
     )
 
     var editingCategoryName by remember { mutableStateOf<String?>(null) }
+    val periodLimits by capsViewModel.periodLimits.collectAsStateWithLifecycle()
+    val periodBudget by capsViewModel.budget.collectAsStateWithLifecycle()
+    var newLimitCategory by remember { mutableStateOf("") }
+    var newLimitValue by remember { mutableStateOf("") }
+    var newLimitPercent by remember { mutableStateOf(false) }
+    val limitRows = com.danilkinkin.buckwheat.tools.resolveBudgetCategoryRows(
+        periodLimits, periodBudget, categorySpends,
+    )
+    val limitTotals = com.danilkinkin.buckwheat.tools.budgetCategoryTotals(limitRows)
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
@@ -129,6 +139,114 @@ fun CategoryCapsSheet(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+                item(key = "period_limits_header") {
+                    com.danilkinkin.buckwheat.tools.StickyMetricHeader(
+                        title = stringResource(R.string.tools_budget_limits),
+                        metric = stringResource(
+                            R.string.tools_limit_live_total,
+                            numberFormat(context, limitTotals.first, currency, exact = true).trim(),
+                            numberFormat(context, limitTotals.second, currency, exact = true).trim(),
+                        ),
+                    )
+                }
+                item(key = "period_limits_editor") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.danilkinkin.buckwheat.tools.InfoCallout(
+                            text = stringResource(R.string.category_caps_description) + " " +
+                                stringResource(R.string.tools_budget_limits),
+                        )
+                        if (limitRows.isEmpty()) {
+                            Text(stringResource(R.string.tools_budget_limits_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newLimitCategory,
+                                onValueChange = { newLimitCategory = it },
+                                label = { Text(stringResource(R.string.tools_category_label)) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            OutlinedTextField(
+                                value = newLimitValue,
+                                onValueChange = { newLimitValue = it },
+                                label = { Text(if (newLimitPercent) "%" else stringResource(R.string.tools_item_cost)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(0.8f),
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = newLimitPercent,
+                                onCheckedChange = { newLimitPercent = it },
+                            )
+                            Text(stringResource(R.string.tools_budget_limit_mode),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium)
+                            PrimaryAction(
+                                enabled = newLimitCategory.isNotBlank() &&
+                                    com.danilkinkin.buckwheat.util.parsePositiveMoney(newLimitValue) != null,
+                                onClick = {
+                                    val parsed = com.danilkinkin.buckwheat.util.parsePositiveMoney(newLimitValue)
+                                    if (parsed != null) {
+                                        capsViewModel.addOrUpdatePeriodLimit(
+                                            newLimitCategory.trim(), parsed,
+                                            if (newLimitPercent) com.danilkinkin.buckwheat.tools.LimitMode.PERCENT
+                                            else com.danilkinkin.buckwheat.tools.LimitMode.ABSOLUTE,
+                                        )
+                                        newLimitCategory = ""
+                                        newLimitValue = ""
+                                    }
+                                },
+                            ) { Text(stringResource(R.string.tools_budget_limit_add)) }
+                        }
+                        for (row in limitRows) {
+                            val tone = when (row.status) {
+                                com.danilkinkin.buckwheat.tools.LimitStatus.OVER -> MaterialTheme.colorScheme.error
+                                com.danilkinkin.buckwheat.tools.LimitStatus.NEAR -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                            Surface(shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(row.category, Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            numberFormat(context, row.spent, currency, exact = true).trim() +
+                                                " / " + numberFormat(context, row.limit, currency, exact = true).trim(),
+                                            style = MaterialTheme.typography.labelLarge, color = tone,
+                                        )
+                                        TextButton(onClick = { capsViewModel.removePeriodLimit(row.category) }) {
+                                            Text(stringResource(R.string.tools_remove))
+                                        }
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (row.percent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                                        color = tone, trackColor = tone.copy(alpha = 0.16f),
+                                    )
+                                    Text(
+                                        if (row.over > BigDecimal.ZERO)
+                                            stringResource(R.string.cap_over_amount,
+                                                numberFormat(context, row.over, currency, exact = true).trim())
+                                        else stringResource(R.string.cap_left_amount,
+                                            numberFormat(context, row.remaining.max(BigDecimal.ZERO), currency, exact = true).trim()),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (row.status == com.danilkinkin.buckwheat.tools.LimitStatus.OVER)
+                                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 items(categories, key = { "${it.id}_${it.name}" }) { item ->

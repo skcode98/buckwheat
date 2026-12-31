@@ -1,10 +1,18 @@
-﻿package com.danilkinkin.buckwheat.history
+package com.danilkinkin.buckwheat.history
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import com.danilkinkin.buckwheat.tools.nextDragSelection
+import com.danilkinkin.buckwheat.tools.rowIndexAt
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
@@ -153,7 +161,47 @@ fun DayCard(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         ),
     ) {
-        Column {
+        val dragRowBounds = remember { mutableStateMapOf<Int, ClosedRange<Float>>() }
+        val dragVisited = remember { mutableStateOf(setOf<Int>()) }
+        val selectableOrder = remember(transactions, selectionMode) {
+            transactions.filter { it.type != TransactionType.TRANSFER }.map { it.uid }
+        }
+        val toggleSelect = rememberUpdatedState(onToggleSelect)
+        val dragTransactions = rememberUpdatedState(transactions)
+        Column(
+            Modifier.then(
+                if (selectionMode) Modifier.pointerInput(dragRowBounds.size, selectableOrder) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { offset ->
+                            dragVisited.value = emptySet()
+                            val bounds = selectableOrder.map { uid ->
+                                dragRowBounds[uid]?.let { it.start to it.endInclusive } ?: (0f to 0f)
+                            }
+                            val idx = rowIndexAt(bounds, offset.y)
+                            if (idx != null) {
+                                val uid = selectableOrder[idx]
+                                val (next, added) = nextDragSelection(dragVisited.value, uid)
+                                dragVisited.value = next
+                                if (added) dragTransactions.value.firstOrNull { it.uid == uid }?.let(toggleSelect.value)
+                            }
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            val bounds = selectableOrder.map { uid ->
+                                dragRowBounds[uid]?.let { it.start to it.endInclusive } ?: (0f to 0f)
+                            }
+                            val idx = rowIndexAt(bounds, change.position.y)
+                            if (idx != null) {
+                                val uid = selectableOrder[idx]
+                                val (next, added) = nextDragSelection(dragVisited.value, uid)
+                                dragVisited.value = next
+                                if (added) dragTransactions.value.firstOrNull { it.uid == uid }?.let(toggleSelect.value)
+                            }
+                        },
+                    )
+                } else Modifier,
+            ),
+        ) {
             DayCardHeader(day = day, dayTotal = dayTotal, currency = currency, maskAmount = maskAmounts,
                 count = transactions.size, collapsed = collapsed && !selectionMode,
                 onToggle = if (selectionMode) null else ({ collapsed = !collapsed }))
@@ -183,6 +231,10 @@ fun DayCard(
                 } else if (selectionMode) {
                     SpentItemActions(
                         transaction = transaction,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            val top = coords.positionInParent().y
+                            dragRowBounds[transaction.uid] = top..(top + coords.size.height)
+                        },
                         currency = currency,
                         categoryEmojis = categoryEmojis,
                         accountName = transaction.accountLabel(accountNames, showAccountNames),

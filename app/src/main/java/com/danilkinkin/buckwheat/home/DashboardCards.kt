@@ -54,9 +54,15 @@ internal fun PeriodHighlights(summary: SpendingSummary, money: (BigDecimal) -> S
 }
 
 @Composable
-internal fun DashboardCharts(spends: SpendsViewModel, app: AppViewModel, expenses: List<Transaction>) {
+internal fun DashboardCharts(
+    spends: SpendsViewModel,
+    app: AppViewModel,
+    expenses: List<Transaction>,
+    categoriesEnabled: Boolean = dashboardOption(DashboardOption.Categories),
+    trendsEnabled: Boolean = dashboardOption(DashboardOption.Trends),
+) {
     val currency by spends.currency.collectAsStateWithLifecycle()
-    if (dashboardOption(DashboardOption.Categories)) {
+    if (categoriesEnabled) {
         val caps by hiltViewModel<CategoryCapsViewModel>().caps.collectAsStateWithLifecycle()
         val categories by hiltViewModel<CategoriesManagementViewModel>().allCategories.collectAsStateWithLifecycle()
         SpendCategoriesCard(Modifier.fillMaxWidth(), expenses, currency,
@@ -66,7 +72,7 @@ internal fun DashboardCharts(spends: SpendsViewModel, app: AppViewModel, expense
             })
         CategoriesChartCard(modifier = Modifier.fillMaxWidth(), spends = expenses, currency = currency)
     }
-    if (dashboardOption(DashboardOption.Trends)) {
+    if (trendsEnabled) {
         val start by spends.startPeriodDate.collectAsStateWithLifecycle()
         val end by spends.finishPeriodDate.collectAsStateWithLifecycle()
         val actual by spends.finishPeriodActualDate.collectAsStateWithLifecycle()
@@ -87,9 +93,16 @@ internal fun DashboardCharts(spends: SpendsViewModel, app: AppViewModel, expense
 }
 
 @Composable
-internal fun FeatureDirectory(app: AppViewModel, spends: SpendsViewModel) {
+internal fun FeatureDirectory(app: AppViewModel, spends: SpendsViewModel, onOpenTools: () -> Unit = {}) {
     val multi by spends.multiAccountEnabled.collectAsStateWithLifecycle()
     Text(stringResource(R.string.dashboard_tools), style = MaterialTheme.typography.titleLarge)
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+        ButtonRow(
+            text = stringResource(R.string.tools_tools_title),
+            description = stringResource(R.string.tools_tools_subtitle),
+            onClick = onOpenTools,
+        )
+    }
     val groups = listOf(
         buildList {
             add(R.string.wallet_title to WALLET_SHEET)
