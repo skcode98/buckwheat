@@ -486,6 +486,7 @@ fun Analytics(
                                             )
                                         },
                                     )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
                                 }
 
                                 AnalyticsCard.MOOD -> if (moodTrackingEnabled && spends.isNotEmpty()) {

@@ -1,15 +1,12 @@
-package com.danilkinkin.buckwheat.prediction
+﻿package com.danilkinkin.buckwheat.prediction
 
 import androidx.compose.animation.AnimatedContent
-import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
-import com.danilkinkin.buckwheat.data.entities.Transaction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,12 +18,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
@@ -46,7 +45,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,33 +90,25 @@ const val SPENDING_PREDICTION_SHEET = "spendingPrediction"
 private data class BacktestCacheKey(
     val today: LocalDate,
     val lookback: PredictionLookback,
-    val spends: List<Transaction>,
-    val archived: List<ArchivedTransaction>,
-    val transactions: List<Transaction>,
+    val spends: List<com.danilkinkin.buckwheat.data.entities.Transaction>,
+    val archived: List<com.danilkinkin.buckwheat.data.entities.ArchivedTransaction>,
+    val transactions: List<com.danilkinkin.buckwheat.data.entities.Transaction>,
 )
 
 private object BacktestCache {
     private var key: BacktestCacheKey? = null
     private var result: PredictionBacktestResult? = null
-
-    fun get(key: BacktestCacheKey): PredictionBacktestResult? =
-        if (key == this.key) result else null
-
-    fun put(key: BacktestCacheKey, value: PredictionBacktestResult) {
-        this.key = key
-        result = value
-    }
+    fun get(key: BacktestCacheKey): PredictionBacktestResult? = if (key == this.key) result else null
+    fun put(key: BacktestCacheKey, value: PredictionBacktestResult) { this.key = key; result = value }
 }
 
 @Composable
-internal fun SpendingPredictionSheet(
-    model: SpendsViewModel,
-    onBack: () -> Unit,
-) {
+internal fun SpendingPredictionSheet(model: SpendsViewModel, onBack: () -> Unit) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         SpendingPredictionContent(model, onBack)
     }
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,21 +144,12 @@ private fun SpendingPredictionContent(
     val customStart = remember(customStartDay) { LocalDate.ofEpochDay(customStartDay) }
     val customEnd = remember(customEndDay) { LocalDate.ofEpochDay(customEndDay) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDayEpoch by rememberSaveable { mutableLongStateOf(today.plusDays(1).toEpochDay()) }
 
     val finishDate = finishPeriodDate?.toLocalDate()
     val prediction = remember(
-        activeSpends,
-        archived,
-        activeTransactions,
-        recurringTemplates,
-        pendingRecurring,
-        budgetPeriods,
-        today,
-        period,
-        lookback,
-        finishDate,
-        customStart,
-        customEnd,
+        activeSpends, archived, activeTransactions, recurringTemplates, pendingRecurring,
+        budgetPeriods, today, period, lookback, finishDate, customStart, customEnd,
     ) {
         predictSpending(
             activeSpends = activeSpends,
@@ -186,6 +167,12 @@ private fun SpendingPredictionContent(
         )
     }
 
+    LaunchedEffect(prediction?.range) {
+        val first = prediction?.days?.firstOrNull()?.date ?: return@LaunchedEffect
+        val selected = LocalDate.ofEpochDay(selectedDayEpoch)
+        if (prediction.days.none { it.date == selected }) selectedDayEpoch = first.toEpochDay()
+    }
+
     LaunchedEffect(prediction, activeSpends, archived, today) {
         lastAccuracy = withContext(Dispatchers.IO) {
             prediction?.let { current ->
@@ -195,34 +182,13 @@ private fun SpendingPredictionContent(
     }
 
     LaunchedEffect(prediction != null, activeSpends, archived, activeTransactions, today, lookback) {
-        if (prediction == null) {
-            backtest = null
-            return@LaunchedEffect
-        }
-        val cacheKey = BacktestCacheKey(
-            today = today,
-            lookback = lookback,
-            spends = activeSpends.toList(),
-            archived = archived.toList(),
-            transactions = activeTransactions.toList(),
-        )
+        if (prediction == null) { backtest = null; return@LaunchedEffect }
+        val cacheKey = BacktestCacheKey(today, lookback, activeSpends.toList(), archived.toList(), activeTransactions.toList())
         val cached = BacktestCache.get(cacheKey)
-        if (cached != null) {
-            backtest = cached
-            return@LaunchedEffect
-        }
+        if (cached != null) { backtest = cached; return@LaunchedEffect }
         backtest = null
         val computed = withContext(Dispatchers.Default) {
-            runPredictionBacktest(
-                activeSpends = activeSpends,
-                archivedTransactions = archived,
-                today = today,
-                lookback = lookback,
-                horizonDays = 30,
-                origins = 4,
-                stepDays = 30,
-                activeTransactions = activeTransactions,
-            )
+            runPredictionBacktest(activeSpends, archived, today, lookback, 30, 4, 30, activeTransactions)
         }
         BacktestCache.put(cacheKey, computed)
         backtest = computed
@@ -234,60 +200,29 @@ private fun SpendingPredictionContent(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(
-                top = LocalBottomSheetScrollState.current.topPadding,
-                bottom = LocalWindowInsets.current.calculateBottomPadding(),
-            )
-            .padding(16.dp),
+            .padding(top = LocalBottomSheetScrollState.current.topPadding, bottom = LocalWindowInsets.current.calculateBottomPadding())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.bill_close))
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.bill_close))
             }
-            Surface(
-                modifier = Modifier.size(36.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_bill_analytics),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.prediction_heading), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.prediction_chart_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.prediction_heading),
-                style = MaterialTheme.typography.titleLarge,
-            )
         }
 
-        PredictionPeriodSelector(
-            selected = period,
-            onSelect = { periodName = it.name },
-            restEnabled = finishDate != null && finishDate > today,
-        )
+        PredictionPeriodSelector(selected = period, onSelect = { periodName = it.name }, restEnabled = finishDate != null && finishDate > today)
         if (period == PredictionPeriod.CUSTOM) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PredictionDateField(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.prediction_custom_start),
-                    date = customStart,
-                    onClick = { picker = "start" },
-                )
-                PredictionDateField(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.prediction_custom_end),
-                    date = customEnd,
-                    onClick = { picker = "end" },
-                )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PredictionDateField(Modifier.weight(1f), stringResource(R.string.prediction_custom_start), customStart) { picker = "start" }
+                PredictionDateField(Modifier.weight(1f), stringResource(R.string.prediction_custom_end), customEnd) { picker = "end" }
             }
         }
         PredictionLookbackSelector(selected = lookback, onSelect = { lookbackName = it.name })
@@ -298,35 +233,26 @@ private fun SpendingPredictionContent(
         } else if (prediction == null) {
             PredictionEmptyState()
         } else {
+            val selectedDay = prediction.days.firstOrNull { it.date == LocalDate.ofEpochDay(selectedDayEpoch) } ?: prediction.days.first()
             PredictionHero(prediction = prediction, money = ::money)
-            PredictionExplanationCard(prediction = prediction, money = ::money)
-            val matchesRemainingPeriod = finishDate != null &&
-                prediction.range.from == today.plusDays(1) &&
-                prediction.range.to == finishDate
+            PredictionCalendarCard(
+                prediction = prediction,
+                selectedDate = selectedDay.date,
+                onSelect = { selectedDayEpoch = it.toEpochDay() },
+                money = ::money,
+            )
+            PredictionDayDetailCard(day = selectedDay, money = ::money)
+            PredictionTopPurchasesCard(prediction = prediction, money = ::money)
+            val matchesRemainingPeriod = finishDate != null && prediction.range.from == today.plusDays(1) && prediction.range.to == finishDate
             if (matchesRemainingPeriod) {
-                PredictionBudgetComparison(
-                    prediction = prediction,
-                    remainingBudget = restBudget,
-                    money = ::money,
-                )
-            }
-            lastAccuracy?.let { accuracy ->
-                PredictionAccuracyCard(accuracy = accuracy, money = ::money)
-            }
-            backtest?.takeIf { it.samples.isNotEmpty() }?.let { result ->
-                PredictionBacktestCard(result = result, money = ::money)
-            }
-            if (prediction.detectedRecurring.isNotEmpty()) {
-                PredictionDetectedRecurringCard(prediction = prediction, money = ::money)
+                PredictionBudgetComparison(prediction = prediction, remainingBudget = restBudget, money = ::money)
             }
             PredictionCategoryCard(prediction = prediction, money = ::money)
-            PredictionDayCard(prediction = prediction, money = ::money)
-            Text(
-                text = stringResource(R.string.prediction_model_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+            PredictionTechnicalDetails(
+                prediction = prediction,
+                lastAccuracy = lastAccuracy,
+                backtest = backtest,
+                money = ::money,
             )
         }
     }
@@ -334,57 +260,34 @@ private fun SpendingPredictionContent(
     if (picker != null) {
         val initialDate = if (picker == "start") customStart else customEnd
         key(picker) {
-            val state = rememberDatePickerState(
-                initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            )
+            val state = rememberDatePickerState(initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
             DatePickerDialog(
                 onDismissRequest = { picker = null },
                 confirmButton = {
                     TextButton(onClick = {
                         state.selectedDateMillis?.let { millis ->
                             val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                            if (picker == "start") customStartDay = picked.toEpochDay()
-                            else customEndDay = picked.toEpochDay()
+                            if (picker == "start") customStartDay = picked.toEpochDay() else customEndDay = picked.toEpochDay()
                         }
                         picker = null
-                    }) {
-                        Text(stringResource(R.string.accept))
-                    }
+                    }) { Text(stringResource(R.string.accept)) }
                 },
-                dismissButton = {
-                    TextButton(onClick = { picker = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-            ) {
-                DatePicker(state = state)
-            }
+                dismissButton = { TextButton(onClick = { picker = null }) { Text(stringResource(R.string.cancel)) } },
+            ) { DatePicker(state = state) }
         }
     }
 }
 
 @Composable
-private fun PredictionPeriodSelector(
-    selected: PredictionPeriod,
-    onSelect: (PredictionPeriod) -> Unit,
-    restEnabled: Boolean,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+private fun PredictionPeriodSelector(selected: PredictionPeriod, onSelect: (PredictionPeriod) -> Unit, restEnabled: Boolean) {
+    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PredictionPeriod.entries.forEach { option ->
             FilterChip(
                 selected = selected == option,
                 enabled = option != PredictionPeriod.REST_OF_PERIOD || restEnabled,
                 onClick = { onSelect(option) },
                 shape = CircleShape,
-                label = {
-                    Text(
-                        text = stringResource(periodLabelRes(option)),
-                        maxLines = 1,
-                    )
-                },
+                label = { Text(stringResource(periodLabelRes(option)), maxLines = 1) },
             )
         }
     }
@@ -404,28 +307,15 @@ private fun confidenceLabelRes(confidence: PredictionConfidence): Int = when (co
 }
 
 @Composable
-private fun PredictionLookbackSelector(
-    selected: PredictionLookback,
-    onSelect: (PredictionLookback) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+private fun PredictionLookbackSelector(selected: PredictionLookback, onSelect: (PredictionLookback) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PredictionLookback.entries.forEach { option ->
             FilterChip(
                 modifier = Modifier.weight(1f),
                 selected = selected == option,
                 onClick = { onSelect(option) },
                 shape = CircleShape,
-                label = {
-                    Text(
-                        text = stringResource(lookbackLabelRes(option)),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
-                },
+                label = { Text(stringResource(lookbackLabelRes(option)), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
             )
         }
     }
@@ -440,164 +330,114 @@ private fun lookbackLabelRes(lookback: PredictionLookback): Int = when (lookback
 }
 
 @Composable
-private fun PredictionDateField(
-    modifier: Modifier,
-    label: String,
-    date: LocalDate,
-    onClick: () -> Unit,
-) {
+private fun PredictionDateField(modifier: Modifier, label: String, date: LocalDate, onClick: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val formatter = remember(locale) { DateTimeFormatter.ofPattern("dd MMM yyyy", locale) }
-    Surface(
-        modifier = modifier.clip(featureCardShape).clickable(onClick = onClick),
-        shape = featureCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_calendar),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
+    Surface(modifier = modifier.clip(featureCardShape).clickable(onClick = onClick), shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = formatter.format(date),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatter.format(date), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun PredictionHero(
-    prediction: SpendingPrediction,
-    money: (BigDecimal) -> String,
-) {
+private fun PredictionHero(prediction: SpendingPrediction, money: (BigDecimal) -> String) {
     val colors = MaterialTheme.colorScheme
-    val motion = motionDuration(220)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = colors.primaryContainer,
-    ) {
-        Column(
-            Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_analytics),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.onPrimaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.prediction_total),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onPrimaryContainer,
-                )
+    Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = colors.primaryContainer)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(shape = CircleShape, color = colors.onPrimaryContainer.copy(alpha = 0.12f)) {
+                    Icon(painterResource(R.drawable.ic_analytics), null, Modifier.padding(8.dp).size(18.dp), tint = colors.onPrimaryContainer)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.prediction_total), style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+                    Text(predictionRangeLabel(prediction.range), style = MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
+                }
+                Text(stringResource(confidenceLabelRes(prediction.confidence)), style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer.copy(alpha = 0.82f))
             }
-            AnimatedContent(
-                targetState = prediction.total,
-                transitionSpec = { fadeIn(tween(motion)) togetherWith fadeOut(tween(motion)) },
-                label = "prediction_total",
-            ) { amount ->
-                Text(
-                    text = money(amount),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onPrimaryContainer,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_calendar),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = colors.onPrimaryContainer,
-                )
-                Text(
-                    text = predictionRangeLabel(prediction.range),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onPrimaryContainer,
-                )
+            val motion = motionDuration(180)
+            val motionOut = motionDuration(120)
+            AnimatedContent(targetState = prediction.total, transitionSpec = { fadeIn(tween(motion)) togetherWith fadeOut(tween(motionOut)) }, label = "prediction_total") { amount ->
+                Text(money(amount), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer)
             }
             Text(
-                text = stringResource(
-                    R.string.prediction_likely_range,
-                    money(prediction.lowTotal),
-                    money(prediction.highTotal),
-                ),
+                stringResource(R.string.prediction_likely_range, money(prediction.lowTotal), money(prediction.highTotal)),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onPrimaryContainer.copy(alpha = 0.88f),
+                color = colors.onPrimaryContainer.copy(alpha = 0.86f),
             )
-            Text(
-                text = stringResource(confidenceLabelRes(prediction.confidence)),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onPrimaryContainer.copy(alpha = 0.78f),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PredictionMetric(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.prediction_daily_average),
-                    value = money(prediction.averagePerDay),
-                )
-                PredictionMetric(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.prediction_variable),
-                    value = money(prediction.variableTotal),
-                )
-                PredictionMetric(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.prediction_recurring),
-                    value = money(prediction.recurringTotal),
-                )
+            PredictionMiniBars(prediction = prediction)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PredictionMetric(Modifier.weight(1f), stringResource(R.string.prediction_daily_average), money(prediction.averagePerDay))
+                PredictionMetric(Modifier.weight(1f), stringResource(R.string.prediction_variable), money(prediction.variableTotal))
+                PredictionMetric(Modifier.weight(1f), stringResource(R.string.prediction_recurring), money(prediction.recurringTotal))
             }
-            prediction.historyFrom?.let { from ->
-                val locale = LocalConfiguration.current.locales[0]
-                val formatter = remember(locale) { DateTimeFormatter.ofPattern("MMM yyyy", locale) }
-                Text(
-                    text = stringResource(R.string.prediction_history_note, formatter.format(from)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onPrimaryContainer.copy(alpha = 0.78f),
-                )
-                val spanDays = prediction.historyTo?.let { to ->
-                    ChronoUnit.DAYS.between(from, to).toInt() + 1
-                } ?: 0
-                if (prediction.historySampleSize < PREDICTION_MIN_HISTORY_SAMPLES ||
-                    spanDays < PREDICTION_MIN_HISTORY_DAYS
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_low_data,
-                            PREDICTION_MIN_HISTORY_MONTHS,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.error,
-                    )
+        }
+    }
+}
+
+@Composable
+private fun PredictionMiniBars(prediction: SpendingPrediction) {
+    val colors = MaterialTheme.colorScheme
+    val days = prediction.days.take(14)
+    val max = days.maxOfOrNull { it.amount.toDouble() }?.takeIf { it > 0.0 } ?: 1.0
+    Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        days.forEach { day ->
+            val ratio = (day.amount.toDouble() / max).toFloat().coerceIn(0.08f, 1f)
+            Box(
+                Modifier.weight(1f).height((ratio * 56).dp).clip(RoundedCornerShape(6.dp))
+                    .background(colors.onPrimaryContainer.copy(alpha = if (day.recurring > BigDecimal.ZERO && day.variable == BigDecimal.ZERO) 0.45f else 0.78f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun PredictionMetric(modifier: Modifier, label: String, value: String) {
+    Surface(modifier = modifier, shape = featureCardShape, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun PredictionCalendarCard(prediction: SpendingPrediction, selectedDate: LocalDate, onSelect: (LocalDate) -> Unit, money: (BigDecimal) -> String) {
+    val locale = LocalConfiguration.current.locales[0]
+    val dayFmt = remember(locale) { DateTimeFormatter.ofPattern("EEE", locale) }
+    val dateFmt = remember(locale) { DateTimeFormatter.ofPattern("d", locale) }
+    val monthFmt = remember(locale) { DateTimeFormatter.ofPattern("MMM", locale) }
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.prediction_pick_day), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.prediction_chart_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                prediction.days.forEach { day ->
+                    val selected = day.date == selectedDate
+                    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    Surface(
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onSelect(day.date) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = container,
+                        tonalElevation = if (selected) 0.dp else 1.dp,
+                        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    ) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp).width(52.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(dayFmt.format(day.date), style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.8f), maxLines = 1)
+                            Text(dateFmt.format(day.date), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = content)
+                            Text(monthFmt.format(day.date), style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.75f), maxLines = 1)
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(if (day.amount > BigDecimal.ZERO) MaterialTheme.colorScheme.primary.copy(alpha = if (selected) 0.9f else 0.55f) else Color.Transparent))
+                        }
+                    }
                 }
             }
         }
@@ -605,191 +445,182 @@ private fun PredictionHero(
 }
 
 @Composable
-private fun PredictionExplanationCard(
-    prediction: SpendingPrediction,
-    money: (BigDecimal) -> String,
-) {
-    val colors = MaterialTheme.colorScheme
-    val explanation = prediction.explanation
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val trendText = if (explanation.trendPercent == 0) {
-        stringResource(R.string.prediction_trend_flat)
-    } else {
-        signedPercent(explanation.trendPercent)
+private fun PredictionDayDetailCard(day: PredictionDay, money: (BigDecimal) -> String) {
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { DateTimeFormatter.ofPattern("EEEE, d MMM", locale) }
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(formatter.format(day.date), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.prediction_estimated_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(money(day.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
+            if (day.purchases.isEmpty()) {
+                Text(stringResource(R.string.prediction_no_named_purchases), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                day.purchases.forEach { purchase ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(34.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(categoryEmoji(purchase.category), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(purchase.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (purchase.isRecurring) stringResource(R.string.prediction_purchase_recurring) else stringResource(R.string.prediction_purchase_estimated),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(money(purchase.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
+}
+
+@Composable
+private fun PredictionTopPurchasesCard(prediction: SpendingPrediction, money: (BigDecimal) -> String) {
+    val top = remember(prediction) {
+        prediction.days.flatMap { it.purchases }
+            .groupBy { it.name.lowercase(Locale.getDefault()) to it.category }
+            .map { (_, items) ->
+                val first = items.first()
+                PredictionPurchase(first.name, first.category, items.fold(BigDecimal.ZERO) { a, b -> a + b.amount }, first.isRecurring)
+            }
+            .sortedByDescending { it.amount }
+            .take(5)
+    }
+    if (top.isEmpty()) return
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.prediction_top_purchases), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            top.forEach { item ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(money(item.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun PredictionBudgetComparison(prediction: SpendingPrediction, remainingBudget: BigDecimal, money: (BigDecimal) -> String) {
+    val diff = remainingBudget - prediction.total
+    val positive = diff >= BigDecimal.ZERO
+    val colors = MaterialTheme.colorScheme
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.prediction_budget_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (positive) stringResource(R.string.prediction_budget_under, money(diff.abs()))
+                else stringResource(R.string.prediction_budget_over, money(diff.abs())),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (positive) colors.primary else colors.error,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(stringResource(R.string.prediction_budget_remaining, money(remainingBudget)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PredictionCategoryCard(prediction: SpendingPrediction, money: (BigDecimal) -> String) {
+    if (prediction.categories.isEmpty()) return
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.prediction_categories), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            prediction.categories.take(6).forEach { item ->
+                val ratio = if (prediction.total > BigDecimal.ZERO) (item.amount.toDouble() / prediction.total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(categoryEmoji(item.key), style = MaterialTheme.typography.bodyMedium)
+                        Text(categoryLabel(item.key), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(money(item.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                        Box(Modifier.fillMaxWidth(ratio).height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PredictionTechnicalDetails(prediction: SpendingPrediction, lastAccuracy: PredictionAccuracy?, backtest: PredictionBacktestResult?, money: (BigDecimal) -> String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(16.dp),
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_analytics),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.primary,
-                )
-                Text(
-                    text = stringResource(R.string.prediction_explanation_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    painter = painterResource(
-                        if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down
-                    ),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.onSurfaceVariant,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.prediction_explanation_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.prediction_model_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(tween(motionDuration(180))) + fadeIn(tween(motionDuration(180))),
-                exit = shrinkVertically(tween(motionDuration(160))) + fadeOut(tween(motionDuration(120))),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_explanation_recent,
-                            money(explanation.recentDailyAverage),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_explanation_weekday,
-                            signedPercent(explanation.weekdayMinPercent),
-                            signedPercent(explanation.weekdayMaxPercent),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = stringResource(R.string.prediction_explanation_trend, trendText),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_explanation_fixed,
-                            money(prediction.recurringTotal),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_explanation_confidence,
-                            stringResource(confidenceLabelRes(prediction.confidence)),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (explanation.dayOfMonthAdjusted) {
-                        Text(
-                            text = stringResource(R.string.prediction_explanation_dom),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (explanation.incomeCycleAdjusted && explanation.incomeDay != null) {
-                        Text(
-                            text = stringResource(
-                                R.string.prediction_explanation_income_cycle,
-                                explanation.incomeDay,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (explanation.anomaliesDownweighted > 0) {
-                        Text(
-                            text = stringResource(
-                                R.string.prediction_explanation_anomalies,
-                                explanation.anomaliesDownweighted,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+            AnimatedVisibility(visible = expanded, enter = expandVertically(tween(180)) + fadeIn(), exit = shrinkVertically(tween(140)) + fadeOut()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PredictionExplanationCard(prediction = prediction, money = money, nested = true)
+                    lastAccuracy?.let { PredictionAccuracyCard(it, money) }
+                    backtest?.takeIf { it.samples.isNotEmpty() }?.let { PredictionBacktestCard(it, money) }
+                    if (prediction.detectedRecurring.isNotEmpty()) PredictionDetectedRecurringCard(prediction, money)
                 }
             }
         }
     }
 }
 
-private fun signedPercent(value: Int): String =
-    if (value > 0) "+$value%" else "$value%"
+@Composable
+private fun PredictionExplanationCard(prediction: SpendingPrediction, money: (BigDecimal) -> String, nested: Boolean = false) {
+    val explanation = prediction.explanation
+    val trendText = if (explanation.trendPercent == 0) stringResource(R.string.prediction_trend_flat) else signedPercent(explanation.trendPercent)
+    val content = @Composable {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.prediction_explanation_recent, money(explanation.recentDailyAverage)), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.prediction_explanation_weekday, signedPercent(explanation.weekdayMinPercent), signedPercent(explanation.weekdayMaxPercent)), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.prediction_explanation_trend, trendText), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.prediction_explanation_fixed, money(prediction.recurringTotal)), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.prediction_explanation_confidence, stringResource(confidenceLabelRes(prediction.confidence))), style = MaterialTheme.typography.bodySmall)
+            if (explanation.dayOfMonthAdjusted) Text(stringResource(R.string.prediction_explanation_dom), style = MaterialTheme.typography.bodySmall)
+            if (explanation.incomeCycleAdjusted && explanation.incomeDay != null) Text(stringResource(R.string.prediction_explanation_income_cycle, explanation.incomeDay), style = MaterialTheme.typography.bodySmall)
+            if (explanation.anomaliesDownweighted > 0) Text(stringResource(R.string.prediction_explanation_anomalies, explanation.anomaliesDownweighted), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (nested) content() else Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.prediction_explanation_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+}
+
+private fun signedPercent(value: Int): String = if (value > 0) "+$value%" else "$value%"
 
 @Composable
-private fun PredictionDetectedRecurringCard(
-    prediction: SpendingPrediction,
-    money: (BigDecimal) -> String,
-) {
-    val colors = MaterialTheme.colorScheme
+private fun PredictionDetectedRecurringCard(prediction: SpendingPrediction, money: (BigDecimal) -> String) {
     val locale = LocalConfiguration.current.locales[0]
     val formatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM yyyy", locale) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_autorenew),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.primary,
-                )
-                Text(
-                    text = stringResource(R.string.prediction_detected_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Text(
-                text = stringResource(R.string.prediction_detected_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.prediction_detected_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.prediction_detected_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             prediction.detectedRecurring.forEach { charge ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(charge.comment, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(
-                            text = money(charge.amount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Text(money(charge.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_detected_row,
-                            cadenceLabel(charge.cadence),
-                            formatter.format(charge.nextExpectedDate),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
+                    Text(stringResource(R.string.prediction_detected_row, cadenceLabel(charge.cadence), formatter.format(charge.nextExpectedDate)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -806,651 +637,49 @@ private fun cadenceLabel(cadence: PredictionRecurringCadence): String = when (ca
 }
 
 @Composable
-private fun PredictionAccuracyCard(
-    accuracy: PredictionAccuracy,
-    money: (BigDecimal) -> String,
-) {
-    val colors = MaterialTheme.colorScheme
+private fun PredictionAccuracyCard(accuracy: PredictionAccuracy, money: (BigDecimal) -> String) {
     val locale = LocalConfiguration.current.locales[0]
     val formatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM yyyy", locale) }
     val errorRounded = accuracy.errorPercent.setScale(0, RoundingMode.HALF_UP).toInt()
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_analytics),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.primary,
-                )
-                Text(
-                    text = stringResource(R.string.prediction_accuracy_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Text(
-                text = stringResource(
-                    R.string.prediction_accuracy_line,
-                    money(accuracy.predicted),
-                    money(accuracy.actual),
-                    errorRounded,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(
-                    R.string.prediction_accuracy_range,
-                    formatter.format(accuracy.rangeFrom),
-                    formatter.format(accuracy.rangeTo),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-            )
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.prediction_accuracy_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.prediction_accuracy_range, formatter.format(accuracy.rangeFrom), formatter.format(accuracy.rangeTo)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.prediction_accuracy_line, money(accuracy.predicted), money(accuracy.actual), errorRounded), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
 @Composable
-private fun PredictionBacktestCard(
-    result: PredictionBacktestResult,
-    money: (BigDecimal) -> String,
-) {
-    if (result.samples.isEmpty()) return
-    val colors = MaterialTheme.colorScheme
-    val wape = result.wapePercent
-        ?.setScale(1, RoundingMode.HALF_UP)
-        ?.stripTrailingZeros()
-        ?.toPlainString()
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_analytics),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.primary,
-                )
-                Text(
-                    text = stringResource(R.string.prediction_backtest_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (wape != null) {
-                Text(
-                    text = stringResource(R.string.prediction_backtest_wape, wape),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Text(
-                text = stringResource(R.string.prediction_backtest_bias, money(result.bias)),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(R.string.prediction_backtest_coverage, result.intervalCoveragePercent),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(R.string.prediction_backtest_samples, result.samples.size),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.prediction_backtest_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-            )
+private fun PredictionBacktestCard(result: PredictionBacktestResult, money: (BigDecimal) -> String) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.prediction_backtest_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.prediction_backtest_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val wape = result.wapePercent?.setScale(0, RoundingMode.HALF_UP)?.toPlainString()?.plus("%") ?: "—"
+            Text("${money(result.mae)} · $wape · ${result.intervalCoveragePercent}%", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
 @Composable
-private fun PredictionBudgetComparison(
-    prediction: SpendingPrediction,
-    remainingBudget: BigDecimal,
-    money: (BigDecimal) -> String,
-) {
-    val colors = MaterialTheme.colorScheme
-    val delta = prediction.total - remainingBudget
-    val isOver = delta > BigDecimal.ZERO
-    val safeDaily = safeDailySpend(remainingBudget, prediction)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.prediction_budget_title),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = stringResource(R.string.prediction_budget_remaining, money(remainingBudget)),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-            Text(
-                text = if (isOver) {
-                    stringResource(R.string.prediction_budget_over, money(delta))
-                } else {
-                    stringResource(R.string.prediction_budget_under, money(delta.negate()))
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isOver) colors.error else colors.primary,
-            )
-            Text(
-                text = stringResource(R.string.prediction_safe_daily, money(safeDaily)),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            val explanation = prediction.explanation
-            if (explanation.completedBudgetPeriods > 0) {
-                val riskColor = when (explanation.budgetRisk) {
-                    PredictionBudgetRisk.AT_RISK -> colors.error
-                    PredictionBudgetRisk.WATCH -> colors.tertiary
-                    else -> colors.onSurfaceVariant
-                }
-                Text(
-                    text = stringResource(
-                        R.string.prediction_budget_risk_line,
-                        explanation.overspentBudgetPeriods,
-                        explanation.completedBudgetPeriods,
-                        stringResource(budgetRiskLabelRes(explanation.budgetRisk)),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = riskColor,
-                )
-            }
+private fun PredictionEmptyState(textRes: Int = R.string.prediction_empty) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = featureCardShape, colors = featureCardColors()) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(R.drawable.ic_info), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(textRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }
 
-@Composable
-private fun budgetRiskLabelRes(risk: PredictionBudgetRisk): Int = when (risk) {
-    PredictionBudgetRisk.UNKNOWN -> R.string.prediction_budget_risk_unknown
-    PredictionBudgetRisk.ON_TRACK -> R.string.prediction_budget_risk_on_track
-    PredictionBudgetRisk.WATCH -> R.string.prediction_budget_risk_watch
-    PredictionBudgetRisk.AT_RISK -> R.string.prediction_budget_risk_at_risk
-}
-
-@Composable
-private fun PredictionMetric(
-    modifier: Modifier,
-    label: String,
-    value: String,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = colors.onPrimaryContainer.copy(alpha = 0.08f),
-    ) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onPrimaryContainer.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PredictionCategoryCard(
-    prediction: SpendingPrediction,
-    money: (BigDecimal) -> String,
-) {
-    val colors = MaterialTheme.colorScheme
-    val maxAmount = prediction.categories.maxOfOrNull { it.amount } ?: BigDecimal.ONE
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_label),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.primary,
-                )
-                Text(
-                    text = stringResource(R.string.prediction_categories),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            prediction.categories.forEach { item ->
-                val fraction = if (maxAmount > BigDecimal.ZERO) {
-                    item.amount.divide(maxAmount, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                val animated by animateFloatAsState(
-                    targetValue = fraction,
-                    animationSpec = tween(motionDuration(420)),
-                    label = "prediction_category_bar",
-                )
-                val share = if (prediction.total > BigDecimal.ZERO) {
-                    item.amount.multiply(BigDecimal(100))
-                        .divide(prediction.total, 0, RoundingMode.HALF_UP)
-                        .toInt()
-                } else {
-                    0
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(text = categoryEmoji(item.key), style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = categoryLabel(item.key),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(R.string.prediction_percent, share),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                        Text(
-                            text = money(item.amount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
-                            .background(colors.surfaceVariant.copy(alpha = 0.45f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(animated)
-                                .height(5.dp)
-                                .clip(CircleShape)
-                                .background(categoryColor(item.key, colors.primary, colors.secondary)),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun categoryColor(key: CategoryKey, primary: Color, secondary: Color): Color = when (key) {
-    is CategoryKey.BuiltIn -> when (key.category) {
-        SpendCategory.BILLS -> secondary
-        else -> primary
-    }
-    is CategoryKey.Custom -> primary
-}
-
-@Composable
-private fun PredictionDayCard(
-    prediction: SpendingPrediction,
-    money: (BigDecimal) -> String,
-) {
-    val colors = MaterialTheme.colorScheme
-    val maxDay = prediction.days.maxOfOrNull { it.amount } ?: BigDecimal.ONE
-    var expandedDay by rememberSaveable { mutableLongStateOf(-1L) }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_equalizer),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = colors.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.prediction_daily),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PredictionLegendDot(colors.primary, stringResource(R.string.prediction_variable))
-                    PredictionLegendDot(colors.secondary, stringResource(R.string.prediction_recurring))
-                }
-            }
-
-            val scrollable = prediction.days.size > 14
-            val chartModifier = if (scrollable) {
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            } else {
-                Modifier.fillMaxWidth()
-            }
-            Row(
-                modifier = chartModifier,
-                horizontalArrangement = if (scrollable) Arrangement.spacedBy(6.dp) else Arrangement.spacedBy(0.dp),
-            ) {
-                prediction.days.forEach { day ->
-                    PredictionDayBar(
-                        day = day,
-                        maxDay = maxDay,
-                        modifier = if (scrollable) Modifier.width(18.dp) else Modifier.weight(1f),
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                prediction.days.forEach { day ->
-                    val expanded = expandedDay == day.date.toEpochDay()
-                    PredictionDayRow(
-                        day = day,
-                        expanded = expanded,
-                        money = money,
-                        onClick = {
-                            val epoch = day.date.toEpochDay()
-                            expandedDay = if (expandedDay == epoch) -1L else epoch
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PredictionLegendDot(color: Color, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PredictionDayBar(
-    day: PredictionDay,
-    maxDay: BigDecimal,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val totalTarget = if (maxDay > BigDecimal.ZERO) {
-        day.amount.divide(maxDay, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val recurringTarget = if (maxDay > BigDecimal.ZERO) {
-        day.recurring.divide(maxDay, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val duration = motionDuration(450)
-    val animatedTotal by animateFloatAsState(
-        targetValue = totalTarget,
-        animationSpec = tween(duration),
-        label = "prediction_day_total_anim",
-    )
-    val animatedRecurring by animateFloatAsState(
-        targetValue = recurringTarget,
-        animationSpec = tween(duration),
-        label = "prediction_day_recurring_anim",
-    )
-    val variableFraction = (animatedTotal - animatedRecurring).coerceAtLeast(0f)
-    val locale = LocalConfiguration.current.locales[0]
-    val dayLabel = remember(day.date, locale) { day.date.dayOfMonth.toString() }
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(10.dp)
-                .height(88.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(colors.surfaceVariant.copy(alpha = 0.35f)),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp * animatedTotal.coerceAtLeast(if (day.amount > BigDecimal.ZERO) 0.03f else 0f)),
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                if (animatedRecurring > 0f) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(animatedRecurring)
-                            .background(colors.secondary),
-                    )
-                }
-                if (variableFraction > 0f) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(variableFraction)
-                            .background(colors.primary),
-                    )
-                }
-            }
-        }
-        Text(
-            text = dayLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun PredictionDayRow(
-    day: PredictionDay,
-    expanded: Boolean,
-    money: (BigDecimal) -> String,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val locale = LocalConfiguration.current.locales[0]
-    val formatter = remember(locale) { DateTimeFormatter.ofPattern("EEE, d MMM", locale) }
-    val dateLabel = formatter.format(day.date)
-    Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceContainer,
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(if (day.recurring > BigDecimal.ZERO) colors.secondaryContainer else colors.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = day.date.dayOfMonth.toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (day.recurring > BigDecimal.ZERO) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.prediction_day_split,
-                            money(day.variable),
-                            money(day.recurring),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = money(day.amount),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Icon(
-                    painter = painterResource(
-                        if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down
-                    ),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = colors.onSurfaceVariant,
-                )
-            }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(tween(motionDuration(180))) + fadeIn(tween(motionDuration(180))),
-                exit = shrinkVertically(tween(motionDuration(160))) + fadeOut(tween(motionDuration(120))),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    day.categories.forEach { item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(categoryEmoji(item.key), style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                text = categoryLabel(item.key),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = money(item.amount),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PredictionEmptyState(messageRes: Int = R.string.prediction_empty) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = featureCardShape,
-        colors = featureCardColors(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_analytics),
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Text(
-                text = stringResource(messageRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+private fun predictionRangeLabel(range: PredictionRange): String {
+    val locale = Locale.getDefault()
+    val sameYear = range.from.year == range.to.year
+    val startPattern = if (sameYear) "d MMM" else "d MMM yyyy"
+    val endPattern = "d MMM yyyy"
+    val start = DateTimeFormatter.ofPattern(startPattern, locale).format(range.from)
+    val end = DateTimeFormatter.ofPattern(endPattern, locale).format(range.to)
+    return "$start – $end"
 }
 
 @Composable
@@ -1464,9 +693,3 @@ private fun categoryEmoji(key: CategoryKey): String = when (key) {
     is CategoryKey.Custom -> SpendCategory.DEFAULT_EMOJI
 }
 
-@Composable
-private fun predictionRangeLabel(range: PredictionRange): String {
-    val locale = LocalConfiguration.current.locales[0]
-    val formatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
-    return "${formatter.format(range.from)} – ${formatter.format(range.to)}"
-}
