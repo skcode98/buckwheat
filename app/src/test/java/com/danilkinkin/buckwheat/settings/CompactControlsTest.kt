@@ -122,8 +122,6 @@ class CompactControlsTest {
                 ProfileEditorContent(
                     initial = ProfileSettings(name = "Sam"),
                     onClose = { closed = true },
-                    stats = buildProfileStats(emptyList()),
-                    currency = ExtendCurrency.getInstance("INR"),
                 )
             }
         }

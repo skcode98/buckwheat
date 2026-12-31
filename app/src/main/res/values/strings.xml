@@ -1980,4 +1980,17 @@
     <item quantity="one">%1$d month used</item>
     <item quantity="other">%1$d months used</item>
   </plurals>
+  <string name="profile_stats_empty_short">Start adding spends</string>
+  <string name="profile_stats_preview_subtitle">Since %1$s</string>
+  <string name="profile_stats_open">Open all-time stats</string>
+  <string name="profile_stats_since_format">Since %1$s</string>
+  <string name="profile_stats_best_month">Top month: %1$s · %2$s</string>
+  <plurals name="profile_stats_days_managing">
+    <item quantity="one">%1$s day managing money</item>
+    <item quantity="other">%1$s days managing money</item>
+  </plurals>
+  <plurals name="profile_stats_spends_count">
+    <item quantity="one">%1$d spend</item>
+    <item quantity="other">%1$d spends</item>
+  </plurals>
 </resources>

@@ -362,6 +362,16 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = PROFILE_STATS_SHEET,
+        requiresAmounts = true,
+    ) { state ->
+        ProfileStatsSheet(
+            model = spendsViewModel,
+            onBack = { coroutineScope.launch { state.hide() } },
+        )
+    }
+
+    BottomSheetWrapper(
         name = SETTINGS_CHANGE_LOCALE_SHEET,
     ) { state ->
         LangSwitcherDialog(

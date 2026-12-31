@@ -58,21 +58,8 @@ import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.base.profileAvatarIcons
 import com.danilkinkin.buckwheat.base.profileBackgroundColors
 import com.danilkinkin.buckwheat.base.profileInk
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.ProfileSettings
-import com.danilkinkin.buckwheat.data.SpendsViewModel
-import com.danilkinkin.buckwheat.data.entities.TransactionType
-import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
-import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.di.SettingsRepository
-import com.danilkinkin.buckwheat.util.numberFormat
-import java.math.BigDecimal
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -88,23 +75,8 @@ const val SETTINGS_PROFILE_SHEET = "settings.profile"
 internal fun ProfileEditorSheet(
     initial: ProfileSettings,
     onClose: () -> Unit,
-    spendsViewModel: SpendsViewModel = hiltViewModel(),
 ) {
-    val activeSpends by spendsViewModel.spends.collectAsStateWithLifecycle(emptyList())
-    val archived by spendsViewModel.archivedTransactions.collectAsStateWithLifecycle()
-    val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
-    val stats = remember(activeSpends, archived) {
-        // Archived periods keep copies of rows that may still be active: dedupe first.
-        val archivedNoCopies = archivedWithoutActiveCopies(
-            activeSpends,
-            archived.map { it.toTransaction() },
-        )
-        buildProfileStats(
-            archivedNoCopies + activeSpends.filter { it.type == TransactionType.SPENT },
-        )
-    }
-
-    ProfileEditorContent(initial, onClose, stats, currency)
+    ProfileEditorContent(initial, onClose)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -112,8 +84,6 @@ internal fun ProfileEditorSheet(
 internal fun ProfileEditorContent(
     initial: ProfileSettings,
     onClose: () -> Unit,
-    stats: ProfileStats,
-    currency: ExtendCurrency,
 ) {
     val context = LocalContext.current
     val repository = remember { SettingsRepository(context) }
@@ -234,7 +204,6 @@ internal fun ProfileEditorContent(
                         }
                     }
                 }
-                ProfileStatsSection(stats = stats, currency = currency)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (failed) {
@@ -334,89 +303,6 @@ private fun ColorSwatch(color: Int, selected: Boolean) {
                 modifier = Modifier.size(20.dp),
             )
         }
-    }
-}
-
-/** All-time summary under the profile editors: tenure, totals and the top threes. */
-@Composable
-private fun ProfileStatsSection(stats: ProfileStats, currency: ExtendCurrency) {
-    val context = LocalContext.current
-    fun money(value: BigDecimal): String = numberFormat(context, value, currency, exact = true)
-    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-    val monthFormatter = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()) }
-
-    SectionLabel(stringResource(R.string.profile_stats_title))
-    val memberSince = stats.memberSince
-    if (memberSince == null) {
-        Text(
-            text = stringResource(R.string.profile_stats_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        return
-    }
-    StatRow(stringResource(R.string.profile_stats_member_since), dateFormatter.format(memberSince))
-    StatRow(stringResource(R.string.profile_stats_days), stats.daysManaged.toString())
-    StatRow(stringResource(R.string.profile_stats_total), money(stats.totalSpend))
-    stats.topCategory?.let { (key, total) ->
-        val label = when (key) {
-            is com.danilkinkin.buckwheat.data.categories.CategoryKey.BuiltIn ->
-                stringResource(key.category.labelRes)
-            is com.danilkinkin.buckwheat.data.categories.CategoryKey.Custom -> key.name
-        }
-        StatRow(
-            stringResource(R.string.profile_stats_top_category),
-            listOf(label, money(total)).joinToString(" · "),
-        )
-    }
-    stats.biggestSpend?.let { biggest ->
-        val value = listOfNotNull(
-            biggest.label.ifBlank { null },
-            money(biggest.amount),
-            dateFormatter.format(biggest.date),
-        ).joinToString(" · ")
-        StatRow(stringResource(R.string.profile_stats_biggest), value)
-    }
-    if (stats.topItems.isNotEmpty()) {
-        Text(
-            text = stringResource(R.string.profile_stats_top_items),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        stats.topItems.forEachIndexed { index, item ->
-            StatRow("${index + 1}. ${item.label}", money(item.total))
-        }
-    }
-    if (stats.topMonths.isNotEmpty()) {
-        Text(
-            text = stringResource(R.string.profile_stats_top_months),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        stats.topMonths.forEach { (month: YearMonth, total) ->
-            StatRow(monthFormatter.format(month.atDay(1)), money(total))
-        }
-    }
-}
-
-@Composable
-private fun StatRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-        )
     }
 }
 

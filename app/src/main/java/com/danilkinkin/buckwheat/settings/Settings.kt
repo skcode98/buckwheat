@@ -110,6 +110,8 @@ fun Settings(
     val multiAccountEnabled by spendsViewModel.multiAccountEnabled.collectAsStateWithLifecycle()
     val profileFlow = remember { settingsRepo.getProfile() }
     val profile by profileFlow.collectAsStateWithLifecycle(initialValue = ProfileSettings())
+    val profileStats = rememberProfileStats(spendsViewModel)
+    val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     // A section page reuses the exact group content by pinning the query to the
     // section title; the search field stays hidden there.
@@ -220,7 +222,12 @@ fun Settings(
                     )
 
                     // Profile details stay local to this device.
-                    if (visible(stringResource(R.string.settings_profile_title), stringResource(R.string.settings_profile_name))) {
+                    if (visible(
+                            stringResource(R.string.settings_profile_title),
+                            stringResource(R.string.settings_profile_name),
+                            stringResource(R.string.profile_stats_title),
+                        )
+                    ) {
                         ProfileSummary(profile) {
                             appViewModel.openSheet(
                                 PathState(
@@ -234,6 +241,11 @@ fun Settings(
                                 ),
                             )
                         }
+                        ProfileStatsPreview(
+                            stats = profileStats,
+                            currency = currency,
+                            onClick = { appViewModel.openSheet(PathState(PROFILE_STATS_SHEET)) },
+                        )
                     }
 
                     // Search history is a frequently used feature, so it stays at the
