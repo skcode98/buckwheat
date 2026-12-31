@@ -3,6 +3,11 @@ package com.danilkinkin.buckwheat.wealth
 internal val Group.canLink get() = this == Group.INCOME || this == Group.TRANSFER ||
     (allocation && this != Group.SAVING)
 
+internal fun Group.defaultAccount(household: List<Entry>): Long =
+    if (canLink && this != Group.TRANSFER)
+        household.singleOrNull { it.group == Group.ACCOUNT }?.series ?: 0L
+    else 0L
+
 internal fun Entry.references(key: Long) = key != 0L && (account == key || destination == key)
 
 internal fun Entry.effect(key: Long): Long = when {

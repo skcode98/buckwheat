@@ -21,7 +21,7 @@ object BackupCrypto {
     private const val TAG_BITS = 128
 
     fun isEncrypted(bytes: ByteArray): Boolean =
-        bytes.size > MAGIC.size && MAGIC.indices.all { bytes[it] == MAGIC[it] }
+        bytes.size >= MAGIC.size && MAGIC.indices.all { bytes[it] == MAGIC[it] }
 
     fun encrypt(plain: ByteArray, password: String, random: SecureRandom = SecureRandom()): ByteArray {
         val salt = ByteArray(SALT_LENGTH).also { random.nextBytes(it) }
@@ -34,6 +34,9 @@ object BackupCrypto {
 
     fun decrypt(bytes: ByteArray, password: String): ByteArray {
         require(isEncrypted(bytes)) { "Not an encrypted backup" }
+        require(bytes.size >= MAGIC.size + SALT_LENGTH + IV_LENGTH + TAG_BITS / 8) {
+            "Truncated encrypted backup"
+        }
         val salt = bytes.copyOfRange(MAGIC.size, MAGIC.size + SALT_LENGTH)
         val iv = bytes.copyOfRange(MAGIC.size + SALT_LENGTH, MAGIC.size + SALT_LENGTH + IV_LENGTH)
         val ciphertext = bytes.copyOfRange(MAGIC.size + SALT_LENGTH + IV_LENGTH, bytes.size)
@@ -42,10 +45,22 @@ object BackupCrypto {
         return cipher.doFinal(ciphertext)
     }
 
-    private fun deriveKey(password: String, salt: ByteArray) = SecretKeySpec(
-        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            .generateSecret(PBEKeySpec(password.toCharArray(), salt, ITERATIONS, KEY_LENGTH_BITS))
-            .encoded,
-        "AES",
-    )
+    private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
+        val chars = password.toCharArray()
+        val spec = try {
+            PBEKeySpec(chars, salt, ITERATIONS, KEY_LENGTH_BITS)
+        } finally {
+            chars.fill('\u0000')
+        }
+        try {
+            val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            return try {
+                SecretKeySpec(key, "AES")
+            } finally {
+                key.fill(0)
+            }
+        } finally {
+            spec.clearPassword()
+        }
+    }
 }

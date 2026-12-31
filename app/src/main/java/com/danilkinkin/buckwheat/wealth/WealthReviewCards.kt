@@ -53,9 +53,11 @@ internal fun ReviewCards(
         if (review.expectedCash == null) Text(stringResource(R.string.wealth_match_needed))
         else {
             Figure(R.string.wealth_open_cash, review.openingCash)
+            Figure(R.string.wealth_linked_change, review.linkedChange)
             Figure(R.string.wealth_expected_cash, review.expectedCash)
             Figure(R.string.wealth_recorded_cash, review.closingCash)
             Figure(R.string.wealth_gap, review.closingCash - review.expectedCash)
+            Text(stringResource(R.string.wealth_linked_help), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(if (review.difference == 0L) R.string.wealth_balanced else R.string.wealth_gap_help))
         }
         OutlinedButton({ manage(Group.ACCOUNT) }) {

@@ -48,12 +48,11 @@ class WealthActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            var pending by remember { mutableStateOf<ArchiveFile?>(null) }
             val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
-                if (it != null) pending = ArchiveFile(it, false)
+                if (it != null) model.pendingArchive.value = ArchiveDraft(ArchiveFile(it, false))
             }
             val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-                if (it != null) pending = ArchiveFile(it, true)
+                if (it != null) model.pendingArchive.value = ArchiveDraft(ArchiveFile(it, true))
             }
             var ready by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -69,9 +68,10 @@ class WealthActivity : FragmentActivity() {
                         if (importing) restore.launch(arrayOf("*/*"))
                         else export.launch("Wealth-${YearMonth.now()}.wealth")
                     }, change = model::applyChange)
-                    pending?.let { file ->
-                        ArchivePrompt(file.importing, { pending = null }) {
-                            model.archive(file, it)
+                    var pending by model.pendingArchive
+                    pending?.let { draft ->
+                        ArchivePrompt(draft, { pending = null }) {
+                            model.archive(draft.file, it)
                             pending = null
                         }
                     }
@@ -109,6 +109,8 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
     var owner by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf(Group.INCOME) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var eventId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var returnMonth by rememberSaveable { mutableStateOf<YearMonth?>(null) }
     var confirmation by remember { mutableStateOf<Change?>(null) }
     var payment by remember { mutableStateOf<Entry?>(null) }
     var writing by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -116,19 +118,23 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
     var quick by rememberSaveable { mutableStateOf(false) }
     val groups = stringArrayResource(R.array.wealth_groups)
     val closed = month in book.closed
-    val global = page in listOf(Page.SEARCH, Page.TOOLS, Page.HISTORY)
+    val global = page == Page.SEARCH || page == Page.TOOLS
     val household = book.rows.filter { it.month == month }
     val filtered = book.rows.filter { owner.isEmpty() || it.owner == owner }
     val rows = filtered.filter { it.month == month }
     val options = if (closed) emptyList() else carryOptions(book.rows, month).filter { owner.isEmpty() || it.owner == owner }
     val draft = if (editing == 0L) Entry(month, group, owner = owner,
-        account = if (page == Page.PICK && group.canLink && group != Group.TRANSFER)
-            rows.singleOrNull { it.group == Group.ACCOUNT }?.series ?: 0 else 0)
+        account = group.defaultAccount(household))
         else household.find { it.id == editing }
     val monthLabel = month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+    fun finishEditing() {
+        editing = null
+        returnMonth?.let { month = it }
+        returnMonth = null
+    }
     fun back() {
         if (editing != null) {
-            editing = null
+            finishEditing()
             if (page == Page.PICK) page = Page.MONTH
         } else page = Page.MONTH
     }
@@ -145,7 +151,7 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
         }
         if (writing != null && writing != book.revision) {
             writing = null
-            editing = null
+            finishEditing()
             if (page == Page.PICK || page == Page.CARRY) page = Page.MONTH
             if (book.rows.none { it.owner == owner }) owner = ""
         }
@@ -186,17 +192,17 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
             }
             if (page != Page.PICK && page != Page.SETUP && !global) {
                 Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
-                    NavButton(R.drawable.ic_arrow_back, R.string.wealth_prev) {
+                    NavButton(R.drawable.ic_arrow_back, if (page == Page.YEAR) R.string.wealth_prev_year else R.string.wealth_prev) {
                         month = if (page == Page.YEAR) month.minusYears(1) else month.minusMonths(1)
                     }
                     Text(if (page == Page.YEAR) month.year.toString() else monthLabel,
                         style = MaterialTheme.typography.titleMedium)
-                    NavButton(R.drawable.ic_arrow_forward, R.string.wealth_next) {
+                    NavButton(R.drawable.ic_arrow_forward, if (page == Page.YEAR) R.string.wealth_next_year else R.string.wealth_next) {
                         month = if (page == Page.YEAR) month.plusYears(1) else month.plusMonths(1)
                     }
                 }
                 val members = book.rows.map { it.owner }.filter { it.isNotBlank() }.distinct()
-                if (members.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                if (page != Page.HISTORY && members.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf("") + members).forEach { member ->
                         FilterChip(owner == member, { owner = member },
@@ -266,7 +272,7 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                         Page.DETAILS -> {
                             val items = rows.filter { it.group == group }
                             if (items.isEmpty()) EmptyState(modifier = Modifier.fillMaxWidth(),
-                                icon = painterResource(R.drawable.ic_money), headline = groups[group.ordinal],
+                                icon = painterResource(group.icon()), headline = groups[group.ordinal],
                                 description = stringResource(if (closed) R.string.wealth_closed else R.string.wealth_empty))
                             items.forEach { item ->
                                 EntryCard(item, closed, household) { editing = it.id }
@@ -287,8 +293,8 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                             val dates = calendar(book.rows, month).filter { owner.isEmpty() || it.row.owner == owner }
                             if (dates.isEmpty()) Hint(R.string.wealth_empty_dates)
                             FinancialCalendar(month, dates, groups) { (date, row, maturity) ->
-                                TextRow(Modifier.clickable { month = row.month; group = row.group; page = Page.DETAILS },
-                                    iconInset = false, text = row.name, icon = painterResource(eventIcon(row.group)),
+                                TextRow(Modifier.clickable { eventId = row.id },
+                                    iconInset = false, text = row.name, icon = painterResource(row.group.icon()),
                                     description = stringResource(if (maturity) R.string.wealth_end_label
                                         else R.string.wealth_due_label, date.toString()) + " · " + groups[row.group.ordinal],
                                     endCaption = row.owner)
@@ -299,7 +305,7 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                         }
                         Page.REVIEW -> {
                             if (rows.isEmpty()) Hint(R.string.wealth_empty)
-                            else ReviewCards(MonthlyReview(filtered, month), groups, { page = it }) {
+                            else ReviewCards(MonthlyReview(filtered, month, household), groups, { page = it }) {
                                 group = it
                                 page = Page.DETAILS
                             }
@@ -356,6 +362,27 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                 }
             }
         }
+    }
+    if (page == Page.CALENDAR && eventId != null) book.rows.find { it.id == eventId }?.let { source ->
+        val sourceRows = book.rows.filter { it.month == source.month }
+        AlertDialog(onDismissRequest = { eventId = null },
+            title = { Text(stringResource(R.string.wealth_event_source, source.month.toString())) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    EntryCard(source, true, sourceRows) {}
+                    if (source.month in book.closed) Text(stringResource(R.string.wealth_closed))
+                }
+            },
+            confirmButton = {
+                if (source.month !in book.closed) TextButton({
+                    eventId = null
+                    returnMonth = month
+                    month = source.month
+                    group = source.group
+                    editing = source.id
+                }) { Text(stringResource(R.string.wealth_edit)) }
+            },
+            dismissButton = { TextButton({ eventId = null }) { Text(stringResource(R.string.wealth_back)) } })
     }
     if (quick) ActionSheet(rows, { quick = false }, { item ->
         quick = false
@@ -482,9 +509,6 @@ private fun Summary(rows: List<Entry>, review: MonthlyReview, payments: () -> Un
 
 @Composable
 private fun Categories(labels: Array<String>, rows: List<Entry>?, skipAccounts: Boolean = false, select: (Group) -> Unit) {
-    val icons = listOf(R.drawable.ic_money, R.drawable.ic_home, R.drawable.ic_person, R.drawable.ic_balance_wallet,
-        R.drawable.ic_analytics, R.drawable.ic_lock, R.drawable.ic_payment_card, R.drawable.ic_payment_bank,
-        R.drawable.ic_star, R.drawable.ic_autorenew)
     Group.entries.forEach { category ->
         if (category == Group.INCOME || category == Group.ACCOUNT) {
             Text(stringResource(if (category == Group.INCOME) R.string.wealth_flow else R.string.wealth_snapshot),
@@ -492,7 +516,7 @@ private fun Categories(labels: Array<String>, rows: List<Entry>?, skipAccounts: 
         }
         if (skipAccounts && category == Group.ACCOUNT) return@forEach
         val items = rows?.filter { it.group == category }.orEmpty()
-        TextRow(Modifier.clickable { select(category) }, icon = painterResource(icons[category.ordinal]),
+        TextRow(Modifier.clickable { select(category) }, icon = painterResource(category.icon()),
             text = labels[category.ordinal], endIcon = painterResource(R.drawable.ic_arrow_right),
             description = when {
                 items.isEmpty() -> null

@@ -38,17 +38,9 @@ internal fun ActionSheet(rows: List<Entry>, dismiss: () -> Unit, pay: (Entry) ->
     var choosing by remember { mutableStateOf<Group?>(null) }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            val choices = listOf(
-                Triple(Group.INCOME, R.string.wealth_quick_income, R.drawable.ic_money),
-                Triple(Group.PERSONAL, R.string.wealth_quick_expense, R.drawable.ic_balance_wallet),
-                Triple(Group.TRANSFER, R.string.wealth_quick_transfer, R.drawable.ic_autorenew),
-                Triple(Group.INVEST, R.string.wealth_quick_invest, R.drawable.ic_analytics),
-                Triple(Group.LOAN, R.string.wealth_quick_emi, R.drawable.ic_payment_card)
-            )
             val pending = rows.filter { it.group == choosing && it.unpaid > 0 }
             if (choosing == null) {
-                ActionGrid(choices.map { it.second to it.third } + (R.string.wealth_all_categories to R.drawable.ic_add)) { index ->
-                    val category = choices.getOrNull(index)?.first
+                QuickActions { category ->
                     if (category in listOf(Group.LOAN, Group.INVEST) && rows.any { it.group == category && it.unpaid > 0 })
                         choosing = category
                     else add(category)
@@ -61,6 +53,20 @@ internal fun ActionSheet(rows: List<Entry>, dismiss: () -> Unit, pay: (Entry) ->
                 TextButton({ add(choosing) }) { Text(stringResource(R.string.wealth_add)) }
             }
         }
+    }
+}
+
+@Composable
+internal fun QuickActions(select: (Group?) -> Unit) {
+    val choices = listOf(
+        Group.INCOME to R.string.wealth_quick_income,
+        Group.PERSONAL to R.string.wealth_quick_expense,
+        Group.TRANSFER to R.string.wealth_quick_transfer,
+        Group.INVEST to R.string.wealth_quick_invest,
+        Group.LOAN to R.string.wealth_quick_emi
+    )
+    ActionGrid(choices.map { it.second to it.first.icon() } + (R.string.wealth_all_categories to R.drawable.ic_add)) {
+        select(choices.getOrNull(it)?.first)
     }
 }
 

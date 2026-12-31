@@ -24,10 +24,13 @@ class WealthUpgradeTest {
             db.execSQL("CREATE TABLE closed (period TEXT PRIMARY KEY)")
             db.execSQL("INSERT INTO entries VALUES (1,0,'2026-12','ACCOUNT','Cash','',0,0,500,0,0,NULL,0,0,0)")
             db.execSQL("INSERT INTO entries VALUES (2,0,'2026-12','LOAN','EMI','',100,0,5000,0,1,NULL,50,1,0)")
-            db.createHistory()
-            db.checkpoint(Change.Backup(month))
+            db.execSQL("CREATE TABLE checkpoints (id INTEGER PRIMARY KEY AUTOINCREMENT, period TEXT, created INTEGER, backup INTEGER, size INTEGER)")
+            db.execSQL("INSERT INTO checkpoints VALUES (1,'2026-12',123,1,2)")
+            db.execSQL("CREATE TABLE snapshots AS SELECT 1 AS checkpoint, * FROM entries")
             db.version = 3
         }
+        val factory = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory()
+        migrateWealth(app, factory)
         WealthStore(app).use { store ->
             val old = store.transact(null)
             assertFalse(old.automatic)

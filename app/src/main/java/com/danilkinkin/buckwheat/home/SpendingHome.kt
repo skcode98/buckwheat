@@ -46,8 +46,13 @@ import java.time.format.FormatStyle
 @Composable
 internal fun SpendingHome(spends: SpendsViewModel, app: AppViewModel, onAdd: () -> Unit) {
     var history by rememberSaveable { mutableStateOf(false) }
+    var form by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    if (form) {
+        SpendForm(spends, onClose = { form = false })
+        return
+    }
     BackHandler(history) { history = false }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -69,7 +74,8 @@ internal fun SpendingHome(spends: SpendsViewModel, app: AppViewModel, onAdd: () 
                                 mapOf("section" to SettingsSection.EXPERIMENTS.key)))
                         }) { Text(stringResource(R.string.dashboard_action)) }
                     }
-                    SpendingOverview(spends, onHistory = { history = true })
+                    SpendingOverview(spends, app, onHistory = { history = true })
+                    if (dashboardOption(DashboardOption.Tools)) FeatureDirectory(app, spends)
                 }
             }
             HorizontalDivider()
@@ -85,7 +91,7 @@ internal fun SpendingHome(spends: SpendsViewModel, app: AppViewModel, onAdd: () 
                     app.openSheet(PathState(ANALYTICS_SHEET))
                 }
                 Surface(
-                    onClick = onAdd, modifier = Modifier.width(88.dp).heightIn(min = 64.dp),
+                    onClick = { form = true }, modifier = Modifier.width(88.dp).heightIn(min = 64.dp),
                     color = MaterialTheme.colorScheme.primary,
                     shape = MaterialTheme.shapes.extraLarge,
                 ) {
@@ -119,7 +125,7 @@ private fun RowScope.Destination(icon: Int, title: Int, active: Boolean = false,
 }
 
 @Composable
-private fun SpendingOverview(spends: SpendsViewModel, onHistory: () -> Unit) {
+private fun SpendingOverview(spends: SpendsViewModel, app: AppViewModel, onHistory: () -> Unit) {
     val context = LocalContext.current
     val currency by spends.currency.collectAsStateWithLifecycle()
     val rows by spends.periodBudgetSpends.collectAsStateWithLifecycle()
@@ -165,10 +171,13 @@ private fun SpendingOverview(spends: SpendsViewModel, onHistory: () -> Unit) {
     if (summary.recent.isEmpty()) {
         Text(stringResource(R.string.no_spends), style = type.titleMedium)
         Text(stringResource(R.string.dashboard_empty))
-        return
     }
+    if (dashboardOption(DashboardOption.Highlights)) PeriodHighlights(summary, ::money)
     if (dashboardOption(DashboardOption.Week) && !NumberDisplayConfig.maskAmounts) {
         WeekChart(summary.days, today, start.toLocalDate(), ::money)
+    }
+    if (summary.expenses.isNotEmpty() && !NumberDisplayConfig.maskAmounts) {
+        DashboardCharts(spends, app, summary.expenses)
     }
     if (dashboardOption(DashboardOption.Recent)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -12,8 +12,12 @@ import com.danilkinkin.buckwheat.base.ButtonRow
 internal enum class DashboardOption(val key: String, val default: Boolean, val label: Int) {
     Enabled("enabled", false, R.string.dashboard_title),
     Budget("budget", true, R.string.dashboard_budget),
+    Highlights("highlights", true, R.string.dashboard_stats),
     Week("week", true, R.string.dashboard_week),
+    Categories("categories", true, R.string.dashboard_categories),
+    Trends("trends", true, R.string.dashboard_trends),
     Recent("recent", true, R.string.dashboard_recent),
+    Tools("tools", true, R.string.dashboard_tools),
 }
 
 @Composable

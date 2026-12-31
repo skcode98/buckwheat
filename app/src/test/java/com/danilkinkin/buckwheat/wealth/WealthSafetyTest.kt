@@ -36,7 +36,10 @@ class WealthSafetyTest {
         WealthStore(ApplicationProvider.getApplicationContext()).use { store ->
             store.transact(Change.Save(bank))
             store.transact(Change.Save(bill.copy(account = 1, actual = 200)))
-            store.transact(Change.Save(bill.copy(group = Group.LOAN, balance = 0)))
+            val loan = bill.copy(group = Group.LOAN, balance = 0)
+            assertTrue(runCatching { store.transact(Change.Save(loan)) }.isFailure)
+            assertTrue(runCatching { Book(listOf(loan.copy(id = 1))).validateArchive() }.isFailure)
+            store.transact(Change.Save(loan.copy(actual = loan.plan)))
             val next = month.plusMonths(1)
             val result = store.transact(Change.Close(month, true)).rows.filter { it.month == next }
             assertEquals(2, result.size)

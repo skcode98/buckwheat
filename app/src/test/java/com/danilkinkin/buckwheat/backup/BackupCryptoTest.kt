@@ -55,6 +55,19 @@ class BackupCryptoTest {
     }
 
     @Test
+    fun truncatedEncryptedContainersFailValidation() {
+        val smallest = BackupCrypto.encrypt(byteArrayOf(), "password", fixedRandom)
+        assertArrayEquals(byteArrayOf(), BackupCrypto.decrypt(smallest, "password"))
+        for (length in BackupCrypto.MAGIC.size until smallest.size) {
+            val partial = smallest.copyOf(length)
+            assertTrue(BackupCrypto.isEncrypted(partial))
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupCrypto.decrypt(partial, "password")
+            }
+        }
+    }
+
+    @Test
     fun magicDetection() {
         val plain = "{}".toByteArray(Charsets.UTF_8)
         assertFalse(BackupCrypto.isEncrypted(plain))

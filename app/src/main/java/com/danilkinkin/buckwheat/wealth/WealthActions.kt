@@ -16,20 +16,29 @@ import java.text.DateFormat
 import java.time.YearMonth
 import java.util.Date
 
+internal class ArchiveDraft(val file: ArchiveFile) {
+    var password by mutableStateOf("")
+    var repeat by mutableStateOf("")
+}
+
 @Composable
-internal fun ArchivePrompt(importing: Boolean, cancel: () -> Unit, proceed: (String) -> Unit) {
-    var password by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
+internal fun ArchivePrompt(draft: ArchiveDraft, cancel: () -> Unit, proceed: (String) -> Unit) {
+    val importing = draft.file.importing
+    val password = draft.password
+    val repeat = draft.repeat
     val label = stringResource(if (importing) R.string.wealth_import else R.string.wealth_export)
     AlertDialog(onDismissRequest = cancel, title = { Text(label) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(if (importing) R.string.wealth_import_help else R.string.wealth_password_help))
-            OutlinedTextField(password, { password = it }, singleLine = true,
+            OutlinedTextField(password, { draft.password = it }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation(), label = { Text(stringResource(R.string.wealth_password)) })
-            if (!importing) OutlinedTextField(repeat, { repeat = it }, singleLine = true,
+            if (!importing) OutlinedTextField(repeat, { draft.repeat = it }, singleLine = true,
+                isError = repeat.isNotEmpty() && password != repeat,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation(), label = { Text(stringResource(R.string.wealth_repeat)) })
+            if (!importing && repeat.isNotEmpty() && password != repeat)
+                Text(stringResource(R.string.wealth_mismatch), color = MaterialTheme.colorScheme.error)
         }
     }, confirmButton = {
         TextButton({ proceed(password) }, enabled = password.length >= 12 && (importing || repeat == password)) { Text(label) }
@@ -49,6 +58,7 @@ internal fun HistoryPanel(book: Book, month: YearMonth, pickFile: (Boolean) -> U
     }
     Panel(stringResource(R.string.wealth_files)) {
         Text(stringResource(R.string.wealth_file_help))
+        HelpNote(R.string.wealth_storage_help)
         book.archiveStatus?.let {
             Text(stringResource(if (it) R.string.wealth_file_ok else R.string.wealth_file_error))
         }

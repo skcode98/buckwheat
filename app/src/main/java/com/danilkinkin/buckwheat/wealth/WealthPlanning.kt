@@ -9,7 +9,7 @@ internal val Entry.unpaid get() = (plan - actual).coerceAtLeast(0L)
 
 private fun YearMonth.onDay(day: Int) = atDay(minOf(day, lengthOfMonth()))
 
-internal val Entry.statementDate get() = if (month.onDay(statementDay) < requireNotNull(due))
+internal val Entry.statementDate get() = if (month.onDay(statementDay) <= requireNotNull(due))
     month.onDay(statementDay) else month.minusMonths(1).onDay(statementDay)
 
 internal val Entry.cycleStart get() = YearMonth.from(statementDate).minusMonths(1).onDay(statementDay).plusDays(1)

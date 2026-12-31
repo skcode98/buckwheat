@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.home
 
+import com.danilkinkin.buckwheat.data.categories.CategoryKey
+import com.danilkinkin.buckwheat.data.categories.categoryTotals
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.util.toDate
@@ -10,6 +12,25 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 class SpendingHomeTest {
+    @Test fun formAcceptsPositiveDecimalAmountsOnly() {
+        assertEquals(BigDecimal("12.50"), formAmount("12,50"))
+        assertEquals(BigDecimal("0.25"), formAmount(".25"))
+        listOf("", "0", "-1", "1e6", "1,00.00", "0.001", "1.").forEach {
+            assertEquals(null, formAmount(it))
+        }
+    }
+
+    @Test fun chartInputsKeepCustomCategoriesAndExcludeFutureAndDeletedRows() {
+        val summary = spendingSummary(listOf(
+            spend(0).copy(category = "Train pass"), spend(1).copy(category = "FOOD"),
+            spend(2).copy(category = "FOOD"), spend(-1), spend(0).copy(isDeleted = true),
+        ), today)
+        assertEquals(3, summary.expenses.size)
+        val totals = categoryTotals(summary.expenses).toMap()
+        assertEquals(BigDecimal("1.23"), totals[CategoryKey.Custom("Train pass")])
+        assertEquals(BigDecimal("2.46"), totals.values.maxOrNull())
+    }
+
     private val today = LocalDate.of(2026, 1, 2)
     private fun spend(daysAgo: Long) =
         Transaction(TransactionType.SPENT, BigDecimal("1.23"), today.minusDays(daysAgo).toDate())

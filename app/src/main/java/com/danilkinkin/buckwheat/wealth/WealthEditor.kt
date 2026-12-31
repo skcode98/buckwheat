@@ -60,10 +60,12 @@ internal fun EntryCard(row: Entry, closed: Boolean, household: List<Entry>, edit
         shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
-                Text(row.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(if (row.group == Group.ACCOUNT) row.accountLabel(household) else row.name,
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (!closed) Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.wealth_edit))
             }
-            if (row.owner.isNotBlank()) Text(row.owner)
+            if (row.owner.isNotBlank() && row.group != Group.ACCOUNT)
+                Text(stringResource(R.string.wealth_member, row.owner))
             if (row.account != 0L) {
                 Text(household.filter { it.group == Group.ACCOUNT && row.references(it.series) }
                     .sortedBy { it.series != row.account }.joinToString(" → ") { it.accountLabel(household) })
@@ -130,9 +132,9 @@ internal fun ColumnScope.EntryEditor(
         end = date, account = account, destination = destination,
         statementDay = statement.toIntOrNull() ?: 0)
     val linksValid = row.validLinks(accounts.map { it.series }.toSet())
-    val valid = row.name.isNotEmpty() && (amounts.any { it > 0 } || initial.id != 0L || group == Group.ACCOUNT) &&
+    val valid = row.name.isNotEmpty() && (amounts.any { it > 0 } || group == Group.ACCOUNT) &&
         (day.isEmpty() || row.day in 1..31) && (end.isEmpty() || date != null) &&
-        (statement.isEmpty() || row.statementDay > 0 && row.validStatement())
+        (statement.isEmpty() || row.statementDay > 0) && row.validStatement()
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringArrayResource(R.array.wealth_groups)[group.ordinal] + " · " + row.month,
@@ -164,8 +166,16 @@ internal fun ColumnScope.EntryEditor(
             }
             if (linksValid) BalancePreview(household, initial, row)
         }
-        if (group == Group.ACCOUNT) Text(stringResource(R.string.wealth_account_help),
-            style = MaterialTheme.typography.bodySmall)
+        val help = when (group) {
+            Group.ACCOUNT -> R.string.wealth_account_help
+            Group.SAVING -> R.string.wealth_saving_hint
+            Group.GOAL -> R.string.wealth_goal_hint
+            Group.TRANSFER -> R.string.wealth_transfer_hint
+            else -> null
+        }
+        if (help != null) Text(stringResource(help), style = MaterialTheme.typography.bodySmall)
+        if (group.canLink && account == 0L && initial.account == 0L)
+            Text(stringResource(R.string.wealth_no_debit), style = MaterialTheme.typography.bodySmall)
         if (group != Group.ACCOUNT && group != Group.GOAL) {
             NumberField(day, if (group == Group.INCOME) R.string.wealth_salary_day else R.string.wealth_due) { day = it.take(2) }
         }
@@ -191,7 +201,11 @@ internal fun ColumnScope.EntryEditor(
             Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
         }
     }
-    if (attempted && !valid) Text(stringResource(R.string.wealth_invalid), Modifier.padding(horizontal = 20.dp),
+    if (attempted && !valid) Text(stringResource(when {
+        group == Group.LOAN && row.unpaid > row.balance -> R.string.wealth_loan_error
+        statement.isNotEmpty() && (row.statementDay !in 1..31 || row.day !in 1..31) -> R.string.wealth_cycle_error
+        else -> R.string.wealth_invalid
+    }), Modifier.padding(horizontal = 20.dp),
         color = MaterialTheme.colorScheme.error)
     Button({ attempted = true; if (valid) save(row) }, Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
         enabled = !busy && linksValid) { Text(stringResource(R.string.wealth_save)) }
@@ -208,8 +222,9 @@ internal fun ColumnScope.EntryEditor(
 }
 
 private fun Entry.accountLabel(rows: List<Entry>): String {
-    val duplicate = rows.count { it.group == Group.ACCOUNT && it.name == name && it.owner == owner } > 1
-    return listOf(name, owner, if (duplicate) "#$series" else "").filter { it.isNotBlank() }.joinToString(" · ")
+    val matches = rows.filter { it.group == Group.ACCOUNT && it.name == name && it.owner == owner }
+    val label = if (matches.size > 1) "$name (${1 + matches.count { it.series < series }})" else name
+    return listOf(label, owner).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 @Composable

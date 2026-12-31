@@ -21,8 +21,7 @@ class WealthVisualTest {
     @get:Rule val compose = createComposeRule()
 
     private fun capture(name: String) {
-        val root = if (name == "Add-entry") compose.onNode(isRoot() and hasAnyDescendant(hasText("All categories"))) else compose.onRoot()
-        val image = root.captureToImage().asAndroidBitmap()
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val output = File("build/reports/wealth/$name.png")
         output.parentFile.mkdirs()
         output.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -47,10 +46,41 @@ class WealthVisualTest {
         for (label in listOf("Accounts", "Planning", "Insights", "Add entry")) {
             compose.onAllNodesWithText(label)[0].performClick()
             if (label != "Add entry") compose.onAllNodesWithText(label)[0].assertIsSelected()
-            capture(label.replace(" ", "-"))
+            if (label != "Add entry") capture(label)
         }
         compose.onNodeWithText("Expense").performClick()
         compose.onNodeWithText("Personal expenses", substring = true).assertExists()
+    }
+
+    @Test fun compactQuickActions() {
+        var selected: Group? = null
+        compose.setContent {
+            BuckwheatTheme {
+                androidx.compose.material3.Surface {
+                    androidx.compose.foundation.layout.Column { QuickActions { selected = it } }
+                }
+            }
+        }
+        compose.onNodeWithText("All categories").assertIsDisplayed()
+        capture("Add-entry")
+        compose.onNodeWithText("Transfer").performClick()
+        check(selected == Group.TRANSFER)
+    }
+
+    @Test fun maturityEditReturnsToEventMonth() {
+        val month = YearMonth.now()
+        val source = month.minusMonths(1)
+        val entry = Entry(source, Group.INSURANCE, 1, "Policy", balance = 50000, end = month.atDay(7))
+        compose.setContent { BuckwheatTheme { WealthScreen(Book(listOf(entry), busy = false, revision = 1)) {} } }
+        compose.onNodeWithContentDescription("Calendar").performClick()
+        compose.onNodeWithText("7").performClick().assertIsSelected()
+        compose.onNodeWithText("Policy").performScrollTo().performClick()
+        compose.onNodeWithText("Entry from $source").assertExists()
+        compose.onNodeWithText("Edit entry").performClick()
+        compose.onNodeWithText("Policy").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Policy").assertExists()
+        capture("maturity")
     }
 
     @Test fun compactReportNavigation() {

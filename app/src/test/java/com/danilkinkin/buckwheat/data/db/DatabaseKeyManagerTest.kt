@@ -83,6 +83,17 @@ class DatabaseKeyManagerTest {
     }
 
     @Test
+    fun rejectTruncatedRecordsBeforeAccessingKeystore() {
+        val wrapped = DatabaseKeyManager(FakeKeyProvider(aesKey())).createWrappedKey()!!
+        val manager = DatabaseKeyManager(DatabaseKeyProvider { error("Unexpected keystore access") })
+        for (invalid in listOf(
+            wrapped.copy(ivHex = ""),
+            wrapped.copy(wrappedHex = wrapped.wrappedHex.dropLast(2)),
+            wrapped.copy(keyCheckHex = "a".repeat(62)),
+        )) assertEquals(DatabaseKeyResult.Malformed, manager.unwrapKey(invalid))
+    }
+
+    @Test
     fun unwrapNothingStoredIsMissing() {
         val manager = DatabaseKeyManager(FakeKeyProvider(aesKey()))
         assertEquals(DatabaseKeyResult.Missing, manager.unwrapKey(null))

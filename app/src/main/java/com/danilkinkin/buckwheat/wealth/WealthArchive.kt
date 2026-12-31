@@ -26,8 +26,9 @@ internal fun InputStream.readArchive(): ByteArray {
     return out.toByteArray()
 }
 
-internal fun Entry.validStatement() = statementDay == 0 ||
-    (group == Group.LOAN && statementDay in 1..31 && day in 1..31 && unpaid <= balance)
+internal fun Entry.validStatement() = if (group == Group.LOAN)
+    unpaid <= balance && (statementDay == 0 || (statementDay in 1..31 && day in 1..31))
+else statementDay == 0
 
 internal fun Book.validateArchive() {
     require(rows.size in 1..MAX_ROWS && closed.size <= MAX_ROWS)

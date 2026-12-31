@@ -202,6 +202,7 @@ dependencies {
 
     // Room
     implementation(libs.bundles.room)
+    implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
     ksp(libs.room.compiler)
 
     // Hilt

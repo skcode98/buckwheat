@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
@@ -90,12 +91,17 @@ internal fun InvestmentMix(holdings: List<Entry>) {
     }
 }
 
-internal fun eventIcon(group: Group) = when (group) {
+internal fun Group.icon() = when (this) {
     Group.INCOME -> R.drawable.ic_money
-    Group.INVEST, Group.SAVING -> R.drawable.ic_analytics
+    Group.HOME -> R.drawable.ic_home
+    Group.PERSONAL -> R.drawable.ic_person
+    Group.SAVING -> R.drawable.ic_balance_wallet
+    Group.INVEST -> R.drawable.ic_analytics
+    Group.INSURANCE -> R.drawable.ic_wealth_insurance
     Group.LOAN -> R.drawable.ic_payment_card
+    Group.ACCOUNT -> R.drawable.ic_payment_bank
     Group.GOAL -> R.drawable.ic_star
-    else -> R.drawable.ic_bill_analytics
+    Group.TRANSFER -> R.drawable.ic_wealth_transfer
 }
 
 @Composable
@@ -132,7 +138,8 @@ internal fun FinancialCalendar(month: YearMonth, dates: List<CalendarEvent>, gro
                     month.atDay(day).format(DateTimeFormatter.ofPattern("d MMM")), events.size) +
                     " · " + events.joinToString { groups[it.row.group.ordinal] }
                 val action = if (events.isEmpty()) Modifier else Modifier
-                    .semantics { contentDescription = description }.clickable { selected = if (active) 0 else day }
+                    .semantics { contentDescription = description; this.selected = active }
+                    .clickable { selected = if (active) 0 else day }
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).then(action), contentAlignment = Alignment.Center) {
                     if (day in 1..month.lengthOfMonth()) Column(
                         Modifier.fillMaxWidth().padding(horizontal = 2.dp).heightIn(min = 40.dp)

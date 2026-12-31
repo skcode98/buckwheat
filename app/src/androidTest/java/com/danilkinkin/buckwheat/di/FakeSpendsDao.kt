@@ -7,7 +7,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-class FakeTransactionDao : TransactionDao {
+class FakeTransactionDao(private val delegate: TransactionDao) : TransactionDao by delegate {
     val spends = mutableListOf<Transaction>()
 
     override fun getAll(): Flow<List<Transaction>> {
@@ -77,7 +77,7 @@ class FakeTransactionDao : TransactionDao {
         }
     }
 
-    override suspend fun deleteById(uid: Int): Int {
+    override suspend fun deleteByIdHard(uid: Int): Int {
         val before = spends.size
         spends.removeIf { it.uid == uid }
         return before - spends.size

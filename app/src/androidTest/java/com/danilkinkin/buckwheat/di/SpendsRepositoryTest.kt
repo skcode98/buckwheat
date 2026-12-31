@@ -41,7 +41,8 @@ class SpendsRepositoryTest {
         val db = Room.inMemoryDatabaseBuilder(appContext, DatabaseModule::class.java)
             .allowMainThreadQueries()
             .build()
-        val transactionDao = FakeTransactionDao()
+        val transactionDao = db.transactionDao()
+        val assigner = CategoryAssigner(appContext, transactionDao, db.budgetPeriodDao(), db)
         spendsRepository = SpendsRepository(
             context = appContext,
             transactionDao = transactionDao,
@@ -49,9 +50,8 @@ class SpendsRepositoryTest {
             savedCategoryDao = db.savedCategoryDao(),
             budgetPeriodDao = db.budgetPeriodDao(),
             getCurrentDateUseCase = currentDateUseCase,
-            categoryAssignmentScheduler = CategoryAssignmentScheduler(
-                CategoryAssigner(appContext, transactionDao, db.budgetPeriodDao(), db)
-            ),
+            categoryAssigner = assigner,
+            categoryAssignmentScheduler = CategoryAssignmentScheduler(assigner),
             categoryCapTracker = CategoryCapTracker(
                 appContext,
                 SettingsRepository(appContext),

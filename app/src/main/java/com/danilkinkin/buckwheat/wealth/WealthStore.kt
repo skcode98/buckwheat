@@ -2,9 +2,10 @@ package com.danilkinkin.buckwheat.wealth
 
 import android.app.Application
 import android.content.ContentValues
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import androidx.sqlite.db.SupportSQLiteDatabase as SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.lifecycle.AndroidViewModel
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
 import java.time.YearMonth
@@ -26,7 +27,10 @@ internal data class Book(
     val automatic: Boolean = false
 )
 
-internal class WealthStore(app: Application) : SQLiteOpenHelper(app, "wealth.db", null, 4) {
+internal object WealthSchema : SupportSQLiteOpenHelper.Callback(4) {
+    override fun onCorruption(db: SQLiteDatabase) {
+        error("Cannot open Wealth database")
+    }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT, origin INTEGER NOT NULL, period TEXT NOT NULL, kind TEXT NOT NULL,
@@ -56,10 +60,15 @@ internal class WealthStore(app: Application) : SQLiteOpenHelper(app, "wealth.db"
         db.execSQL("ALTER TABLE entries ADD COLUMN destination INTEGER NOT NULL DEFAULT 0")
     }
 
+}
+
+internal class WealthStore(private val helper: SupportSQLiteOpenHelper, private val adapter: Unit) : java.io.Closeable {
+    override fun close() = helper.close()
+
     private fun read(db: SQLiteDatabase): Book {
         val rows = buildList {
-            db.rawQuery("""SELECT id,period,kind,title,owner,planned,actual,balance,basis,day,deadline,months,origin,account,destination
-                ,statement_day FROM entries ORDER BY period,id""", null).use { c ->
+            db.query("""SELECT id,period,kind,title,owner,planned,actual,balance,basis,day,deadline,months,origin,account,destination
+                ,statement_day FROM entries ORDER BY period,id""").use { c ->
                 while (c.moveToNext()) add(Entry(
                     YearMonth.parse(c.getString(1)), Group.valueOf(c.getString(2)), c.getLong(0),
                     c.getString(3), c.getString(4), c.getLong(5), c.getLong(6), c.getLong(7),
@@ -69,11 +78,11 @@ internal class WealthStore(app: Application) : SQLiteOpenHelper(app, "wealth.db"
             }
         }
         val closed = buildSet {
-            db.rawQuery("SELECT period FROM closed", null).use { c ->
+            db.query("SELECT period FROM closed").use { c ->
                 while (c.moveToNext()) add(YearMonth.parse(c.getString(0)))
             }
         }
-        val automatic = db.rawQuery("SELECT enabled FROM automation", null).use { it.moveToFirst() }
+        val automatic = db.query("SELECT enabled FROM automation").use { it.moveToFirst() }
         return Book(rows, closed, busy = false, history = db.history(), automatic = automatic)
     }
 
@@ -97,11 +106,11 @@ internal class WealthStore(app: Application) : SQLiteOpenHelper(app, "wealth.db"
             put("destination", row.destination)
             put("statement_day", row.statementDay)
         }
-        if (importing || row.id == 0L) insertOrThrow("entries", null, values)
-        else check(update("entries", values, "id=? AND period=?", arrayOf(row.id.toString(), row.month.toString())) == 1)
+        if (importing || row.id == 0L) check(insert("entries", 2, values) > 0)
+        else check(update("entries", 2, values, "id=? AND period=?", arrayOf(row.id.toString(), row.month.toString())) == 1)
     }
 
-    fun importEmpty(archive: Book): Book = writableDatabase.run {
+    fun importEmpty(archive: Book): Book = helper.writableDatabase.run {
         archive.validateArchive()
         beginTransaction()
         try {
@@ -117,7 +126,7 @@ internal class WealthStore(app: Application) : SQLiteOpenHelper(app, "wealth.db"
         }
     }
 
-    fun transact(change: Change?, today: YearMonth = YearMonth.now()): Book = writableDatabase.run {
+    fun transact(change: Change?, today: YearMonth = YearMonth.now()): Book = helper.writableDatabase.run {
         beginTransaction()
         try {
             val before = read(this)
@@ -219,6 +228,8 @@ internal sealed class Change(val month: YearMonth) {
 }
 
 internal class WealthModel(app: Application) : AndroidViewModel(app) {
+    // Retain only in memory across rotation. Never write passwords to saved instance state.
+    val pendingArchive = mutableStateOf<ArchiveDraft?>(null)
     private val current = MutableStateFlow(Book(busy = false))
     val book = current.asStateFlow()
     private val storageDispatcher = Dispatchers.IO
@@ -238,7 +249,7 @@ internal class WealthModel(app: Application) : AndroidViewModel(app) {
                     if (file.importing) {
                         val bytes = requireNotNull(resolver.openInputStream(file.uri)).use { it.readArchive() }
                         val archive = decodeWealth(bytes, password)
-                        WealthStore(app).use { it.importEmpty(archive) }
+                        withWealth(app) { it.importEmpty(archive) }
                     } else {
                         val bytes = encodeWealth(old, password)
                         requireNotNull(resolver.openOutputStream(file.uri, "wt")).use { it.write(bytes) }
@@ -261,7 +272,7 @@ internal class WealthModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val result = withContext(storageDispatcher) {
-                    WealthStore(getApplication()).use { it.transact(change) }
+                    withWealth(getApplication()) { it.transact(change) }
                 }
                 current.value = result.copy(revision = old.revision + 1)
             } catch (cancel: CancellationException) {

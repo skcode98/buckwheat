@@ -30,7 +30,8 @@ internal data class Entry(
     val statementDay: Int = 0
 ) {
     val due get() = if (day == 0) null else month.atDay(minOf(day, month.lengthOfMonth()))
-    fun next() = copy(id = 0, month = month.plusMonths(1), actual = 0, origin = origin.takeUnless { it == 0L } ?: id)
+    fun next() = copy(id = 0, month = month.plusMonths(1), actual = 0, origin = series,
+        plan = if (group == Group.LOAN) minOf(plan, balance) else plan)
 }
 
 internal data class CalendarEvent(val date: LocalDate, val row: Entry, val maturity: Boolean)

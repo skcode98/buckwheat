@@ -1,6 +1,6 @@
 package com.danilkinkin.buckwheat.wealth
 
-import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase as SQLiteDatabase
 import java.time.YearMonth
 
 internal data class Checkpoint(
@@ -15,7 +15,7 @@ internal fun SQLiteDatabase.createHistory() {
 }
 
 internal fun SQLiteDatabase.history() = buildList {
-    rawQuery("SELECT id,period,created,backup,size FROM checkpoints ORDER BY id DESC", null).use { c ->
+    query("SELECT id,period,created,backup,size FROM checkpoints ORDER BY id DESC").use { c ->
         while (c.moveToNext()) add(Checkpoint(c.getLong(0), YearMonth.parse(c.getString(1)),
             c.getLong(2), c.getInt(3) == 1, c.getInt(4)))
     }
@@ -38,7 +38,7 @@ internal fun SQLiteDatabase.restore(change: Change.Restore) {
     execSQL("""INSERT INTO entries SELECT id,origin,period,kind,title,owner,planned,actual,
         balance,basis,day,deadline,months,account,destination,statement_day FROM snapshots WHERE checkpoint=? AND period=?""",
         arrayOf<Any>(change.id, month))
-    rawQuery("SELECT COUNT(*) FROM entries WHERE period=?", arrayOf(month)).use {
+    query("SELECT COUNT(*) FROM entries WHERE period=?", arrayOf(month)).use {
         check(it.moveToFirst() && it.getInt(0) == saved.count)
     }
 }

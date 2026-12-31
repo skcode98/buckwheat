@@ -10,7 +10,7 @@ internal fun carryOptions(records: List<Entry>, month: YearMonth): List<Entry> {
     return records.filter { it.month == previous && it.series !in existing }
 }
 
-internal class MonthlyReview(records: List<Entry>, month: YearMonth) {
+internal class MonthlyReview(records: List<Entry>, month: YearMonth, household: List<Entry> = records) {
     private val previous = records.filter { it.month == month.minusMonths(1) }
     private val rows = records.filter { it.month == month }
     private val opening = previous.filter { it.group == Group.ACCOUNT }
@@ -30,7 +30,16 @@ internal class MonthlyReview(records: List<Entry>, month: YearMonth) {
     val closingCash = accounts.sumOf { it.balance }
     // Savings stay in household accounts. Transfers between those accounts cancel out.
     val cashFlow = totals.income - expenses - premiums - installments - contributions
-    val expectedCash = if (matched) openingCash + cashFlow else null
+    // Match account ownership, even when another member entered the payment.
+    private val keys = accounts.map { it.series }.toSet()
+    val linkedChange = household.sumOf { entry ->
+        if (entry.month != month) 0L else {
+            val source = if (entry.account in keys) entry.effect(entry.account) else 0L
+            val target = if (entry.destination in keys) entry.effect(entry.destination) else 0L
+            source + target
+        }
+    }
+    val expectedCash = if (matched) openingCash + linkedChange else null
     val difference = expectedCash?.let { closingCash - it }
     val worthChange = if (previous.any { it.group in snapshots } && rows.any { it.group in snapshots })
         totals.worth - Totals(previous).worth else null

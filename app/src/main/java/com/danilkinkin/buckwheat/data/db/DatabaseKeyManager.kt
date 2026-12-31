@@ -61,15 +61,18 @@ class DatabaseKeyManager(
         val key = keyProvider.getOrCreateKey() ?: return null
         val passphrase = ByteArray(PASSPHRASE_BYTES).also { random.nextBytes(it) }
 
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val wrapped = cipher.doFinal(passphrase)
-
-        return WrappedDatabaseKey(
-            ivHex = Hex.encode(cipher.iv),
-            wrappedHex = Hex.encode(wrapped),
-            keyCheckHex = keyCheck(passphrase),
-        )
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val wrapped = cipher.doFinal(passphrase)
+            return WrappedDatabaseKey(
+                ivHex = Hex.encode(cipher.iv),
+                wrappedHex = Hex.encode(wrapped),
+                keyCheckHex = keyCheck(passphrase),
+            )
+        } finally {
+            passphrase.fill(0)
+        }
     }
 
     /**
@@ -79,6 +82,9 @@ class DatabaseKeyManager(
      */
     fun unwrapKey(stored: WrappedDatabaseKey?): DatabaseKeyResult {
         if (stored == null) return DatabaseKeyResult.Missing
+        if (stored.ivHex.length != 24 ||
+            stored.wrappedHex.length != 2 * (PASSPHRASE_BYTES + GCM_TAG_BITS / 8)
+        ) return DatabaseKeyResult.Malformed
 
         val iv = Hex.decode(stored.ivHex) ?: return DatabaseKeyResult.Malformed
         val wrapped = Hex.decode(stored.wrappedHex) ?: return DatabaseKeyResult.Malformed
@@ -93,10 +99,14 @@ class DatabaseKeyManager(
             cipher.doFinal(wrapped)
         }.getOrNull() ?: return DatabaseKeyResult.Undecryptable
 
-        if (keyCheck(passphrase) != stored.keyCheckHex) {
-            return DatabaseKeyResult.KeyCheckMismatch
+        var accepted = false
+        try {
+            if (keyCheck(passphrase) != stored.keyCheckHex) return DatabaseKeyResult.KeyCheckMismatch
+            accepted = true
+            return DatabaseKeyResult.Available(passphrase)
+        } finally {
+            if (!accepted) passphrase.fill(0)
         }
-        return DatabaseKeyResult.Available(passphrase)
     }
 
     /** HMAC-SHA256(passphrase, "buckwheat-db-key-check"), hex encoded. */
