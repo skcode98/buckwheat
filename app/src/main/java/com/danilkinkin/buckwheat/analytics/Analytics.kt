@@ -708,36 +708,54 @@ internal fun CurrentPeriodActions(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.report_month))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (from != null) stringResource(R.string.report_month)
-                        else month?.let { monthLabel(it) } ?: stringResource(R.string.current_period_exports))
-                }
-                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    val first = from ?: month?.let { YearMonth.parse(it).atDay(1) } ?: startPeriodDate.toLocalDate()
-                    val last = through ?: month?.let { YearMonth.parse(it).atEndOfMonth() }
-                        ?: currentEnd?.toLocalDate() ?: LocalDate.now().coerceAtLeast(first)
-                    appViewModel.openSheet(PathState(
-                        name = com.danilkinkin.buckwheat.wallet.FINISH_DATE_SELECTOR_SHEET,
-                        args = mapOf(
-                            "initialStartDate" to first.toDate(), "initialDate" to last.toDate(),
-                            "disableBeforeDate" to minOf(first.toDate(), history.minOfOrNull { it.date } ?: startPeriodDate),
-                            "disableAfterDate" to maxOf(last.toDate(), history.maxOfOrNull { it.date } ?: Date(), Date()),
-                        ),
-                        callback = { result ->
-                            val start = result["startDate"] as? Date ?: return@PathState
-                            val end = result["finishDate"] as? Date ?: return@PathState
-                            rangeStart = start.toLocalDate().toString()
-                            rangeEnd = end.toLocalDate().toString()
-                            month = null
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { picking = true },
+                        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_calendar), null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (from != null) stringResource(R.string.report_month)
+                            else month?.let { monthLabel(it) } ?: stringResource(R.string.current_period_exports),
+                            maxLines = 2,
+                        )
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
+                        onClick = {
+                            val first = from ?: month?.let { YearMonth.parse(it).atDay(1) } ?: startPeriodDate.toLocalDate()
+                            val last = through ?: month?.let { YearMonth.parse(it).atEndOfMonth() }
+                                ?: currentEnd?.toLocalDate() ?: LocalDate.now().coerceAtLeast(first)
+                            appViewModel.openSheet(PathState(
+                                name = com.danilkinkin.buckwheat.wallet.FINISH_DATE_SELECTOR_SHEET,
+                                args = mapOf(
+                                    "initialStartDate" to first.toDate(), "initialDate" to last.toDate(),
+                                    "disableBeforeDate" to minOf(first.toDate(), history.minOfOrNull { it.date } ?: startPeriodDate),
+                                    "disableAfterDate" to maxOf(last.toDate(), history.maxOfOrNull { it.date } ?: Date(), Date()),
+                                ),
+                                callback = { result ->
+                                    val start = result["startDate"] as? Date ?: return@PathState
+                                    val end = result["finishDate"] as? Date ?: return@PathState
+                                    rangeStart = start.toLocalDate().toString()
+                                    rangeEnd = end.toLocalDate().toString()
+                                    month = null
+                                },
+                            ))
                         },
-                    ))
-                }) {
-                    Text(if (from != null && through != null) stringResource(R.string.period_range,
-                        java.text.DateFormat.getDateInstance().format(from.toDate()),
-                        java.text.DateFormat.getDateInstance().format(through.toDate()))
-                    else stringResource(R.string.choose_dates))
+                    ) {
+                        Text(
+                            if (from != null && through != null) stringResource(
+                                R.string.period_range,
+                                java.text.DateFormat.getDateInstance().format(from.toDate()),
+                                java.text.DateFormat.getDateInstance().format(through.toDate()),
+                            ) else stringResource(R.string.choose_dates),
+                            maxLines = 2,
+                        )
+                    }
                 }
                 if (groups.size > 1) {
                     groups.keys.forEach { key ->
@@ -803,38 +821,3 @@ internal fun CurrentPeriodActions(
 }
 
 
-@Composable
-internal fun ReportActions(
-    onPdf: () -> Unit,
-    onPrint: () -> Unit,
-    onShare: () -> Unit,
-    spreadsheet: (() -> Unit)?,
-    spreadsheetLabel: String,
-    pdfEnabled: Boolean = true,
-) {
-    if (NumberDisplayConfig.maskAmounts) {
-        com.danilkinkin.buckwheat.settings.RevealAmounts()
-        return
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryAction(
-                onClick = onPdf, enabled = pdfEnabled,
-                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) { Text(stringResource(R.string.report_pdf)) }
-            OutlinedButton(
-                onClick = onPrint,
-                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp),
-            ) { Text(stringResource(R.string.report_print)) }
-        }
-        if (spreadsheet != null) {
-            OutlinedButton(onClick = spreadsheet, modifier = Modifier.fillMaxWidth()) { Text(spreadsheetLabel) }
-        }
-        FilledTonalButton(onClick = onShare, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(painterResource(R.drawable.ic_share), null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.share_summary))
-        }
-    }
-}

@@ -232,11 +232,6 @@ private fun MoodCardHeader(kind: MoodKind?, sampleSize: Int) {
                 text = stringResource(R.string.mood_title),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             )
-            Text(
-                text = stringResource(R.string.mood_card_subtitle, sampleSize),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         if (kind != null) {
             Surface(

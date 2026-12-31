@@ -77,31 +77,23 @@ fun MoodTrackingSetting(
 ) {
     val context = LocalContext.current
     val enabled = rememberMoodTrackingEnabled()
-    Column {
-        ButtonRow(
-            icon = painterResource(R.drawable.ic_analytics),
-            text = stringResource(R.string.mood_setting_title),
-            description = stringResource(R.string.mood_setting_description),
-            onClick = {
-                val next = !enabled
-                setMoodTrackingEnabled(context, next)
-                viewModel.onEnabledChanged(next)
-            },
-            endContent = {
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = {
-                        setMoodTrackingEnabled(context, it)
-                        viewModel.onEnabledChanged(it)
-                    },
-                )
-            },
-        )
-        Text(
-            text = stringResource(R.string.mood_setting_note),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-        )
-    }
+    ButtonRow(
+        icon = painterResource(R.drawable.ic_analytics),
+        text = stringResource(R.string.mood_setting_title),
+        description = stringResource(R.string.mood_setting_description),
+        onClick = {
+            val next = !enabled
+            setMoodTrackingEnabled(context, next)
+            viewModel.onEnabledChanged(next)
+        },
+        endContent = {
+            Switch(
+                checked = enabled,
+                onCheckedChange = {
+                    setMoodTrackingEnabled(context, it)
+                    viewModel.onEnabledChanged(it)
+                },
+            )
+        },
+    )
 }

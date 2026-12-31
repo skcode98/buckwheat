@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,7 @@ internal fun DashboardSettings(
     var cycleCard by remember { mutableStateOf<String?>(null) }
 
     ButtonRow(
+        icon = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_widgets),
         text = stringResource(R.string.dashboard_title),
         description = stringResource(R.string.dashboard_description),
         onClick = { save(config.copy(enabled = !config.enabled)) },

@@ -65,8 +65,8 @@ import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.di.TUTORS
-import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_BREAKDOWN_SHEET
 import com.danilkinkin.buckwheat.editor.EditMode
 import com.danilkinkin.buckwheat.editor.EditStage
 import com.danilkinkin.buckwheat.editor.EditorViewModel
@@ -153,6 +153,7 @@ fun Keyboard(
         CircleShape
     }
     val coroutineScope = rememberCoroutineScope()
+    val settingsRepository = remember(context) { SettingsRepository(context) }
     val mode by editorViewModel.mode.collectAsStateWithLifecycle()
     val currentRawSpent by editorViewModel.rawSpentValue.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle(ExtendCurrency.none())
@@ -632,13 +633,13 @@ fun Keyboard(
             it in listOf(HomeCard.VOICE, HomeCard.SEARCH, HomeCard.ASSISTANT, HomeCard.CALCULATOR, HomeCard.BILL)
         }
         val shortcutGap = if (compactHome) 2.dp else 6.dp
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep a stable gap below the handle/toolbar and above 7-8-9, even in compact mode.
+        val topControlGap = maxOf(BUTTON_GAP, keyVerticalGap)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = topControlGap)) {
             val assistantSpace = maxWidth - (UTILITY_BUTTON_SIZE + shortcutGap) * (shortcuts.size - 1)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = keyVerticalGap),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(shortcutGap, Alignment.CenterHorizontally),
             ) {
                 shortcuts.forEach { shortcut ->
@@ -743,38 +744,49 @@ fun Keyboard(
                                 else utilityInk,
                             )
                         }
-                        HomeCard.BILL -> Box(
-                            modifier = Modifier
-                                .size(UTILITY_BUTTON_SIZE)
-                                .clip(utilityShape)
-                                .border(
-                                    1.dp,
-                                    subtleStroke,
-                                    utilityShape,
+                        HomeCard.BILL -> {
+                            val amountsHidden = NumberDisplayConfig.maskAmounts
+                            Box(
+                                modifier = Modifier
+                                    .size(UTILITY_BUTTON_SIZE)
+                                    .clip(utilityShape)
+                                    .border(
+                                        1.dp,
+                                        subtleStroke,
+                                        utilityShape,
+                                    )
+                                    .background(
+                                        if (amountsHidden) MaterialTheme.colorScheme.primaryContainer
+                                        else utilityFill
+                                    )
+                                    .clickable {
+                                        val next = !amountsHidden
+                                        coroutineScope.launch {
+                                            settingsRepository.switchBlurRecentsAmounts(next)
+                                        }
+                                        keyFeedback(HapticFeedbackType.TextHandleMove)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_money),
+                                    contentDescription = if (amountsHidden) {
+                                        stringResource(R.string.privacy_reveal)
+                                    } else {
+                                        stringResource(R.string.blur_amounts_title)
+                                    },
+                                    tint = if (amountsHidden) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else utilityInk,
+                                    modifier = Modifier.size(UTILITY_ICON_SIZE),
                                 )
-                                .background(utilityFill)
-                                .clickable {
-                                    val uid = if (editorViewModel.stage.value == EditStage.EDIT_SPENT) {
-                                        editorViewModel.editedTransaction?.uid
-                                    } else null
-                                    val args: Map<String, Any> =
-                                        if (uid != null) mapOf("transactionUid" to uid) else mapOf("pendingMode" to true)
-                                    appViewModel.openSheet(PathState(BILL_BREAKDOWN_SHEET, args))
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_receipt),
-                                contentDescription = stringResource(R.string.bill_sheet_title),
-                                tint = utilityInk,
-                                modifier = Modifier.size(UTILITY_ICON_SIZE),
-                            )
+                            }
                         }
                         else -> Unit
                     }
                 }
             }
         }
+        Spacer(Modifier.height(if (compactHome) BUTTON_GAP else topControlGap))
         if (calculatorMode) {
             Row(
                 modifier = Modifier

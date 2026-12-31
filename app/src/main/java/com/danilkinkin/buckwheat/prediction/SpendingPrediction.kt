@@ -66,12 +66,20 @@ data class PredictionCategoryAmount(
     val amount: BigDecimal,
 )
 
+data class PredictionPurchase(
+    val name: String,
+    val category: CategoryKey,
+    val amount: BigDecimal,
+    val isRecurring: Boolean,
+)
+
 data class PredictionDay(
     val date: LocalDate,
     val amount: BigDecimal,
     val variable: BigDecimal,
     val recurring: BigDecimal,
     val categories: List<PredictionCategoryAmount>,
+    val purchases: List<PredictionPurchase> = emptyList(),
 )
 
 data class DetectedRecurringCharge(
@@ -581,7 +589,7 @@ private fun LocalDate.isAfterPayday(incomeDay: Int): Boolean {
 }
 
 /**
- * Resolves a forward-only prediction window. Dates before tomorrow are never predicted.
+ * Resolves a forward-looking prediction window. The window starts today (never in the past).
  */
 fun resolvePredictionRange(
     period: PredictionPeriod,
@@ -590,19 +598,19 @@ fun resolvePredictionRange(
     customStart: LocalDate? = null,
     customEnd: LocalDate? = null,
 ): PredictionRange? {
-    val tomorrow = today.plusDays(1)
+    val startAnchor = today
     return when (period) {
-        PredictionPeriod.NEXT_30_DAYS -> PredictionRange(tomorrow, today.plusDays(30))
+        PredictionPeriod.NEXT_30_DAYS -> PredictionRange(startAnchor, today.plusDays(29))
         PredictionPeriod.REST_OF_PERIOD -> {
             val finish = finishDate ?: return null
-            if (finish.isBefore(tomorrow)) null else PredictionRange(tomorrow, finish)
+            if (finish.isBefore(startAnchor)) null else PredictionRange(startAnchor, finish)
         }
         PredictionPeriod.NEXT_MONTH -> {
             val start = today.withDayOfMonth(1).plusMonths(1)
             PredictionRange(start, start.withDayOfMonth(start.lengthOfMonth()))
         }
         PredictionPeriod.CUSTOM -> {
-            val start = maxOf(customStart ?: tomorrow, tomorrow)
+            val start = maxOf(customStart ?: startAnchor, startAnchor)
             val end = customEnd ?: start
             if (end.isBefore(start)) null else PredictionRange(start, end)
         }
@@ -695,11 +703,25 @@ fun predictSpending(
     val historyFrom = historyDates.minOrNull()
     val historyTo = if (historyFrom != null) today.minusDays(1) else null
 
-    val recurringByDate = mutableMapOf<LocalDate, MutableMap<CategoryKey, BigDecimal>>()
-    fun addRecurring(date: LocalDate, key: CategoryKey, amount: BigDecimal) {
+    data class RecurringDayData(
+        val categories: MutableMap<CategoryKey, BigDecimal> = linkedMapOf(),
+        val purchases: MutableList<PredictionPurchase> = mutableListOf(),
+    )
+
+    val recurringByDate = mutableMapOf<LocalDate, RecurringDayData>()
+    fun addRecurring(date: LocalDate, key: CategoryKey, amount: BigDecimal, name: String) {
         if (amount <= BigDecimal.ZERO) return
-        val day = recurringByDate.getOrPut(date) { mutableMapOf() }
-        day[key] = (day[key] ?: BigDecimal.ZERO) + amount
+        val day = recurringByDate.getOrPut(date) { RecurringDayData() }
+        day.categories[key] = (day.categories[key] ?: BigDecimal.ZERO) + amount
+        val cleanName = name.trim()
+        if (cleanName.isNotBlank()) {
+            day.purchases += PredictionPurchase(
+                name = cleanName,
+                category = key,
+                amount = amount.setScale(2, RoundingMode.HALF_UP),
+                isRecurring = true,
+            )
+        }
     }
 
     val firstRecorded = recorded.minOfOrNull { it.date.toLocalDate() } ?: today
@@ -715,7 +737,12 @@ fun predictSpending(
                 if (!date.isBefore(range.from)) {
                     scheduledKeys += OccKey(template.id, date)
                     val key = resolveCategoryKey(template.category, template.comment, categoryIndex)
-                    addRecurring(date, key, template.amount.setScale(2, RoundingMode.HALF_UP))
+                    addRecurring(
+                        date = date,
+                        key = key,
+                        amount = template.amount.setScale(2, RoundingMode.HALF_UP),
+                        name = template.comment,
+                    )
                 }
                 val next = cadence.nextOccurrence(anchor, date)
                 if (!next.isAfter(date)) break
@@ -731,7 +758,7 @@ fun predictSpending(
         var guard = 0
         while (!date.isAfter(range.to) && guard < 400) {
             if (!date.isBefore(range.from)) {
-                addRecurring(date, charge.category, charge.amount)
+                addRecurring(date, charge.category, charge.amount, charge.comment)
             }
             val next = cadence.nextOccurrence(anchor, date)
             if (!next.isAfter(date)) break
@@ -749,7 +776,12 @@ fun predictSpending(
             val date = tx.date.toLocalDate()
             val key = OccKey(tx.recurringTemplateId ?: 0, date)
             if (scheduledKeys.add(key)) {
-                addRecurring(date, tx.categoryKey(categoryIndex), tx.value.setScale(2, RoundingMode.HALF_UP))
+                addRecurring(
+                    date = date,
+                    key = tx.categoryKey(categoryIndex),
+                    amount = tx.value.setScale(2, RoundingMode.HALF_UP),
+                    name = tx.comment,
+                )
             }
         }
 
@@ -766,6 +798,16 @@ fun predictSpending(
     }
     val overallCategoryWeight = mutableMapOf<CategoryKey, Double>()
     val weekdayCategoryWeight = mutableMapOf<DayOfWeek, MutableMap<CategoryKey, Double>>()
+    data class MerchantProfile(
+        val key: String,
+        val display: String,
+        var weightedAmount: Double = 0.0,
+        var weightedCount: Double = 0.0,
+        val weekdayAmount: DoubleArray = DoubleArray(7),
+        val weekdayCount: DoubleArray = DoubleArray(7),
+        val categoryWeights: MutableMap<CategoryKey, Double> = linkedMapOf(),
+    )
+    val merchantProfiles = linkedMapOf<String, MerchantProfile>()
     historyRows.forEach { tx ->
         val date = tx.date.toLocalDate()
         val age = ChronoUnit.DAYS.between(date, today).coerceAtLeast(1)
@@ -779,6 +821,22 @@ fun predictSpending(
         overallCategoryWeight[key] = (overallCategoryWeight[key] ?: 0.0) + weightedValue
         val weekdayMap = weekdayCategoryWeight.getOrPut(date.dayOfWeek) { mutableMapOf() }
         weekdayMap[key] = (weekdayMap[key] ?: 0.0) + weightedValue
+
+        val merchantKey = merchantIndex.canonicalKey(tx.comment)
+        if (merchantKey.isNotBlank()) {
+            val profile = merchantProfiles.getOrPut(merchantKey) {
+                MerchantProfile(
+                    key = merchantKey,
+                    display = merchantIndex.display(tx.comment),
+                )
+            }
+            profile.weightedAmount += weightedValue
+            profile.weightedCount += weight
+            val weekdayIndex = date.dayOfWeek.value - 1
+            profile.weekdayAmount[weekdayIndex] += weightedValue
+            profile.weekdayCount[weekdayIndex] += weight
+            profile.categoryWeights[key] = (profile.categoryWeights[key] ?: 0.0) + weightedValue
+        }
     }
 
     val (completedBudgetPeriods, overspentBudgetPeriods, budgetRisk) =
@@ -1022,29 +1080,93 @@ fun predictSpending(
         }
     }
 
+    fun allocateNamedCents(total: BigDecimal, weights: Map<String, BigDecimal>): Map<String, BigDecimal> {
+        if (total <= BigDecimal.ZERO) return emptyMap()
+        val active = weights.filterValues { it > BigDecimal.ZERO }
+        if (active.isEmpty()) return emptyMap()
+        val totalCents = total.movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+        val weightTotal = active.values.fold(BigDecimal.ZERO) { acc, value -> acc + value }
+        val raw = active.mapValues { (_, weight) ->
+            weight.multiply(BigDecimal(totalCents)).divide(weightTotal, 6, RoundingMode.HALF_UP)
+        }
+        val floor = raw.mapValues { (_, value) -> value.setScale(0, RoundingMode.FLOOR).toLong() }
+        var remainder = totalCents - floor.values.sum()
+        val order = active.keys.sortedWith(
+            compareByDescending<String> { raw.getValue(it) - BigDecimal(floor.getValue(it)) }
+                .thenBy { it }
+        )
+        val cents = floor.toMutableMap()
+        var index = 0
+        while (remainder > 0 && order.isNotEmpty()) {
+            val key = order[index % order.size]
+            cents[key] = cents.getValue(key) + 1
+            remainder--
+            index++
+        }
+        return cents.mapValues { (_, value) -> BigDecimal(value).movePointLeft(2).setScale(2, RoundingMode.HALF_UP) }
+    }
+
     val days = mutableListOf<PredictionDay>()
     dayDates.forEachIndexed { index, date ->
         val weekday = date.dayOfWeek
         val variableAmount = variableAmounts[index]
         val variableSplit = allocateCents(variableAmount, categoryWeightsFor(weekday))
-        val recurringDay = recurringByDate[date].orEmpty()
+        val recurringDay = recurringByDate[date] ?: RecurringDayData()
+        val recurringCategories = recurringDay.categories
             .mapValues { (_, value) -> value.setScale(2, RoundingMode.HALF_UP) }
         val merged = linkedMapOf<CategoryKey, BigDecimal>()
         variableSplit.forEach { (key, value) -> merged[key] = (merged[key] ?: BigDecimal.ZERO) + value }
-        recurringDay.forEach { (key, value) -> merged[key] = (merged[key] ?: BigDecimal.ZERO) + value }
+        recurringCategories.forEach { (key, value) -> merged[key] = (merged[key] ?: BigDecimal.ZERO) + value }
         val categories = merged
             .filterValues { it > BigDecimal.ZERO }
             .map { (key, value) -> PredictionCategoryAmount(key, value.setScale(2, RoundingMode.HALF_UP)) }
             .sortedWith(compareByDescending<PredictionCategoryAmount> { it.amount }.thenBy { it.key.sortKey() })
-        val recurringAmount = recurringDay.values.fold(BigDecimal.ZERO) { acc, value -> acc + value }
+        val recurringAmount = recurringCategories.values.fold(BigDecimal.ZERO) { acc, value -> acc + value }
             .setScale(2, RoundingMode.HALF_UP)
         val total = variableAmount.add(recurringAmount).setScale(2, RoundingMode.HALF_UP)
+
+        val variablePurchases = if (variableAmount > BigDecimal.ZERO && merchantProfiles.isNotEmpty()) {
+            val weekdayIndex = weekday.value - 1
+            val scored = merchantProfiles.values.mapNotNull { profile ->
+                val weekdayScore = profile.weekdayAmount[weekdayIndex]
+                val overallScore = profile.weightedAmount * 0.20
+                val score = weekdayScore + overallScore
+                if (score <= 0.0) return@mapNotNull null
+                val category = profile.categoryWeights.maxByOrNull { it.value }?.key
+                    ?: CategoryKey.BuiltIn(offlineClassify(profile.display))
+                Triple(profile, score, category)
+            }.sortedByDescending { it.second }
+            val selected = scored.take(4)
+            val weights = selected.associate { (profile, score, _) -> profile.key to BigDecimal.valueOf(score) }
+            val allocated = allocateNamedCents(variableAmount, weights)
+            selected.mapNotNull { (profile, _, category) ->
+                val amount = allocated[profile.key] ?: return@mapNotNull null
+                if (amount <= BigDecimal.ZERO) return@mapNotNull null
+                PredictionPurchase(
+                    name = profile.display,
+                    category = category,
+                    amount = amount,
+                    isRecurring = false,
+                )
+            }.filter { it.amount > BigDecimal.ZERO }
+        } else {
+            emptyList()
+        }
+
+        val purchases = (variablePurchases + recurringDay.purchases)
+            .sortedWith(
+                compareByDescending<PredictionPurchase> { it.amount }
+                    .thenBy { if (it.isRecurring) 1 else 0 }
+                    .thenBy { it.name.lowercase() }
+            )
+
         days += PredictionDay(
             date = date,
             amount = total,
             variable = variableAmount,
             recurring = recurringAmount,
             categories = categories,
+            purchases = purchases,
         )
     }
 

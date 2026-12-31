@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -133,11 +136,19 @@ fun SpentItemActions(
                 accountName = accountName,
                 accountColor = accountColor,
                 maskAmount = maskAmount,
+                endPadding = 4.dp,
                 modifier = Modifier.weight(1f),
             )
-            if (!selectionMode) Box {
-                androidx.compose.material3.IconButton(onClick = { actionsMenuExpanded = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.history_quick_edit))
+            if (!selectionMode) Box(modifier = Modifier.padding(end = 4.dp)) {
+                androidx.compose.material3.IconButton(
+                    onClick = { actionsMenuExpanded = true },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_more_vert),
+                        contentDescription = stringResource(R.string.history_quick_edit),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 TransactionMenu(
                     expanded = actionsMenuExpanded,

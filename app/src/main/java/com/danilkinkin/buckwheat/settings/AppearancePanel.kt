@@ -87,6 +87,7 @@ internal fun AppearancePanel(
         dynamicIslandLocation = islandLocation,
     )
     var open by rememberSaveable { mutableStateOf(0) }
+    var showPreview by rememberSaveable { mutableStateOf(true) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val dark = when (mode) {
@@ -104,7 +105,20 @@ internal fun AppearancePanel(
                         .padding(horizontal = spacing.gutter),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AppearancePreview(open == R.string.style_presets, open == R.string.look_keyboard)
+                    if (showPreview) {
+                        AppearancePreview(
+                            controls = open == R.string.style_presets,
+                            keyboard = open == R.string.look_keyboard,
+                            onDismiss = { showPreview = false },
+                        )
+                    } else {
+                        TextButton(
+                            onClick = { showPreview = true },
+                            modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.appearance_preview_show))
+                        }
+                    }
                     val colours = stringResource(when (accent) {
                         Accent.SYSTEM -> R.string.appearance_material_you
                         Accent.WHEAT -> R.string.appearance_wheat
@@ -352,7 +366,11 @@ internal fun AppearancePanel(
 
 /** A miniature of the app's editor card: chip, amount and a transaction row, all in the draft. */
 @Composable
-private fun AppearancePreview(controls: Boolean, keyboard: Boolean) {
+private fun AppearancePreview(
+    controls: Boolean,
+    keyboard: Boolean,
+    onDismiss: () -> Unit,
+) {
     val appearance = LocalAppearance.current
     val spacing = appearance.spacing
     val density = LocalUiDensity.current
@@ -366,6 +384,8 @@ private fun AppearancePreview(controls: Boolean, keyboard: Boolean) {
         shape = MaterialTheme.shapes.large,
         color = colorEditor,
         contentColor = colorOnEditor,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -384,6 +404,17 @@ private fun AppearancePreview(controls: Boolean, keyboard: Boolean) {
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
+                Spacer(Modifier.width(4.dp))
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.appearance_preview_hide),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Text(number.format(1250.50), style = MaterialTheme.typography.headlineMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {

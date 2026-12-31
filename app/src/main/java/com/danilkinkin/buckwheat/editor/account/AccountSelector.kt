@@ -80,38 +80,147 @@ fun AccountSelector(
     }
 
     val effectiveId = selectedId ?: defaultId
-
     if (!multiAccountEnabled) return
-    val selected = accounts.find { it.id == effectiveId }
-    var expanded by remember(effectiveId) { mutableStateOf(false) }
+    val visibleAccounts = accounts.filterNot { it.archived }
+    val selected = visibleAccounts.find { it.id == effectiveId } ?: visibleAccounts.firstOrNull() ?: return
+    var showAccountPicker by remember(effectiveId) { mutableStateOf(false) }
+    var showMethodPicker by remember(effectiveId, method) { mutableStateOf(false) }
 
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AccountCompactPicker(
+            modifier = Modifier.weight(1.1f),
+            icon = painterResource(AccountColors.iconForAccount(selected)),
+            label = stringResource(R.string.account_switch_title),
+            value = selected.name,
+            contentDescription = stringResource(R.string.account_switch_title),
+            onClick = { showAccountPicker = true },
+        )
+        AccountCompactPicker(
+            modifier = Modifier.weight(0.9f),
+            icon = painterResource(routeIcon(com.danilkinkin.buckwheat.accounts.PaymentMethod.from(method))),
+            label = stringResource(R.string.method_choose),
+            value = methodLabel(method),
+            contentDescription = stringResource(R.string.choose_route),
+            onClick = { showMethodPicker = true },
+        )
+    }
+
+    if (showAccountPicker) {
+        AlertDialog(
+            onDismissRequest = { showAccountPicker = false },
+            title = { Text(stringResource(R.string.account_switch_title)) },
+            confirmButton = {
+                TextButton(onClick = { showAccountPicker = false }) { Text(stringResource(R.string.cancel)) }
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    visibleAccounts.forEach { account ->
+                        val active = account.id == effectiveId
+                        Surface(
+                            onClick = {
+                                editorViewModel.currentAccountId.value = account.id
+                                if (editorViewModel.currentPaymentMethod.value == null ||
+                                    !account.methodChoices().contains(editorViewModel.currentPaymentMethod.value)) {
+                                    editorViewModel.currentPaymentMethod.value = account.preferredMethod()
+                                }
+                                spendsViewModel.setLastUsedAccountId(account.id)
+                                showAccountPicker = false
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(painterResource(AccountColors.iconForAccount(account)), null, Modifier.size(20.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(account.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (account.bankGroup.isNotBlank() && account.bankGroup != account.name) {
+                                        Text(account.bankGroup, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (active) Icon(painterResource(R.drawable.ic_apply), null, Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    if (showMethodPicker) {
+        val selectedAccount = selected
+        val options = selectedAccount.methodChoices() + listOf(null)
+        AlertDialog(
+            onDismissRequest = { showMethodPicker = false },
+            title = { Text(stringResource(R.string.method_choose)) },
+            confirmButton = {
+                TextButton(onClick = { showMethodPicker = false }) { Text(stringResource(R.string.cancel)) }
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    options.forEach { key ->
+                        val active = key == method
+                        Surface(
+                            onClick = {
+                                editorViewModel.currentPaymentMethod.value = key
+                                spendsViewModel.setLastUsedAccountId(selectedAccount.id)
+                                showMethodPicker = false
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(painterResource(routeIcon(com.danilkinkin.buckwheat.accounts.PaymentMethod.from(key))), null, Modifier.size(20.dp))
+                                Text(methodLabel(key), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                if (active) Icon(painterResource(R.drawable.ic_apply), null, Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AccountCompactPicker(
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.painter.Painter,
+    label: String,
+    value: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
     Surface(
-        onClick = { expanded = true },
+        onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        modifier = modifier,
     ) {
-        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(selected?.let { AccountColors.iconForAccount(it) }
-                ?: R.drawable.ic_balance_wallet), null, Modifier.size(20.dp))
+        Row(
+            Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
-                Text(selected?.name ?: stringResource(R.string.account_switch_title),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                Text(com.danilkinkin.buckwheat.util.prettyDate(editorViewModel.currentDate, pattern = "MMM yyyy"),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(value, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(methodLabel(method), Modifier.weight(1f), maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-            Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.choose_route), Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-    if (expanded) RoutePicker(accounts.filterNot { it.archived }, effectiveId, method, { expanded = false }) { id, key ->
-        editorViewModel.currentAccountId.value = id
-        editorViewModel.currentPaymentMethod.value = key
-        spendsViewModel.setLastUsedAccountId(id)
-        expanded = false
     }
 }
 

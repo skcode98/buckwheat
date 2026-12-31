@@ -130,7 +130,10 @@ fun SafeTodayText(
                     Spacer(Modifier.height(8.dp))
                     DetailRow(stringResource(R.string.safe_row_daily_allowance), numberFormat(context, result.dailyAllowance, currency))
                     DetailRow(stringResource(R.string.safe_row_spent_today), numberFormat(context, spentToday, currency))
-                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
                         Text(stringResource(if (expanded) R.string.forecast_hide_calculation else R.string.safe_calculation))
                     }
                     if (expanded) {
@@ -143,9 +146,7 @@ fun SafeTodayText(
                             value = numberFormat(context, result.upcomingRecurringTotal, currency),
                         )
                         DetailRow(stringResource(R.string.safe_row_days_left), result.daysRemaining.toString())
-                        Spacer(Modifier.height(8.dp))
-                        Divider()
-                        Spacer(Modifier.height(8.dp))
+                        Divider(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
                         Text(
                             text = stringResource(R.string.safe_today_note),
                             style = MaterialTheme.typography.bodySmall,

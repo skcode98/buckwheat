@@ -12,6 +12,8 @@
   <string name="normalization_fuzzy_hint">Near duplicates</string>
   <string name="normalization_fix_all_exact">Fix capitalization and spacing</string>
   <string name="normalization_apply">Apply</string>
+  <string name="normalization_reject">Keep separate</string>
+  <string name="normalization_reject_hint">Reject keeps these names separate. Nothing is merged.</string>
   <string name="normalization_target_label">Keep as</string>
   <string name="normalization_suggested">Suggested</string>
   <string name="normalization_saved">Saved</string>
@@ -119,6 +121,8 @@
   <string name="appearance_reset_desc">Reset changes to the app defaults</string>
   <string name="appearance_save_error">Couldn’t save appearance. Try again.</string>
   <string name="appearance_preview">Preview</string>
+  <string name="appearance_preview_show">Show preview</string>
+  <string name="appearance_preview_hide">Hide preview</string>
   <string name="look_theme">Theme and colour</string>
   <string name="look_controls">Icons: %1$s · Buttons: %2$s</string>
   <string name="look_type">Font and text size</string>
@@ -2018,6 +2022,13 @@
   </plurals>
   <string name="prediction_entry_title">Spending prediction</string>
   <string name="prediction_entry_subtitle">Day-by-day, category-wise forecast</string>
+  <string name="prediction_chart_hint">Tap a bar to see that day\u2019s estimate</string>
+  <string name="prediction_pick_day">Pick a day</string>
+  <string name="prediction_estimated_label">Estimated purchases (not booked)</string>
+  <string name="prediction_no_named_purchases">No named history for this day. Total is still an estimate.</string>
+  <string name="prediction_purchase_recurring">Fixed / recurring</string>
+  <string name="prediction_purchase_estimated">Estimated from history</string>
+  <string name="prediction_top_purchases">Likely purchases</string>
   <string name="prediction_empty">Not enough history yet. Add a few spends to see a projection.</string>
   <string name="prediction_period_30">30 days</string>
   <string name="prediction_period_rest">This period</string>

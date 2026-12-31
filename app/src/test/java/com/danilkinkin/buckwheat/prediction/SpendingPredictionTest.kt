@@ -70,7 +70,7 @@ class SpendingPredictionTest {
     fun resolvesForwardOnlyPeriodPresets() {
         val today = LocalDate.of(2026, 12, 15)
         assertEquals(
-            PredictionRange(LocalDate.of(2026, 12, 16), LocalDate.of(2027, 1, 14)),
+            PredictionRange(LocalDate.of(2026, 12, 15), LocalDate.of(2027, 1, 13)),
             resolvePredictionRange(PredictionPeriod.NEXT_30_DAYS, today),
         )
         assertEquals(
@@ -78,12 +78,16 @@ class SpendingPredictionTest {
             resolvePredictionRange(PredictionPeriod.NEXT_MONTH, today),
         )
         assertEquals(
-            PredictionRange(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 31)),
+            PredictionRange(LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 31)),
             resolvePredictionRange(PredictionPeriod.REST_OF_PERIOD, today, finishDate = LocalDate.of(2026, 12, 31)),
         )
-        assertNull(resolvePredictionRange(PredictionPeriod.REST_OF_PERIOD, today, finishDate = today))
         assertEquals(
-            PredictionRange(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 20)),
+            PredictionRange(LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 15)),
+            resolvePredictionRange(PredictionPeriod.REST_OF_PERIOD, today, finishDate = today),
+        )
+        assertNull(resolvePredictionRange(PredictionPeriod.REST_OF_PERIOD, today, finishDate = today.minusDays(1)))
+        assertEquals(
+            PredictionRange(LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 20)),
             resolvePredictionRange(
                 PredictionPeriod.CUSTOM,
                 today,
@@ -679,6 +683,82 @@ class SpendingPredictionTest {
         assertEquals(1, onTrack.explanation.completedBudgetPeriods)
         assertEquals(0, onTrack.explanation.overspentBudgetPeriods)
         assertEquals(PredictionBudgetRisk.ON_TRACK, onTrack.explanation.budgetRisk)
+    }
+
+    @Test
+    fun namedPurchasesUseHistoryNamesStartTodayAndReconcileTotals() {
+        val today = LocalDate.of(2027, 1, 15)
+        val history = listOf(
+            spend("120", LocalDate.of(2027, 1, 1), category = "TRANSPORT", comment = "Petrol"),
+            spend("80", LocalDate.of(2027, 1, 2), category = "TRANSPORT", comment = "Petrol"),
+            spend("20", LocalDate.of(2027, 1, 3), category = "FOOD", comment = "Tea"),
+            spend("15", LocalDate.of(2027, 1, 4), category = "FOOD", comment = "Tea"),
+            spend("300", LocalDate.of(2027, 1, 5), category = "GROCERIES", comment = "Groceries"),
+            // future row must be excluded from history-driven forecast
+            spend("9999", LocalDate.of(2027, 1, 20), category = "SHOPPING", comment = "Future"),
+        )
+        val rent = template(
+            id = 9,
+            amount = "500",
+            anchor = LocalDate.of(2026, 12, 15),
+            next = LocalDate.of(2027, 1, 15),
+            category = "BILLS",
+            comment = "Rent",
+        )
+        val pending = listOf(
+            spend("500", LocalDate.of(2027, 1, 15), category = "BILLS", comment = "Rent", recurringTemplateId = 9),
+        )
+        val prediction = predictSpending(
+            activeSpends = history,
+            archivedTransactions = emptyList(),
+            recurringTemplates = listOf(rent),
+            pendingRecurringCharges = pending,
+            today = today,
+            period = PredictionPeriod.CUSTOM,
+            lookback = PredictionLookback.ALL,
+            customStart = today,
+            customEnd = today.plusDays(2),
+        )!!
+
+        assertEquals(today, prediction.range.from)
+        val firstDay = prediction.days.first { it.date == today }
+        val names = prediction.days.flatMap { day -> day.purchases.map { it.name } }.toSet()
+        assertTrue(names.contains("Petrol") || names.contains("Tea") || names.contains("Groceries"))
+        assertTrue(names.contains("Rent"))
+        assertTrue(names.none { it == "Future" })
+        assertTrue(prediction.days.all { day -> day.purchases.all { it.amount > BigDecimal.ZERO } })
+
+        val recurringRent = firstDay.purchases.filter { it.name == "Rent" }
+        assertEquals(1, recurringRent.size)
+        assertEquals(BigDecimal("500.00"), recurringRent.first().amount)
+
+        prediction.days.forEach { day ->
+            val purchaseSum = day.purchases.fold(BigDecimal.ZERO) { acc, p -> acc + p.amount }
+            val categorySum = day.categories.fold(BigDecimal.ZERO) { acc, c -> acc + c.amount }
+            assertEquals(0, categorySum.compareTo(day.amount))
+            if (day.purchases.isNotEmpty()) {
+                assertEquals(0, purchaseSum.compareTo(day.amount))
+            }
+            assertEquals(0, day.variable.add(day.recurring).compareTo(day.amount))
+        }
+    }
+
+    @Test
+    fun namedForecastNoHistoryHasNoFabricatedPurchases() {
+        val today = LocalDate.of(2027, 1, 15)
+        val prediction = predictSpending(
+            activeSpends = emptyList(),
+            archivedTransactions = emptyList(),
+            recurringTemplates = listOf(
+                template(id = 3, amount = "200", anchor = LocalDate.of(2026, 12, 15), next = LocalDate.of(2027, 1, 15), comment = "Rent"),
+            ),
+            pendingRecurringCharges = emptyList(),
+            today = today,
+            period = PredictionPeriod.NEXT_30_DAYS,
+        )!!
+        assertEquals(today, prediction.range.from)
+        assertTrue(prediction.days.first().purchases.all { it.name.isNotBlank() })
+        assertTrue(prediction.days.first().purchases.any { it.name == "Rent" && it.isRecurring })
     }
 
     @Test

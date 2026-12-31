@@ -201,6 +201,7 @@ internal fun TimelineRowContent(
     accountName: String? = null,
     accountColor: Color? = null,
     maskAmount: Boolean = false,
+    endPadding: androidx.compose.ui.unit.Dp? = null,
 ) {
     val context = LocalContext.current
     val spacing = LocalAppearance.current.spacing
@@ -216,7 +217,12 @@ internal fun TimelineRowContent(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.gutter, vertical = spacing.rowPadding + density.rowPadding),
+            .padding(
+                start = spacing.gutter,
+                end = endPadding ?: spacing.gutter,
+                top = spacing.rowPadding + density.rowPadding,
+                bottom = spacing.rowPadding + density.rowPadding,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryFlipContainer(

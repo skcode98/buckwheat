@@ -179,32 +179,33 @@ fun Wallet(
                 }
             }
             if (multiAccountEnabled && accounts.size > 1 && activeAccount != null) {
-                Card(
+                Surface(
                     onClick = { showAccountPicker = true },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = featureCardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                     ),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
                             color = AccountColors.colorForAccount(activeAccount).copy(alpha = 0.16f),
                             shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(36.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    painter = painterResource(
-                                        AccountColors.iconForAccount(activeAccount),
-                                    ),
+                                    painter = painterResource(AccountColors.iconForAccount(activeAccount)),
                                     contentDescription = null,
                                     tint = AccountColors.colorForAccount(activeAccount),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -214,48 +215,19 @@ fun Wallet(
                                 .padding(start = 12.dp),
                         ) {
                             Text(
+                                text = stringResource(R.string.account_switch_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
                                 text = activeAccount.name,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Text(
-                                text = numberFormat(
-                                    context,
-                                    accountBalances[activeAccount.id] ?: activeAccount.initialBalance,
-                                    activeAccount.currencyCode.takeIf { it.isNotBlank() }
-                                        ?.let { ExtendCurrency.getInstance(it) } ?: currency,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            AccountBalances.creditCardState(
-                                activeAccount,
-                                accountBalances[activeAccount.id] ?: activeAccount.initialBalance,
-                            )?.let { cardState ->
-                                Text(
-                                    text = stringResource(
-                                        R.string.account_card_available_of,
-                                        numberFormat(
-                                            context,
-                                            cardState.available,
-                                            activeAccount.currencyCode.takeIf { it.isNotBlank() }
-                                                ?.let { ExtendCurrency.getInstance(it) } ?: currency,
-                                        ),
-                                        numberFormat(
-                                            context,
-                                            activeAccount.creditLimit,
-                                            activeAccount.currencyCode.takeIf { it.isNotBlank() }
-                                                ?.let { ExtendCurrency.getInstance(it) } ?: currency,
-                                        ),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = stringResource(R.string.account_switch_title),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -264,64 +236,97 @@ fun Wallet(
             if (showAccountPicker) {
                 AlertDialog(
                     onDismissRequest = { showAccountPicker = false },
-                    title = { Text(stringResource(R.string.account_switch_title), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)) },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 0.dp,
+                    title = {
+                        Text(
+                            stringResource(R.string.account_switch_title),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    },
                     text = {
                         Column(
                             modifier = Modifier
                                 .heightIn(max = 360.dp)
                                 .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             accounts.forEach { account ->
                                 val isActive = account.id == activeAccount?.id
-                                ListItem(
-                                    modifier = Modifier.clickable {
-                                        selectAccount(account.id)
+                                Surface(
+                                    onClick = { selectAccount(account.id) },
+                                    shape = MaterialTheme.shapes.large,
+                                    color = if (isActive) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
                                     },
-                                    leadingContent = {
-                                        Surface(
-                                            color = AccountColors.colorForAccount(account)
-                                                .copy(alpha = 0.16f),
-                                            shape = MaterialTheme.shapes.medium,
-                                            modifier = Modifier.size(40.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    painter = painterResource(
-                                                        AccountColors.iconForAccount(account),
-                                                    ),
-                                                    contentDescription = null,
-                                                    tint = AccountColors.colorForAccount(account),
-                                                )
+                                    contentColor = if (isActive) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                ) {
+                                    ListItem(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                                        leadingContent = {
+                                            Surface(
+                                                color = if (isActive) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)
+                                                } else {
+                                                    AccountColors.colorForAccount(account).copy(alpha = 0.16f)
+                                                },
+                                                shape = MaterialTheme.shapes.medium,
+                                                modifier = Modifier.size(40.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        painter = painterResource(
+                                                            AccountColors.iconForAccount(account),
+                                                        ),
+                                                        contentDescription = null,
+                                                        tint = if (isActive) {
+                                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                                        } else {
+                                                            AccountColors.colorForAccount(account)
+                                                        },
+                                                    )
+                                                }
                                             }
-                                        }
-                                    },
-                                    headlineContent = {
-                                        Text(
-                                            text = account.name,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
-                                            ),
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = numberFormat(
-                                                context,
-                                                accountBalances[account.id] ?: account.initialBalance,
-                                                account.currencyCode.takeIf { it.isNotBlank() }
-                                                    ?.let { ExtendCurrency.getInstance(it) } ?: currency,
-                                            ),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    },
-                                    trailingContent = {
-                                        RadioButton(
-                                            selected = isActive,
-                                            onClick = { selectAccount(account.id) },
-                                        )
-                                    },
-                                )
+                                        },
+                                        headlineContent = {
+                                            Text(
+                                                text = account.name,
+                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                                ),
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                text = numberFormat(
+                                                    context,
+                                                    accountBalances[account.id] ?: account.initialBalance,
+                                                    account.currencyCode.takeIf { it.isNotBlank() }
+                                                        ?.let { ExtendCurrency.getInstance(it) } ?: currency,
+                                                ),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (isActive) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        },
+                                        trailingContent = {
+                                            RadioButton(
+                                                selected = isActive,
+                                                onClick = { selectAccount(account.id) },
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         }
                     },

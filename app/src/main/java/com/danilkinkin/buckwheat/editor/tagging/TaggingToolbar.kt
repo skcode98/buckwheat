@@ -107,8 +107,7 @@ fun TaggingToolbar(
                     }
                     filteredSuggestions.forEach { suggestion ->
                         TagSuggestionChip(
-                            modifier = Modifier.width(chipWidth),
-                            compact = chipWidth < 128.dp * localDensity.fontScale,
+                            compact = chipWidth < 180.dp * localDensity.fontScale,
                             tag = suggestion.tag,
                             reasonRes = suggestion.reasonRes,
                             reasonArgs = suggestion.reasonArgs,
@@ -179,7 +178,6 @@ private fun SpendNoteButton(editor: EditorViewModel) {
 
 @Composable
 private fun TagSuggestionChip(
-    modifier: Modifier,
     compact: Boolean,
     tag: String,
     reasonRes: Int,
@@ -199,20 +197,19 @@ private fun TagSuggestionChip(
     }
 
     Surface(
-        modifier = modifier,
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         contentColor = contentColor,
         border = if (isSelected) {
             BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
         } else {
-            null
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         },
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = if (compact) 3.dp else 12.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

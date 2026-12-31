@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -29,10 +30,7 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.CATEGORY_EMOJI_OPTIONS
 import com.danilkinkin.buckwheat.base.EmojiPicker
-import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
-import com.danilkinkin.buckwheat.data.AppViewModel
-import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
@@ -56,7 +54,6 @@ fun CategoriesManagementSheet(
     viewModel: CategoriesManagementViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
-    val appViewModel: AppViewModel = hiltViewModel()
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
     val keywordRules by viewModel.keywordRules.collectAsStateWithLifecycle()
     val merchantRules by viewModel.merchantRules.collectAsStateWithLifecycle()
@@ -85,12 +82,6 @@ fun CategoriesManagementSheet(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.categories_management_title))
-            ButtonRow(
-                icon = painterResource(R.drawable.ic_edit),
-                text = stringResource(R.string.normalization_title),
-                description = stringResource(R.string.normalization_open_categories),
-                onClick = { appViewModel.openSheet(PathState(NORMALIZATION_SHEET)) },
-            )
 
             if (overrideSaveFailed) {
                 Text(
@@ -420,131 +411,154 @@ private fun EditingCategoryRow(
 ) {
     var keywordText by remember { mutableStateOf("") }
 
-    Column(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.Center,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        EmojiPicker(
-            selected = currentEmoji.ifBlank { CATEGORY_EMOJI_OPTIONS.first() },
-            onSelect = onEmojiChange,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text(
+                text = stringResource(R.string.categories_management_edit),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            EmojiPicker(
+                selected = currentEmoji.ifBlank { CATEGORY_EMOJI_OPTIONS.first() },
+                onSelect = onEmojiChange,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             OutlinedTextField(
                 shape = MaterialTheme.shapes.large,
                 value = currentName,
                 onValueChange = onNameChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.categories_management_add_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onSave() }),
             )
-            Spacer(Modifier.width(8.dp))
-            FilledIconButton(onClick = onSave) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_apply),
-                    contentDescription = stringResource(R.string.apply),
-                )
-            }
-            IconButton(onClick = onCancel) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.cancel),
-                )
-            }
-        }
 
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.categories_management_keywords),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        if (keywordRules.isEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
             Text(
-                text = stringResource(R.string.categories_management_keyword_empty),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(R.string.categories_management_keywords),
+                style = MaterialTheme.typography.titleSmall,
             )
-        }
-        keywordRules.forEach { rule ->
+            if (keywordRules.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.categories_management_keyword_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            keywordRules.forEach { rule ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = rule.kindType == CategoryKeywordKind.INCLUDE,
+                        onClick = { onToggleKeyword(rule) },
+                        label = {
+                            Text(
+                                text = if (rule.kindType == CategoryKeywordKind.INCLUDE) {
+                                    stringResource(R.string.categories_management_keyword_include)
+                                } else {
+                                    stringResource(R.string.categories_management_keyword_exclude)
+                                },
+                            )
+                        },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = rule.keyword,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    IconButton(onClick = { onMoveKeyword(rule, true) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_up),
+                            contentDescription = stringResource(R.string.categories_management_move_up),
+                        )
+                    }
+                    IconButton(onClick = { onMoveKeyword(rule, false) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_down),
+                            contentDescription = stringResource(R.string.categories_management_move_down),
+                        )
+                    }
+                    IconButton(onClick = { onDeleteKeyword(rule.id) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.categories_management_delete),
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { onToggleKeyword(rule) }) {
-                    Text(
-                        text = if (rule.kindType == CategoryKeywordKind.INCLUDE) {
-                            stringResource(R.string.categories_management_keyword_include)
-                        } else {
-                            stringResource(R.string.categories_management_keyword_exclude)
-                        },
-                    )
-                }
-                Text(
-                    text = rule.keyword,
+                OutlinedTextField(
+                    shape = MaterialTheme.shapes.large,
+                    value = keywordText,
+                    onValueChange = { keywordText = it },
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
+                    placeholder = { Text(stringResource(R.string.categories_management_keyword_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (keywordText.isNotBlank()) {
+                                onAddKeyword(keywordText)
+                                keywordText = ""
+                            }
+                        }
+                    ),
                 )
-                IconButton(onClick = { onMoveKeyword(rule, true) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_up),
-                        contentDescription = stringResource(R.string.categories_management_move_up),
-                    )
-                }
-                IconButton(onClick = { onMoveKeyword(rule, false) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_down),
-                        contentDescription = stringResource(R.string.categories_management_move_down),
-                    )
-                }
-                IconButton(onClick = { onDeleteKeyword(rule.id) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.categories_management_delete),
-                    )
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.large,
-                value = keywordText,
-                onValueChange = { keywordText = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.categories_management_keyword_hint)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
+                Spacer(Modifier.width(8.dp))
+                FilledIconButton(
+                    modifier = Modifier.size(48.dp),
+                    onClick = {
                         if (keywordText.isNotBlank()) {
                             onAddKeyword(keywordText)
                             keywordText = ""
                         }
-                    }
-                ),
-            )
-            Spacer(Modifier.width(8.dp))
-            FilledIconButton(
-                onClick = {
-                    if (keywordText.isNotBlank()) {
-                        onAddKeyword(keywordText)
-                        keywordText = ""
-                    }
-                },
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = stringResource(R.string.categories_management_keyword_hint),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = stringResource(R.string.categories_management_keyword_hint),
-                )
+                TextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onSave) {
+                    Text(stringResource(R.string.apply))
+                }
             }
         }
     }
@@ -555,7 +569,7 @@ private fun MerchantRuleRow(rule: MerchantRule, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(48.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -571,24 +585,45 @@ private fun MerchantRuleRow(rule: MerchantRule, onDelete: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (rule.lockedByUser) {
-            Icon(
-                painter = painterResource(R.drawable.ic_lock),
-                contentDescription = stringResource(R.string.categories_management_merchant_rule_locked),
-                modifier = Modifier.size(18.dp),
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.categories_management_merchant_rule_auto),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Spacer(Modifier.width(8.dp))
+        Surface(
+            shape = CircleShape,
+            color = if (rule.lockedByUser) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (rule.lockedByUser) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lock),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = stringResource(
+                        if (rule.lockedByUser) R.string.categories_management_merchant_rule_locked
+                        else R.string.categories_management_merchant_rule_auto
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (rule.lockedByUser) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
-        IconButton(onClick = onDelete) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.categories_management_delete),
-            )
+        Spacer(Modifier.width(4.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.delete))
         }
     }
 }

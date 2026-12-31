@@ -7,15 +7,18 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -362,29 +365,45 @@ fun LocalAiSettingsSheet(
                 }
             }
 
-            Column(Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 8.dp)) {
+            Column(
+                Modifier.padding(horizontal = LocalAppearance.current.spacing.gutter, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 PrimaryAction(
-                    onClick = {
-                        appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { appViewModel.openSheet(PathState(AGENT_CHAT_SHEET)) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Text(stringResource(R.string.local_ai_open_chat))
                 }
-                TextButton(
-                    onClick = { confirmDeleteChats = true },
-                    modifier = Modifier.fillMaxWidth(),
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                 ) {
-                    Text(stringResource(R.string.local_ai_delete_all_chats), color = MaterialTheme.colorScheme.error)
-                }
-                TextButton(
-                    onClick = { confirmDeleteAll = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        stringResource(R.string.local_ai_delete_all_data),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { confirmDeleteChats = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Text(stringResource(R.string.local_ai_delete_all_chats))
+                        }
+                        TextButton(
+                            onClick = { confirmDeleteAll = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = MaterialTheme.shapes.large,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.local_ai_delete_all_data))
+                        }
+                    }
                 }
             }
 

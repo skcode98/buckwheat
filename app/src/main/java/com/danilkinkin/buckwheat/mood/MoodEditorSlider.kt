@@ -1,7 +1,7 @@
 package com.danilkinkin.buckwheat.mood
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,11 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -85,24 +82,22 @@ fun MoodEditorSlider(
     )
     val sliderDescription = stringResource(R.string.mood_editor_slider_description, moodLabel)
     val clearDescription = stringResource(R.string.mood_editor_clear)
+    val accent = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
 
     Column(
-        modifier = modifier.width(58.dp),
+        modifier = modifier.width(56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = if (active) moodLabel else stringResource(R.string.mood_editor_title),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-            ),
-            color = if (active) MoodPalette.color(kind) else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Box(
             modifier = Modifier
-                .width(52.dp)
+                .width(48.dp)
                 .height(trackHeight)
                 .onSizeChanged { boxHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .semantics { contentDescription = sliderDescription }
@@ -117,79 +112,75 @@ fun MoodEditorSlider(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(
+            Box(
                 modifier = Modifier
-                    .width(12.dp)
-                    .height(trackHeight),
-            ) {
-                val radius = size.width / 2f
-                drawRoundRect(
-                    brush = Brush.verticalGradient(MoodPalette.track),
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = CornerRadius(radius, radius),
-                )
-                // Subtle inset highlight gives the track a raised, tactile finish.
-                drawRoundRect(
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f),
-                    topLeft = Offset(size.width * 0.22f, radius * 0.4f),
-                    size = Size(size.width * 0.22f, size.height - radius * 0.8f),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = Stroke(width = radius * 0.3f),
-                )
-            }
+                    .width(10.dp)
+                    .height(trackHeight)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(10.dp)
+                    .height((trackHeight * ((displayScore - 1) / 4f)).coerceAtLeast(10.dp))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accent.copy(alpha = if (active) 0.55f else 0.28f)),
+            )
             val fraction = (5 - displayScore) / 4f
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset {
-                        IntOffset(
-                            x = 0,
-                            y = (fraction * travelPx).roundToInt(),
-                        )
+                        IntOffset(x = 0, y = (fraction * travelPx).roundToInt())
                     }
                     .size(thumbSize),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 6.dp,
-                tonalElevation = if (active) 4.dp else 1.dp,
+                color = if (active) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (active) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                tonalElevation = if (active) 2.dp else 0.dp,
+                shadowElevation = if (active) 3.dp else 1.dp,
+                border = BorderStroke(
+                    1.dp,
+                    if (active) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                ),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = MoodPalette.emoji(kind),
-                        fontSize = 19.sp,
-                        modifier = Modifier.semantics { },
-                    )
+                    Text(text = MoodPalette.emoji(kind), fontSize = 18.sp)
                 }
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .then(
-                    if (score != null) {
-                        Modifier
-                            .clickable(onClick = onClear)
-                            .semantics { contentDescription = clearDescription }
-                    } else Modifier
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (score != null) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = null,
-                    tint = MoodPalette.color(kind),
-                    modifier = Modifier.size(16.dp),
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_label),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
+        if (score != null) {
+            Spacer(Modifier.height(4.dp))
+            Surface(
+                onClick = onClear,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.semantics { contentDescription = clearDescription },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

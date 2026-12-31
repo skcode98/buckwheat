@@ -13,8 +13,10 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -23,12 +25,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
-import com.danilkinkin.buckwheat.ui.BuckwheatTheme
-import androidx.compose.ui.platform.LocalContext
-import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.di.SettingsRepository
+import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes
 import kotlinx.coroutines.launch
 
@@ -60,72 +60,88 @@ fun TagsManagementSheet(
         Column {
             SheetHeading(stringResource(R.string.tags_management_title))
             val notesEnabled = com.danilkinkin.buckwheat.ui.LocalTransactionNotesEnabled.current
-            ButtonRow(
-                icon = painterResource(R.drawable.ic_comment),
-                text = stringResource(R.string.transaction_notes),
-                description = stringResource(R.string.transaction_notes_description),
-                onClick = { scope.launch { repository.setTransactionNotesEnabled(!notesEnabled) } },
-                endContent = { Switch(checked = notesEnabled, onCheckedChange = null) },
-            )
-            if (notesEnabled) ButtonRow(
-                icon = painterResource(R.drawable.ic_comment),
-                text = stringResource(R.string.spend_note_split),
-                description = stringResource(R.string.spend_note_split_description),
-                onClick = { scope.launch { repository.setSplitSpendNotes(!splitNotes) } },
-                endContent = { Switch(checked = splitNotes, onCheckedChange = null) },
-            )
-            ButtonRow(
-                icon = painterResource(R.drawable.ic_edit),
-                text = stringResource(R.string.normalization_title),
-                description = stringResource(R.string.normalization_open_tags),
-                onClick = { appViewModel.openSheet(PathState(NORMALIZATION_SHEET)) },
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.large,
-                    value = newTagText,
-                    onValueChange = { newTagText = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.tags_management_add_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (newTagText.isNotBlank()) {
-                                viewModel.addTag(newTagText)
-                                newTagText = ""
-                            }
-                        }
-                    ),
-                )
-                Spacer(Modifier.width(8.dp))
-                FilledIconButton(
-                    onClick = {
-                        if (newTagText.isNotBlank()) {
-                            viewModel.addTag(newTagText)
-                            newTagText = ""
-                        }
-                    },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add),
-                        contentDescription = null,
-                    )
-                }
-            }
 
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .padding(bottom = navigationBarHeight),
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "preferences") {
+                    SectionCard(title = stringResource(R.string.transaction_notes)) {
+                        CompactSwitchRow(
+                            text = stringResource(R.string.transaction_notes),
+                            checked = notesEnabled,
+                            onClick = { scope.launch { repository.setTransactionNotesEnabled(!notesEnabled) } },
+                        )
+                        if (notesEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            CompactSwitchRow(
+                                text = stringResource(R.string.spend_note_split),
+                                checked = splitNotes,
+                                onClick = { scope.launch { repository.setSplitSpendNotes(!splitNotes) } },
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        CompactActionRow(
+                            icon = R.drawable.ic_edit,
+                            text = stringResource(R.string.normalization_title),
+                            supporting = stringResource(R.string.normalization_open_tags),
+                            onClick = { appViewModel.openSheet(PathState(NORMALIZATION_SHEET)) },
+                        )
+                    }
+                }
+
+                item(key = "add_tag") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel(text = stringResource(R.string.tags_management_add_hint))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                shape = MaterialTheme.shapes.large,
+                                value = newTagText,
+                                onValueChange = { newTagText = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text(stringResource(R.string.tags_management_add_hint)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (newTagText.isNotBlank()) {
+                                            viewModel.addTag(newTagText)
+                                            newTagText = ""
+                                        }
+                                    }
+                                ),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            FilledIconButton(
+                                modifier = Modifier.size(48.dp),
+                                onClick = {
+                                    if (newTagText.isNotBlank()) {
+                                        viewModel.addTag(newTagText)
+                                        newTagText = ""
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_add),
+                                    contentDescription = stringResource(R.string.tags_management_add_hint),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (tags.isNotEmpty()) {
+                    item(key = "saved_tags_label") {
+                        SectionLabel(text = stringResource(R.string.tags_management_title))
+                    }
+                }
+
                 items(tags, key = { "${it.id}_${it.name}" }) { tag ->
                     if (tag.id != null && editingId == tag.id) {
                         EditingTagRow(
@@ -223,6 +239,98 @@ private fun TagItemRow(
 }
 
 @Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(text = title)
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}
+
+@Composable
+private fun CompactSwitchRow(
+    text: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = null)
+        }
+    }
+}
+
+@Composable
+private fun CompactActionRow(
+    icon: Int,
+    text: String,
+    supporting: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = text, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun EditingTagRow(
     currentName: String,
     onNameChange: (String) -> Unit,
@@ -232,7 +340,7 @@ private fun EditingTagRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(56.dp),
+            .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OutlinedTextField(
@@ -245,13 +353,13 @@ private fun EditingTagRow(
             keyboardActions = KeyboardActions(onDone = { onSave() }),
         )
         Spacer(Modifier.width(8.dp))
-        FilledIconButton(onClick = onSave) {
+        FilledIconButton(onClick = onSave, modifier = Modifier.size(48.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_apply),
                 contentDescription = stringResource(R.string.apply),
             )
         }
-        IconButton(onClick = onCancel) {
+        IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = stringResource(R.string.cancel),
