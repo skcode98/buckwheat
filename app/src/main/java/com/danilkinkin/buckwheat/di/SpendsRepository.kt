@@ -214,6 +214,12 @@ class SpendsRepository @Inject constructor(
     private val billDetailDao: BillDetailDao,
     private val budgetAlertTracker: BudgetAlertTracker,
 ) {
+    // Local mood tagging shares the same DAO as the Hilt scheduler; this instance keeps the
+    // repository constructor stable for existing test harnesses while coalescing saves.
+    private val moodTaggingScheduler by lazy {
+        com.danilkinkin.buckwheat.mood.MoodTaggingScheduler(context, transactionDao)
+    }
+
     // Serializes the counter read-modify-write sections of add/edit/remove/undo so two
     // concurrent saves cannot both read the same stale total and write back only the last
     // one (#10), and so an undo always sees the counters its removal produced (#9).
@@ -227,6 +233,11 @@ class SpendsRepository @Inject constructor(
     }
     fun getAllBudgetPeriods(): Flow<List<BudgetPeriod>> = budgetPeriodDao.getAll()
     fun getAllSpends(): Flow<List<Transaction>> = transactionDao.getAll(TransactionType.SPENT)
+
+    suspend fun clearMoodHistory() {
+        transactionDao.clearTransactionMoods()
+        transactionDao.clearArchivedMoods()
+    }
 
     // ── Multi-account support (Item 2) ──────────────────────────────────────────────
     // Balances are lifetime figures (initial + income − spent over current + archived
@@ -864,6 +875,8 @@ class SpendsRepository @Inject constructor(
                     categoryLocked = tx.categoryLocked,
                     categorySource = tx.categorySource,
                     recurringTemplateId = tx.recurringTemplateId,
+                    moodScore = tx.moodScore,
+                    moodSource = tx.moodSource,
                 )
             }
         )
@@ -1109,6 +1122,7 @@ class SpendsRepository @Inject constructor(
         if (transaction.uid != 0) {
             recordRuleApplications(evaluation, transaction.uid)
             notifyLargeSpend(transaction)
+            if (transaction.type == TransactionType.SPENT) moodTaggingScheduler.schedule()
         }
         // Only a category the user actually picked (and that no rule rewrote) teaches the
         // merchant. The row is already saved, so this is a pure follow-up.
@@ -1468,6 +1482,7 @@ class SpendsRepository @Inject constructor(
             // period is set up.
             categorized.forEach { transactionDao.insert(it) }
             categoryAssignmentScheduler.schedule()
+            moodTaggingScheduler.schedule()
             return categorized.size
         }
 
@@ -1491,6 +1506,7 @@ class SpendsRepository @Inject constructor(
         // AI categories for the rows keywords couldn't place (both in-period and archived) are
         // assigned in the background — the import itself returns without waiting on the model.
         categoryAssignmentScheduler.schedule()
+        moodTaggingScheduler.schedule()
         // Blocked rows were reported through their audit entry, not inserted.
         return categorized.size - blocked
     }
@@ -1554,6 +1570,8 @@ class SpendsRepository @Inject constructor(
                         categoryLocked = tx.categoryLocked,
                         categorySource = tx.categorySource,
                         recurringTemplateId = tx.recurringTemplateId,
+                        moodScore = tx.moodScore,
+                        moodSource = tx.moodSource,
                     )
                 }
             )
@@ -1613,6 +1631,7 @@ class SpendsRepository @Inject constructor(
             if (userChangedCategory && learnMerchant) {
                 learnFromUserCategory(transaction, transaction.category)
             }
+            if (transaction.type == TransactionType.SPENT) moodTaggingScheduler.schedule()
         }
         return RuleApplyResult(
             appliedRuleNames = evaluation.applications.map { it.ruleName },

@@ -33,6 +33,30 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE is_deleted = 0 ORDER BY date ASC")
     fun getAll(): Flow<List<Transaction>>
 
+    // Local background mood tagging reads all live spends (clusters need neighbours) and
+    // updates only rows the user has not explicitly rated.
+    @Query("SELECT * FROM transactions WHERE type = 'SPENT' AND is_deleted = 0 ORDER BY date ASC")
+    suspend fun getSpendsForMoodNow(): List<Transaction>
+
+    @Query(
+        "UPDATE transactions SET mood_score = :score, mood_source = :source " +
+            "WHERE uid = :uid AND type = 'SPENT' AND is_deleted = 0 " +
+            "AND (mood_source IS NULL OR mood_source != 'MANUAL')",
+    )
+    suspend fun updateMoodIfUnlocked(uid: Int, score: Int?, source: String): Int
+
+    @Query(
+        "UPDATE transactions SET mood_score = NULL, mood_source = NULL " +
+            "WHERE mood_score IS NOT NULL OR mood_source IS NOT NULL",
+    )
+    suspend fun clearTransactionMoods(): Int
+
+    @Query(
+        "UPDATE archived_transactions SET mood_score = NULL, mood_source = NULL " +
+            "WHERE mood_score IS NOT NULL OR mood_source IS NOT NULL",
+    )
+    suspend fun clearArchivedMoods(): Int
+
     @Query("SELECT * FROM transactions WHERE type = :type AND is_deleted = 0 ORDER BY date ASC")
     fun getAll(type: TransactionType): Flow<List<Transaction>>
 

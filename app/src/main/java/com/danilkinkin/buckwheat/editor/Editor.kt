@@ -62,6 +62,8 @@ import com.danilkinkin.buckwheat.editor.category.CategorySelector
 import com.danilkinkin.buckwheat.editor.dateTimeEdit.DateTimeEditPill
 import com.danilkinkin.buckwheat.editor.tagging.TaggingToolbar
 import com.danilkinkin.buckwheat.editor.toolbar.EditorToolbar
+import com.danilkinkin.buckwheat.mood.MoodEditorSlider
+import com.danilkinkin.buckwheat.mood.rememberMoodTrackingEnabled
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 
 enum class AnimState { EDITING, COMMIT, IDLE, RESET }
@@ -77,6 +79,8 @@ fun Editor(
     val focusController = remember { FocusController() }
     val openHistoryLabel = stringResource(R.string.history_title)
     val currentComment by editorViewModel.currentComment.collectAsStateWithLifecycle("")
+    val currentMood by editorViewModel.currentMoodScore.collectAsStateWithLifecycle()
+    val moodEnabled = rememberMoodTrackingEnabled()
     val context = LocalContext.current
     val swipeConfig by remember { SettingsRepository(context) }.getHomeSwipeConfig()
         .collectAsStateWithLifecycle(initialValue = HomeSwipeConfig.DEFAULT)
@@ -247,6 +251,17 @@ fun Editor(
                             modifier = Modifier.fillMaxSize(),
                             focusController = focusController,
                         )
+                        if (moodEnabled) {
+                            MoodEditorSlider(
+                                score = currentMood,
+                                selected = editorViewModel.moodSelected,
+                                onScoreChange = { editorViewModel.setEditorMood(it) },
+                                onClear = { editorViewModel.clearEditorMood() },
+                                modifier = Modifier
+                                    .align(androidx.compose.ui.Alignment.CenterEnd)
+                                    .padding(end = 6.dp),
+                            )
+                        }
                     }
                     Column(
                         Modifier.onSizeChanged { bottomRowsHeight = with(density) { it.height.toDp() } },

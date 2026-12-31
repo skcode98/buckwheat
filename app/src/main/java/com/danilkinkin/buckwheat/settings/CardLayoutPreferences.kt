@@ -125,6 +125,9 @@ enum class AnalyticsCard {
 
     /** Rule-based insights section. */
     INSIGHTS,
+
+    /** Experimental mood forecast card. */
+    MOOD,
 }
 
 val ANALYTICS_CARD_DEFAULT_ORDER = listOf(
@@ -140,4 +143,5 @@ val ANALYTICS_CARD_DEFAULT_ORDER = listOf(
     AnalyticsCard.SPENDS_WEEKDAY,
     AnalyticsCard.COMPARE_LAST_PERIOD,
     AnalyticsCard.INSIGHTS,
+    AnalyticsCard.MOOD,
 )

@@ -84,6 +84,13 @@ data class Transaction(
     // guess that a matching date/amount/comment came from a bill.
     @ColumnInfo(name = "recurring_template_id")
     val recurringTemplateId: Int? = null,
+    // Experimental mood estimate (1..5, see MoodKind) and its provenance. Null score means
+    // not tagged yet; background tagging only fills null/AUTO rows and never replaces a
+    // manual choice (moodSource = MANUAL).
+    @ColumnInfo(name = "mood_score")
+    val moodScore: Int? = null,
+    @ColumnInfo(name = "mood_source")
+    val moodSource: MoodSource? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -106,6 +113,8 @@ fun archivedWithoutActiveCopies(
         tx.accountId?.toString() ?: "",
         tx.toAccountId?.toString() ?: "",
         tx.isBudgetMarker.toString(),
+        tx.moodScore?.toString() ?: "",
+        tx.moodSource?.name ?: "",
     ).joinToString("\u0000")
 
     val remaining = active.groupingBy(::key).eachCount().toMutableMap()

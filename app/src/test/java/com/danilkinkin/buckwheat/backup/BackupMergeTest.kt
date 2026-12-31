@@ -7,6 +7,7 @@ import com.danilkinkin.buckwheat.data.entities.AccountType
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
 import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.MoodSource
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.SavingsGoal
@@ -38,20 +39,32 @@ class BackupMergeTest {
         date: Long = 0,
         comment: String = "x",
         categorySource: CategorySource? = null,
+        moodScore: Int? = null,
+        moodSource: MoodSource? = null,
     ) = Transaction(
         type = TransactionType.SPENT,
         value = BigDecimal(value),
         date = Date(date),
         comment = comment,
         categorySource = categorySource,
+        moodScore = moodScore,
+        moodSource = moodSource,
     ).also { it.uid = uid }
 
-    private fun archived(uid: Int, periodId: Int, comment: String = "a") = ArchivedTransaction(
+    private fun archived(
+        uid: Int,
+        periodId: Int,
+        comment: String = "a",
+        moodScore: Int? = null,
+        moodSource: MoodSource? = null,
+    ) = ArchivedTransaction(
         periodId = periodId,
         type = TransactionType.SPENT,
         value = BigDecimal.ONE,
         date = Date(0),
         comment = comment,
+        moodScore = moodScore,
+        moodSource = moodSource,
     ).also { it.uid = uid }
 
     private fun template(id: Int, comment: String = "Bill") = RecurringTemplate(
@@ -114,6 +127,41 @@ class BackupMergeTest {
         assertTrue(plan.transactions.isEmpty())
         assertEquals(mapOf(1 to 5), plan.idMaps.transactions)
         assertEquals(1, plan.skipped[BackupTable.TRANSACTIONS])
+    }
+
+    @Test
+    fun moodIsMetadataNotIdentityAndNewRowsKeepIt() {
+        val matched = buildMergePlan(
+            backup = emptyBackup().copy(
+                transactions = listOf(
+                    transaction(1, moodScore = 5, moodSource = MoodSource.MANUAL)
+                ),
+                budgetPeriods = listOf(period(3, 100, 200)),
+                archivedTransactions = listOf(
+                    archived(9, 3, moodScore = 4, moodSource = MoodSource.AUTO)
+                ),
+            ),
+            existing = ExistingBackupRows(
+                transactions = listOf(
+                    transaction(5, moodScore = 2, moodSource = MoodSource.AUTO)
+                ),
+            ),
+        )
+        assertTrue(matched.transactions.isEmpty())
+        assertEquals(mapOf(1 to 5), matched.idMaps.transactions)
+        assertEquals(MoodSource.AUTO, matched.archivedTransactions.single().moodSource)
+        assertEquals(4, matched.archivedTransactions.single().moodScore)
+
+        val inserted = buildMergePlan(
+            backup = emptyBackup().copy(
+                transactions = listOf(
+                    transaction(1, moodScore = 1, moodSource = MoodSource.MANUAL)
+                ),
+            ),
+            existing = ExistingBackupRows(),
+        )
+        assertEquals(1, inserted.transactions.single().moodScore)
+        assertEquals(MoodSource.MANUAL, inserted.transactions.single().moodSource)
     }
 
     @Test

@@ -156,6 +156,7 @@ fun CardsSettingsSheet() {
                                 AnalyticsCard.SPENDS_WEEKDAY -> R.string.cards_analytics_spends_weekday
                                 AnalyticsCard.COMPARE_LAST_PERIOD -> R.string.cards_analytics_compare_last_period
                                 AnalyticsCard.INSIGHTS -> R.string.cards_analytics_insights
+                                AnalyticsCard.MOOD -> R.string.cards_analytics_mood
                             }
                         )
                     },

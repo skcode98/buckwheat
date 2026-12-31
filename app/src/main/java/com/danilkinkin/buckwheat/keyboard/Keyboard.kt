@@ -226,6 +226,8 @@ fun Keyboard(
                         category = editorViewModel.currentCategory.value,
                         paymentMethod = editorViewModel.currentPaymentMethod.value,
                         accountId = editorViewModel.currentAccountId.value,
+                        moodScore = editorViewModel.moodScoreForSave(),
+                        moodSource = editorViewModel.moodSourceForSave(),
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
@@ -257,6 +259,8 @@ fun Keyboard(
                         category = editorViewModel.currentCategory.value,
                         paymentMethod = editorViewModel.currentPaymentMethod.value,
                         accountId = editorViewModel.currentAccountId.value,
+                        moodScore = editorViewModel.moodScoreForSave(),
+                        moodSource = editorViewModel.moodSourceForSave(),
                     ),
                     learnMerchant = editorViewModel.rememberMerchant.value,
                 ) { result ->
@@ -1080,7 +1084,9 @@ fun Keyboard(
                                                      note = text.note,
                                                      category = editorViewModel.currentCategory.value,
                                                      paymentMethod = editorViewModel.currentPaymentMethod.value,
-                                                     accountId = editorViewModel.currentAccountId.value
+                                                     accountId = editorViewModel.currentAccountId.value,
+                                                     moodScore = editorViewModel.moodScoreForSave(),
+                                                     moodSource = editorViewModel.moodSourceForSave(),
                                                  )
 
                                              spendsViewModel.editSpent(
@@ -1101,7 +1107,9 @@ fun Keyboard(
                                                     note = text.note,
                                                     category = editorViewModel.currentCategory.value,
                                                     paymentMethod = editorViewModel.currentPaymentMethod.value,
-                                                    accountId = editorViewModel.currentAccountId.value
+                                                    accountId = editorViewModel.currentAccountId.value,
+                                                    moodScore = editorViewModel.moodScoreForSave(),
+                                                    moodSource = editorViewModel.moodSourceForSave(),
                                                 ),
                                                 learnMerchant = editorViewModel.rememberMerchant.value,
                                             ) { result ->

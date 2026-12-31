@@ -56,6 +56,8 @@ import com.danilkinkin.buckwheat.billbreakdown.ui.BillBreakdownSheet
 import com.danilkinkin.buckwheat.billbreakdown.ui.BillItemSearchSheet
 import com.danilkinkin.buckwheat.prediction.SPENDING_PREDICTION_SHEET
 import com.danilkinkin.buckwheat.prediction.SpendingPredictionSheet
+import com.danilkinkin.buckwheat.mood.MOOD_ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.mood.MoodAnalyticsSheet
 import com.danilkinkin.buckwheat.wallet.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -122,6 +124,15 @@ fun BottomSheets(
     ) { state ->
         SpendingPredictionSheet(
             model = spendsViewModel,
+            onBack = { coroutineScope.launch { state.hide() } },
+        )
+    }
+
+    BottomSheetWrapper(
+        name = MOOD_ANALYTICS_SHEET,
+        requiresAmounts = true,
+    ) { state ->
+        MoodAnalyticsSheet(
             onBack = { coroutineScope.launch { state.hide() } },
         )
     }

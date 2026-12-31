@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
+import com.danilkinkin.buckwheat.data.entities.MoodKind
+import com.danilkinkin.buckwheat.data.entities.MoodSource
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.SpendText
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +59,39 @@ class EditorViewModel @Inject constructor(
     // selector displays the default account in that case.
     var currentAccountId = MutableStateFlow<Long?>(null)
     val currentPaymentMethod = MutableStateFlow<String?>(null)
+    // Optional manual mood, 1..5. Null means "not selected": the save keeps the original
+    // transaction's mood (edit) or leaves it for background auto-tagging (new spend).
+    // Clearing an existing manual mood marks it cleared so the save drops the manual
+    // override and lets the local tagger estimate it again.
+    var currentMoodScore = MutableStateFlow<Int?>(null)
+    var moodSelected by mutableStateOf(false)
+        private set
+    var moodCleared by mutableStateOf(false)
+        private set
+
+    fun setEditorMood(score: Int) {
+        currentMoodScore.value = MoodKind.clampScore(score)
+        moodSelected = true
+        moodCleared = false
+    }
+
+    fun clearEditorMood() {
+        currentMoodScore.value = null
+        moodSelected = false
+        moodCleared = true
+    }
+
+    fun moodScoreForSave(): Int? = when {
+        moodSelected -> currentMoodScore.value
+        moodCleared -> null
+        else -> editedTransaction?.moodScore
+    }
+
+    fun moodSourceForSave(): MoodSource? = when {
+        moodSelected -> MoodSource.MANUAL
+        moodCleared -> null
+        else -> editedTransaction?.moodSource
+    }
 
     var openNoteEditor by mutableStateOf(false)
 
@@ -71,6 +106,11 @@ class EditorViewModel @Inject constructor(
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
         currentPaymentMethod.value = transaction.paymentMethod
+        currentMoodScore.value = transaction.moodScore.takeIf {
+            transaction.moodSource == MoodSource.MANUAL
+        }?.let { MoodKind.clampScore(it) }
+        moodSelected = false
+        moodCleared = false
         rememberMerchant.value = true
 
         stage.value = EditStage.EDIT_SPENT
@@ -100,6 +140,9 @@ class EditorViewModel @Inject constructor(
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
         currentPaymentMethod.value = transaction.paymentMethod
+        currentMoodScore.value = null
+        moodSelected = false
+        moodCleared = false
         rememberMerchant.value = false
         rawSpentValue.value = transaction.value.stripTrailingZeros().toPlainString()
         modifyEditingSpent(transaction.value)
@@ -110,6 +153,9 @@ class EditorViewModel @Inject constructor(
         pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO
         currentCategory.value = null
+        currentMoodScore.value = null
+        moodSelected = false
+        moodCleared = false
         // The account and card can be chosen before entering the first digit.
         rememberMerchant.value = true
 
@@ -134,6 +180,9 @@ class EditorViewModel @Inject constructor(
         currentCategory.value = null
         currentAccountId.value = null
         currentPaymentMethod.value = null
+        currentMoodScore.value = null
+        moodSelected = false
+        moodCleared = false
         rememberMerchant.value = true
 
         stage.value = EditStage.IDLE

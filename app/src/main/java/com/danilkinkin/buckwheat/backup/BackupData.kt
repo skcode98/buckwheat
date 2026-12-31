@@ -437,6 +437,8 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     // Nullable: old files omit it and parse as unknown.
     .put("categorySource", categorySource?.name ?: JSONObject.NULL)
     .put("recurringTemplateId", recurringTemplateId ?: JSONObject.NULL)
+    .put("moodScore", moodScore ?: JSONObject.NULL)
+    .put("moodSource", moodSource?.name ?: JSONObject.NULL)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -461,6 +463,8 @@ private fun JSONObject.toTransaction(): Transaction {
             CategorySource.fromStored(optString("categorySource", null))
         },
         recurringTemplateId = if (isNull("recurringTemplateId")) null else optInt("recurringTemplateId"),
+        moodScore = if (isNull("moodScore")) null else optInt("moodScore").takeIf { it in 1..5 },
+        moodSource = if (isNull("moodSource")) null else com.danilkinkin.buckwheat.data.entities.MoodSource.fromStored(optString("moodSource", null)),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -517,6 +521,8 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("categoryLocked", categoryLocked)
     .put("categorySource", categorySource?.name ?: JSONObject.NULL)
     .put("recurringTemplateId", recurringTemplateId ?: JSONObject.NULL)
+    .put("moodScore", moodScore ?: JSONObject.NULL)
+    .put("moodSource", moodSource?.name ?: JSONObject.NULL)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -540,6 +546,8 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
             CategorySource.fromStored(optString("categorySource", null))
         },
         recurringTemplateId = if (isNull("recurringTemplateId")) null else optInt("recurringTemplateId"),
+        moodScore = if (isNull("moodScore")) null else optInt("moodScore").takeIf { it in 1..5 },
+        moodSource = if (isNull("moodSource")) null else com.danilkinkin.buckwheat.data.entities.MoodSource.fromStored(optString("moodSource", null)),
     )
     transaction.uid = optInt("uid")
     return transaction

@@ -57,6 +57,7 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.patterns.PATTERN_INSIGHTS_SHEET
+import com.danilkinkin.buckwheat.mood.MoodTrackingSetting
 import com.danilkinkin.buckwheat.prediction.SpendingPredictionSetting
 import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
@@ -293,6 +294,9 @@ fun Settings(
                     }
                     if (showAll || visible(stringResource(R.string.prediction_setting_title))) {
                         SpendingPredictionSetting()
+                    }
+                    if (showAll || visible(stringResource(R.string.mood_setting_title))) {
+                        MoodTrackingSetting()
                     }
                 }
 

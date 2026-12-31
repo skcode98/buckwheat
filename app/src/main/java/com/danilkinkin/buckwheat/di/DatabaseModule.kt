@@ -42,7 +42,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionRule
 
 // Database schema version used by the backup header (schemaVersion).
 // Keep in sync with @Database(version = ...) below.
-const val DB_VERSION = 36
+const val DB_VERSION = 37
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -679,6 +679,17 @@ val Migration35to36: Migration = object : Migration(35, 36) {
     }
 }
 
+// Experimental mood estimate + provenance (v36 -> v37). Nullable so legacy rows stay
+// untagged until the local background tagger runs; manual rows are never overwritten.
+val Migration36to37: Migration = object : Migration(36, 37) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE transactions ADD COLUMN mood_score INTEGER")
+        database.execSQL("ALTER TABLE transactions ADD COLUMN mood_source TEXT")
+        database.execSQL("ALTER TABLE archived_transactions ADD COLUMN mood_score INTEGER")
+        database.execSQL("ALTER TABLE archived_transactions ADD COLUMN mood_source TEXT")
+    }
+}
+
 @Database(
     entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
     version = DB_VERSION,
@@ -738,7 +749,7 @@ abstract class DatabaseModule : RoomDatabase() {
             Migration23to24, Migration24to25, Migration25to26, Migration26to27, Migration27to28,
             Migration28to29, Migration29to30, Migration30to31, Migration31to32,
             Migration32to33,
-            Migration33to34, Migration34to35, Migration35to36
+            Migration33to34, Migration34to35, Migration35to36, Migration36to37
         )
     }
 }

@@ -5,6 +5,7 @@ import com.danilkinkin.buckwheat.data.entities.AgentArtifactKind
 import com.danilkinkin.buckwheat.data.entities.AgentMessageRole
 import com.danilkinkin.buckwheat.data.entities.AgentMessageStatus
 import com.danilkinkin.buckwheat.data.entities.CategorySource
+import com.danilkinkin.buckwheat.data.entities.MoodSource
 import java.math.BigDecimal
 import java.util.*
 
@@ -58,4 +59,10 @@ class RoomConverters {
 
     @TypeConverter
     fun stringToCategorySource(input: String?): CategorySource? = CategorySource.fromStored(input)
+
+    @TypeConverter
+    fun moodSourceToString(input: MoodSource?): String? = input?.name
+
+    @TypeConverter
+    fun stringToMoodSource(input: String?): MoodSource? = MoodSource.fromStored(input)
 }

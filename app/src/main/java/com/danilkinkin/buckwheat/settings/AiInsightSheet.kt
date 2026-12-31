@@ -51,6 +51,8 @@ import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.mood.MonthlyMoodCard
+import com.danilkinkin.buckwheat.mood.rememberMoodTrackingEnabled
 import com.danilkinkin.buckwheat.ui.colorBad
 import com.danilkinkin.buckwheat.ui.colorGood
 import com.danilkinkin.buckwheat.ui.colorNotGood
@@ -207,6 +209,7 @@ private fun MonthReportBody(
     appViewModel: AppViewModel,
 ) {
     val data = report.data
+    val moodTrackingEnabled = rememberMoodTrackingEnabled()
     Column(Modifier.fillMaxWidth()) {
         ReportStatusCard(data.summary)
         Spacer(Modifier.height(16.dp))
@@ -257,6 +260,14 @@ private fun MonthReportBody(
                 )
             },
         )
+        if (moodTrackingEnabled) {
+            Spacer(Modifier.height(16.dp))
+            MonthlyMoodCard(
+                spends = data.transactions,
+                startDate = data.startDate,
+                endDate = data.finishDate,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         ReportNarrative(report)
     }

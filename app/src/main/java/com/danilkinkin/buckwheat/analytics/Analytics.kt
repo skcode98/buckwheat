@@ -80,6 +80,9 @@ import com.danilkinkin.buckwheat.data.categories.SpendCategoriesViewModel
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.errorForReport
+import com.danilkinkin.buckwheat.mood.MOOD_ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.mood.MoodWidgetCard
+import com.danilkinkin.buckwheat.mood.rememberMoodTrackingEnabled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +127,7 @@ fun Analytics(
     val periodRows by spendsViewModel.periodTransactions.collectAsStateWithLifecycle()
     // Scoped to the plan's accounts for every budget metric/chart; history keeps all rows.
     val spends by spendsViewModel.periodBudgetSpends.collectAsStateWithLifecycle()
+    val moodTrackingEnabled = rememberMoodTrackingEnabled()
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
     val dailyBudget by spendsViewModel.dailyBudget.collectAsStateWithLifecycle()
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
@@ -482,6 +486,18 @@ fun Analytics(
                                             )
                                         },
                                     )
+                                }
+
+                                AnalyticsCard.MOOD -> if (moodTrackingEnabled && spends.isNotEmpty()) {
+                                    MoodWidgetCard(
+                                        spends = spends,
+                                        startDate = startPeriodDate,
+                                        endDate = finishPeriodActualDate ?: finishPeriodDate ?: Date(),
+                                        onOpen = {
+                                            appViewModel.openSheet(PathState(MOOD_ANALYTICS_SHEET))
+                                        },
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
                                 }
                             }
                         }

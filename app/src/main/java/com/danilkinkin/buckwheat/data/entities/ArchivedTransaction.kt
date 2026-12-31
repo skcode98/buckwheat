@@ -47,6 +47,10 @@ data class ArchivedTransaction(
     // Template provenance preserved on archive (see Transaction).
     @ColumnInfo(name = "recurring_template_id")
     val recurringTemplateId: Int? = null,
+    @ColumnInfo(name = "mood_score")
+    val moodScore: Int? = null,
+    @ColumnInfo(name = "mood_source")
+    val moodSource: MoodSource? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -66,4 +70,6 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         categoryLocked = this.categoryLocked,
         categorySource = this.categorySource,
         recurringTemplateId = this.recurringTemplateId,
+        moodScore = this.moodScore,
+        moodSource = this.moodSource,
     ).also { it.uid = this.uid }

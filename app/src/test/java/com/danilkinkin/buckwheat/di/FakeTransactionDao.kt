@@ -150,6 +150,37 @@ class FakeTransactionDao : TransactionDao {
         return 1
     }
 
+    override suspend fun getSpendsForMoodNow(): List<Transaction> =
+        live().filter { it.type == TransactionType.SPENT && !it.isBudgetMarker }
+            .sortedBy { it.date.time }
+
+    override suspend fun updateMoodIfUnlocked(uid: Int, score: Int?, source: String): Int {
+        val index = spends.indexOfFirst {
+            it.uid == uid && it.type == TransactionType.SPENT && !it.isDeleted &&
+                it.moodSource?.name != "MANUAL"
+        }
+        if (index < 0) return 0
+        val row = spends[index]
+        spends[index] = row.copy(
+            moodScore = score,
+            moodSource = com.danilkinkin.buckwheat.data.entities.MoodSource.fromStored(source),
+        ).also { it.uid = row.uid }
+        return 1
+    }
+
+    override suspend fun clearTransactionMoods(): Int {
+        var updated = 0
+        spends.forEachIndexed { index, row ->
+            if (row.moodScore != null || row.moodSource != null) {
+                spends[index] = row.copy(moodScore = null, moodSource = null).also { it.uid = row.uid }
+                updated++
+            }
+        }
+        return updated
+    }
+
+    override suspend fun clearArchivedMoods(): Int = 0
+
     override suspend fun getUnlockedForBackfill(): List<Transaction> =
         live().filter { !it.categoryLocked }
 

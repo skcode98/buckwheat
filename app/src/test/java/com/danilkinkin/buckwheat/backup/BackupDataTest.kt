@@ -9,6 +9,7 @@ import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
 import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
+import com.danilkinkin.buckwheat.data.entities.MoodSource
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplateSource
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplateState
@@ -340,6 +341,42 @@ class BackupDataTest {
 
         assertEquals(CategorySource.AI, parsed.transactions.single().categorySource)
         assertEquals(CategorySource.LEARNED, parsed.archivedTransactions.single().categorySource)
+    }
+
+    @Test
+    fun moodRoundTripsAndLegacyRowsParseWithoutMood() {
+        val original = sampleData()
+        val data = original.copy(
+            transactions = original.transactions.map {
+                it.copy(moodScore = 5, moodSource = MoodSource.MANUAL).also { row -> row.uid = it.uid }
+            },
+            archivedTransactions = original.archivedTransactions.map {
+                it.copy(moodScore = 2, moodSource = MoodSource.AUTO).also { row -> row.uid = it.uid }
+            },
+        )
+
+        val parsed = success(data.toJsonString(schemaVersion = schema)).data
+        assertEquals(5, parsed.transactions.single().moodScore)
+        assertEquals(MoodSource.MANUAL, parsed.transactions.single().moodSource)
+        assertEquals(2, parsed.archivedTransactions.single().moodScore)
+        assertEquals(MoodSource.AUTO, parsed.archivedTransactions.single().moodSource)
+
+        val root = JSONObject(data.toJsonString(schemaVersion = schema))
+        root.getJSONArray(BackupTable.TRANSACTIONS.jsonKey)
+            .getJSONObject(0).remove("moodScore")
+        root.getJSONArray(BackupTable.TRANSACTIONS.jsonKey)
+            .getJSONObject(0).remove("moodSource")
+        root.getJSONArray(BackupTable.ARCHIVED_TRANSACTIONS.jsonKey)
+            .getJSONObject(0).remove("moodScore")
+        root.getJSONArray(BackupTable.ARCHIVED_TRANSACTIONS.jsonKey)
+            .getJSONObject(0).remove("moodSource")
+        root.put(BACKUP_CHECKSUM_KEY, computeBackupChecksum(root))
+
+        val legacy = success(root.toString()).data
+        assertNull(legacy.transactions.single().moodScore)
+        assertNull(legacy.transactions.single().moodSource)
+        assertNull(legacy.archivedTransactions.single().moodScore)
+        assertNull(legacy.archivedTransactions.single().moodSource)
     }
 
     @Test
