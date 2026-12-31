@@ -34,6 +34,7 @@ fun BudgetSummary(
     onEdit: () -> Unit = {},
     onReapply: () -> Unit = onEdit,
     onForecast: () -> Unit = {},
+    onPrediction: () -> Unit = {},
 ) {
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     val wholeBudget by spendsViewModel.budget.collectAsStateWithLifecycle()
@@ -108,6 +109,45 @@ fun BudgetSummary(
                         Icon(painterResource(R.drawable.ic_arrow_right), null)
                     }
                 }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Surface(
+            onClick = onPrediction,
+            shape = featureCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(36.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bill_analytics),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.prediction_entry_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.prediction_entry_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(painterResource(R.drawable.ic_arrow_right), null)
             }
         }
         budgetScopeLabel(budgetScope.periodType, budgetScope.accountIds)?.let { label ->

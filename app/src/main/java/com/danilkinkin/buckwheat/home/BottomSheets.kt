@@ -54,6 +54,8 @@ import com.danilkinkin.buckwheat.billbreakdown.ui.BillAnalyticsSheet
 import com.danilkinkin.buckwheat.billbreakdown.ui.BILL_ANALYTICS_SHEET
 import com.danilkinkin.buckwheat.billbreakdown.ui.BillBreakdownSheet
 import com.danilkinkin.buckwheat.billbreakdown.ui.BillItemSearchSheet
+import com.danilkinkin.buckwheat.prediction.SPENDING_PREDICTION_SHEET
+import com.danilkinkin.buckwheat.prediction.SpendingPredictionSheet
 import com.danilkinkin.buckwheat.wallet.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -111,6 +113,16 @@ fun BottomSheets(
             mode = state.args[BUDGET_SUGGESTION_MODE] as? String ?: BUDGET_SUGGESTION_MODE_SUGGESTED,
             onBack = { coroutineScope.launch { state.hide() } },
             onApply = { result -> coroutineScope.launch { state.hide(result) } },
+        )
+    }
+
+    BottomSheetWrapper(
+        name = SPENDING_PREDICTION_SHEET,
+        requiresAmounts = true,
+    ) { state ->
+        SpendingPredictionSheet(
+            model = spendsViewModel,
+            onBack = { coroutineScope.launch { state.hide() } },
         )
     }
 

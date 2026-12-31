@@ -42,6 +42,7 @@ import com.danilkinkin.buckwheat.data.budget.BudgetScope
 import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import com.danilkinkin.buckwheat.di.TUTORS
 import com.danilkinkin.buckwheat.analytics.ANALYTICS_SHEET
+import com.danilkinkin.buckwheat.prediction.SPENDING_PREDICTION_SHEET
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
@@ -380,6 +381,7 @@ fun Wallet(
                     } else {
                         BudgetSummary(
                             onForecast = { appViewModel.openSheet(PathState(FORECAST_SHEET)) },
+                            onPrediction = { appViewModel.openSheet(PathState(SPENDING_PREDICTION_SHEET)) },
                             onEdit = {
                                 isEdit = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
