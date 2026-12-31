@@ -1,5 +1,7 @@
 package com.danilkinkin.buckwheat.mood
 
+import android.content.Context
+import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -410,6 +412,7 @@ private fun MoodCalendar(summary: MoodSummary, month: LocalDate) {
 
 @Composable
 private fun MoodClusters(summary: MoodSummary) {
+    val context = LocalContext.current
     if (summary.clusters.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         summary.clusters.take(4).forEach { cluster ->
@@ -433,8 +436,8 @@ private fun MoodClusters(summary: MoodSummary) {
                             text = stringResource(
                                 R.string.mood_cluster_meta,
                                 cluster.transactionUids.size,
-                                formatTime(cluster.start),
-                                formatTime(cluster.end),
+                                formatTime(context, cluster.start),
+                                formatTime(context, cluster.end),
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -455,8 +458,8 @@ private fun MoodClusters(summary: MoodSummary) {
     }
 }
 
-private fun formatTime(date: Date): String {
-    val pattern = if (android.text.format.DateFormat.is24HourFormat(null)) "HH:mm" else "h:mm a"
+private fun formatTime(context: Context, date: Date): String {
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
     return DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
         .format(LocalDateTime.ofInstant(Instant.ofEpochMilli(date.time), ZoneId.systemDefault()))
 }
