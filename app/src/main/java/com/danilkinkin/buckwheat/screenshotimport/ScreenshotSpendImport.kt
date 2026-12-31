@@ -613,7 +613,8 @@ private fun chooseLocalRecords(records: List<ParsedLineRecord>): List<ParsedLine
         if (strongTotals.size > 1 && (uniqueDates.size > 1 || uniqueRecords.size == strongTotals.size)) {
             return dedupe(strongTotals).take(MAX_SCREENSHOT_RECORDS)
         }
-        return listOf(strongTotals.maxByOrNull { it.totalPriority }!!)
+        val best = strongTotals.maxByOrNull { it.totalPriority } ?: return dedupe(strongTotals).take(MAX_SCREENSHOT_RECORDS)
+        return listOf(best)
     }
 
     val totals = records.filter { it.kind == RecordKind.TOTAL }
@@ -621,7 +622,8 @@ private fun chooseLocalRecords(records: List<ParsedLineRecord>): List<ParsedLine
         if (totals.size > 1 && totals.map { dateKey(it.date) }.distinct().size > 1) {
             return dedupe(totals).take(MAX_SCREENSHOT_RECORDS)
         }
-        return listOf(totals.maxByOrNull { it.totalPriority }!!)
+        val best = totals.maxByOrNull { it.totalPriority } ?: return dedupe(totals).take(MAX_SCREENSHOT_RECORDS)
+        return listOf(best)
     }
 
     return dedupe(records).take(MAX_SCREENSHOT_RECORDS)
