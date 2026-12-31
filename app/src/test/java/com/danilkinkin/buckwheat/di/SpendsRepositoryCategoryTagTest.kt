@@ -45,7 +45,37 @@ class SpendsRepositoryCategoryTagTest : SpendsRepositoryTestBase() {
         val categories = spendsRepository.getAllCategories().first()
 
         assert(categories.contains("FOOD"))
-        assert(categories.contains("MyCategory"))
+        assert(categories.contains("Mycategory"))
         assert(categories.size == 2)
     }
+
+    @Test
+    fun newSpendReusesExistingTagCasingAndTitleCasesNewNames() = runTest {
+        setBudget()
+
+        spendsRepository.addSpent(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = 10.toBigDecimal(),
+                date = currentDateUseCase.value,
+                comment = "milk",
+                category = "milk",
+            )
+        )
+        spendsRepository.addSpent(
+            Transaction(
+                type = TransactionType.SPENT,
+                value = 20.toBigDecimal(),
+                date = currentDateUseCase.value,
+                comment = "MILK",
+                category = "MILK",
+            )
+        )
+
+        val tags = spendsRepository.getAllTags().first()
+        val categories = spendsRepository.getAllCategories().first()
+        assert(tags == listOf("Milk")) { "tags=$tags" }
+        assert(categories == listOf("Milk")) { "categories=$categories" }
+    }
+
 }

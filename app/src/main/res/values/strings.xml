@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="normalization_title">Name normalization</string>
+  <string name="normalization_error">Update interrupted. Retry to finish any pending category merge and reload names.</string>
+  <string name="normalization_retry">Retry</string>
+  <string name="normalization_open_tags">Review duplicate tags and fix casing</string>
+  <string name="normalization_open_categories">Review duplicate categories and fix casing</string>
+  <string name="normalization_tab_tags">Tags</string>
+  <string name="normalization_tab_categories">Categories</string>
+  <string name="normalization_empty">No names need normalization.</string>
+  <string name="normalization_exact_hint">Capitalization or spacing</string>
+  <string name="normalization_fuzzy_hint">Near duplicates</string>
+  <string name="normalization_fix_all_exact">Fix capitalization and spacing</string>
+  <string name="normalization_apply">Apply</string>
+  <string name="normalization_target_label">Keep as</string>
+  <string name="normalization_suggested">Suggested</string>
+  <string name="normalization_saved">Saved</string>
+  <string name="normalization_usage_count">%1$d uses</string>
+  <string name="normalization_busy">Updating…</string>
+  <string name="normalization_done">Updated %1$d groups</string>
+  <string name="normalization_nothing_to_fix">Nothing to update</string>
+  <string name="normalization_confirm_title">Confirm merge</string>
+  <string name="normalization_confirm_exact">Fix capitalization and spacing, including exact duplicates? Similar names still need individual review. This updates existing records. Notes stay unchanged. If category caps conflict, the target cap is kept.</string>
+  <string name="normalization_confirm_group">Merge these names into %1$s? This updates existing records. Notes stay unchanged. If category caps conflict, the target cap is kept.</string>
   <string name="app_name">Buckwheat</string>
   <string name="app_widget_extend_name">Budget overview</string>
   <string name="app_widget_minimal_name">Quick expense</string>

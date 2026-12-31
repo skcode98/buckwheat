@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.entities.SavedTag
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.util.NameNormalizer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,24 +34,32 @@ class TagsManagementViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun addTag(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isBlank()) return
+        val clean = NameNormalizer.normalizeWhitespace(name)
+        if (clean.isBlank()) return
         viewModelScope.launch {
-            if (!savedTagDao.existsByName(trimmed)) {
-                savedTagDao.insert(SavedTag(name = trimmed))
-            }
+            spendsRepository.saveTag(clean)
         }
     }
 
     fun updateTag(id: Int, name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isBlank()) return
+        val clean = NameNormalizer.normalizeWhitespace(name)
+        if (clean.isBlank()) return
         viewModelScope.launch {
-            val other = savedTagDao.getByName(trimmed)
-            // Don't rename onto an existing tag's name
-            if (other == null || other.id == id) {
-                savedTagDao.update(SavedTag(name = trimmed).also { it.id = id })
+            val old = savedTagDao.getById(id) ?: return@launch
+            val existingSaved = savedTagDao.getAllNow()
+            val other = existingSaved.firstOrNull {
+                it.id != id && NameNormalizer.normalizeKey(it.name) == NameNormalizer.normalizeKey(clean)
             }
+            if (other != null) return@launch
+            val canonical = NameNormalizer.canonicalizeTagName(
+                clean,
+                spendsRepository.getAllTags().first().filter {
+                    NameNormalizer.normalizeKey(it) != NameNormalizer.normalizeKey(old.name)
+                },
+            )
+            // One rename updates saved_tags, active/archived transactions and recurring
+            // templates, instead of leaving old spellings behind.
+            spendsRepository.renameTagEverywhere(old.name, canonical)
         }
     }
 
@@ -63,9 +73,9 @@ class TagsManagementViewModel @Inject constructor(
         transactionTags: List<String>,
         savedTags: List<SavedTag>,
     ): List<TagItem> {
-        val savedNames = savedTags.map { it.name }.toSet()
+        val savedKeys = savedTags.map { NameNormalizer.normalizeKey(it.name) }.toSet()
         val fromTransactions = transactionTags
-            .filter { it !in savedNames }
+            .filter { NameNormalizer.normalizeKey(it) !in savedKeys }
             .map { TagItem(name = it) }
         val fromSaved = savedTags.map { TagItem(name = it.name, id = it.id) }
         return fromSaved + fromTransactions

@@ -87,8 +87,8 @@ class RecurringChargeConfirmSheetTest {
 
         val spends = harness.transactionDao.spends.filter { it.type == TransactionType.SPENT }
         val comments = spends.map { it.comment }
-        assertTrue("gym" in comments)
-        assertTrue("phone" in comments)
+        assertTrue("Gym" in comments)
+        assertTrue("Phone" in comments)
         assertTrue(spends.all { it.type == TransactionType.SPENT })
     }
 

@@ -110,16 +110,16 @@ class ImportAutoCategorizeTest {
             listOf(spend("lunch at the cafe"), spend("bus fare to the city"))
         )
 
-        assertEquals("FOOD", spentRows().first { it.comment == "lunch at the cafe" }.category)
+        assertEquals("FOOD", spentRows().first { it.comment == "Lunch At The Cafe" }.category)
         assertEquals(
             "TRANSPORT",
-            spentRows().first { it.comment == "bus fare to the city" }.category,
+            spentRows().first { it.comment == "Bus Fare To The City" }.category,
         )
         // Provenance is persisted with the category: the offline classifier is not a
         // user choice and must never feed merchant memory.
         assertEquals(
             CategorySource.OFFLINE,
-            spentRows().first { it.comment == "lunch at the cafe" }.categorySource,
+            spentRows().first { it.comment == "Lunch At The Cafe" }.categorySource,
         )
     }
 
@@ -135,8 +135,8 @@ class ImportAutoCategorizeTest {
     fun `import without an active period still persists offline categories`() = runTest {
         spendsRepository.importTransactions(listOf(spend("rent payment"), spend("weird thing")))
 
-        assertEquals("BILLS", spentRows().first { it.comment == "rent payment" }.category)
-        assertNull(spentRows().first { it.comment == "weird thing" }.category)
+        assertEquals("BILLS", spentRows().first { it.comment == "Rent Payment" }.category)
+        assertNull(spentRows().first { it.comment == "Weird Thing" }.category)
     }
 
     @Test

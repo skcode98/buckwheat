@@ -29,7 +29,10 @@ import com.danilkinkin.buckwheat.LocalWindowInsets
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.CATEGORY_EMOJI_OPTIONS
 import com.danilkinkin.buckwheat.base.EmojiPicker
+import com.danilkinkin.buckwheat.base.ButtonRow
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
+import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.data.categories.MerchantCategoryMemory
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordKind
@@ -53,6 +56,7 @@ fun CategoriesManagementSheet(
     viewModel: CategoriesManagementViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
+    val appViewModel: AppViewModel = hiltViewModel()
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
     val keywordRules by viewModel.keywordRules.collectAsStateWithLifecycle()
     val merchantRules by viewModel.merchantRules.collectAsStateWithLifecycle()
@@ -81,6 +85,12 @@ fun CategoriesManagementSheet(
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
             SheetHeading(stringResource(R.string.categories_management_title))
+            ButtonRow(
+                icon = painterResource(R.drawable.ic_edit),
+                text = stringResource(R.string.normalization_title),
+                description = stringResource(R.string.normalization_open_categories),
+                onClick = { appViewModel.openSheet(PathState(NORMALIZATION_SHEET)) },
+            )
 
             if (overrideSaveFailed) {
                 Text(

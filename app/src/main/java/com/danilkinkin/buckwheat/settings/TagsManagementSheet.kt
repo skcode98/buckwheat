@@ -26,6 +26,8 @@ import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import androidx.compose.ui.platform.LocalContext
 import com.danilkinkin.buckwheat.base.ButtonRow
+import com.danilkinkin.buckwheat.data.AppViewModel
+import com.danilkinkin.buckwheat.data.PathState
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.ui.LocalSplitSpendNotes
 import kotlinx.coroutines.launch
@@ -38,6 +40,7 @@ fun TagsManagementSheet(
     viewModel: TagsManagementViewModel = hiltViewModel(),
 ) {
     val localBottomSheetScrollState = LocalBottomSheetScrollState.current
+    val appViewModel: AppViewModel = hiltViewModel()
     val tags by viewModel.allTags.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val repository = remember(context) { SettingsRepository(context) }
@@ -70,6 +73,12 @@ fun TagsManagementSheet(
                 description = stringResource(R.string.spend_note_split_description),
                 onClick = { scope.launch { repository.setSplitSpendNotes(!splitNotes) } },
                 endContent = { Switch(checked = splitNotes, onCheckedChange = null) },
+            )
+            ButtonRow(
+                icon = painterResource(R.drawable.ic_edit),
+                text = stringResource(R.string.normalization_title),
+                description = stringResource(R.string.normalization_open_tags),
+                onClick = { appViewModel.openSheet(PathState(NORMALIZATION_SHEET)) },
             )
 
             Row(

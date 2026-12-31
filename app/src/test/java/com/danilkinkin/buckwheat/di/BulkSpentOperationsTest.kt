@@ -65,7 +65,7 @@ class BulkSpentOperationsTest {
             type = TransactionType.SPENT,
             value = BigDecimal(value),
             date = currentDateUseCase.value,
-            comment = "tx$uid",
+            comment = "Tx$uid",
         ).also { it.uid = uid }
 
     private suspend fun setBudget() {
@@ -87,13 +87,13 @@ class BulkSpentOperationsTest {
         spendsRepository.setSpentCategory(second, null)
 
         val rows = transactionDao.spends.associate { it.comment to it.category }
-        assertEquals("Food", rows["tx1"])
-        assertNull(rows["tx2"])
+        assertEquals("FOOD", rows["Tx1"])
+        assertNull(rows["Tx2"])
         assertEquals(
             CategorySource.USER,
-            transactionDao.spends.first { it.comment == "tx1" }.categorySource,
+            transactionDao.spends.first { it.comment == "Tx1" }.categorySource,
         )
-        assertNull(transactionDao.spends.first { it.comment == "tx2" }.categorySource)
+        assertNull(transactionDao.spends.first { it.comment == "Tx2" }.categorySource)
     }
 
     @Test
@@ -104,13 +104,13 @@ class BulkSpentOperationsTest {
         spendsRepository.addSpent(first)
         spendsRepository.addSpent(second)
         // setBudget also writes a SET_DAILY_BUDGET marker row; only our spends count here.
-        assertEquals(2, transactionDao.spends.count { it.comment in setOf("tx1", "tx2") })
+        assertEquals(2, transactionDao.spends.count { it.comment in setOf("Tx1", "Tx2") })
 
         val batch = spendsRepository.removeSpendsBulk(listOf(first, second))!!
 
         // Rows stay as tombstones (same uid, hidden from every normal query) until purge.
-        assertEquals(2, transactionDao.spends.count { it.comment in setOf("tx1", "tx2") && it.isDeleted })
-        assertEquals(0, transactionDao.getAllNow().count { it.comment in setOf("tx1", "tx2") })
+        assertEquals(2, transactionDao.spends.count { it.comment in setOf("Tx1", "Tx2") && it.isDeleted })
+        assertEquals(0, transactionDao.getAllNow().count { it.comment in setOf("Tx1", "Tx2") })
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.budgetDataStore.data.first()
         assertEquals(
@@ -120,7 +120,7 @@ class BulkSpentOperationsTest {
 
         spendsRepository.undoRemove(batch)
 
-        assertEquals(2, transactionDao.getAllNow().count { it.comment in setOf("tx1", "tx2") })
+        assertEquals(2, transactionDao.getAllNow().count { it.comment in setOf("Tx1", "Tx2") })
         assertEquals(0, transactionDao.spends.count { it.isDeleted })
         val restored = context.budgetDataStore.data.first()
         assertEquals(
@@ -142,7 +142,7 @@ class BulkSpentOperationsTest {
         spendsRepository.addSpent(newer)
         spendsRepository.undoRemove(batch)
 
-        val rows = transactionDao.getAllNow().filter { it.comment in setOf("tx1", "tx2", "tx3") }
+        val rows = transactionDao.getAllNow().filter { it.comment in setOf("Tx1", "Tx2", "Tx3") }
         assertEquals(3, rows.size)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val restored = context.budgetDataStore.data.first()

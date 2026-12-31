@@ -14,6 +14,8 @@ import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.di.CategoryMaintenanceResult
 import com.danilkinkin.buckwheat.di.SpendsRepository
+import com.danilkinkin.buckwheat.util.NameNormalizer
+import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,25 +81,32 @@ class CategoriesManagementViewModel @Inject constructor(
     val pendingDelete: StateFlow<CategoryDeleteRequest?> = _pendingDelete.asStateFlow()
 
     fun addCategory(name: String, emoji: String = "") {
-        val trimmed = name.trim()
-        if (trimmed.isBlank() || SpendCategory.fromStored(trimmed) != null) return
+        val clean = NameNormalizer.normalizeWhitespace(name)
+        if (clean.isBlank() || SpendCategory.fromStored(clean) != null) return
         viewModelScope.launch {
-            if (!savedCategoryDao.existsByName(trimmed)) {
-                savedCategoryDao.insert(SavedCategory(name = trimmed, emoji = emoji))
-            }
+            spendsRepository.saveCategory(clean, emoji)
         }
     }
 
     // Rename is a rename-all: it previews the affected transactions/archived rows/rules
     // and only runs after the user confirms.
     fun requestRename(id: Int, name: String, emoji: String = "") {
-        val trimmed = name.trim()
-        if (trimmed.isBlank() || SpendCategory.fromStored(trimmed) != null) return
+        val clean = NameNormalizer.normalizeWhitespace(name)
+        if (clean.isBlank() || SpendCategory.fromStored(clean) != null) return
         viewModelScope.launch {
             val saved = savedCategoryDao.getById(id) ?: return@launch
+            val savedAll = savedCategoryDao.getAllNow()
+            val existing = savedAll.filter { it.id != id }.map { it.name } +
+                spendsRepository.getAllCategories().first().filter {
+                    NameNormalizer.normalizeKey(it) != NameNormalizer.normalizeKey(saved.name)
+                }
+            val trimmed = NameNormalizer.canonicalizeName(clean, existing)
+            if (trimmed.isBlank() || SpendCategory.fromStored(trimmed) != null) return@launch
             if (saved.name == trimmed && saved.emoji == emoji) return@launch
-            val other = savedCategoryDao.getByName(trimmed)
-            if (other != null && other.id != id) return@launch
+            val other = savedAll.firstOrNull {
+                it.id != id && NameNormalizer.normalizeKey(it.name) == NameNormalizer.normalizeKey(trimmed)
+            }
+            if (other != null) return@launch
             _pendingRename.value = CategoryRenameRequest(
                 categoryId = id,
                 oldName = saved.name,
@@ -255,12 +264,14 @@ class CategoriesManagementViewModel @Inject constructor(
         val predefined = SpendCategory.entries
             .filter { !savedNamesLower.contains(it.name.lowercase()) }
             .map { CategoryItem(name = it.name) }
-        val savedNames = savedCategories.map { it.name }.toSet()
+        val savedKeys = savedCategories.map { NameNormalizer.normalizeKey(it.name) }.toSet()
         val fromSaved = savedCategories.map {
             CategoryItem(name = it.name, id = it.id, emoji = it.emoji)
         }
         val fromTransactions = transactionCategories
-            .filter { SpendCategory.fromStored(it) == null && it !in savedNames }
+            .filter {
+                SpendCategory.fromStored(it) == null && NameNormalizer.normalizeKey(it) !in savedKeys
+            }
             .map { CategoryItem(name = it) }
         return predefined + fromSaved + fromTransactions
     }

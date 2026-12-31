@@ -146,6 +146,6 @@ class SpendsRepositoryImportTest : SpendsRepositoryTestBase() {
 
         val tags = spendsRepository.getAllTags().first()
 
-        assert(tags.contains("groceries"))
+        assert(tags.contains("Groceries"))
     }
 }

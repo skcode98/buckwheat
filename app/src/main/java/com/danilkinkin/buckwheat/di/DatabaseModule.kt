@@ -17,6 +17,7 @@ import com.danilkinkin.buckwheat.data.dao.RuleDao
 import com.danilkinkin.buckwheat.data.dao.SavedCategoryDao
 import com.danilkinkin.buckwheat.data.dao.SavedTagDao
 import com.danilkinkin.buckwheat.data.dao.SavingsGoalDao
+import com.danilkinkin.buckwheat.data.dao.TagNormalizationDao
 import com.danilkinkin.buckwheat.data.dao.TransactionDao
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetail
 import com.danilkinkin.buckwheat.billbreakdown.data.BillDetailDao
@@ -697,6 +698,8 @@ abstract class DatabaseModule : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
     abstract fun savedTagDao(): SavedTagDao
+
+    abstract fun tagNormalizationDao(): TagNormalizationDao
 
     abstract fun ruleDao(): RuleDao
 

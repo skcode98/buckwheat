@@ -462,6 +462,12 @@ fun BottomSheets(
     }
 
     BottomSheetWrapper(
+        name = NORMALIZATION_SHEET,
+    ) { state ->
+        NormalizationSheet()
+    }
+
+    BottomSheetWrapper(
         name = CATEGORY_CAPS_SHEET,
         requiresAmounts = true,
     ) { state ->

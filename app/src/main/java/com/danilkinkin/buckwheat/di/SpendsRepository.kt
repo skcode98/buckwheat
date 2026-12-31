@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.withTransaction
@@ -47,6 +48,7 @@ import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
 import com.danilkinkin.buckwheat.data.entities.RuleApplication
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
+import com.danilkinkin.buckwheat.data.entities.SavedTag
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.data.entities.archivedWithoutActiveCopies
 import com.danilkinkin.buckwheat.data.entities.toTransaction
@@ -69,6 +71,8 @@ import com.danilkinkin.buckwheat.errorForReport
 import com.danilkinkin.buckwheat.notifications.LargeSpendNotifier
 import com.danilkinkin.buckwheat.notifications.OverspendingNotifier
 import com.danilkinkin.buckwheat.settingsDataStore
+import com.danilkinkin.buckwheat.util.NameNormalizer
+import com.danilkinkin.buckwheat.util.NameUsage
 import com.danilkinkin.buckwheat.util.countDays
 import com.danilkinkin.buckwheat.util.isSameDay
 import com.danilkinkin.buckwheat.util.roundToDay
@@ -81,6 +85,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -120,6 +125,9 @@ private const val PURGE_CHUNK_SIZE = 500
 
 // Merchant backfill can touch thousands of rows; stay under SQLite's bind limit.
 private const val CATEGORY_BACKFILL_CHUNK = 500
+internal val pendingCategoryNormalizationKey = stringPreferencesKey("pendingCategoryNormalization")
+private val pendingCategoryMetadataKey = stringPreferencesKey("pendingCategoryNormalizationMetadata")
+private val normalizationMutex = Mutex()
 
 // Exact-undo snapshot of the budget counters. Raw DataStore strings on purpose: undo
 // writes them back verbatim (no BigDecimal re-scaling, no date re-derivation).
@@ -164,6 +172,11 @@ private data class AddSpendOutcome(
 
 // What a category rename/delete touched, so the management sheet can confirm with real
 // numbers instead of a generic warning.
+data class NormalizationSnapshot(
+    val tags: List<NameUsage> = emptyList(),
+    val categories: List<NameUsage> = emptyList(),
+)
+
 data class CategoryMaintenanceResult(
     val transactions: Int = 0,
     val archived: Int = 0,
@@ -349,7 +362,7 @@ class SpendsRepository @Inject constructor(
                 type = TransactionType.TRANSFER,
                 value = value,
                 date = date,
-                comment = comment.trim(),
+                comment = canonicalizeTagName(comment),
                 accountId = fromAccountId,
                 toAccountId = toAccountId,
             )
@@ -363,11 +376,23 @@ class SpendsRepository @Inject constructor(
         transactionDao.getAll(TransactionType.SPENT, startDate.time, endDate.time)
 
     fun getAllTags(): Flow<List<String>> = combine(
-        transactionDao.getAll().map { deriveTags(it.map { t -> t.comment }) },
-        budgetPeriodDao.getAllArchived().map { deriveTags(it.map { a -> a.comment }) },
+        transactionDao.getAll(),
+        budgetPeriodDao.getAllArchived(),
         savedTagDao.getAll().map { tags -> tags.map { it.name } },
-    ) { transactionTags, archivedTags, savedTags ->
-        (transactionTags + archivedTags + savedTags).distinct()
+        context.settingsDataStore.data,
+    ) { transactions, archived, savedTags, prefs ->
+        val split = splitTagNotes(prefs)
+        val transactionTags = deriveTags(transactions.map { NameNormalizer.storedTag(it.comment, it.note, split) })
+        val archivedTags = deriveTags(archived.map { NameNormalizer.storedTag(it.comment, it.note, split) })
+        // Case/space duplicates collapse to the saved spelling first, then the most used
+        // transaction spelling, instead of showing "Milk" and "milk" as two chips.
+        val ordered = savedTags + transactionTags + archivedTags
+        val seen = LinkedHashMap<String, String>()
+        ordered.forEach { name ->
+            val clean = NameNormalizer.normalizeWhitespace(name)
+            if (clean.isNotEmpty()) seen.putIfAbsent(NameNormalizer.normalizeKey(clean), clean)
+        }
+        seen.values.toList()
     }
 
     // Distinct non-null category values referenced by transactions (current period only —
@@ -378,7 +403,13 @@ class SpendsRepository @Inject constructor(
         transactionDao.getAll().map { it.mapNotNull { t -> t.category }.distinct() },
         savedCategoryDao.getAll().map { categories -> categories.map { it.name } },
     ) { transactionCategories, savedCategories ->
-        (transactionCategories + savedCategories).distinct()
+        val ordered = savedCategories + transactionCategories
+        val seen = LinkedHashMap<String, String>()
+        ordered.forEach { name ->
+            val clean = NameNormalizer.normalizeWhitespace(name)
+            if (clean.isNotEmpty()) seen.putIfAbsent(NameNormalizer.normalizeKey(clean), clean)
+        }
+        seen.values.toList()
     }
 
     private fun deriveTags(comments: List<String>): List<String> =
@@ -391,6 +422,157 @@ class SpendsRepository @Inject constructor(
             .map { it.first }
             .distinct()
             .toList()
+
+    // ── Tag/category name normalization ─────────────────────────────────────────────
+
+    private fun splitTagNotes(prefs: androidx.datastore.preferences.core.Preferences): Boolean =
+        (prefs[booleanPreferencesKey("splitSpendNotes")] ?: true) &&
+            (prefs[booleanPreferencesKey("transactionNotesEnabled")] ?: true)
+
+    private suspend fun splitTagNotes(): Boolean = splitTagNotes(context.settingsDataStore.data.first())
+
+    private suspend fun existingTagNames(): List<String> {
+        val split = splitTagNotes()
+        return buildList {
+            addAll(savedTagDao.getAllNow().map { it.name })
+            addAll(transactionDao.getAllNow().map { NameNormalizer.storedTag(it.comment, it.note, split) })
+            addAll(budgetPeriodDao.getAllArchivedNow().map { NameNormalizer.storedTag(it.comment, it.note, split) })
+            addAll(db.recurringDao().getAllNow().map { NameNormalizer.storedTag(it.comment, null, split) })
+            db.ruleDao().getAllNow().forEach { rule ->
+                RuleJson.decodeActions(rule.actionsJson).forEach { action ->
+                    if (action.type == com.danilkinkin.buckwheat.rules.RuleActionType.APPEND_TAG ||
+                        action.type == com.danilkinkin.buckwheat.rules.RuleActionType.REMOVE_TAG
+                    ) {
+                        add(action.value)
+                    }
+                }
+            }
+        }.filter { it.isNotBlank() }.distinctBy { NameNormalizer.normalizeKey(it) }
+    }
+
+    suspend fun saveTag(name: String) = normalizationMutex.withLock {
+        if (name.isBlank()) return@withLock
+        val key = NameNormalizer.normalizeKey(name)
+        if (savedTagDao.getAllNow().any { NameNormalizer.normalizeKey(it.name) == key }) return@withLock
+        savedTagDao.insert(SavedTag(NameNormalizer.canonicalizeName(name, existingTagNames())))
+    }
+
+    suspend fun saveCategory(name: String, emoji: String) = normalizationMutex.withLock {
+        val clean = NameNormalizer.normalizeWhitespace(name)
+        if (clean.isBlank() || SpendCategory.fromStored(clean) != null) return@withLock
+        if (savedCategoryDao.getAllNow().any {
+                NameNormalizer.normalizeKey(it.name) == NameNormalizer.normalizeKey(clean)
+            }) return@withLock
+        savedCategoryDao.insert(SavedCategory(
+            name = NameNormalizer.canonicalizeCategory(clean, existingCategoryNames()),
+            emoji = emoji,
+        ))
+    }
+
+    private suspend fun existingCategoryNames(): List<String> = buildList {
+        addAll(SpendCategory.entries.map { it.name })
+        addAll(savedCategoryDao.getAllNow().map { it.name })
+        addAll(transactionDao.getAllNow().mapNotNull { it.category })
+        addAll(budgetPeriodDao.getAllArchivedNow().mapNotNull { it.category })
+        addAll(db.recurringDao().getAllNow().mapNotNull { it.category })
+        addAll(db.merchantRuleDao().getAllNow().map { it.category })
+        addAll(db.categoryKeywordRuleDao().getAllNow().map { it.category })
+        db.ruleDao().getAllNow().forEach { rule ->
+            RuleJson.decodeActions(rule.actionsJson).forEach { action ->
+                if (action.type == com.danilkinkin.buckwheat.rules.RuleActionType.SET_CATEGORY) {
+                    add(action.value)
+                }
+            }
+        }
+    }.filter { it.isNotBlank() }.distinctBy { NameNormalizer.normalizeKey(it) }
+
+    private suspend fun canonicalizeCategoryName(raw: String?): String? {
+        val clean = raw?.let { NameNormalizer.normalizeWhitespace(it) }.orEmpty()
+        if (clean.isEmpty()) return null
+        return NameNormalizer.canonicalizeCategory(clean, existingCategoryNames())
+    }
+
+    private suspend fun canonicalizeTagName(raw: String): String {
+        val clean = NameNormalizer.normalizeWhitespace(raw)
+        if (clean.isEmpty()) return ""
+        return NameNormalizer.canonicalizeTagName(clean, existingTagNames())
+    }
+
+    private fun canonicalizeTransactionWith(
+        transaction: Transaction,
+        tags: List<String>,
+        categories: List<String>,
+        splitNotes: Boolean,
+    ): Transaction {
+        val comment = NameNormalizer.canonicalizeComment(transaction.comment, tags, transaction.note, splitNotes)
+        val category = transaction.category
+            ?.takeIf { it.isNotBlank() }
+            ?.let { NameNormalizer.canonicalizeCategory(it, categories) }
+        if (comment == transaction.comment && category == transaction.category) return transaction
+        return transaction.copy(comment = comment, category = category).also { it.uid = transaction.uid }
+    }
+
+    private suspend fun canonicalizeTransaction(transaction: Transaction): Transaction =
+        canonicalizeTransactionWith(transaction, existingTagNames(), existingCategoryNames(), splitTagNotes())
+
+    // Full scan used by the normalization review page. Counts are usages, not money.
+    suspend fun loadNormalizationSnapshot(): NormalizationSnapshot {
+        recoverCategoryNormalization()
+        val split = splitTagNotes()
+        val transactions = transactionDao.getAllNow()
+        val archived = budgetPeriodDao.getAllArchivedNow()
+        val savedTags = savedTagDao.getAllNow()
+        val savedCategories = savedCategoryDao.getAllNow()
+        val recurring = db.recurringDao().getAllNow()
+        val rules = db.ruleDao().getAllNow()
+        val tagUsages = mutableListOf<NameUsage>()
+        transactions.forEach { tagUsages += NameUsage(NameNormalizer.storedTag(it.comment, it.note, split), 1) }
+        archived.forEach { tagUsages += NameUsage(NameNormalizer.storedTag(it.comment, it.note, split), 1) }
+        recurring.forEach { tagUsages += NameUsage(NameNormalizer.storedTag(it.comment, null, split), 1) }
+        savedTags.forEach { tagUsages += NameUsage(it.name, 1, isSaved = true) }
+        rules.forEach { rule ->
+            RuleJson.decodeActions(rule.actionsJson).forEach { action ->
+                if ((action.type == com.danilkinkin.buckwheat.rules.RuleActionType.APPEND_TAG ||
+                        action.type == com.danilkinkin.buckwheat.rules.RuleActionType.REMOVE_TAG) &&
+                    action.value.isNotBlank()
+                ) {
+                    tagUsages += NameUsage(action.value, 1, isSaved = true)
+                }
+            }
+        }
+
+        val categoryUsages = mutableListOf<NameUsage>()
+        transactions.forEach { tx ->
+            tx.category?.takeIf { it.isNotBlank() }?.let { categoryUsages += NameUsage(it, 1) }
+        }
+        archived.forEach { tx ->
+            tx.category?.takeIf { it.isNotBlank() }?.let { categoryUsages += NameUsage(it, 1) }
+        }
+        recurring.forEach { tx ->
+            tx.category?.takeIf { it.isNotBlank() }?.let { categoryUsages += NameUsage(it, 1) }
+        }
+        savedCategories.forEach { categoryUsages += NameUsage(it.name, 1, isSaved = true) }
+        db.tagNormalizationDao().billCategories().forEach { categoryUsages += NameUsage(it, 0) }
+        db.merchantRuleDao().getAllNow().forEach {
+            if (it.category.isNotBlank()) categoryUsages += NameUsage(it.category, 1, isSaved = true)
+        }
+        db.categoryKeywordRuleDao().getAllNow().forEach {
+            if (it.category.isNotBlank()) categoryUsages += NameUsage(it.category, 1, isSaved = true)
+        }
+        rules.forEach { rule ->
+            RuleJson.decodeActions(rule.actionsJson).forEach { action ->
+                if (action.type == com.danilkinkin.buckwheat.rules.RuleActionType.SET_CATEGORY &&
+                    action.value.isNotBlank()
+                ) {
+                    categoryUsages += NameUsage(action.value, 1, isSaved = true)
+                }
+            }
+        }
+        parseCategoryCaps(context.settingsDataStore.data.first()[categoryCapsStoreKey]).keys.forEach {
+            categoryUsages += NameUsage(it, 0, isSaved = true)
+        }
+        return NormalizationSnapshot(tagUsages, categoryUsages)
+    }
 
     fun getBudget() = context.budgetDataStore.data.map {
         it[budgetStoreKey].toCounterOrZero("budget").setScale(2, RoundingMode.HALF_EVEN)
@@ -839,6 +1021,7 @@ class SpendsRepository @Inject constructor(
     // permanently drifted. In-period SPENT rows dated today rebuild `spentFromDailyBudget`;
     // in-period rows from earlier days rebuild `spent`. Out-of-period rows are ignored.
     suspend fun reconcileCounters() {
+        recoverCategoryNormalization()
         spendMutex.withLock { reconcileCountersLocked() }
     }
 
@@ -892,7 +1075,9 @@ class SpendsRepository @Inject constructor(
             recordRuleApplications(evaluation, transactionUid = null)
             return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
         }
-        val transaction = evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
+        val transaction = canonicalizeTransaction(
+            evaluation.tx.applyTo(newTransaction).withDefaultCategorySource()
+        )
         // Resolve category synchronously for new spends so the saved row is never left
         // uncategorized when a merchant/keyword/seed rule matches. Background
         // CategoryAssigner still runs as a follow-up for rows no rule matched (line 1114).
@@ -930,7 +1115,7 @@ class SpendsRepository @Inject constructor(
         if (learnMerchant &&
             transaction.uid != 0 &&
             transaction.categorySource == CategorySource.USER &&
-            transaction.category == newTransaction.category &&
+            transaction.category == canonicalizeCategoryName(newTransaction.category) &&
             !transaction.category.isNullOrBlank()
         ) {
             setSpentCategory(transaction, transaction.category)
@@ -1162,6 +1347,12 @@ class SpendsRepository @Inject constructor(
         statementMode: Boolean = false,
     ): Int {
         val existingTxs = transactionDao.getAll().first()
+        val knownTags = existingTagNames()
+        val knownCategories = existingCategoryNames()
+        val split = splitTagNotes()
+        val normalizedInput = transactions.map {
+            canonicalizeTransactionWith(it, knownTags, knownCategories, split)
+        }
 
         val defaultId = getDefaultAccountId()
         fun dayKey(tx: Transaction) = "${tx.accountId ?: defaultId}|${MerchantCategoryMemory.dayKey(tx)}"
@@ -1190,7 +1381,7 @@ class SpendsRepository @Inject constructor(
                 .map { it.toTransaction() }
                 .let { archived -> archivedWithoutActiveCopies(existingTxs, archived) }
                 .forEach { bump(dayKey(it)) }
-            transactions.filter { tx ->
+            normalizedInput.filter { tx ->
                 val key = dayKey(tx)
                 val count = existingCounts[key] ?: 0
                 if (count > 0) {
@@ -1217,7 +1408,7 @@ class SpendsRepository @Inject constructor(
             val existingDayKeys = existingTxs.filter { !it.isBudgetMarker }
                 .map { dayKey(it) }.toSet()
             val unique = LinkedHashMap<String, Transaction>()
-            transactions.forEach { tx ->
+            normalizedInput.forEach { tx ->
                 val key = exactKey(tx)
                 if (key !in existingKeys && key !in unique &&
                     dayKey(tx) !in existingDayKeys
@@ -1392,14 +1583,20 @@ class SpendsRepository @Inject constructor(
             recordRuleApplications(evaluation, transactionUid = oldTransaction.uid)
             return RuleApplyResult(blockedByRuleName = evaluation.blockedByRuleName)
         }
-        val transaction = evaluation.tx.applyTo(newTransaction)
+        val tags = existingTagNames()
+        val categories = existingCategoryNames()
+        val transaction = canonicalizeTransactionWith(
+            evaluation.tx.applyTo(newTransaction), tags, categories, splitTagNotes(),
+        )
+        val oldCategory = oldTransaction.category?.let { NameNormalizer.canonicalizeCategory(it, categories) }
+        val newCategory = newTransaction.category?.let { NameNormalizer.canonicalizeCategory(it, categories) }
         // A category change that the rules did NOT make is the user's own choice: lock the
         // row and learn the merchant. Rule-driven changes stay unlocked. The lock is carried
         // through the reinsert because RuleTx.applyTo preserves unlisted fields.
-        val userChangedCategory = oldTransaction.category != transaction.category &&
-            newTransaction.category == transaction.category
+        val userChangedCategory = oldCategory != transaction.category &&
+            newCategory == transaction.category
         val ruleChangedCategory = !userChangedCategory &&
-            oldTransaction.category != transaction.category
+            oldCategory != transaction.category
         val locked = if (userChangedCategory) transaction.category != null else oldTransaction.categoryLocked
         val source = when {
             userChangedCategory -> CategorySource.USER
@@ -1672,7 +1869,7 @@ class SpendsRepository @Inject constructor(
     // One user correction: lock the edited row, remember the merchant, backfill siblings.
     // Returns how many other rows followed the new category.
     private suspend fun learnFromUserCategory(transaction: Transaction, category: String?): Int {
-        val target = category?.trim()?.takeIf { it.isNotBlank() } ?: return 0
+        val target = canonicalizeCategoryName(category) ?: return 0
         learnMerchantRule(transaction.comment, target, lockedByUser = true, source = MerchantRuleSource.USER)
         val pattern = MerchantCategoryMemory.normalizeMerchant(transaction.comment)
         return backfillMerchant(pattern, target)
@@ -1680,7 +1877,7 @@ class SpendsRepository @Inject constructor(
 
     // An explicitly picked category on an existing row is a user correction too.
     suspend fun rememberMerchantCategory(comment: String, category: String?): Int {
-        val target = category?.trim()?.takeIf { it.isNotBlank() } ?: return 0
+        val target = canonicalizeCategoryName(category) ?: return 0
         learnMerchantRule(comment, target, lockedByUser = true, source = MerchantRuleSource.USER)
         return backfillMerchant(MerchantCategoryMemory.normalizeMerchant(comment), target)
     }
@@ -1714,7 +1911,7 @@ class SpendsRepository @Inject constructor(
     // User explicitly picked a category for one row: lock it, persist the merchant rule
     // and backfill other unlocked rows of the same merchant.
     suspend fun setSpentCategory(transaction: Transaction, category: String?): Int {
-        val target = category?.trim()?.takeIf { it.isNotBlank() }
+        val target = canonicalizeCategoryName(category)
         transactionDao.updateCategoryAndLock(
             transaction.uid,
             target,
@@ -2129,7 +2326,7 @@ class SpendsRepository @Inject constructor(
     // locked rule and its unlocked siblings are backfilled. Returns the backfilled count.
     suspend fun setSpentCategoryBulk(transactions: List<Transaction>, category: String?): Int {
         if (transactions.isEmpty()) return 0
-        val target = category?.trim()?.takeIf { it.isNotBlank() }
+        val target = canonicalizeCategoryName(category)
         db.withTransaction {
             transactions.forEach {
                 transactionDao.updateCategoryAndLock(
@@ -2208,55 +2405,208 @@ class SpendsRepository @Inject constructor(
         db.ruleDao().getAllNow().forEach { rule ->
             val rewritten = renameCategoryInActions(rule.actionsJson, oldName, newName) ?: rule.actionsJson
             if (rewritten != rule.actionsJson) {
-                db.ruleDao().update(rule.copy(actionsJson = rewritten, updatedAt = Date()))
+                db.ruleDao().update(rule.copy(actionsJson = rewritten, updatedAt = Date()).also { it.id = rule.id })
                 updated++
             }
         }
         return updated
     }
 
-    // Atomic rename across every table that stores the free-form category string, plus
-    // the cap/notified keys in Settings. `seedName` is kept, so seed keywords keep
-    // resolving to the renamed category. Returns null for an unknown id, a built-in
-    // target name or a name collision.
-    suspend fun renameCategoryEverywhere(
-        categoryId: Int,
-        newName: String,
-        emoji: String = "",
-    ): CategoryMaintenanceResult? {
-        val saved = savedCategoryDao.getById(categoryId) ?: return null
-        val oldName = saved.name
-        val trimmed = newName.trim()
-        if (trimmed.isBlank() || SpendCategory.fromStored(trimmed) != null) return null
-        val other = savedCategoryDao.getByName(trimmed)
-        if (other != null && other.id != categoryId) return null
+    // Rename/merge a tag across every place comments are stored, and fold a duplicate
+    // saved tag row into the target spelling.
+    suspend fun renameTagEverywhere(oldName: String, newName: String): Int =
+        normalizeTags(mapOf(oldName to newName))
 
+    suspend fun normalizeTags(replacements: Map<String, String>): Int = normalizationMutex.withLock {
+        val names = validatedReplacements(replacements)
+        val split = splitTagNotes()
+        var touched = 0
+        db.withTransaction {
+            val dao = db.tagNormalizationDao()
+            dao.transactionsIncludingDeleted().forEach { tx ->
+                val comment = NameNormalizer.replaceStoredTag(tx.comment, tx.note, split, names)
+                if (comment != tx.comment) touched += dao.updateTransactionComment(tx.uid, comment)
+            }
+            dao.archivedTransactions().forEach { tx ->
+                val comment = NameNormalizer.replaceStoredTag(tx.comment, tx.note, split, names)
+                if (comment != tx.comment) touched += dao.updateArchivedComment(tx.uid, comment)
+            }
+            db.recurringDao().getAllNow().forEach { template ->
+                val comment = NameNormalizer.replaceStoredTag(template.comment, null, split, names)
+                if (comment != template.comment) {
+                    db.recurringDao().update(template.copy(comment = comment))
+                    touched++
+                }
+            }
+            // Patch JSON in place so future/unknown action fields survive.
+            db.ruleDao().getAllNow().forEach { rule ->
+                val actions = JSONArray(rule.actionsJson)
+                var changed = false
+                for (i in 0 until actions.length()) {
+                    val action = actions.optJSONObject(i) ?: continue
+                    val target = names[action.optString("value")] ?: continue
+                    if (action.optString("type") in listOf("APPEND_TAG", "REMOVE_TAG")) {
+                        action.put("value", target)
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    db.ruleDao().update(
+                        rule.copy(
+                            actionsJson = actions.toString(),
+                            updatedAt = Date(),
+                        ).also { it.id = rule.id }
+                    )
+                    touched += 1
+                }
+            }
+            names.forEach { (oldName, target) ->
+                val saved = savedTagDao.getAllNow()
+                val row = saved.firstOrNull { it.name == oldName } ?: return@forEach
+                if (saved.any { it.name == target }) {
+                    savedTagDao.deleteById(row.id)
+                } else {
+                    savedTagDao.update(SavedTag(name = target).also { it.id = row.id })
+                }
+                touched += 1
+            }
+        }
+        touched
+    }
+
+    private fun validatedReplacements(replacements: Map<String, String>): Map<String, String> {
+        require(replacements.all { it.key.isNotBlank() && it.value.isNotBlank() })
+        val names = replacements.mapValues { NameNormalizer.normalizeWhitespace(it.value) }
+            .filter { it.key != it.value }
+        // Each batch is a set of disjoint groups, never a chain or a swap.
+        require(names.values.none { it in names.keys })
+        return names
+    }
+
+    // Journal the confirmed intent before touching Room. All Room changes commit together;
+    // caps and journal removal then commit together. Replay is idempotent after interruption.
+    suspend fun normalizeCategories(replacements: Map<String, String>) = normalizationMutex.withLock {
+        recoverCategoryNormalizationLocked()
+        val names = validatedReplacements(replacements.mapValues {
+            SpendCategory.fromStored(it.value)?.name ?: it.value
+        })
+        if (names.isEmpty()) return@withLock
+        context.settingsDataStore.edit { it[pendingCategoryNormalizationKey] = JSONObject(names).toString() }
+        recoverCategoryNormalizationLocked()
+    }
+
+    suspend fun recoverCategoryNormalization() = normalizationMutex.withLock {
+        recoverCategoryNormalizationLocked()
+    }
+
+    private suspend fun recoverCategoryNormalizationLocked() {
+        val settings = context.settingsDataStore.data.first()
+        val pending = settings[pendingCategoryNormalizationKey] ?: return
+        val json = JSONObject(pending)
+        val names = validatedReplacements(json.keys().asSequence().associateWith { json.getString(it) })
+        db.withTransaction {
+            names.forEach { (oldName, target) -> renameCategoryRows(oldName, target) }
+            settings[pendingCategoryMetadataKey]?.let { encoded ->
+                val metadata = JSONObject(encoded)
+                savedCategoryDao.getById(metadata.getInt("id"))?.let { row ->
+                    savedCategoryDao.update(
+                        SavedCategory(row.name, metadata.getString("emoji"), row.seedName)
+                            .also { it.id = row.id },
+                    )
+                }
+            }
+        }
+        context.settingsDataStore.edit { prefs ->
+            names.forEach { (oldName, target) -> renameCategoryPreferences(prefs, oldName, target) }
+            prefs.remove(pendingCategoryNormalizationKey)
+            prefs.remove(pendingCategoryMetadataKey)
+        }
+    }
+
+    private suspend fun renameCategoryRows(oldName: String, newName: String): CategoryMaintenanceResult? {
+        val oldClean = NameNormalizer.normalizeWhitespace(oldName)
+        val newClean = NameNormalizer.normalizeWhitespace(newName)
+        if (oldClean.isEmpty() || newClean.isEmpty()) return null
+        val builtIn = SpendCategory.fromStored(newClean)
+        // Preserve an explicitly chosen target spelling; new names from management are
+        // canonicalized before reaching here.
+        val target = builtIn?.name ?: newClean
+        if (target.isEmpty() || oldName == target) return null
         val result = db.withTransaction {
-            savedCategoryDao.update(
-                SavedCategory(name = trimmed, emoji = emoji, seedName = saved.seedName)
-                    .also { it.id = categoryId },
-            )
-            val transactions = transactionDao.renameCategory(oldName, trimmed)
-            val archived = budgetPeriodDao.renameCategory(oldName, trimmed)
+            val transactions = db.tagNormalizationDao().renameTransactionCategory(oldName, target)
+            val archived = db.tagNormalizationDao().renameArchivedCategory(oldName, target)
+            val recurring = db.tagNormalizationDao().renameRecurringCategory(oldName, target)
             val merchantRules = db.merchantRuleDao().renameCategory(
                 oldName,
-                trimmed,
+                target,
                 System.currentTimeMillis(),
             )
-            val keywordRules = db.categoryKeywordRuleDao().renameCategory(oldName, trimmed)
-            val billItems = db.billItemDao().renameCategory(oldName, trimmed)
-            val automationRules = renameAutomationCategory(oldName, trimmed)
+            val keywordRules = db.categoryKeywordRuleDao().renameCategory(oldName, target)
+            val billItems = db.billItemDao().renameCategory(oldName, target)
+            val automationRules = renameAutomationCategory(oldName, target)
+            val saved = savedCategoryDao.getAllNow()
+            val oldRows = saved.filter { it.name == oldName && it.name != target }
+            val targetRow = saved.firstOrNull { it.name == target }
+            oldRows.forEach { row ->
+                when {
+                    builtIn != null -> savedCategoryDao.deleteById(row.id)
+                    targetRow != null && targetRow.id != row.id -> savedCategoryDao.deleteById(row.id)
+                    else -> savedCategoryDao.update(
+                        SavedCategory(
+                            name = target,
+                            emoji = row.emoji,
+                            seedName = row.seedName,
+                        ).also { it.id = row.id }
+                    )
+                }
+            }
             CategoryMaintenanceResult(
                 transactions = transactions,
                 archived = archived,
                 merchantRules = merchantRules,
                 keywordRules = keywordRules,
                 billItems = billItems,
-                automationRules = automationRules,
+                automationRules = automationRules + recurring,
             )
         }
-        val hadCap = renameCategoryPreferenceKeys(oldName, trimmed)
-        return result.copy(hadCap = hadCap)
+        return result
+    }
+
+    // Journaled rename across every category reference and cap/notified key.
+    // `seedName` is kept, so seed keywords keep
+    // resolving to the renamed category. Returns null for an unknown id, a built-in
+    // target name or a name collision.
+    suspend fun renameCategoryEverywhere(
+        categoryId: Int,
+        newName: String,
+        emoji: String = "",
+    ): CategoryMaintenanceResult? = normalizationMutex.withLock {
+        recoverCategoryNormalizationLocked()
+        val saved = savedCategoryDao.getById(categoryId) ?: return@withLock null
+        val oldName = saved.name
+        if (NameNormalizer.normalizeWhitespace(newName).isEmpty() ||
+            SpendCategory.fromStored(newName) != null
+        ) return@withLock null
+        val trimmed = NameNormalizer.canonicalizeName(
+            newName,
+            existingCategoryNames().filter {
+                NameNormalizer.normalizeKey(it) != NameNormalizer.normalizeKey(oldName)
+            },
+        )
+        if (trimmed.isBlank()) return@withLock null
+        val other = savedCategoryDao.getAllNow().firstOrNull {
+            it.id != categoryId && NameNormalizer.normalizeKey(it.name) == NameNormalizer.normalizeKey(trimmed)
+        }
+        if (other != null) return@withLock null
+        val result = categoryUsage(oldName)
+        val names = validatedReplacements(mapOf(oldName to trimmed))
+        context.settingsDataStore.edit {
+            it[pendingCategoryNormalizationKey] = JSONObject(names).toString()
+            it[pendingCategoryMetadataKey] = JSONObject()
+                .put("id", categoryId).put("emoji", emoji).toString()
+        }
+        recoverCategoryNormalizationLocked()
+        result
     }
 
     // Delete keeps history by re-homing rows to Other (default), drops the category's
@@ -2293,25 +2643,26 @@ class SpendsRepository @Inject constructor(
         return result.copy(hadCap = hadCap)
     }
 
-    private suspend fun renameCategoryPreferenceKeys(oldName: String, newName: String): Boolean {
-        var hadCap = false
-        context.settingsDataStore.edit { prefs ->
+    private fun renameCategoryPreferences(prefs: MutablePreferences, oldName: String, newName: String): Boolean {
             val caps = parseCategoryCaps(prefs[categoryCapsStoreKey]).toMutableMap()
-            hadCap = caps.containsKey(oldName)
-            caps.remove(oldName)?.let { caps[newName] = it }
+            val hadCap = caps.containsKey(oldName)
+            if (oldName != newName) {
+                caps.remove(oldName)?.let { caps.putIfAbsent(newName, it) }
+            }
             if (caps.isEmpty()) {
                 prefs.remove(categoryCapsStoreKey)
             } else {
                 prefs[categoryCapsStoreKey] = serializeCategoryCaps(caps)
             }
             val notified = parseCategoryCapNotified(prefs[categoryCapNotifiedStoreKey]).toMutableMap()
-            notified.remove(oldName)?.let { notified[newName] = it }
+            if (oldName != newName) {
+                notified.remove(oldName)?.let { notified.putIfAbsent(newName, it) }
+            }
             if (notified.isEmpty()) {
                 prefs.remove(categoryCapNotifiedStoreKey)
             } else {
                 prefs[categoryCapNotifiedStoreKey] = serializeCategoryCapNotified(notified)
             }
-        }
         return hadCap
     }
 
