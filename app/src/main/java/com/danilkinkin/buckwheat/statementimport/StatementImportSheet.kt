@@ -374,6 +374,7 @@ fun StatementImportSheet(
                     Spacer(Modifier.height(16.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         TextButton(
+                            enabled = !isImporting,
                             onClick = {
                                 importViewModel.clear()
                                 appViewModel.closeSheet(STATEMENT_IMPORT_SHEET)

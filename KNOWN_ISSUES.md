@@ -113,3 +113,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `BackupRestoreSetting.kt` disabled only export row during `isExporting`.
 - Fix: disable restore row while export is in progress.
 - Verification: No dedicated BackupRestoreSetting UI test found. Fresh compile PASS job `20270101-210708-64fe0a9b` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 14. Statement import cancel-during-import guard (implemented, compile verified)
+- Symptom: Statement import Cancel remained enabled while import was running.
+- Cause: `StatementImportSheet.kt` disabled confirm during import but left Cancel enabled.
+- Fix: disable Cancel while `isImporting` is true.
+- Verification: No dedicated StatementImportSheet UI test found. Fresh compile PASS job `20270101-211456-32844345` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
