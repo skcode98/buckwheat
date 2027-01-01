@@ -71,3 +71,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `ToolsScreen.kt` contained corrupted separator characters and literal UI strings; `ToggleRow` used `Switch(onCheckedChange=...)` without row-level toggle semantics.
 - Fix: `ToolsScreen.kt` replaces garbled separators with readable `→`/`·`/`—`/`×` characters, moves "Even split"/"Multiplier"/"Suggestions" to string resources, and makes `ToggleRow` whole-row toggleable (`Role.Switch`) while keeping Switch visual state. `strings.xml` adds `tools_even_split`, `tools_multiplier`, `tools_suggestions`.
 - Verification: No dedicated ToolsScreen UI/unit tests found; no logic-path tests applicable to this UI-only slice. Fresh compile PASS job `20270101-200952-71bb7e9f` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 7. Screenshot import sheet compose-state hardening (implemented, compile+targeted test verified)
+- Symptom: Screenshot import REVIEW state corrected empty-draft/index state during composition.
+- Cause: `ScreenshotImportSheet.kt` mutated `stage`/`currentIndex` inside the composable REVIEW branch (composition-time side effect).
+- Fix: moved empty-drafts transition to `LaunchedEffect` and removed composition-time `currentIndex` mutation; callbacks still manage index.
+- Verification: Targeted test PASS job `20270101-201827-67007d47` (`com.danilkinkin.buckwheat.screenshotimport.ScreenshotSpendImportTest`, 31 tests, 0 failures/errors/skips, exit 0). Fresh compile PASS job `20270101-202237-08db6f2d` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.

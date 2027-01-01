@@ -354,10 +354,9 @@ fun ScreenshotImportSheet(
 
                     ImportStage.REVIEW -> {
                         if (drafts.isEmpty()) {
-                            stage = ImportStage.DONE
+                            LaunchedEffect(Unit) { stage = ImportStage.DONE }
                         } else {
                             val safeIndex = currentIndex.coerceIn(0, drafts.lastIndex)
-                            if (safeIndex != currentIndex) currentIndex = safeIndex
                             val draft = drafts[safeIndex]
 
                             Text(
