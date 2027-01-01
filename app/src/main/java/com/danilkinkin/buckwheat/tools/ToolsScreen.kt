@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -26,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -146,7 +148,10 @@ private fun AssociatedTitlesSection() {
         Text(
             text = match?.let { stringResource(R.string.tools_match_result, "${it.title} → ${it.category}") }
                 ?: if (suggestions.isEmpty()) stringResource(R.string.tools_no_match)
-                else "Suggestions: " + suggestions.joinToString { "${it.title} → ${it.category}" },
+                else stringResource(
+                    R.string.tools_suggestions,
+                    suggestions.joinToString { "${it.title} → ${it.category}" },
+                ),
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -273,9 +278,14 @@ private fun BudgetFiltersSection() {
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -504,8 +514,8 @@ private fun BillSplitterSection() {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = itemEven, onCheckedChange = { itemEven = it })
-        Text("Even split", Modifier.weight(1f))
-        OutlinedTextField(itemMultiplier, { itemMultiplier = it }, label = { Text("Multiplier") },
+        Text(stringResource(R.string.tools_even_split), Modifier.weight(1f))
+        OutlinedTextField(itemMultiplier, { itemMultiplier = it }, label = { Text(stringResource(R.string.tools_multiplier)) },
             modifier = Modifier.width(130.dp), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
     }
