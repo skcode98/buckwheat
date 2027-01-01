@@ -83,3 +83,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `BillReviewScreen.kt` disabled Save/Save & Verify on `state.saving` but left discard actions enabled.
 - Fix: disable both discard actions when `state.saving` is true.
 - Verification: No dedicated BillReviewScreen UI test found; no applicable targeted logic test for this UI-state guard. Fresh compile PASS job `20270101-202900-b6023297` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 9. Notification toggle row accessibility/UX hardening (implemented, compile verified)
+- Symptom: Notification settings toggle rows (shared component used by SpendDigest/BudgetAlerts/RecurringReminder/Autocapture and similar) toggled only via the Switch control, not the full row.
+- Cause: `NotificationToggleSetting.kt` used `Switch(onCheckedChange = { onToggle() })` without row-level toggle semantics.
+- Fix: made the row whole-row `toggleable(Role.Switch)` and set Switch to visual-only (`onCheckedChange = null`) to avoid double-toggle.
+- Verification: No dedicated UI test for this shared settings row. Fresh compile PASS job `20270101-203618-182a9346` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
