@@ -157,20 +157,18 @@ class ConfettiController {
         lifetime: Pair<Long, Long> = 3000L to 8000L,
         shiftXCoefficient: Float = 0.5f,
     ) {
-        if (onSpawn.value !== null) {
-            onSpawn.value!!(
-                count,
-                ejectVector,
-                ejectPoint,
-                ejectAngle,
-                ejectForceCoefficient,
-                colors,
-                particleSize,
-                windage,
-                lifetime,
-                shiftXCoefficient,
-            )
-        }
+        onSpawn.value?.invoke(
+            count,
+            ejectVector,
+            ejectPoint,
+            ejectAngle,
+            ejectForceCoefficient,
+            colors,
+            particleSize,
+            windage,
+            lifetime,
+            shiftXCoefficient,
+        )
     }
 }
 
@@ -298,9 +296,10 @@ fun Confetti(
                 it.rotateAngleX
             }
 
-            it.lifetime = it.lifetime?.minus(diffTimestamp)
+            val nextLifetime = it.lifetime?.minus(diffTimestamp)
+            it.lifetime = nextLifetime
 
-            it.mustDestroy = it.mustDestroy || (it.lifetime !== null && it.lifetime!! <= 0L)
+            it.mustDestroy = it.mustDestroy || (nextLifetime != null && nextLifetime <= 0L)
 
             if (
                 it.position.x < -forceDestroyZoneOffset ||

@@ -1446,7 +1446,7 @@ fun buildTagSuggestions(
         val windowConcentration = if (topWindow != null) {
             topWindow.value.size.toFloat() / spends.size
         } else 0f
-        val timeScore = if (windowConcentration >= 0.5f && topWindow!!.value.size >= 3) {
+        val timeScore = if (topWindow != null && windowConcentration >= 0.5f && topWindow.value.size >= 3) {
             windowConcentration
         } else 0f
 
@@ -1455,7 +1455,7 @@ fun buildTagSuggestions(
         val dayConcentration = if (topDay != null) {
             topDay.value.size.toFloat() / spends.size
         } else 0f
-        val dayScore = if (dayConcentration >= 0.4f && topDay!!.value.size >= 2) {
+        val dayScore = if (topDay != null && dayConcentration >= 0.4f && topDay.value.size >= 2) {
             dayConcentration * 0.9f
         } else 0f
 
@@ -1475,20 +1475,20 @@ fun buildTagSuggestions(
         val reasonRes: Int
         val reasonArgs: List<Any>
         when {
-            comboScore == bestScore -> {
+            comboScore == bestScore && topDay != null && topWindow != null -> {
                 reasonRes = R.string.tag_suggestion_reason_day_time
                 reasonArgs = listOf(
-                    topDay!!.key.getDisplayName(TextStyle.FULL, Locale.getDefault()),
-                    topWindow!!.key.label
+                    topDay.key.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                    topWindow.key.label
                 )
             }
-            timeScore == bestScore -> {
+            timeScore == bestScore && topWindow != null -> {
                 reasonRes = R.string.tag_suggestion_reason_time
-                reasonArgs = listOf(topWindow!!.key.label)
+                reasonArgs = listOf(topWindow.key.label)
             }
-            dayScore == bestScore -> {
+            dayScore == bestScore && topDay != null -> {
                 reasonRes = R.string.tag_suggestion_reason_day
-                reasonArgs = listOf(topDay!!.key.getDisplayName(TextStyle.FULL, Locale.getDefault()))
+                reasonArgs = listOf(topDay.key.getDisplayName(TextStyle.FULL, Locale.getDefault()))
             }
             else -> {
                 reasonRes = R.string.tag_suggestion_reason_frequency

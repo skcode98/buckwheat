@@ -305,9 +305,10 @@ fun StatementImportSheet(
                         }
                         if (readLines) Text(stringResource(R.string.statement_lines_active))
                     }
-                    if (current.sourceTable != null && draft != null) {
+                    val mappingDraft = draft
+                    if (current.sourceTable != null && mappingDraft != null) {
                         ColumnMappingSection(
-                            state = current, initial = draft!!, readLines = readLines,
+                            state = current, initial = mappingDraft, readLines = readLines,
                             onChange = { draft = it },
                             onApply = { update(it, current.sheetIndex, readLines) },
                         )

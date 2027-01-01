@@ -30,15 +30,17 @@ object MerchantCategoryMemory {
         return categorized
             .groupBy { normalizeMerchant(it.comment) }
             .filterKeys { it.isNotBlank() }
-            .mapValues { (_, txs) ->
-                txs.groupBy { it.category!! }
+            .mapNotNull { (merchant, txs) ->
+                val winner = txs.groupBy { it.category.orEmpty() }
                     .entries
                     .maxWithOrNull(
                         compareBy<Map.Entry<String, List<Transaction>>> { it.value.size }
                             .thenBy { entry -> entry.value.maxOf { it.date.time } }
-                    )!!
-                    .key
+                    )?.key
+                    ?.takeIf { it.isNotBlank() }
+                winner?.let { merchant to it }
             }
+            .toMap()
     }
 
     fun categoryFor(comment: String, learned: Map<String, String>): String? =

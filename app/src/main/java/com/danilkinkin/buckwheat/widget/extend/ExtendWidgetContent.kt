@@ -449,7 +449,7 @@ private fun ExtendInfoIcon(
     size: androidx.compose.ui.unit.Dp,
     color: ColorProvider,
 ) {
-    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_info, null)!!
+    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_info, null) ?: return
     Image(
         modifier = GlanceModifier.size(size),
         provider = ImageProvider(drawable.toBitmap()),
@@ -512,7 +512,7 @@ private fun ExtendAddButton(
     accentColor: ColorProvider,
 ) {
     val context = LocalContext.current
-    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_add, null)!!
+    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_add, null) ?: return
     Image(
         modifier = GlanceModifier.size(size),
         provider = ImageProvider(drawable.toBitmap()),
@@ -539,7 +539,7 @@ private fun ExtendSetPeriodAction(context: Context) {
             context.resources,
             R.drawable.ic_arrow_forward,
             null,
-        )!!
+        ) ?: return@Row
         Image(
             modifier = GlanceModifier.size(18.dp),
             provider = ImageProvider(drawable.toBitmap()),

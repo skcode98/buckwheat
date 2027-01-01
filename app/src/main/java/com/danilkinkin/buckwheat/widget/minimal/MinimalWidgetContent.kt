@@ -154,7 +154,7 @@ fun MinimalWidgetContent() {
 @GlanceComposable
 private fun MinimalAddIcon(size: Dp, color: ColorProvider) {
     val context = LocalContext.current
-    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_add, null)!!
+    val drawable = ResourcesCompat.getDrawable(context.resources, R.drawable.ic_add, null) ?: return
     Image(
         modifier = GlanceModifier.size(size),
         provider = ImageProvider(drawable.toBitmap()),
@@ -171,7 +171,7 @@ private fun MinimalArrowIcon(size: Dp, color: ColorProvider) {
         context.resources,
         R.drawable.ic_arrow_forward,
         null,
-    )!!
+    ) ?: return
     Image(
         modifier = GlanceModifier.size(size),
         provider = ImageProvider(drawable.toBitmap()),

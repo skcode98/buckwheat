@@ -63,7 +63,8 @@ class BillImagePreprocessor @Inject constructor(
     private fun applyExifOrientation(bitmap: Bitmap, uri: Uri): Bitmap {
         val orientation = runCatching {
             if (uri.scheme == "file") {
-                ExifInterface(uri.path!!).getAttributeInt(
+                val path = uri.path ?: return@runCatching ExifInterface.ORIENTATION_NORMAL
+                ExifInterface(path).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
                     ExifInterface.ORIENTATION_NORMAL,
                 )

@@ -284,15 +284,23 @@ fun parseNaturalQuery(raw: String, today: LocalDate = LocalDate.now()): ParsedQu
                 }
             }
             AMOUNT_TOKEN.matches(t) -> {
-                val m = AMOUNT_TOKEN.matchEntire(t)!!
-                val op = m.groupValues[2].ifEmpty { "=" }
-                val value = money(m.groupValues[3]) ?: run { free.add(t); i++; continue }
-                when (op) {
-                    ">" -> min = value
-                    ">=" -> min = value
-                    "<" -> max = value
-                    "<=" -> max = value
-                    "=", ":" -> { min = value; max = value }
+                val m = AMOUNT_TOKEN.matchEntire(t)
+                if (m == null) {
+                    free.add(t)
+                } else {
+                    val op = m.groupValues[2].ifEmpty { "=" }
+                    val value = money(m.groupValues[3])
+                    if (value == null) {
+                        free.add(t)
+                    } else {
+                        when (op) {
+                            ">" -> min = value
+                            ">=" -> min = value
+                            "<" -> max = value
+                            "<=" -> max = value
+                            "=", ":" -> { min = value; max = value }
+                        }
+                    }
                 }
             }
             else -> free.add(t)
