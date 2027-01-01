@@ -490,15 +490,22 @@ private fun RuleEditorDialog(
             }
         },
         confirmButton = {
+            val hasValidConditions = conditions.isNotEmpty() && conditions.all { it.value.isNotBlank() }
+            val hasValidActions = actions.isNotEmpty() && actions.all {
+                it.type == RuleActionType.BLOCK || it.value.isNotBlank()
+            }
             TextButton(
-                enabled = name.isNotBlank() && conditions.isNotEmpty() && actions.isNotEmpty(),
+                enabled = name.isNotBlank() && hasValidConditions && hasValidActions,
                 onClick = {
                     onSave(
                         initial.copy(
-                            name = name,
+                            name = name.trim(),
                             priority = priority,
-                            conditions = conditions,
-                            actions = actions,
+                            conditions = conditions.map { it.copy(value = it.value.trim()) },
+                            actions = actions.map { action ->
+                                if (action.type == RuleActionType.BLOCK) action.copy(value = "")
+                                else action.copy(value = action.value.trim())
+                            },
                         )
                     )
                 },
