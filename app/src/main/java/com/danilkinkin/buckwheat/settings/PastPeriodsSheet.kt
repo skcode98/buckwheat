@@ -87,7 +87,7 @@ fun PastPeriodsSheet(
                         )
                     )
                     InfoCallout(
-                        text = "Remove budget only keeps archived transactions. Delete budget and transactions is permanent.",
+                        text = stringResource(R.string.past_periods_delete_info),
                     )
                 }
             },
@@ -380,9 +380,9 @@ private fun BudgetHistoryGraph(periods: List<BudgetPeriod>) {
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth()) {
-                Text("● Spent", color = primary, style = MaterialTheme.typography.labelSmall)
+                Text(stringResource(R.string.past_periods_legend_spent), color = primary, style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.width(12.dp))
-                Text("● Budget", color = tertiary, style = MaterialTheme.typography.labelSmall)
+                Text(stringResource(R.string.past_periods_legend_budget), color = tertiary, style = MaterialTheme.typography.labelSmall)
             }
             Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 8.dp)) {
                 val max = periods.maxOf {

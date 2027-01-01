@@ -26,7 +26,9 @@ import kotlinx.coroutines.launch
  * keyboard switch only has an effect while its global switch is on.
  */
 @Composable
-fun FeedbackSettings() {
+fun FeedbackSettings(
+    isVisible: (title: String, description: String) -> Boolean = { _, _ -> true },
+) {
     val context = LocalContext.current
     val previewHaptic = LocalHapticPreview.current
     val repository = remember { SettingsRepository(context) }
@@ -39,6 +41,7 @@ fun FeedbackSettings() {
         title = R.string.feedback_haptics_title,
         description = R.string.feedback_haptics_desc,
         checked = preferences.hapticsEnabled,
+        isVisible = isVisible,
         onCheckedChange = { enabled ->
             if (enabled) previewHaptic()
             scope.launch { repository.switchHapticsEnabled(enabled) }
@@ -49,6 +52,7 @@ fun FeedbackSettings() {
         title = R.string.feedback_sounds_title,
         description = R.string.feedback_sounds_desc,
         checked = preferences.soundsEnabled,
+        isVisible = isVisible,
         onCheckedChange = { enabled -> scope.launch { repository.switchSoundsEnabled(enabled) } },
     )
     FeedbackToggleRow(
@@ -56,6 +60,7 @@ fun FeedbackSettings() {
         title = R.string.feedback_keyboard_haptics_title,
         description = R.string.feedback_keyboard_haptics_desc,
         checked = preferences.keyboardHapticsEnabled,
+        isVisible = isVisible,
         onCheckedChange = { enabled ->
             if (enabled && preferences.hapticsEnabled) previewHaptic()
             scope.launch { repository.switchKeyboardHapticsEnabled(enabled) }
@@ -66,6 +71,7 @@ fun FeedbackSettings() {
         title = R.string.feedback_keyboard_sound_title,
         description = R.string.feedback_keyboard_sound_desc,
         checked = preferences.keyboardSoundEnabled,
+        isVisible = isVisible,
         onCheckedChange = { enabled -> scope.launch { repository.switchKeyboardSoundEnabled(enabled) } },
     )
     FeedbackToggleRow(
@@ -73,6 +79,7 @@ fun FeedbackSettings() {
         title = R.string.feedback_calculator_start_title,
         description = R.string.feedback_calculator_start_desc,
         checked = preferences.keyboardStartMode == KeyboardStartMode.CALCULATOR,
+        isVisible = isVisible,
         onCheckedChange = { enabled ->
             scope.launch {
                 repository.setKeyboardStartMode(
@@ -89,12 +96,16 @@ private fun FeedbackToggleRow(
     title: Int,
     description: Int,
     checked: Boolean,
+    isVisible: (title: String, description: String) -> Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val titleText = stringResource(title)
+    val descriptionText = stringResource(description)
+    if (!isVisible(titleText, descriptionText)) return
     ButtonRow(
         icon = painterResource(icon),
-        text = stringResource(title),
-        description = stringResource(description),
+        text = titleText,
+        description = descriptionText,
         onClick = { onCheckedChange(!checked) },
         endContent = {
             Switch(

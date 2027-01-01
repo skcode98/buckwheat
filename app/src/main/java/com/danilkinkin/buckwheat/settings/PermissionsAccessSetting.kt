@@ -59,11 +59,17 @@ private fun openAppInfoSettings(context: Context) {
 // or deep-link to system settings when it is already granted or permanently
 // denied. Nothing is requested when the app starts.
 @Composable
-fun PermissionsAccessSetting() {
+fun PermissionsAccessSetting(
+    isVisible: (title: String, description: String) -> Boolean = { _, _ -> true },
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = context.findActivity()
     val notificationsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val notificationsTitle = stringResource(R.string.permission_notifications_title)
+    val notificationsDesc = stringResource(R.string.permission_notifications_desc)
+    val microphoneTitle = stringResource(R.string.permission_microphone_title)
+    val microphoneDesc = stringResource(R.string.permission_microphone_desc)
 
     var notificationsGranted by remember {
         mutableStateOf(!notificationsSupported || hasPermission(context, Manifest.permission.POST_NOTIFICATIONS))
@@ -104,11 +110,11 @@ fun PermissionsAccessSetting() {
     val microphoneBlocked = !microphoneGranted && microphoneRequested && activity != null &&
         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
 
-    if (notificationsSupported) {
+    if (notificationsSupported && isVisible(notificationsTitle, notificationsDesc)) {
         ButtonRow(
             icon = painterResource(R.drawable.ic_notifications),
-            text = stringResource(R.string.permission_notifications_title),
-            description = stringResource(R.string.permission_notifications_desc),
+            text = notificationsTitle,
+            description = notificationsDesc,
             endCaption = stringResource(
                 when {
                     notificationsGranted -> R.string.permission_status_on
@@ -130,28 +136,30 @@ fun PermissionsAccessSetting() {
         )
     }
 
-    ButtonRow(
-        icon = painterResource(R.drawable.ic_mic),
-        text = stringResource(R.string.permission_microphone_title),
-        description = stringResource(R.string.permission_microphone_desc),
-        endCaption = stringResource(
-            when {
-                microphoneGranted -> R.string.permission_status_on
-                microphoneBlocked -> R.string.permission_status_blocked
-                else -> R.string.permission_status_off
-            },
-        ),
-        endIcon = painterResource(R.drawable.ic_arrow_right),
-        onClick = {
-            when {
-                microphoneGranted -> openAppInfoSettings(context)
-                microphoneBlocked -> openAppInfoSettings(context)
-                else -> {
-                    microphoneRequested = true
-                    microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    if (isVisible(microphoneTitle, microphoneDesc)) {
+        ButtonRow(
+            icon = painterResource(R.drawable.ic_mic),
+            text = microphoneTitle,
+            description = microphoneDesc,
+            endCaption = stringResource(
+                when {
+                    microphoneGranted -> R.string.permission_status_on
+                    microphoneBlocked -> R.string.permission_status_blocked
+                    else -> R.string.permission_status_off
+                },
+            ),
+            endIcon = painterResource(R.drawable.ic_arrow_right),
+            onClick = {
+                when {
+                    microphoneGranted -> openAppInfoSettings(context)
+                    microphoneBlocked -> openAppInfoSettings(context)
+                    else -> {
+                        microphoneRequested = true
+                        microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 
 }

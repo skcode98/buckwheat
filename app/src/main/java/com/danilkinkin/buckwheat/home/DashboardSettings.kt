@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -13,12 +14,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -63,7 +65,7 @@ internal fun DashboardSettings(
     val (config, save) = rememberDashboardConfig()
     val goals by goalsViewModel.goals.collectAsStateWithLifecycle()
     val accounts by spendsViewModel.accounts.collectAsStateWithLifecycle()
-    var cycleCard by remember { mutableStateOf<String?>(null) }
+    var cycleCard by rememberSaveable { mutableStateOf<String?>(null) }
 
     ButtonRow(
         icon = painterResource(com.danilkinkin.buckwheat.R.drawable.ic_widgets),
@@ -71,7 +73,7 @@ internal fun DashboardSettings(
         description = stringResource(R.string.dashboard_description),
         onClick = { save(config.copy(enabled = !config.enabled)) },
         endContent = {
-            Switch(checked = config.enabled, onCheckedChange = { save(config.copy(enabled = it)) })
+            Switch(checked = config.enabled, onCheckedChange = null)
         },
     )
     if (!config.enabled) return
@@ -84,7 +86,7 @@ internal fun DashboardSettings(
     )
 
     val ordered = config.orderedKeys().filter { it != "enabled" }
-    for (key in ordered) {
+    ordered.forEachIndexed { index, key ->
         val visible = config.isVisible(key)
         Surface(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -93,18 +95,36 @@ internal fun DashboardSettings(
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(labelFor(key)),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    TextButton(onClick = { save(config.move(key, -1)) }) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .toggleable(
+                                value = visible,
+                                role = Role.Switch,
+                                onValueChange = { save(config.withVisibility(key, it)) },
+                            )
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(labelFor(key)),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Switch(checked = visible, onCheckedChange = null)
+                    }
+                    TextButton(
+                        enabled = index > 0,
+                        onClick = { save(config.move(key, -1)) },
+                    ) {
                         Text(stringResource(R.string.tools_move_up))
                     }
-                    TextButton(onClick = { save(config.move(key, 1)) }) {
+                    TextButton(
+                        enabled = index < ordered.lastIndex,
+                        onClick = { save(config.move(key, 1)) },
+                    ) {
                         Text(stringResource(R.string.tools_move_down))
                     }
-                    Switch(checked = visible, onCheckedChange = { save(config.withVisibility(key, it)) })
                 }
                 Row(
                     Modifier.fillMaxWidth(),
@@ -112,17 +132,26 @@ internal fun DashboardSettings(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val full = key in config.fullScreen
-                    Text(
-                        stringResource(R.string.tools_fullscreen_toggle),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Switch(
-                        checked = full,
-                        onCheckedChange = { save(config.withFullScreen(key, it)) },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .toggleable(
+                                value = full,
+                                role = Role.Switch,
+                                onValueChange = { save(config.withFullScreen(key, it)) },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.tools_fullscreen_toggle),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Switch(checked = full, onCheckedChange = null)
+                    }
                     TextButton(onClick = { cycleCard = if (cycleCard == key) null else key }) {
-                        Text("Cycle")
+                        Text(stringResource(R.string.tools_period_picker))
                     }
                 }
                 if (cycleCard == key) {
@@ -145,9 +174,19 @@ internal fun DashboardSettings(
         )
         for (goal in goals) {
             val pinned = goal.id in config.pinnedGoalIds
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = pinned,
+                        role = Role.Switch,
+                        onValueChange = { save(config.withPinnedGoal(goal.id, it)) },
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(goal.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = pinned, onCheckedChange = { save(config.withPinnedGoal(goal.id, it)) })
+                Switch(checked = pinned, onCheckedChange = null)
             }
         }
     }
@@ -160,9 +199,19 @@ internal fun DashboardSettings(
         )
         for (account in accounts) {
             val pinned = account.id in config.pinnedAccountIds
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = pinned,
+                        role = Role.Switch,
+                        onValueChange = { save(config.withPinnedAccount(account.id, it)) },
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = pinned, onCheckedChange = { save(config.withPinnedAccount(account.id, it)) })
+                Switch(checked = pinned, onCheckedChange = null)
             }
         }
     }

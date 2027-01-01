@@ -44,6 +44,7 @@ import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
 import com.danilkinkin.buckwheat.wallet.DEFAULT_RECALC_BUDGET_CHOOSER
 import com.danilkinkin.buckwheat.agent.settings.LOCAL_AI_SETTINGS_SHEET
+import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.base.ButtonRow
@@ -105,6 +106,7 @@ fun Settings(
     onTriedWidget: () -> Unit = {},
     activityResultRegistryOwner: androidx.activity.result.ActivityResultRegistryOwner? = null,
     section: SettingsSection? = null,
+    sectionMissing: Boolean = false,
     onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -115,11 +117,14 @@ fun Settings(
     val profileStats = rememberProfileStats(spendsViewModel)
     val currency by spendsViewModel.currency.collectAsStateWithLifecycle()
     var settingsQuery by rememberSaveable { mutableStateOf("") }
-    // A section page reuses the exact group content by pinning the query to the
-    // section title; the search field stays hidden there.
-    val effectiveQuery = section?.let { stringResource(it.title) } ?: settingsQuery
-    fun visible(vararg titles: String): Boolean =
-        effectiveQuery.isBlank() || titles.any { it.contains(effectiveQuery.trim(), ignoreCase = true) }
+    val isSection = section != null || sectionMissing
+    val searchQuery = if (!isSection) settingsQuery.trim() else ""
+    val matchResults = mutableListOf<Boolean>()
+    fun visible(vararg titles: String): Boolean {
+        val matches = searchQuery.isBlank() || titles.any { it.contains(searchQuery, ignoreCase = true) }
+        if (!isSection && settingsQuery.isNotBlank()) matchResults += matches
+        return matches
+    }
     val spacing = LocalAppearance.current.spacing
     val importCSV = rememberImportCSV()
     val importStatement = rememberImportStatement()
@@ -138,7 +143,7 @@ fun Settings(
     // destination sheet straight from the main page instead of a pointless hop.
     @Composable
     fun Group(group: SettingsSection, directOpen: String? = null, rows: @Composable (Boolean) -> Unit) {
-        if (section != null && section != group) return
+        if (sectionMissing || (section != null && section != group)) return
         val label = stringResource(group.title)
         val showContent = section != null || settingsQuery.isNotBlank()
         SettingsGroup(
@@ -169,7 +174,7 @@ fun Settings(
 
     Surface(Modifier.padding(top = localBottomSheetScrollState.topPadding)) {
         Column {
-            if (section == null) {
+            if (!isSection) {
                 SheetHeading(stringResource(R.string.settings_title))
             } else {
                 Row(
@@ -183,7 +188,9 @@ fun Settings(
                         )
                     }
                     Text(
-                        text = stringResource(section.title),
+                        text = stringResource(
+                            section?.title ?: R.string.settings_section_missing_title,
+                        ),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                 }
@@ -198,7 +205,7 @@ fun Settings(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = navigationBarHeight)
             ) {
-                if (section == null) {
+                if (!isSection) {
                     OutlinedTextField(
                         value = settingsQuery,
                         onValueChange = { settingsQuery = it },
@@ -206,7 +213,7 @@ fun Settings(
                             .fillMaxWidth()
                             .padding(horizontal = spacing.gutter, vertical = spacing.gap),
                         shape = MaterialTheme.shapes.large,
-                        placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                        label = { Text(stringResource(R.string.settings_search_hint)) },
                         trailingIcon = {
                             if (settingsQuery.isNotEmpty()) {
                                 IconButton(onClick = { settingsQuery = "" }) {
@@ -289,7 +296,24 @@ fun Settings(
                 }
 
                 Group(SettingsSection.EXPERIMENTS) { showAll ->
-                    if (showAll || visible(stringResource(R.string.dashboard_title))) {
+                    if (showAll || visible(
+                            stringResource(R.string.dashboard_title),
+                            stringResource(R.string.dashboard_description),
+                            stringResource(R.string.tools_card_settings),
+                            stringResource(R.string.dashboard_budget),
+                            stringResource(R.string.dashboard_stats),
+                            stringResource(R.string.dashboard_week),
+                            stringResource(R.string.dashboard_categories),
+                            stringResource(R.string.dashboard_trends),
+                            stringResource(R.string.dashboard_recent),
+                            stringResource(R.string.goals_title),
+                            stringResource(R.string.dashboard_tools),
+                            stringResource(R.string.tools_fullscreen_toggle),
+                            stringResource(R.string.tools_pinned_goals),
+                            stringResource(R.string.tools_pinned_accounts),
+                            stringResource(R.string.tools_period_picker),
+                        )
+                    ) {
                         com.danilkinkin.buckwheat.home.DashboardSettings()
                     }
                     if (showAll || visible(stringResource(R.string.prediction_setting_title))) {
@@ -300,16 +324,20 @@ fun Settings(
                     }
                 }
 
-                Group(SettingsSection.FEEDBACK) {
-                    FeedbackSettings()
+                Group(SettingsSection.FEEDBACK) { showAll ->
+                    FeedbackSettings { title, description ->
+                        showAll || visible(title, description)
+                    }
                 }
 
                 Group(SettingsSection.BUDGET) { showAll ->
                     if (showAll || visible(stringResource(R.string.wallet_title))) {
                         OpenRow(R.drawable.ic_balance_wallet, R.string.wallet_title, WALLET_SHEET)
                     }
-                    if (showAll || visible(stringResource(R.string.rest_label), stringResource(R.string.leftover_log_title))) {
+                    if (showAll || visible(stringResource(R.string.rest_label))) {
                         OpenRow(R.drawable.ic_directions, R.string.rest_label, DEFAULT_RECALC_BUDGET_CHOOSER)
+                    }
+                    if (showAll || visible(stringResource(R.string.leftover_log_title))) {
                         OpenRow(R.drawable.ic_calendar, R.string.leftover_log_title, LEFTOVER_LOG_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.category_caps_title))) {
@@ -352,7 +380,7 @@ fun Settings(
                 }
 
                 Group(SettingsSection.ACCOUNTS) { showAll ->
-                    if (showAll || visible(stringResource(R.string.multi_account_title), stringResource(R.string.accounts_title))) {
+                    if (showAll || visible(stringResource(R.string.multi_account_title))) {
                         TextRow(
                             icon = painterResource(R.drawable.ic_currency),
                             text = stringResource(R.string.multi_account_title),
@@ -384,7 +412,7 @@ fun Settings(
                 }
 
                 Group(SettingsSection.AI) { showAll ->
-                    if (showAll || visible(stringResource(R.string.settings_ai_open), stringResource(R.string.local_ai_chat_title))) {
+                    if (showAll || visible(stringResource(R.string.settings_ai_open))) {
                         OpenRow(R.drawable.ic_comment, R.string.settings_ai_open, AGENT_CHAT_SHEET)
                     }
                     if (showAll || visible(stringResource(R.string.ai_intelligence_title))) {
@@ -413,7 +441,12 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.import_csv))) {
                         TextRow(icon = painterResource(R.drawable.ic_file_download), text = stringResource(R.string.import_csv), modifier = Modifier.clickable { importCSV() }, endIcon = painterResource(R.drawable.ic_arrow_right))
                     }
-                    if (showAll || visible(stringResource(R.string.backup_data), stringResource(R.string.restore_backup))) {
+                    if (showAll || visible(
+                            stringResource(R.string.backup_data),
+                            stringResource(R.string.restore_backup),
+                            stringResource(R.string.privacy_reveal),
+                        )
+                    ) {
                         if (com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) RevealAmounts()
                         else BackupRestoreSetting(activityResultRegistryOwner = activityResultRegistryOwner)
                     }
@@ -441,7 +474,7 @@ fun Settings(
                     ) ThemeSwitcher(appViewModel)
                 }
 
-                Group(SettingsSection.WIDGETS, directOpen = SETTINGS_TRY_WIDGET_SHEET) { showAll ->
+                Group(SettingsSection.WIDGETS) { showAll ->
                     if (showAll || visible(stringResource(R.string.home_widgets_label))) {
                         TryWidget(onTried = { onTriedWidget() })
                     }
@@ -455,7 +488,9 @@ fun Settings(
                             stringResource(R.string.permission_notifications_title),
                             stringResource(R.string.permission_microphone_title),
                         )
-                    ) PermissionsAccessSetting()
+                    ) PermissionsAccessSetting { title, description ->
+                        showAll || visible(title, description)
+                    }
                 }
 
                 Group(SettingsSection.ABOUT) { showAll ->
@@ -465,6 +500,26 @@ fun Settings(
                     if (showAll || visible(stringResource(R.string.about), stringResource(R.string.description))) {
                         About(Modifier.padding(start = 16.dp, end = 16.dp))
                     }
+                }
+
+                if (sectionMissing) {
+                    EmptyState(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.gutter, vertical = spacing.gap),
+                        icon = painterResource(R.drawable.ic_info),
+                        headline = stringResource(R.string.settings_section_missing_title),
+                        description = stringResource(R.string.settings_section_missing_desc),
+                    )
+                }
+                if (!sectionMissing && section == null && settingsQuery.isNotBlank() && matchResults.none { it }) {
+                    EmptyState(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.gutter, vertical = spacing.gap),
+                        icon = painterResource(R.drawable.ic_search),
+                        description = stringResource(R.string.settings_empty_search),
+                    )
                 }
             }
         }

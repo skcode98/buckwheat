@@ -186,8 +186,10 @@ fun BottomSheets(
     BottomSheetWrapper(
         name = SETTINGS_SECTION_SHEET,
     ) { state ->
+        val section = SettingsSection.fromKey(state.args["section"] as? String)
         Settings(
-            section = SettingsSection.fromKey(state.args["section"] as? String),
+            section = section,
+            sectionMissing = section == null,
             onBack = {
                 coroutineScope.launch { state.hide() }
             },

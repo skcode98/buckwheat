@@ -40,12 +40,12 @@ fun PeriodCyclePicker(
                     selected = value.kind == kind,
                     onClick = { onChange(value.copy(kind = kind)) },
                     label = {
-                        Text(when (kind) {
-                            CycleKind.ALL_TIME -> "All time"
-                            CycleKind.DATE_RANGE -> "Date range"
-                            CycleKind.PAST_DAYS -> "Past days"
-                            CycleKind.CYCLE -> "Cycle"
-                        })
+                        Text(stringResource(when (kind) {
+                            CycleKind.ALL_TIME -> R.string.tools_period_all_time
+                            CycleKind.DATE_RANGE -> R.string.tools_period_date_range
+                            CycleKind.PAST_DAYS -> R.string.tools_period_days
+                            CycleKind.CYCLE -> R.string.tools_period_picker
+                        }))
                     },
                 )
             }
@@ -71,7 +71,12 @@ fun PeriodCyclePicker(
                                 FilterChip(
                                     selected = value.unit == unit,
                                     onClick = { onChange(value.copy(unit = unit)) },
-                                    label = { Text(unit.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                                    label = { Text(stringResource(when (unit) {
+                                        CycleUnit.DAY -> R.string.tools_period_unit_day
+                                        CycleUnit.WEEK -> R.string.tools_period_unit_week
+                                        CycleUnit.MONTH -> R.string.tools_period_unit_month
+                                        CycleUnit.YEAR -> R.string.tools_period_unit_year
+                                    })) },
                                 )
                             }
                         }
@@ -107,8 +112,9 @@ fun PeriodCyclePicker(
             CycleKind.ALL_TIME -> Unit
         }
         val (from, to) = value.resolve(today)
+        val allTimeLabel = stringResource(R.string.tools_period_all_time)
         val label = when {
-            from == null && to == null -> "All time"
+            from == null && to == null -> allTimeLabel
             from == null -> "… – $to"
             to == null -> "$from – …"
             else -> "$from – $to"
@@ -131,7 +137,7 @@ private fun DateField(label: String, value: LocalDate?, onChange: (LocalDate?) -
             if (clean.isEmpty()) onChange(null)
             else runCatching { LocalDate.parse(clean) }.getOrNull()?.let(onChange)
         },
-        label = { Text("$label (YYYY-MM-DD)") },
+        label = { Text(stringResource(R.string.tools_period_date_hint, label)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )

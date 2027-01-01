@@ -258,6 +258,8 @@
   <string name="settings_collapsed">Collapsed</string>
   <string name="settings_expanded">Expanded</string>
   <string name="settings_empty_search">No settings found. Try another search.</string>
+  <string name="settings_section_missing_title">Section unavailable</string>
+  <string name="settings_section_missing_desc">This settings section could not be found. Go back and choose another section.</string>
   <string name="settings_ai_open">Open AI assistant</string>
   <string name="settings_section_features">Features</string>
   <string name="settings_section_data">Data &amp; backup</string>
@@ -1051,6 +1053,9 @@
   <string name="tag_suggestion_reason_frequency">Bought %1$d times</string>
   <string name="past_periods_delete_title">Delete Period</string>
   <string name="past_periods_delete_message">Delete all records for %1$s — %2$s?</string>
+  <string name="past_periods_delete_info">Remove budget only keeps archived transactions. Delete budget and transactions is permanent.</string>
+  <string name="past_periods_legend_spent">● Spent</string>
+  <string name="past_periods_legend_budget">● Budget</string>
   <string name="past_periods_deleted">Period deleted</string>
   <string name="past_periods_delete_period">Delete this period</string>
   <string name="period_budget_label">Budget</string>
