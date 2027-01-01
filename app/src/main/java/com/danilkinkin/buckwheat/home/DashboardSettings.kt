@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -113,17 +115,22 @@ internal fun DashboardSettings(
                         )
                         Switch(checked = visible, onCheckedChange = null)
                     }
+                    val cardLabel = stringResource(labelFor(key))
+                    val moveUpLabel = stringResource(R.string.tools_move_up)
+                    val moveDownLabel = stringResource(R.string.tools_move_down)
                     TextButton(
                         enabled = index > 0,
                         onClick = { save(config.move(key, -1)) },
+                        modifier = Modifier.semantics { contentDescription = "$moveUpLabel: $cardLabel" },
                     ) {
-                        Text(stringResource(R.string.tools_move_up))
+                        Text(moveUpLabel)
                     }
                     TextButton(
                         enabled = index < ordered.lastIndex,
                         onClick = { save(config.move(key, 1)) },
+                        modifier = Modifier.semantics { contentDescription = "$moveDownLabel: $cardLabel" },
                     ) {
-                        Text(stringResource(R.string.tools_move_down))
+                        Text(moveDownLabel)
                     }
                 }
                 Row(

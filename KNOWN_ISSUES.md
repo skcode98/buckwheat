@@ -17,7 +17,7 @@ input-blocked.
 `DEFAULT_RECALC_BUDGET_CHOOSER` wrapper to immediately after `SETTINGS_SHEET`, with a
 comment explaining the stacking rule.
 
-**Verification.** Pending the next compile + full test run.
+**Verification.** Code-verified (wrapper order present). Compile PASS 2027-01-01 job `20270101-090112-d9c821ad` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
 
 ## Known deferred items (not bugs)
 
@@ -29,6 +29,15 @@ comment explaining the stacking rule.
 
 ## Reports pending details
 
+## 2027-01-01 deep audit tracking
+
+- **BILL-01 — Implemented; compile verified.** Bill load/image/empty-draft/missing-parent/OCR/save-fallback errors were hardcoded in `BillBreakdownViewModel.kt`. Added resource IDs to state and resolve them in both bill UI error surfaces; reset resource errors when retrying or entering manual mode. Existing provider/repository detail messages remain available. New messages live in `res/values/strings.xml`; existing read/save resources reused. This enables translation; it does not add translations. Compile PASS `20270101-081049-bdce8113`; runtime error-path checks pending.
+- **MOOD-01 — Confirmed; pending fix.** `MoodEditorSlider.kt` documents tapping but only handles drag gestures; track also lacks adjustable accessibility semantics. Verify tap, drag and accessibility adjustment before closing.
+- **Audit coverage — In progress.** Wealth/mood/prediction audit returned two findings after retry. Settings/wallet/accounts, editor/history/analytics and data/backup/import audits failed provider usage limits without findings. Do not treat these areas as reviewed or clean.
+- **PRED-01 — Implemented; compile and engine tests verified.** Remaining-period selection was disabled on the last day and budget comparison checked tomorrow even though forecasts start today. `SpendingPredictionSheet.kt` now uses `resolvePredictionRange` for both eligibility and comparison, eliminating divergent date rules. `SpendingPredictionTest.resolvesForwardOnlyPeriodPresets` covers same-day and expired periods. Job `20270101-082209-53527366` PASS: 26 tests, 0 failures/errors/skips, including production Kotlin compilation. Device UI smoke remains pending.
+- **MOOD-02 — Confirmed; fix pending.** `MoodAiRefinementWorker.kt:118` persists refined scores with source AUTO. `MoodEngine.kt:147` honors stored scores only for MANUAL, and `MoodTaggingScheduler.kt:56-57` replaces differing AUTO scores. Thus charts ignore refinement and subsequent tagging erases it. Need explicit refinement provenance plus DAO race protection; regression must cover analytics and preservation across unrelated saves.
+- **Verification — Partial.** Bill localization compile PASS: job `20270101-081049-bdce8113`, `:app:compileDebugKotlin`, exit 0. Subsequent prediction run `20270101-082209-53527366` compiled current production/test code and passed all 26 `SpendingPredictionTest` tests. No device smoke yet. Wealth/mood audit returned two findings; other three delegated audits remain quota-blocked. Prior entries below retain their original verification status.
+
 The user mentioned additional issues found in the build. Add them here with the same
 structure (symptom, root cause, fix, verification) as they are reported.
 
@@ -36,9 +45,11 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Symptom: `IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts is not supported...`
 - Cause: `analytics/Analytics.kt:195` wrapped the whole vertically scrollable analytics page in `Surface(Modifier.height(IntrinsicSize.Min))`; intrinsic measurement reached a lazy/subcompose child.
 - Fix: `Surface(Modifier.fillMaxSize())`.
+- Verification: Code-verified (top-level analytics Surface uses `fillMaxSize()`). Compile PASS 2027-01-01 job `20270101-090112-d9c821ad`. Runtime device check still recommended.
 
 ## 3. Notification page crash (fixed, verification pending)
 - Symptom: `IllegalStateException: Vertically scrollable component was measured with an infinity maximum height constraints...`
 - Cause: nested vertical scrolls. `NotificationsSheet` already has `verticalScroll`; `SpendDigestSetting`'s notification toggle extra content added another `Column(verticalScroll)` around a single `TextRow`.
 - Fix: removed the inner `verticalScroll` in `settings/SpendDigestSetting.kt`. The frequency `AlertDialog` keeps its scroll because dialogs get bounded constraints.
 - Note: the crash stack had no app frames; this is the identified nested-scroll path and is being verified with the full suite.
+- Verification: Code-verified (no extra nested verticalScroll in toggle content; AlertDialog keeps bounded scroll). Compile PASS 2027-01-01 job `20270101-090112-d9c821ad`. Runtime device check still recommended.
