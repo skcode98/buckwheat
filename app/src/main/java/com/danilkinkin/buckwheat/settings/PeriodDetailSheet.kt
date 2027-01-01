@@ -99,12 +99,17 @@ fun PeriodDetailSheet(
     val exportSuccess = stringResource(R.string.period_report_export_success)
     val exportFailed = stringResource(R.string.export_to_csv_failed)
 
+    val amountsHidden = com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
         val report = pendingReport
         pendingReport = null
-        if (uri == null || report == null || com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@rememberLauncherForActivityResult
+        if (uri == null || report == null) return@rememberLauncherForActivityResult
+        if (amountsHidden) {
+            appViewModel.showSnackbar(context.getString(R.string.amounts_hidden))
+            return@rememberLauncherForActivityResult
+        }
         coroutineScope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
@@ -124,7 +129,11 @@ fun PeriodDetailSheet(
     ) { uri ->
         val report = pendingReport
         pendingReport = null
-        if (uri == null || report == null || com.danilkinkin.buckwheat.util.NumberDisplayConfig.maskAmounts) return@rememberLauncherForActivityResult
+        if (uri == null || report == null) return@rememberLauncherForActivityResult
+        if (amountsHidden) {
+            appViewModel.showSnackbar(context.getString(R.string.amounts_hidden))
+            return@rememberLauncherForActivityResult
+        }
         coroutineScope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
@@ -165,7 +174,8 @@ fun PeriodDetailSheet(
                             showDeleteDialog = false
                             appViewModel.closeSheet(PERIOD_DETAIL_SHEET)
                             appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
-                        }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Text(stringResource(R.string.history_actions_delete))
                     }
@@ -310,25 +320,38 @@ fun PeriodDetailSheet(
                         )
                         com.danilkinkin.buckwheat.analytics.ReportActions(
                             onPdf = {
-                                pendingReport = reportData
-                                pdfExportLauncher.launch("$exportFileName.pdf")
+                                if (amountsHidden) {
+                                    appViewModel.showSnackbar(context.getString(R.string.amounts_hidden))
+                                } else {
+                                    pendingReport = reportData
+                                    pdfExportLauncher.launch("$exportFileName.pdf")
+                                }
                             },
                             onPrint = {
-                                runCatching {
-                                    val manager = context.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
-                                    val name = "$exportFileName.pdf"
-                                    val printer = com.danilkinkin.buckwheat.analytics.report.ReportPrinter(
-                                        name, PeriodPdfReport.pageCount(reportData), coroutineScope,
-                                    ) { stream, selected ->
-                                        stream.write(PeriodPdfReport.buildPeriodPdf(reportData, selected))
-                                    }
-                                    manager.print(name, printer, null)
-                                }.onFailure { coroutineScope.launch { appViewModel.showSnackbar(exportFailed) } }
+                                if (amountsHidden) {
+                                    appViewModel.showSnackbar(context.getString(R.string.amounts_hidden))
+                                } else {
+                                    runCatching {
+                                        val manager =
+                                            context.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+                                        val name = "$exportFileName.pdf"
+                                        val printer = com.danilkinkin.buckwheat.analytics.report.ReportPrinter(
+                                            name, PeriodPdfReport.pageCount(reportData), coroutineScope,
+                                        ) { stream, selected ->
+                                            stream.write(PeriodPdfReport.buildPeriodPdf(reportData, selected))
+                                        }
+                                        manager.print(name, printer, null)
+                                    }.onFailure { coroutineScope.launch { appViewModel.showSnackbar(exportFailed) } }
+                                }
                             },
                             onShare = share,
                             spreadsheet = {
-                                pendingReport = reportData
-                                xlsxExportLauncher.launch("$exportFileName.xlsx")
+                                if (amountsHidden) {
+                                    appViewModel.showSnackbar(context.getString(R.string.amounts_hidden))
+                                } else {
+                                    pendingReport = reportData
+                                    xlsxExportLauncher.launch("$exportFileName.xlsx")
+                                }
                             },
                             spreadsheetLabel = stringResource(R.string.period_report_export_excel),
                         )

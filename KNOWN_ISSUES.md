@@ -95,3 +95,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `PastPeriodsSheet.kt` used a horizontal dismiss row for two actions while confirm held the third.
 - Fix: stacked destructive actions vertically in confirm slot with explicit error color; kept Cancel as sole dismiss action.
 - Verification: No dedicated PastPeriodsSheet UI test found. Fresh compile PASS job `20270101-204453-98cc52f2` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 11. Period detail export/delete UX hardening (implemented, compile verified)
+- Symptom: Period detail export/print actions silently no-op when amounts are hidden; delete confirmation used default (non-destructive) action color.
+- Cause: `PeriodDetailSheet.kt` returned early on masked amounts in launchers/handlers without user feedback and used default TextButton color for delete confirm.
+- Fix: show `amounts_hidden` snackbar when masked export/print is attempted; style delete confirmation as destructive.
+- Verification: No dedicated PeriodDetailSheet UI test found. Fresh compile PASS job `20270101-205231-bd9de504` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
