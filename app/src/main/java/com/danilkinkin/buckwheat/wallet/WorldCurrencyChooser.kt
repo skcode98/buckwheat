@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -201,8 +202,8 @@ fun WorldCurrencyChooserContent(
             if (filteredList.isNotEmpty()) {
                 BoxWithConstraints(
                     modifier = Modifier
-                        .weight(1F)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
                 ) {
                     val columns = if (maxWidth < 320.dp) 2 else 3
 
@@ -212,12 +213,12 @@ fun WorldCurrencyChooserContent(
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = 12.dp,
-                            top = 4.dp,
+                            top = 8.dp,
                             bottom = 8.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         items(
                             items = filteredList,
@@ -236,12 +237,12 @@ fun WorldCurrencyChooserContent(
             } else {
                 Box(
                     Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .heightIn(min = 160.dp, max = 260.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     EmptyState(
-                        modifier = Modifier.padding(horizontal = 32.dp),
+                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
                         icon = painterResource(R.drawable.ic_search),
                         description = stringResource(R.string.currency_not_found),
                     )
@@ -313,12 +314,12 @@ private fun CurrencyCard(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primary
@@ -330,7 +331,7 @@ private fun CurrencyCard(
                     style = if (symbol.length > 2) {
                         MaterialTheme.typography.labelMedium
                     } else {
-                        MaterialTheme.typography.titleMedium
+                        MaterialTheme.typography.titleSmall
                     },
                     color = if (selected) {
                         MaterialTheme.colorScheme.onPrimary
@@ -341,7 +342,7 @@ private fun CurrencyCard(
                     softWrap = false,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = currency.displayName.titleCase(),
                 style = MaterialTheme.typography.bodySmall,
@@ -353,7 +354,7 @@ private fun CurrencyCard(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = currency.currencyCode,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 color = if (selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
                 } else {

@@ -137,3 +137,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: HistorySkeletonSlot used one-shot 900ms window keyed only to initial composition; BudgetSummary forecast row showed projection text without explicit status label.
 - Fix: made skeleton deterministic (loading && historyRows.isEmpty()); clarified BudgetSummary forecast row with "Spending forecast" label and explicit On track / Over pace status; added udget_on_track/udget_over_pace strings.
 - Verification: No dedicated UI test found. Fresh compile PASS job 20270101-231650-8fe0cd97 (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
+
+## 18. Currency chooser compactness (implemented, compile verified)
+- Symptom: Select-currency dialog used full remaining height, leaving large dead space and oversized cards.
+- Cause: WorldCurrencyChooser.kt used weighted/full-size grid container and roomy card padding.
+- Fix: bounded grid/empty-state heights (heightIn), tightened card spacing/typography, kept search/actions anchored.
+- Verification: Fresh compile PASS job 20270101-232847-e6657baf (:app:compileDebugKotlin, exit 0) after fixing missing heightIn import (prior FAIL 20270101-232532-f5a76b96). Runtime device check still recommended.
