@@ -89,3 +89,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `NotificationToggleSetting.kt` used `Switch(onCheckedChange = { onToggle() })` without row-level toggle semantics.
 - Fix: made the row whole-row `toggleable(Role.Switch)` and set Switch to visual-only (`onCheckedChange = null`) to avoid double-toggle.
 - Verification: No dedicated UI test for this shared settings row. Fresh compile PASS job `20270101-203618-182a9346` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 10. Past periods delete dialog layout hardening (implemented, compile verified)
+- Symptom: Past periods delete dialog placed two actions (delete budget+transactions, cancel) in dismiss row, risking cramped/overflowed controls and unclear destructive styling.
+- Cause: `PastPeriodsSheet.kt` used a horizontal dismiss row for two actions while confirm held the third.
+- Fix: stacked destructive actions vertically in confirm slot with explicit error color; kept Cancel as sole dismiss action.
+- Verification: No dedicated PastPeriodsSheet UI test found. Fresh compile PASS job `20270101-204453-98cc52f2` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.

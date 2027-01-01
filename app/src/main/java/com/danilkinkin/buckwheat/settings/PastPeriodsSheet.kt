@@ -18,6 +18,7 @@ import com.danilkinkin.buckwheat.tools.duplicateBudgetName
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,35 +93,38 @@ fun PastPeriodsSheet(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        val deleteJob = archivesViewModel.deletePeriod(period.id)
-                        periodToDelete = null
-                        scope.launch {
-                            deleteJob.join()
-                            appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
-                        }
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(
+                        onClick = {
+                            val deleteJob = archivesViewModel.deletePeriod(period.id)
+                            periodToDelete = null
+                            scope.launch {
+                                deleteJob.join()
+                                appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(R.string.tools_delete_budget_only))
                     }
-                ) {
-                    Text(stringResource(R.string.tools_delete_budget_only))
+                    TextButton(
+                        onClick = {
+                            val deleteJob = archivesViewModel.deletePeriodWithTransactions(period.id)
+                            periodToDelete = null
+                            scope.launch {
+                                deleteJob.join()
+                                appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(R.string.tools_delete_budget_and_transactions))
+                    }
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        val deleteJob = archivesViewModel.deletePeriodWithTransactions(period.id)
-                        periodToDelete = null
-                        scope.launch {
-                            deleteJob.join()
-                            appViewModel.showSnackbar(context.getString(R.string.past_periods_deleted))
-                        }
-                    }) {
-                        Text(stringResource(R.string.tools_delete_budget_and_transactions),
-                            color = MaterialTheme.colorScheme.error)
-                    }
-                    TextButton(onClick = { periodToDelete = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
+                TextButton(onClick = { periodToDelete = null }) {
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
