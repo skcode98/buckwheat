@@ -330,9 +330,9 @@ fun GoalsSheet(
                 }
             },
             confirmButton = {
+                val amount = parsePositiveMoney(allocateAmount)
                 TextButton(
                     onClick = {
-                        val amount = parsePositiveMoney(allocateAmount)
                         val goalId = showAllocateDialog
                         if (amount != null && goalId != null) {
                             viewModel.allocateToGoal(goalId, amount)
@@ -340,6 +340,7 @@ fun GoalsSheet(
                             allocateAmount = ""
                         }
                     },
+                    enabled = amount != null && showAllocateDialog != null,
                 ) {
                     Text(stringResource(R.string.goal_allocate))
                 }
@@ -384,9 +385,9 @@ fun GoalsSheet(
                 }
             },
             confirmButton = {
+                val amount = parsePositiveMoney(loanPaymentAmount)
                 TextButton(
                     onClick = {
-                        val amount = parsePositiveMoney(loanPaymentAmount)
                         val goalId = showLoanPaymentDialog
                         if (amount != null && goalId != null) {
                             viewModel.recordLoanPayment(goalId, amount)
@@ -394,6 +395,7 @@ fun GoalsSheet(
                             loanPaymentAmount = ""
                         }
                     },
+                    enabled = amount != null && showLoanPaymentDialog != null,
                 ) {
                     Text(stringResource(R.string.tools_goal_loan_payment))
                 }

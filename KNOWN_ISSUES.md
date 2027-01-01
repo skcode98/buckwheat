@@ -101,3 +101,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `PeriodDetailSheet.kt` returned early on masked amounts in launchers/handlers without user feedback and used default TextButton color for delete confirm.
 - Fix: show `amounts_hidden` snackbar when masked export/print is attempted; style delete confirmation as destructive.
 - Verification: No dedicated PeriodDetailSheet UI test found. Fresh compile PASS job `20270101-205231-bd9de504` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 12. Goals allocate/payment dialog validation (implemented, compile verified)
+- Symptom: Goal allocate and loan-payment dialogs accepted taps when amount was invalid/missing; action silently no-op.
+- Cause: `GoalsSheet.kt` parsed amount on click and returned early without disabling confirm.
+- Fix: disable confirm buttons until a valid positive amount is present.
+- Verification: No dedicated GoalsSheet UI test found. Fresh compile PASS job `20270101-205956-27c28f48` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
