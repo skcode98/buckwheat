@@ -142,7 +142,7 @@ fun BackupRestoreSetting(
         icon = painterResource(R.drawable.ic_file_download),
         text = stringResource(R.string.restore_backup),
         endIcon = painterResource(R.drawable.ic_arrow_right),
-        modifier = Modifier.clickable { launchRestore() },
+        modifier = Modifier.clickable(enabled = !isExporting) { launchRestore() },
     )
 
     if (showExportPasswordDialog) {

@@ -107,3 +107,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `GoalsSheet.kt` parsed amount on click and returned early without disabling confirm.
 - Fix: disable confirm buttons until a valid positive amount is present.
 - Verification: No dedicated GoalsSheet UI test found. Fresh compile PASS job `20270101-205956-27c28f48` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 13. Backup/restore action overlap guard (implemented, compile verified)
+- Symptom: Restore action remained clickable while backup export was in progress.
+- Cause: `BackupRestoreSetting.kt` disabled only export row during `isExporting`.
+- Fix: disable restore row while export is in progress.
+- Verification: No dedicated BackupRestoreSetting UI test found. Fresh compile PASS job `20270101-210708-64fe0a9b` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
