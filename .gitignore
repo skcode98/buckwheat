@@ -11,6 +11,10 @@
 local.properties
 .java-version
 .revyl
+.agents
+.codex
+.github
+
 
 # Signing secrets (NEVER commit)
 keystore.properties

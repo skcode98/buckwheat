@@ -19,11 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.Intent
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.PathState
@@ -36,6 +38,8 @@ import com.danilkinkin.buckwheat.settings.SETTINGS_SHEET
 import com.danilkinkin.buckwheat.ui.LocalAppearance
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
 import com.danilkinkin.buckwheat.ui.motionDuration
+import com.danilkinkin.buckwheat.wealth.WealthActivity
+import com.danilkinkin.buckwheat.wealth.rememberWealthEnabled
 import kotlinx.coroutines.launch
 
 @Composable
@@ -44,11 +48,13 @@ fun EditorToolbar(
     appViewModel: AppViewModel = hiltViewModel(),
     editorViewModel: EditorViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val spacing = LocalAppearance.current.spacing
     val reduceMotion = LocalReduceMotion.current
     val coroutineScope = rememberCoroutineScope()
     val isDebug = appViewModel.isDebug.collectAsStateWithLifecycle(false)
     val mode by editorViewModel.mode.collectAsStateWithLifecycle(EditMode.ADD)
+    val wealthEnabled = rememberWealthEnabled()
 
     val spendsCountScale = remember { Animatable(1f) }
 
@@ -98,6 +104,20 @@ fun EditorToolbar(
             CancelEditSpent()
         } else {
             RestBudgetPill()
+        }
+        if (wealthEnabled) {
+            Spacer(modifier = Modifier.width(8.dp))
+            FilledTonalIconButton(
+                onClick = {
+                    context.startActivity(Intent(context, WealthActivity::class.java))
+                },
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_balance_wallet),
+                    contentDescription = stringResource(R.string.wealth_title),
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
         FilledTonalIconButton(

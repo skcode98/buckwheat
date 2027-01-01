@@ -65,6 +65,7 @@ import com.danilkinkin.buckwheat.statementimport.rememberImportStatement
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.wallet.CURRENCY_EDITOR
 import com.danilkinkin.buckwheat.wallet.WALLET_SHEET
+import com.danilkinkin.buckwheat.wealth.WealthSetting
 import com.danilkinkin.buckwheat.wallet.rememberImportCSV
 const val SETTINGS_SHEET = "settings"
 const val SETTINGS_SECTION_SHEET = "settingsSection"
@@ -321,6 +322,12 @@ fun Settings(
                     }
                     if (showAll || visible(stringResource(R.string.mood_setting_title))) {
                         MoodTrackingSetting()
+                    }
+                    if (showAll || visible(
+                            stringResource(R.string.wealth_setting_title),
+                            stringResource(R.string.wealth_title),
+                        )) {
+                        WealthSetting()
                     }
                 }
 

@@ -79,6 +79,24 @@ class MoodEngineTest {
     }
 
     @Test
+    fun refinedMoodSurvivesRetaggingAndFeedsAnalytics() {
+        val refined = tx(
+            1, "Lunch with friends", "Food",
+            LocalDateTime.of(2026, 12, 27, 13, 0),
+            score = 1,
+            source = MoodSource.fromStored("REFINED"),
+        )
+        assertEquals("REFINED", refined.moodSource?.name)
+        val neighbour = tx(2, "Movie", "Travel", LocalDateTime.of(2026, 12, 27, 14, 0))
+        assertTrue(refined.uid !in MoodEngine.assignScores(listOf(refined, neighbour)))
+        val summary = MoodEngine.analyze(listOf(refined))
+        assertEquals(1.0, summary.averageScore, 0.0)
+        assertEquals(1.0, summary.days.single().averageScore, 0.0)
+        assertEquals(0, summary.manualCount)
+        assertEquals(1, summary.autoCount)
+    }
+
+    @Test
     fun percentagesAddUpToHundredEvenWithEmptyDays() {
         val spends = listOf(
             tx(1, "Tea", "Food", LocalDateTime.of(2026, 12, 1, 9, 0)),

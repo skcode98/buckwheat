@@ -136,7 +136,7 @@ fun BillBreakdownSheet(
             )
 
             BillStage.ERROR -> BillErrorContent(
-                error = state.error,
+                error = state.errorRes?.let { stringResource(it) } ?: state.error,
                 onRetry = viewModel::retryOcr,
                 onManual = viewModel::enterManual,
                 onDiscard = viewModel::discard,

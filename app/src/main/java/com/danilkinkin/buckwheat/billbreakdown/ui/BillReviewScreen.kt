@@ -215,7 +215,7 @@ fun BillReviewScreen(
         // Item totals vs the parent expense: warning only, the expense is never adjusted here.
         state.reconciliation?.let { BillReconciliationBanner(reconciliation = it) }
 
-        state.error?.let { error ->
+        (state.errorRes?.let { stringResource(it) } ?: state.error)?.let { error ->
             BillInlineMessage(text = error)
         }
 

@@ -2,6 +2,8 @@ package com.danilkinkin.buckwheat.billbreakdown
 
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
+import com.danilkinkin.buckwheat.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.billbreakdown.data.BillImageStore
@@ -67,6 +69,7 @@ data class BillUiState(
     val stagedImage: File? = null,
     val reconciliation: BillReconciliation? = null,
     val error: String? = null,
+    @StringRes val errorRes: Int? = null,
     val saving: Boolean = false,
     val knownCategories: List<String> = emptyList(),
 )
@@ -115,7 +118,7 @@ class BillBreakdownViewModel @Inject constructor(
                 )
             } catch (e: Exception) {
                 Log.e("BillBreakdown", "load($transactionUid) failed", e)
-                _state.value.copy(stage = BillStage.ERROR, error = "Could not load the bill")
+                _state.value.copy(stage = BillStage.ERROR, error = null, errorRes = R.string.bill_error_load)
             }
         }
     }
@@ -131,10 +134,10 @@ class BillBreakdownViewModel @Inject constructor(
     fun onImagePicked(uri: Uri) {
         val staged = imageStore.stage(uri)
         if (staged == null) {
-            _state.value = _state.value.copy(stage = BillStage.ERROR, error = "Could not read the image")
+            _state.value = _state.value.copy(stage = BillStage.ERROR, error = null, errorRes = R.string.bill_error_image)
             return
         }
-        _state.value = _state.value.copy(stage = BillStage.PROCESSING, stagedImage = staged, error = null)
+        _state.value = _state.value.copy(stage = BillStage.PROCESSING, stagedImage = staged, error = null, errorRes = null)
         scanStaged(staged)
     }
 
@@ -144,7 +147,7 @@ class BillBreakdownViewModel @Inject constructor(
             enterManual()
             return
         }
-        _state.value = _state.value.copy(stage = BillStage.PROCESSING, error = null)
+        _state.value = _state.value.copy(stage = BillStage.PROCESSING, error = null, errorRes = null)
         scanStaged(staged)
     }
 
@@ -159,7 +162,7 @@ class BillBreakdownViewModel @Inject constructor(
             discountTotal = null,
             items = emptyList(),
         )
-        _state.value = current.copy(stage = BillStage.REVIEW, draft = draft, scanSource = null, error = null)
+        _state.value = current.copy(stage = BillStage.REVIEW, draft = draft, scanSource = null, error = null, errorRes = null)
     }
 
     fun updateMerchant(name: String) = editDraft { it.copy(merchantName = name.ifBlank { null }) }
@@ -241,7 +244,7 @@ class BillBreakdownViewModel @Inject constructor(
         val parent = current.parent
         when (billSaveRoute(draft != null, current.pendingMode, existing != null, parent != null)) {
             BillSaveRoute.MISSING_DRAFT -> {
-                _state.value = current.copy(stage = BillStage.ERROR, error = "Nothing to save")
+                _state.value = current.copy(stage = BillStage.ERROR, error = null, errorRes = R.string.bill_error_empty)
                 return
             }
             BillSaveRoute.ATTACH_PENDING -> {
@@ -251,7 +254,8 @@ class BillBreakdownViewModel @Inject constructor(
             BillSaveRoute.MISSING_PARENT -> {
                 _state.value = current.copy(
                     stage = BillStage.REVIEW,
-                    error = "Open this bill from an expense",
+                    error = null,
+                    errorRes = R.string.bill_error_parent,
                 )
                 return
             }
@@ -263,14 +267,15 @@ class BillBreakdownViewModel @Inject constructor(
             parentUid ?: run {
                 _state.value = current.copy(
                     stage = BillStage.REVIEW,
-                    error = "Open this bill from an expense",
+                    error = null,
+                    errorRes = R.string.bill_error_parent,
                 )
                 return
             }
         } else {
             null
         }
-        _state.value = current.copy(saving = true, error = null)
+        _state.value = current.copy(saving = true, error = null, errorRes = null)
         viewModelScope.launch {
             val result = try {
                 if (existing != null) {
@@ -280,7 +285,8 @@ class BillBreakdownViewModel @Inject constructor(
                         _state.value = _state.value.copy(
                             saving = false,
                             stage = BillStage.REVIEW,
-                            error = "Open this bill from an expense",
+                            error = null,
+                            errorRes = R.string.bill_error_parent,
                         )
                         return@launch
                     }
@@ -295,7 +301,8 @@ class BillBreakdownViewModel @Inject constructor(
             _state.value = _state.value.copy(
                 saving = false,
                 stage = if (result.isSuccess) BillStage.SAVED else BillStage.REVIEW,
-                error = if (result.isSuccess) null else reason ?: "Could not save the bill",
+                error = if (result.isSuccess) null else reason,
+                errorRes = if (result.isFailure && reason == null) R.string.bill_error_save else null,
             )
         }
     }
@@ -331,7 +338,8 @@ class BillBreakdownViewModel @Inject constructor(
             } catch (e: Throwable) {
                 _state.value = _state.value.copy(
                     stage = BillStage.ERROR,
-                    error = "Could not read the receipt",
+                    error = null,
+                    errorRes = R.string.bill_error_read,
                 )
                 return@launch
             }
@@ -340,8 +348,8 @@ class BillBreakdownViewModel @Inject constructor(
                 stage = if (draft == null) BillStage.ERROR else BillStage.REVIEW,
                 draft = draft,
                 scanSource = outcome.source,
-                error = outcome.aiError
-                    ?: if (outcome.source == BillScanSource.FAILED) "Could not read the receipt" else null,
+                error = outcome.aiError,
+                errorRes = if (outcome.aiError == null && outcome.source == BillScanSource.FAILED) R.string.bill_error_read else null,
                 reconciliation = draft?.let { reconciliationFor(it, _state.value.parent?.value) },
                 knownCategories = knownCategories,
             )

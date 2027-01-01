@@ -1686,6 +1686,8 @@
   <string name="forecast_split">%1$s spent · %2$s expected</string>
   <string name="wealth_title">Spend Wealth · Beta</string>
   <string name="wealth_heading">Spend Wealth</string>
+  <string name="wealth_setting_title">Spend Wealth (Beta)</string>
+  <string name="wealth_setting_description">Show a top-bar button to open Spend Wealth. Beta feature.</string>
   <string name="wealth_how">How?</string>
   <string name="wealth_hide">Hide</string>
   <string-array name="wealth_groups">
@@ -2144,4 +2146,8 @@
   <string name="mood_situation_errand">Errands or household reset</string>
   <string name="mood_situation_comfort">Comfort or late-night impulse</string>
   <string name="mood_situation_social">Social or shared spend</string>
+  <string name="bill_error_load">Could not load the bill</string>
+  <string name="bill_error_image">Could not read the image</string>
+  <string name="bill_error_empty">Nothing to save</string>
+  <string name="bill_error_parent">Open this bill from an expense</string>
 </resources>

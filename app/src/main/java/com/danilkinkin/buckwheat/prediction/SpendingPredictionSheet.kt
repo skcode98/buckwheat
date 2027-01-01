@@ -147,6 +147,7 @@ private fun SpendingPredictionContent(
     var selectedDayEpoch by rememberSaveable { mutableLongStateOf(today.plusDays(1).toEpochDay()) }
 
     val finishDate = finishPeriodDate?.toLocalDate()
+    val remainingPeriodRange = resolvePredictionRange(PredictionPeriod.REST_OF_PERIOD, today, finishDate)
     val prediction = remember(
         activeSpends, archived, activeTransactions, recurringTemplates, pendingRecurring,
         budgetPeriods, today, period, lookback, finishDate, customStart, customEnd,
@@ -218,7 +219,7 @@ private fun SpendingPredictionContent(
             }
         }
 
-        PredictionPeriodSelector(selected = period, onSelect = { periodName = it.name }, restEnabled = finishDate != null && finishDate > today)
+        PredictionPeriodSelector(selected = period, onSelect = { periodName = it.name }, restEnabled = remainingPeriodRange != null)
         if (period == PredictionPeriod.CUSTOM) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PredictionDateField(Modifier.weight(1f), stringResource(R.string.prediction_custom_start), customStart) { picker = "start" }
@@ -243,7 +244,7 @@ private fun SpendingPredictionContent(
             )
             PredictionDayDetailCard(day = selectedDay, money = ::money)
             PredictionTopPurchasesCard(prediction = prediction, money = ::money)
-            val matchesRemainingPeriod = finishDate != null && prediction.range.from == today.plusDays(1) && prediction.range.to == finishDate
+            val matchesRemainingPeriod = prediction.range == remainingPeriodRange
             if (matchesRemainingPeriod) {
                 PredictionBudgetComparison(prediction = prediction, remainingBudget = restBudget, money = ::money)
             }
