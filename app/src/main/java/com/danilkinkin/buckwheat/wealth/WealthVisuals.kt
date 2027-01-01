@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.text.NumberFormat
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -71,7 +72,7 @@ internal fun ActionGrid(items: List<Pair<Int, Int>>, select: (Int) -> Unit) {
             pair.forEachIndexed { column, (title, icon) ->
                 val index = row * 2 + column
                 Surface(onClick = { select(index) }, modifier = Modifier.weight(1f).fillMaxHeight(),
-                    shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+                    shape = featureCardShape, color = colors.surfaceContainerLow, tonalElevation = 1.dp) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {

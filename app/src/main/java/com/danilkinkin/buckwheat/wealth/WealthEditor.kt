@@ -57,7 +57,7 @@ private fun Entry.updated(field: Int, value: Long) = when (field) {
 @Composable
 internal fun EntryCard(row: Entry, closed: Boolean, household: List<Entry>, edit: (Entry) -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(enabled = !closed) { edit(row) },
-        shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
                 Text(if (row.group == Group.ACCOUNT) row.accountLabel(household) else row.name,
@@ -68,7 +68,7 @@ internal fun EntryCard(row: Entry, closed: Boolean, household: List<Entry>, edit
                 Text(stringResource(R.string.wealth_member, row.owner))
             if (row.account != 0L) {
                 Text(household.filter { it.group == Group.ACCOUNT && row.references(it.series) }
-                    .sortedBy { it.series != row.account }.joinToString(" → ") { it.accountLabel(household) })
+                    .sortedBy { it.series != row.account }.joinToString(" · ") { it.accountLabel(household) })
             }
             row.group.fields().forEach { field ->
                 Row {
@@ -147,8 +147,7 @@ internal fun ColumnScope.EntryEditor(
         }
         OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(R.string.wealth_name)) })
-        Text(stringResource(R.string.wealth_edit), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
             Column(Modifier.padding(vertical = 4.dp)) {
                 group.fields().forEachIndexed { index, field ->
                     TextRow(

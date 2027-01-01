@@ -135,8 +135,7 @@ internal fun FinancialCalendar(month: YearMonth, dates: List<CalendarEvent>, gro
                 val events = byDay[day].orEmpty()
                 val active = selected == day && events.isNotEmpty()
                 val description = if (events.isEmpty()) "" else stringResource(R.string.wealth_event_day,
-                    month.atDay(day).format(DateTimeFormatter.ofPattern("d MMM")), events.size) +
-                    " · " + events.joinToString { groups[it.row.group.ordinal] }
+                    month.atDay(day).format(DateTimeFormatter.ofPattern("d MMM")), events.size) + " · " + events.joinToString { groups[it.row.group.ordinal] }
                 val action = if (events.isEmpty()) Modifier else Modifier
                     .semantics { contentDescription = description; this.selected = active }
                     .clickable { selected = if (active) 0 else day }
