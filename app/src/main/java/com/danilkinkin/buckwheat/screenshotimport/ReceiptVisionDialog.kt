@@ -70,7 +70,8 @@ internal fun ReceiptVisionDialog(
                         masked -> R.string.vision_title
                         else -> R.string.vision_title_unmasked
                     }
-                )
+                ),
+                style = MaterialTheme.typography.titleLarge,
             )
         },
         text = {

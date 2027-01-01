@@ -76,7 +76,7 @@ fun BillReviewScreen(
                 Text(
                     text = state.parent?.comment?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.bill_sheet_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

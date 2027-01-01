@@ -133,7 +133,7 @@ fun WorldCurrencyChooserContent(
         Column {
             Text(
                 text = stringResource(R.string.select_currency_title),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(16.dp)
             )
             val containerColor = combineColors(

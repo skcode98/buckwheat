@@ -116,7 +116,7 @@ fun LeftoverLogSheet(
         ) {
             Text(
                 text = stringResource(R.string.leftover_log_title),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onClose) {

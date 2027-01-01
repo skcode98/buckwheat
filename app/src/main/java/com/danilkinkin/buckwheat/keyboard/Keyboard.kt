@@ -1179,7 +1179,8 @@ fun Keyboard(
                             isBatch -> R.string.voice_confirm_batch_title
                             else -> R.string.voice_confirm_title
                         }
-                    )
+                    ),
+                    style = MaterialTheme.typography.titleLarge,
                 )
             },
             text = {

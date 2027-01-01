@@ -256,7 +256,8 @@ private fun PinSetupDialog(
                 stringResource(
                     if (step == 0) R.string.app_lock_setup_title
                     else R.string.app_lock_confirm_title,
-                )
+                ),
+                style = M3Theme.typography.titleLarge,
             )
         },
         text = {
@@ -349,7 +350,8 @@ private fun PinChangeDialog(
                         1 -> R.string.app_lock_setup_title
                         else -> R.string.app_lock_confirm_title
                     }
-                )
+                ),
+                style = M3Theme.typography.titleLarge,
             )
         },
         text = {

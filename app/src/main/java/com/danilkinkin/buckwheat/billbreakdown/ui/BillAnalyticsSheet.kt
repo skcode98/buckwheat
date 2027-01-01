@@ -65,7 +65,7 @@ fun BillAnalyticsSheet(
         ) {
             Text(
                 text = stringResource(R.string.bill_analytics_title),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onClose) {

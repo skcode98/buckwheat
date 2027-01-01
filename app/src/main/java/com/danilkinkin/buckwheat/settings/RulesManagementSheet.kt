@@ -408,7 +408,8 @@ private fun RuleEditorDialog(
             Text(
                 stringResource(
                     if (initial.id == null) R.string.rules_add else R.string.rules_edit,
-                )
+                ),
+                style = MaterialTheme.typography.titleLarge,
             )
         },
         text = {

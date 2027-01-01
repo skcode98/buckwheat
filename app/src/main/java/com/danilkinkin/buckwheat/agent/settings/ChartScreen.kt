@@ -65,7 +65,7 @@ fun LocalAiChartSheet(specJson: String?) {
         ) {
             Text(
                 text = stringResource(R.string.local_ai_chart_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 

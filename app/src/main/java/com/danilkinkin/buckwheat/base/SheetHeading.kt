@@ -16,7 +16,7 @@ internal fun SheetHeading(title: String) {
     val spacing = LocalAppearance.current.spacing
     Text(
         text = title,
-        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .fillMaxWidth()

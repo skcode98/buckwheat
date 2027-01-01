@@ -126,7 +126,7 @@ fun BillItemSearchSheet(
             Text(
                 text = stringResource(R.string.bill_items_title),
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
             if (onOpenAnalytics != null) {

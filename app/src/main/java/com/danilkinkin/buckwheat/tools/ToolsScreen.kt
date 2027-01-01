@@ -69,8 +69,7 @@ fun ToolsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.tools_tools_title), style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.tools_tools_title), style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(R.string.tools_tools_subtitle), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

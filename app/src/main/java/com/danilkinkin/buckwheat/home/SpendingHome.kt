@@ -85,7 +85,7 @@ internal fun SpendingHome(spends: SpendsViewModel, app: AppViewModel, onAdd: () 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             stringResource(R.string.dashboard_title), Modifier.weight(1f),
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleLarge,
                         )
                         TextButton(onClick = {
                             app.openSheet(PathState(SETTINGS_SECTION_SHEET,

@@ -160,7 +160,7 @@ fun Wallet(
                     } else {
                         stringResource(R.string.wallet_title)
                     },
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )

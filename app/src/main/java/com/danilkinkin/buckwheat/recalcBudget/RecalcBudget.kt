@@ -120,7 +120,7 @@ fun RecalcBudget(
                     Spacer(Modifier.height(24.dp))
                     Text(
                         text = stringResource(R.string.new_day_title),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(24.dp))

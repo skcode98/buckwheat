@@ -114,7 +114,7 @@ private fun CategoryWidgetConfigureScreen(
         ) {
             Text(
                 text = stringResource(R.string.category_widget_configure_title),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(8.dp))
             Text(
