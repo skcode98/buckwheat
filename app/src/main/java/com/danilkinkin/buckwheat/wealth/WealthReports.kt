@@ -191,7 +191,7 @@ internal fun Portfolio(rows: List<Entry>, groups: Array<String>, open: (Group) -
             val items = rows.filter { it.group == group }.sortedByDescending { it.balance }
             if (items.isEmpty()) Hint(R.string.wealth_no_data)
             items.forEach { item ->
-                Text(listOf(item.name, item.owner, money(item.balance)).filter { it.isNotBlank() }.joinToString(" · "))
+                Text(listOf(item.name, item.owner, money(item.balance)).filter { it.isNotBlank() }.joinToString(" Â· "))
                 when (group) {
                     Group.ACCOUNT -> Meter(item.balance, assets)
                     Group.LOAN -> {
@@ -218,7 +218,7 @@ internal fun Payments(rows: List<Entry>, locked: Boolean, mark: (Entry) -> Unit)
     }
     due.forEach { item ->
         val dueDate = item.due
-        Panel(listOf(item.name, item.owner).filter { it.isNotBlank() }.joinToString(" · ")) {
+        Panel(listOf(item.name, item.owner).filter { it.isNotBlank() }.joinToString(" Â· ")) {
             if (dueDate != null) {
                 Text(
                     stringResource(
@@ -344,7 +344,7 @@ internal fun FindEntry(records: List<Entry>, groups: Array<String>, owner: Strin
             val value = if (row.group == Group.ACCOUNT || row.group == Group.GOAL) row.balance else row.actual
             TextRow(Modifier.clickable { open(row) }, iconInset = false, text = row.name,
                 description = listOf(row.month.toString(), groups[row.group.ordinal], row.owner, money(value))
-                    .filter { it.isNotEmpty() }.joinToString(" · "))
+                    .filter { it.isNotEmpty() }.joinToString(" Â· "))
         }
         if (found.size > limit) TextButton({ limit += 30 }) { Text(stringResource(R.string.wealth_more)) }
     }
@@ -474,7 +474,7 @@ internal fun XirrScreen() {
         }
         contributions.forEachIndexed { index, (d, a) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(d + " · " + money(a), style = MaterialTheme.typography.bodyMedium)
+                Text(d + " Â· " + money(a), style = MaterialTheme.typography.bodyMedium)
                 TextButton({ contributions = contributions.toMutableList().also { it.removeAt(index) } }) {
                     Text(stringResource(R.string.wealth_xirr_remove))
                 }

@@ -307,7 +307,7 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                                     TextRow(Modifier.clickable { eventId = row.id },
                                         iconInset = false, text = row.name, icon = painterResource(row.group.icon()),
                                         description = stringResource(if (maturity) R.string.wealth_end_label
-                                            else R.string.wealth_due_label, date.toString()) + " · " + groups[row.group.ordinal],
+                                            else R.string.wealth_due_label, date.toString()) + " Â· " + groups[row.group.ordinal],
                                         endCaption = row.owner)
                                 }
                             }

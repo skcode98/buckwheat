@@ -241,7 +241,7 @@ fun Wallet(
                     title = {
                         Text(
                             stringResource(R.string.account_switch_title),
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.titleLarge,
                         )
                     },
                     text = {
