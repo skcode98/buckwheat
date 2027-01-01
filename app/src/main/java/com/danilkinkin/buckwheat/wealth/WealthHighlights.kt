@@ -40,7 +40,7 @@ internal fun BalanceText(value: Long, large: Boolean = false) {
     AnimatedContent(value, label = "Balance") { amount ->
         val label = money(amount)
         val type = MaterialTheme.typography
-        Text(label, style = when {
+        Text(label, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, style = when {
             !large -> type.titleMedium
             label.length > 8 -> type.titleLarge
             else -> type.headlineLarge
@@ -211,7 +211,7 @@ internal fun DebtTimeline(loans: List<Entry>) {
 @Composable
 internal fun MonthlyStory(rows: List<Entry>) {
     if (rows.isEmpty()) {
-        Text(stringResource(R.string.wealth_no_data))
+        Hint(R.string.wealth_no_data)
         return
     }
     val totals = Totals(rows)
@@ -237,7 +237,7 @@ internal fun MonthlyStory(rows: List<Entry>) {
                     else -> StoryBadge(icons[index])
                 }
                 Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-                if (amount == null) Text(stringResource(R.string.wealth_no_data))
+                if (amount == null) Text(stringResource(R.string.wealth_no_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else {
                     BalanceText(amount, large = true)
                     if (index == 1) Meter(amount, totals.income)

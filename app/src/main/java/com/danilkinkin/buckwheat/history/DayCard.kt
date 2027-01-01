@@ -135,7 +135,7 @@ fun DayCard(
     pendingDelete?.takeIf { it.first in transactions }?.let { (target, swiped) ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.history_confirm_swipe)) },
+            title = { Text(stringResource(R.string.history_confirm_swipe), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(numberFormat(context, target.value, currency)
                     .let { if (maskAmounts) maskAmountText(it) else it })

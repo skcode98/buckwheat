@@ -148,7 +148,7 @@ fun PeriodDetailSheet(
         if (showDeleteDialog) {
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
-                title = { Text(stringResource(R.string.past_periods_delete_title)) },
+                title = { Text(stringResource(R.string.past_periods_delete_title), style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Text(
                         stringResource(

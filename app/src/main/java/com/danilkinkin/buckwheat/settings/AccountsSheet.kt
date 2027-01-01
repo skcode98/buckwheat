@@ -996,7 +996,7 @@ fun AccountsSheet(
     reconcileTarget?.let { account ->
         ImeAwareAlertDialog(
             onDismissRequest = { reconcileTarget = null },
-            title = { Text(stringResource(R.string.account_reconcile)) },
+            title = { Text(stringResource(R.string.account_reconcile), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column {
                     Text(
@@ -1076,7 +1076,7 @@ fun AccountsSheet(
     archiveTarget?.let { account ->
         AlertDialog(
             onDismissRequest = { archiveTarget = null },
-            title = { Text(stringResource(R.string.account_archive_confirm_title)) },
+            title = { Text(stringResource(R.string.account_archive_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.account_archive_confirm_text)) },
             confirmButton = {
                 TextButton(
@@ -1104,7 +1104,7 @@ fun AccountsSheet(
         )
         AlertDialog(
             onDismissRequest = { showTransferConfirm = false },
-            title = { Text(stringResource(R.string.account_transfer_confirm_title)) },
+            title = { Text(stringResource(R.string.account_transfer_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
                     stringResource(
@@ -1136,7 +1136,7 @@ fun AccountsSheet(
     transferDeleteTarget?.let { transfer ->
         AlertDialog(
             onDismissRequest = { transferDeleteTarget = null },
-            title = { Text(stringResource(R.string.account_transfer_delete_title)) },
+            title = { Text(stringResource(R.string.account_transfer_delete_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(NumberDisplayConfig.displayAmount(transfer.value.setScale(2, RoundingMode.HALF_EVEN).toPlainString()))
             },

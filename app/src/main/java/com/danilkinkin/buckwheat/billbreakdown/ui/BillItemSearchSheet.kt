@@ -153,7 +153,7 @@ fun BillItemSearchSheet(
         if (showClearReceipts) {
             AlertDialog(
                 onDismissRequest = { showClearReceipts = false },
-                title = { Text(stringResource(R.string.bill_clear_receipts_title)) },
+                title = { Text(stringResource(R.string.bill_clear_receipts_title), style = MaterialTheme.typography.titleLarge) },
                 text = { Text(stringResource(R.string.bill_clear_receipts_message)) },
                 confirmButton = {
                     TextButton(
@@ -415,7 +415,7 @@ private fun BillItemDetailDialog(
 ) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(row.item.itemName) },
+        title = { Text(row.item.itemName, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 DetailLine(

@@ -337,7 +337,7 @@ internal fun HistoryFilterButton(
 
     ImeAwareAlertDialog(
         onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.history_filter_title)) },
+        title = { Text(stringResource(R.string.history_filter_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

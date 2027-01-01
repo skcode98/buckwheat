@@ -153,7 +153,7 @@ private fun SpendNoteButton(editor: EditorViewModel) {
     draft?.let { note ->
         AlertDialog(
             onDismissRequest = { draft = null },
-            title = { Text(stringResource(R.string.spend_notes)) },
+            title = { Text(stringResource(R.string.spend_notes), style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
                     value = note,

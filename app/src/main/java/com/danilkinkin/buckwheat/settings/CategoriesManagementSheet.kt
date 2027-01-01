@@ -266,7 +266,7 @@ fun CategoriesManagementSheet(
     learnResult?.let { updated ->
         AlertDialog(
             onDismissRequest = { viewModel.clearLearnResult() },
-            title = { Text(stringResource(R.string.categories_learn_from_history_title)) },
+            title = { Text(stringResource(R.string.categories_learn_from_history_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.categories_learn_from_history_result, updated)) },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearLearnResult() }) {
@@ -629,7 +629,7 @@ private fun LearnFromHistoryDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.categories_learn_from_history_title)) },
+        title = { Text(stringResource(R.string.categories_learn_from_history_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
                 if (drafts.isEmpty()) {
@@ -662,7 +662,7 @@ private fun RenameCategoryDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.categories_management_rename_title)) },
+        title = { Text(stringResource(R.string.categories_management_rename_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
                 stringResource(
@@ -696,7 +696,7 @@ private fun DeleteCategoryDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.categories_management_delete_title)) },
+        title = { Text(stringResource(R.string.categories_management_delete_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
                 stringResource(

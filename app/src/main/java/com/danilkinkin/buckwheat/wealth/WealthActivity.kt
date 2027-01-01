@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -101,6 +103,7 @@ internal enum class Page {
     REVIEW, CARRY, DEBT, HISTORY, PAYDAY, SETUP, STORY, HEALTH, XIRR
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: (Change?) -> Unit) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
@@ -184,12 +187,7 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                     NavButton(R.drawable.ic_calendar, R.string.wealth_calendar) { page = Page.CALENDAR }
                 }
             }
-            if (draft != null && !closed) {
-                key(draft.id, group) {
-                    EntryEditor(draft, household, book.busy, { submit(Change.Save(it)) }, { confirmation = Change.Remove(draft) }, existing = filtered)
-                }
-                return@Column
-            }
+            // Editor is shown as a modal popup below (keeps record list visible context behind it).
             if (page != Page.PICK && page != Page.SETUP && !global) {
                 Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
                     NavButton(R.drawable.ic_arrow_back, if (page == Page.YEAR) R.string.wealth_prev_year else R.string.wealth_prev) {
@@ -262,7 +260,9 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                                 }
                             }
                         }
-                        Page.PICK -> Categories(groups, null) { group = it; editing = 0L }
+                        Page.PICK -> Panel(stringResource(R.string.wealth_add)) {
+                            Categories(groups, null) { group = it; editing = 0L }
+                        }
                         Page.SETUP -> GuidedSetup(rows, monthLabel, { group = it; editing = 0L }) {
                             page = Page.MONTH
                         }
@@ -271,33 +271,45 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                         }) { page = it }
                         Page.DETAILS -> {
                             val items = rows.filter { it.group == group }
-                            if (items.isEmpty()) EmptyState(modifier = Modifier.fillMaxWidth(),
-                                icon = painterResource(group.icon()), headline = groups[group.ordinal],
-                                description = stringResource(if (closed) R.string.wealth_closed else R.string.wealth_empty))
-                            items.forEach { item ->
-                                EntryCard(item, closed, household) { editing = it.id }
+                            if (items.isEmpty()) {
+                                Panel(groups[group.ordinal]) {
+                                    EmptyState(modifier = Modifier.fillMaxWidth(),
+                                        icon = painterResource(group.icon()), headline = groups[group.ordinal],
+                                        description = stringResource(if (closed) R.string.wealth_closed else R.string.wealth_empty))
+                                }
+                            } else {
+                                Panel(groups[group.ordinal]) {
+                                    Text(items.size.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                items.forEach { item ->
+                                    EntryCard(item, closed, household) { editing = it.id }
+                                }
                             }
                         }
                         Page.YEAR -> {
                             val yearRows = filtered.filter { it.month.year == month.year }
-                            HintText(annual(Totals(yearRows)))
-                            for (number in 1..12) {
-                                val target = month.withMonth(number)
-                                val items = yearRows.filter { it.month == target }
-                                TextRow(Modifier.clickable { month = target; page = Page.MONTH }, iconInset = false,
-                                    text = target.format(DateTimeFormatter.ofPattern("MMMM")),
-                                    description = if (items.isEmpty()) null else annual(Totals(items)))
+                            Panel(stringResource(R.string.wealth_year)) {
+                                Text(annual(Totals(yearRows)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                for (number in 1..12) {
+                                    val target = month.withMonth(number)
+                                    val items = yearRows.filter { it.month == target }
+                                    TextRow(Modifier.clickable { month = target; page = Page.MONTH }, iconInset = false,
+                                        text = target.format(DateTimeFormatter.ofPattern("MMMM")),
+                                        description = if (items.isEmpty()) null else annual(Totals(items)))
+                                }
                             }
                         }
                         Page.CALENDAR -> {
                             val dates = calendar(book.rows, month).filter { owner.isEmpty() || it.row.owner == owner }
-                            if (dates.isEmpty()) Hint(R.string.wealth_empty_dates)
-                            FinancialCalendar(month, dates, groups) { (date, row, maturity) ->
-                                TextRow(Modifier.clickable { eventId = row.id },
-                                    iconInset = false, text = row.name, icon = painterResource(row.group.icon()),
-                                    description = stringResource(if (maturity) R.string.wealth_end_label
-                                        else R.string.wealth_due_label, date.toString()) + " Â· " + groups[row.group.ordinal],
-                                    endCaption = row.owner)
+                            Panel(stringResource(R.string.wealth_calendar)) {
+                                if (dates.isEmpty()) Hint(R.string.wealth_empty_dates)
+                                FinancialCalendar(month, dates, groups) { (date, row, maturity) ->
+                                    TextRow(Modifier.clickable { eventId = row.id },
+                                        iconInset = false, text = row.name, icon = painterResource(row.group.icon()),
+                                        description = stringResource(if (maturity) R.string.wealth_end_label
+                                            else R.string.wealth_due_label, date.toString()) + " · " + groups[row.group.ordinal],
+                                        endCaption = row.owner)
+                                }
                             }
                         }
                         Page.CARRY -> CarryForward(options, groups, book.busy) {
@@ -309,14 +321,17 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                                 group = it
                                 page = Page.DETAILS
                             }
-                            when {
-                                closed -> Hint(R.string.wealth_closed)
-                                owner.isNotEmpty() -> OutlinedButton({ owner = "" }) {
-                                    Text(stringResource(R.string.wealth_review_household))
-                                }
-                                rows.isNotEmpty() -> Button({ confirmation = Change.Close(month) },
-                                    Modifier.fillMaxWidth(), enabled = !book.busy) {
-                                    Text(stringResource(R.string.wealth_close))
+                            Panel(stringResource(R.string.wealth_review)) {
+                                when {
+                                    closed -> Hint(R.string.wealth_closed)
+                                    owner.isNotEmpty() -> OutlinedButton({ owner = "" }, Modifier.fillMaxWidth()) {
+                                        Text(stringResource(R.string.wealth_review_household))
+                                    }
+                                    rows.isNotEmpty() -> Button({ confirmation = Change.Close(month) },
+                                        Modifier.fillMaxWidth(), enabled = !book.busy) {
+                                        Text(stringResource(R.string.wealth_close))
+                                    }
+                                    else -> Hint(R.string.wealth_no_data)
                                 }
                             }
                         }
@@ -365,14 +380,37 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
             }
         }
     }
+    if (draft != null && !closed) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { if (!book.busy) finishEditing() },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
+                key(draft.id, group) {
+                    EntryEditor(
+                        draft,
+                        household,
+                        book.busy,
+                        { submit(Change.Save(it)) },
+                        { confirmation = Change.Remove(draft) },
+                        existing = filtered,
+                    )
+                }
+            }
+        }
+    }
     if (page == Page.CALENDAR && eventId != null) book.rows.find { it.id == eventId }?.let { source ->
         val sourceRows = book.rows.filter { it.month == source.month }
         AlertDialog(onDismissRequest = { eventId = null },
-            title = { Text(stringResource(R.string.wealth_event_source, source.month.toString())) },
+            title = { Text(stringResource(R.string.wealth_event_source, source.month.toString()), style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     EntryCard(source, true, sourceRows) {}
-                    if (source.month in book.closed) Text(stringResource(R.string.wealth_closed))
+                    if (source.month in book.closed) {
+                        Text(stringResource(R.string.wealth_closed), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             },
             confirmButton = {
@@ -412,8 +450,10 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
             is Change.Close -> R.string.wealth_close to R.string.wealth_close_info
             else -> R.string.delete to R.string.wealth_remove
         }
-        AlertDialog(onDismissRequest = { confirmation = null },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AlertDialog(
+            onDismissRequest = { confirmation = null },
+            title = { Text(stringResource(label), style = MaterialTheme.typography.titleLarge) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(when (action) {
                 is Change.Carry -> stringResource(info, action.ids.size, monthLabel)
                 is Change.Close -> stringResource(info, monthLabel, money(obligations(household).sumOf { it.unpaid }))
@@ -426,11 +466,13 @@ internal fun WealthScreen(book: Book, pickFile: (Boolean) -> Unit = {}, change: 
                         val next = action.month.plusMonths(1)
                         val plans = recurring(household, next)
                         if (plans.isNotEmpty() && next !in book.closed && book.rows.none { it.month == next }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(action.prepareNext, { confirmation = Change.Close(action.month, it) })
-                                Text(stringResource(R.string.wealth_prepare, plans.size, next.toString()))
+                            Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(action.prepareNext, { confirmation = Change.Close(action.month, it) })
+                                    Text(stringResource(R.string.wealth_prepare, plans.size, next.toString()))
+                                }
                             }
-                            if (action.prepareNext) Text(plans.joinToString { it.name })
+                            if (action.prepareNext) Text(plans.joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     else -> Unit
@@ -450,12 +492,22 @@ private fun NavButton(icon: Int, label: Int, click: () -> Unit) {
 private fun annual(t: Totals) = stringResource(R.string.wealth_annual, money(t.income), money(t.saved), money(t.left))
 
 @Composable
-private fun Hint(id: Int) = HintText(stringResource(id))
+internal fun Hint(id: Int) = HintText(stringResource(id))
 
 @Composable
-private fun HintText(value: String) {
-    Text(value, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun HintText(value: String) {
+    Surface(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        shape = featureCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Text(
+            value,
+            Modifier.padding(16.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -525,7 +577,10 @@ private fun Categories(labels: Array<String>, rows: List<Entry>?, skipAccounts: 
     Group.entries.forEach { category ->
         if (category == Group.INCOME || category == Group.ACCOUNT) {
             Text(stringResource(if (category == Group.INCOME) R.string.wealth_flow else R.string.wealth_snapshot),
-                Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp), fontWeight = FontWeight.SemiBold)
+                Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (skipAccounts && category == Group.ACCOUNT) return@forEach
         val items = rows?.filter { it.group == category }.orEmpty()

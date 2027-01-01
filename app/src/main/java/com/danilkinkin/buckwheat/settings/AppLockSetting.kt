@@ -172,7 +172,7 @@ fun AppLockSetting(
 
         AppLockDialog.MENU -> AlertDialog(
             onDismissRequest = { activeDialog = null },
-            title = { Text(stringResource(R.string.app_lock_title)) },
+            title = { Text(stringResource(R.string.app_lock_title), style = M3Theme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     TextButton(
@@ -205,7 +205,7 @@ fun AppLockSetting(
 
         AppLockDialog.REMOVE -> AlertDialog(
             onDismissRequest = { activeDialog = null },
-            title = { Text(stringResource(R.string.app_lock_remove_title)) },
+            title = { Text(stringResource(R.string.app_lock_remove_title), style = M3Theme.typography.titleLarge) },
             text = { Text(stringResource(R.string.app_lock_remove_message)) },
             confirmButton = {
                 TextButton(onClick = {

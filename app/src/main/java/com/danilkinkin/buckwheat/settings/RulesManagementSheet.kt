@@ -241,7 +241,7 @@ fun RulesManagementSheet(
     confirmDelete?.let { rule ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text(stringResource(R.string.rules_delete_title)) },
+            title = { Text(stringResource(R.string.rules_delete_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.rules_delete_message, rule.name)) },
             confirmButton = {
                 TextButton(

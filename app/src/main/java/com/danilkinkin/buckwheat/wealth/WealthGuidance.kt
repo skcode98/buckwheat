@@ -38,9 +38,23 @@ internal fun GuidedSetup(rows: List<Entry>, month: String, add: (Group) -> Unit,
 @Composable
 internal fun ActionSheet(rows: List<Entry>, dismiss: () -> Unit, pay: (Entry) -> Unit, add: (Group?) -> Unit) {
     var choosing by remember { mutableStateOf<Group?>(null) }
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val pending = rows.filter { it.group == choosing && it.unpaid > 0 }
+            Text(
+                stringResource(if (choosing == null) R.string.wealth_add else R.string.wealth_mark),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(if (choosing == null) R.string.wealth_add else R.string.wealth_payments),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (choosing == null) {
                 QuickActions { category ->
                     if (category in listOf(Group.LOAN, Group.INVEST) && rows.any { it.group == category && it.unpaid > 0 })
@@ -48,12 +62,18 @@ internal fun ActionSheet(rows: List<Entry>, dismiss: () -> Unit, pay: (Entry) ->
                     else add(category)
                 }
             } else {
-                pending.forEach { row ->
-                    TextRow(Modifier.clickable { pay(row) }, text = row.name, iconInset = false,
-                        description = row.owner, endCaption = money(row.unpaid))
+                Surface(shape = com.danilkinkin.buckwheat.ui.featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        pending.forEachIndexed { index, row ->
+                            TextRow(Modifier.clickable { pay(row) }, text = row.name, iconInset = false,
+                                description = row.owner.ifBlank { null }, endCaption = money(row.unpaid))
+                            if (index != pending.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
+                    }
                 }
                 TextButton({ add(choosing) }) { Text(stringResource(R.string.wealth_add)) }
             }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -123,7 +143,7 @@ internal fun PaydayCards(rows: List<Entry>, automatic: Boolean, busy: Boolean, t
 
     Panel(stringResource(R.string.wealth_payday)) {
         val salary = plan.salary
-        if (salary == null) Text(stringResource(R.string.wealth_salary_help))
+        if (salary == null) Text(stringResource(R.string.wealth_salary_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
             Text(stringResource(R.string.wealth_pay_date, salary.name, salary.due.toString()))
             Figure(R.string.wealth_before_salary, plan.beforeSalary)

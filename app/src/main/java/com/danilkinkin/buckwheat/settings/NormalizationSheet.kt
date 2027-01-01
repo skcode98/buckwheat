@@ -199,7 +199,7 @@ internal fun NormalizationContent(
     if (confirmExact) {
         AlertDialog(
             onDismissRequest = { confirmExact = false },
-            title = { Text(stringResource(R.string.normalization_confirm_title)) },
+            title = { Text(stringResource(R.string.normalization_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.normalization_confirm_exact)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -216,7 +216,7 @@ internal fun NormalizationContent(
     pendingApply?.let { (group, target) ->
         AlertDialog(
             onDismissRequest = { pendingApply = null },
-            title = { Text(stringResource(R.string.normalization_confirm_title)) },
+            title = { Text(stringResource(R.string.normalization_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
                     stringResource(

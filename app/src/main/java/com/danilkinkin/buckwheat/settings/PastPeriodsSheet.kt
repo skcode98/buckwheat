@@ -76,7 +76,7 @@ fun PastPeriodsSheet(
     periodToDelete?.let { period ->
         AlertDialog(
             onDismissRequest = { periodToDelete = null },
-            title = { Text(stringResource(R.string.past_periods_delete_title)) },
+            title = { Text(stringResource(R.string.past_periods_delete_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(

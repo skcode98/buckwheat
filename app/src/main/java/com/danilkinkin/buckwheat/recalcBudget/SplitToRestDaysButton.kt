@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.recalcBudget
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +33,7 @@ fun SplitToRestDaysButton(
     val newDailyBudgetIfSplitPerDay by recalcBudgetViewModel.newDailyBudgetIfSplitPerDay.collectAsState()
 
     DescriptionButton(
-        title = { Text(stringResource(R.string.split_rest_days_title)) },
+        title = { Text(stringResource(R.string.split_rest_days_title), style = MaterialTheme.typography.titleLarge) },
         description = {
             val newDailyBudgetStr = numberFormat(
                 context,

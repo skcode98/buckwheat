@@ -424,7 +424,7 @@ fun LocalAiSettingsSheet(
     licenseCandidate?.let { model ->
         AlertDialog(
             onDismissRequest = { licenseCandidate = null },
-            title = { Text(stringResource(R.string.local_ai_license_title)) },
+            title = { Text(stringResource(R.string.local_ai_license_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("${model.displayName} is distributed under ${model.licenseName}. ${model.licenseUrl}")
@@ -461,7 +461,7 @@ fun LocalAiSettingsSheet(
     deleteModelCandidate?.let { model ->
         AlertDialog(
             onDismissRequest = { deleteModelCandidate = null },
-            title = { Text(stringResource(R.string.local_ai_delete_model_title)) },
+            title = { Text(stringResource(R.string.local_ai_delete_model_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
                     stringResource(
@@ -495,7 +495,7 @@ fun LocalAiSettingsSheet(
     if (confirmDeleteChats) {
         AlertDialog(
             onDismissRequest = { confirmDeleteChats = false },
-            title = { Text(stringResource(R.string.local_ai_delete_all_chats)) },
+            title = { Text(stringResource(R.string.local_ai_delete_all_chats), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.local_ai_disclaimer)) },
             confirmButton = {
                 TextButton(
@@ -518,7 +518,7 @@ fun LocalAiSettingsSheet(
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
-            title = { Text(stringResource(R.string.local_ai_delete_all_data)) },
+            title = { Text(stringResource(R.string.local_ai_delete_all_data), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.local_ai_disclaimer)) },
             confirmButton = {
                 TextButton(

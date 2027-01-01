@@ -57,7 +57,7 @@ fun rememberImportStatement(
                     androidx.compose.material3.Text(stringResource(R.string.cancel))
                 }
             },
-            title = { androidx.compose.material3.Text(stringResource(R.string.statement_loading)) },
+            title = { androidx.compose.material3.Text(stringResource(R.string.statement_loading), style = androidx.compose.material3.MaterialTheme.typography.titleLarge) },
             text = {
                 val progress = pageProgress.value
                 androidx.compose.foundation.layout.Column {

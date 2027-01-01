@@ -357,7 +357,7 @@ private fun DatabaseRecoveryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.database_recovery_title)) },
+        title = { Text(stringResource(R.string.database_recovery_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
                 Text(

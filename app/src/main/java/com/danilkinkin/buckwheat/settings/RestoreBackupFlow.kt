@@ -209,7 +209,7 @@ fun restoreBackupFlow(
                 pendingEncryptedBytes = null
                 passwordText = ""
             },
-            title = { Text(stringResource(R.string.backup_password_title)) },
+            title = { Text(stringResource(R.string.backup_password_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
@@ -267,7 +267,7 @@ fun restoreBackupFlow(
                     pendingSummary = null
                 }
             },
-            title = { Text(stringResource(R.string.restore_confirm_title)) },
+            title = { Text(stringResource(R.string.restore_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 if (isRestoring) {
                     CircularProgressIndicator()

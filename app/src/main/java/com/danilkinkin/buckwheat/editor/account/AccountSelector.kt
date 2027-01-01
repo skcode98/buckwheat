@@ -113,7 +113,7 @@ fun AccountSelector(
     if (showAccountPicker) {
         AlertDialog(
             onDismissRequest = { showAccountPicker = false },
-            title = { Text(stringResource(R.string.account_switch_title)) },
+            title = { Text(stringResource(R.string.account_switch_title), style = MaterialTheme.typography.titleLarge) },
             confirmButton = {
                 TextButton(onClick = { showAccountPicker = false }) { Text(stringResource(R.string.cancel)) }
             },
@@ -160,7 +160,7 @@ fun AccountSelector(
         val options = selectedAccount.methodChoices() + listOf(null)
         AlertDialog(
             onDismissRequest = { showMethodPicker = false },
-            title = { Text(stringResource(R.string.method_choose)) },
+            title = { Text(stringResource(R.string.method_choose), style = MaterialTheme.typography.titleLarge) },
             confirmButton = {
                 TextButton(onClick = { showMethodPicker = false }) { Text(stringResource(R.string.cancel)) }
             },
@@ -247,7 +247,7 @@ internal fun RoutePicker(
     }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.choose_route)) },
+        title = { Text(stringResource(R.string.choose_route), style = MaterialTheme.typography.titleLarge) },
         confirmButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -109,7 +109,7 @@ fun SafeTodayText(
         var expanded by rememberSaveable { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showDetails = false },
-            title = { Text(stringResource(R.string.safe_to_spend_label)) },
+            title = { Text(stringResource(R.string.safe_to_spend_label), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),

@@ -138,7 +138,7 @@ internal fun ColumnScope.EntryEditor(
     var dupConfirm by remember { mutableStateOf<List<Entry>?>(null) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringArrayResource(R.array.wealth_groups)[group.ordinal] + " · " + row.month,
+        Text(stringResource(R.string.wealth_edit) + " \u00B7 " + row.month.toString(),
             style = MaterialTheme.typography.titleMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             stringArrayResource(R.array.wealth_examples)[group.ordinal].split('|').forEach { suggestion ->
@@ -147,11 +147,19 @@ internal fun ColumnScope.EntryEditor(
         }
         OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(R.string.wealth_name)) })
-        Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column {
-                group.fields().forEach { field ->
-                    TextRow(Modifier.clickable { focus.clearFocus(); active = field }, iconInset = false,
-                        text = stringResource(field), endCaption = money(row.amount(field)))
+        Text(stringResource(R.string.wealth_edit), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                group.fields().forEachIndexed { index, field ->
+                    TextRow(
+                        Modifier.clickable { focus.clearFocus(); active = field },
+                        iconInset = false,
+                        text = stringResource(field),
+                        endCaption = money(row.amount(field)),
+                    )
+                    if (index != group.fields().lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
                 }
             }
         }
@@ -208,17 +216,19 @@ internal fun ColumnScope.EntryEditor(
         else -> R.string.wealth_invalid
     }), Modifier.padding(horizontal = 20.dp),
         color = MaterialTheme.colorScheme.error)
-    Button({
-        attempted = true
-        if (!valid) return@Button
-        val dups = duplicates(row, existing)
-        if (dups.isNotEmpty() && dupConfirm == null) { dupConfirm = dups; return@Button }
-        save(row)
-    }, Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
-        enabled = !busy && linksValid) { Text(stringResource(R.string.wealth_save)) }
+    Surface(tonalElevation = 2.dp, shadowElevation = 1.dp) {
+        Button({
+            attempted = true
+            if (!valid) return@Button
+            val dups = duplicates(row, existing)
+            if (dups.isNotEmpty() && dupConfirm == null) { dupConfirm = dups; return@Button }
+            save(row)
+        }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).heightIn(min = 56.dp),
+            enabled = !busy && linksValid) { Text(stringResource(R.string.wealth_save)) }
+    }
     dupConfirm?.let { dups ->
         AlertDialog(onDismissRequest = { dupConfirm = null },
-            title = { Text(stringResource(R.string.wealth_duplicate_confirm_title)) },
+            title = { Text(stringResource(R.string.wealth_duplicate_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.wealth_duplicate_confirm_msg))
@@ -287,29 +297,38 @@ internal fun AmountPad(field: Int, amount: Long, dismiss: () -> Unit, done: (Lon
         mutableStateOf(if (amount == 0L) "" else BigDecimal.valueOf(amount, 2).abs().stripTrailingZeros().toPlainString())
     }
     var negative by rememberSaveable { mutableStateOf(amount < 0) }
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(field), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.wealth_amount, (if (negative) "−" else "") + input.ifEmpty { "0" }),
-                style = MaterialTheme.typography.headlineLarge)
-            if (field == R.string.wealth_balance) FilterChip(negative, { negative = !negative },
-                label = { Text(stringResource(R.string.wealth_negative)) })
-            listOf("123", "456", "789", ".0<").forEach { keys ->
-                Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    keys.forEach { key ->
-                        if (key == '<') KeyboardButton(Modifier.weight(1f), KeyboardButtonType.DELETE,
-                            icon = painterResource(R.drawable.ic_backspace), contentDescription = stringResource(R.string.wealth_erase),
-                            onClick = { input = input.dropLast(1) }, onLongClick = { input = "" })
-                        else KeyboardButton(Modifier.weight(1f), KeyboardButtonType.DEFAULT, text = key.toString(),
-                            onClick = {
-                                val next = if (input.isEmpty() && key == '.') "0." else input + key
-                                if (paise(next) != null) input = next
-                            })
+    androidx.compose.ui.window.Dialog(onDismissRequest = dismiss) {
+        Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(field), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.wealth_amount, (if (negative) "-" else "") + input.ifEmpty { "0" }),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                )
+                if (field == R.string.wealth_balance) {
+                    FilterChip(negative, { negative = !negative }, label = { Text(stringResource(R.string.wealth_negative)) })
+                }
+                listOf("123", "456", "789", ".0<").forEach { keys ->
+                    Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        keys.forEach { key ->
+                            if (key == '<') KeyboardButton(Modifier.weight(1f), KeyboardButtonType.DELETE,
+                                icon = painterResource(R.drawable.ic_backspace), contentDescription = stringResource(R.string.wealth_erase),
+                                onClick = { input = input.dropLast(1) }, onLongClick = { input = "" })
+                            else KeyboardButton(Modifier.weight(1f), KeyboardButtonType.DEFAULT, text = key.toString(),
+                                onClick = {
+                                    val next = if (input.isEmpty() && key == '.') "0." else input + key
+                                    if (paise(next) != null) input = next
+                                })
+                        }
                     }
                 }
-            }
-            Button({ done((paise(input) ?: 0L) * if (negative) -1L else 1L) }, Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.wealth_done))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = dismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
+                    Button({ done((paise(input) ?: 0L) * if (negative) -1L else 1L) }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wealth_done))
+                    }
+                }
             }
         }
     }

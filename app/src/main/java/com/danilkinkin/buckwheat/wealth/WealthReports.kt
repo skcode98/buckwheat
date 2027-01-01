@@ -48,7 +48,7 @@ internal fun Page.reportTitle() = when (this) {
 @Composable
 internal fun Overview(rows: List<Entry>, groups: Array<String>, closed: Boolean, open: (Page) -> Unit,
     manage: (Group) -> Unit, edit: (Entry) -> Unit) {
-    if (closed) Text(stringResource(R.string.wealth_closed), Modifier.padding(12.dp))
+    if (closed) Hint(R.string.wealth_closed)
     if (rows.isEmpty() && !closed) {
         Panel(stringResource(R.string.wealth_start)) {
             WalletArt()
@@ -113,10 +113,14 @@ internal fun HelpNote(note: Int) {
 
 @Composable
 internal fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = featureCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+    Surface(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = featureCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             content()
         }
     }
@@ -184,8 +188,10 @@ internal fun Portfolio(rows: List<Entry>, groups: Array<String>, open: (Group) -
     }
     for (group in listOf(Group.ACCOUNT, Group.INVEST, Group.LOAN, Group.INSURANCE)) {
         Panel(groups[group.ordinal]) {
-            rows.filter { it.group == group }.sortedByDescending { it.balance }.forEach { item ->
-                Text(listOf(item.name, item.owner, money(item.balance)).filter { it.isNotBlank() }.joinToString(" Â· "))
+            val items = rows.filter { it.group == group }.sortedByDescending { it.balance }
+            if (items.isEmpty()) Hint(R.string.wealth_no_data)
+            items.forEach { item ->
+                Text(listOf(item.name, item.owner, money(item.balance)).filter { it.isNotBlank() }.joinToString(" · "))
                 when (group) {
                     Group.ACCOUNT -> Meter(item.balance, assets)
                     Group.LOAN -> {
@@ -208,11 +214,11 @@ internal fun Payments(rows: List<Entry>, locked: Boolean, mark: (Entry) -> Unit)
     val today = LocalDate.now()
     Panel(stringResource(R.string.wealth_pending, money(due.sumOf { it.unpaid }))) {
         Text(stringResource(R.string.wealth_payment_note))
-        if (due.isEmpty()) Text(stringResource(R.string.wealth_none_due))
+        if (due.isEmpty()) Hint(R.string.wealth_none_due)
     }
     due.forEach { item ->
         val dueDate = item.due
-        Panel(listOf(item.name, item.owner).filter { it.isNotBlank() }.joinToString(" Â· ")) {
+        Panel(listOf(item.name, item.owner).filter { it.isNotBlank() }.joinToString(" · ")) {
             if (dueDate != null) {
                 Text(
                     stringResource(
@@ -226,8 +232,13 @@ internal fun Payments(rows: List<Entry>, locked: Boolean, mark: (Entry) -> Unit)
             OutlinedButton({ mark(item) }, enabled = !locked) { Text(stringResource(R.string.wealth_mark)) }
         }
     }
-    rows.filter { it.group.allocation && it.day > 0 && it.plan > 0 && it.actual >= it.plan }.forEach {
-        TextRow(iconInset = false, text = it.name, description = stringResource(R.string.wealth_settled, money(it.actual)))
+    val settled = rows.filter { it.group.allocation && it.day > 0 && it.plan > 0 && it.actual >= it.plan }
+    if (settled.isNotEmpty()) {
+        Panel(stringResource(R.string.wealth_done)) {
+            settled.forEach {
+                TextRow(iconInset = false, text = it.name, description = stringResource(R.string.wealth_settled, money(it.actual)))
+            }
+        }
     }
 }
 
@@ -235,6 +246,7 @@ internal fun Payments(rows: List<Entry>, locked: Boolean, mark: (Entry) -> Unit)
 internal fun Targets(rows: List<Entry>, manage: () -> Unit) {
     val goals = rows.filter { it.group == Group.GOAL }.sortedBy { it.end ?: LocalDate.MAX }
     Panel(stringResource(R.string.wealth_targets)) {
+        if (goals.isEmpty()) Hint(R.string.wealth_no_data)
         Figure(R.string.wealth_target, goals.sumOf { it.basis })
         Figure(R.string.wealth_needed, goals.sumOf { (it.basis - it.balance).coerceAtLeast(0L) })
         val targets = goals.mapNotNull { it.monthlyTarget() }
@@ -294,13 +306,17 @@ internal fun Trends(records: List<Entry>, month: YearMonth, open: (YearMonth) ->
         val previous = points[1].second
         if (current != null && previous != null) Figure(R.string.wealth_delta, current - previous)
         if (points.any { it.second != null }) MonthBars(points, line = metric == 0)
-        else Text(stringResource(R.string.wealth_no_data))
+        else Hint(R.string.wealth_no_data)
         points.forEach { (date, value) ->
             Column(Modifier.fillMaxWidth().clickable { open(date) }.heightIn(min = 48.dp)) {
                 Row {
                     Text(date.format(formatter), Modifier.weight(1f))
                     Text(value?.let(::money) ?: stringResource(R.string.wealth_no_data),
-                        color = if (value != null && value < 0) MaterialTheme.colorScheme.error else LocalContentColor.current)
+                        color = when {
+                            value == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            value < 0 -> MaterialTheme.colorScheme.error
+                            else -> LocalContentColor.current
+                        })
                 }
             }
         }
@@ -312,22 +328,26 @@ internal fun FindEntry(records: List<Entry>, groups: Array<String>, owner: Strin
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableIntStateOf(0) }
     var limit by rememberSaveable(query, category) { mutableIntStateOf(30) }
-    if (owner.isNotBlank()) Text(owner)
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(stringResource(R.string.wealth_query)) })
-    Choices(listOf(stringResource(R.string.wealth_any)) + groups, category) { category = it }
+    Panel(stringResource(R.string.wealth_search)) {
+        if (owner.isNotBlank()) Text(owner, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.wealth_query)) })
+        Choices(listOf(stringResource(R.string.wealth_any)) + groups, category) { category = it }
+    }
     val found = records.asReversed().filter {
         (category == 0 || it.group.ordinal == category - 1) &&
             "${it.name} ${it.owner} ${it.month} ${groups[it.group.ordinal]}".contains(query.trim(), ignoreCase = true)
     }
-    if (found.isEmpty()) Text(stringResource(R.string.wealth_no_match))
-    found.take(limit).forEach { row ->
-        val value = if (row.group == Group.ACCOUNT || row.group == Group.GOAL) row.balance else row.actual
-        TextRow(Modifier.clickable { open(row) }, iconInset = false, text = row.name,
-            description = listOf(row.month.toString(), groups[row.group.ordinal], row.owner, money(value))
-                .filter { it.isNotEmpty() }.joinToString(" Â· "))
+    Panel(stringResource(R.string.wealth_history)) {
+        if (found.isEmpty()) Hint(R.string.wealth_no_match)
+        found.take(limit).forEach { row ->
+            val value = if (row.group == Group.ACCOUNT || row.group == Group.GOAL) row.balance else row.actual
+            TextRow(Modifier.clickable { open(row) }, iconInset = false, text = row.name,
+                description = listOf(row.month.toString(), groups[row.group.ordinal], row.owner, money(value))
+                    .filter { it.isNotEmpty() }.joinToString(" · "))
+        }
+        if (found.size > limit) TextButton({ limit += 30 }) { Text(stringResource(R.string.wealth_more)) }
     }
-    if (found.size > limit) TextButton({ limit += 30 }) { Text(stringResource(R.string.wealth_more)) }
 }
 
 @Composable
@@ -337,20 +357,22 @@ internal fun Calculators() {
     var rate by rememberSaveable { mutableStateOf("") }
     var term by rememberSaveable { mutableStateOf("") }
     var pad by rememberSaveable { mutableStateOf(false) }
-    Choices(stringArrayResource(R.array.wealth_calculators).toList(), mode) { mode = it }
-    val label = when (mode) {
-        0 -> R.string.wealth_contribution
-        1 -> R.string.wealth_deposit
-        else -> R.string.wealth_principal
+    Panel(stringResource(R.string.wealth_tools)) {
+        Choices(stringArrayResource(R.array.wealth_calculators).toList(), mode) { mode = it }
+        val label = when (mode) {
+            0 -> R.string.wealth_contribution
+            1 -> R.string.wealth_deposit
+            else -> R.string.wealth_principal
+        }
+        OutlinedButton({ pad = true }, Modifier.fillMaxWidth()) { Text(stringResource(label) + ": " + money(amount)) }
+        if (pad) AmountPad(label, amount, { pad = false }) { amount = it; pad = false }
+        OutlinedTextField(rate, { rate = it.take(6) }, Modifier.fillMaxWidth(), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            label = { Text(stringResource(R.string.wealth_interest)) })
+        OutlinedTextField(term, { term = it.take(3) }, Modifier.fillMaxWidth(), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            label = { Text(stringResource(R.string.wealth_duration)) })
     }
-    OutlinedButton({ pad = true }, Modifier.fillMaxWidth()) { Text("${stringResource(label)} Â· ${money(amount)}") }
-    if (pad) AmountPad(label, amount, { pad = false }) { amount = it; pad = false }
-    OutlinedTextField(rate, { rate = it.take(6) }, Modifier.fillMaxWidth(), singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        label = { Text(stringResource(R.string.wealth_interest)) })
-    OutlinedTextField(term, { term = it.take(3) }, Modifier.fillMaxWidth(), singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        label = { Text(stringResource(R.string.wealth_duration)) })
     val months = term.toIntOrNull() ?: 0
     val result = project(amount, paise(rate.replace(',', '.')) ?: -1L, months)
     Panel(stringResource(R.string.wealth_estimate)) {
@@ -402,7 +424,7 @@ internal fun HealthReport(rows: List<Entry>, groups: Array<String>) {
         }
 
         if (health.cover == null && health.dti == null && health.score == null && health.savingsRate == null) {
-            Text(stringResource(R.string.wealth_no_data))
+            Hint(R.string.wealth_no_data)
         } else {
             val tips = buildList {
                 if (health.cover != null && health.cover < 3.0) add(stringResource(R.string.wealth_health_tip_cover))
@@ -429,7 +451,7 @@ internal fun XirrScreen() {
 
     Panel(stringResource(R.string.wealth_xirr_title)) {
         OutlinedButton({ pad = true }, Modifier.fillMaxWidth()) {
-            Text(" · ")
+            Text(stringResource(R.string.wealth_value) + ": " + money(amount))
         }
         if (pad) AmountPad(R.string.wealth_value, amount, { pad = false }) { amount = it; pad = false }
         OutlinedTextField(valuationDate, { valuationDate = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
@@ -437,7 +459,7 @@ internal fun XirrScreen() {
         OutlinedTextField(contribDate, { contribDate = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(R.string.wealth_xirr_date_format)) })
         OutlinedButton({ contribPad = true }, Modifier.fillMaxWidth()) {
-            Text(" · ")
+            Text(stringResource(R.string.wealth_xirr_contribution) + ": " + money(contribAmount))
         }
         if (contribPad) AmountPad(R.string.wealth_xirr_contribution, contribAmount, { contribPad = false }) { contribAmount = it; contribPad = false }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,8 +473,8 @@ internal fun XirrScreen() {
             }) { Text(stringResource(R.string.wealth_xirr_add)) }
         }
         contributions.forEachIndexed { index, (d, a) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(" · ")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(d + " · " + money(a), style = MaterialTheme.typography.bodyMedium)
                 TextButton({ contributions = contributions.toMutableList().also { it.removeAt(index) } }) {
                     Text(stringResource(R.string.wealth_xirr_remove))
                 }
@@ -486,7 +508,7 @@ internal fun PrepaymentPanel(name: String, balance: Long, basis: Long, actual: L
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             label = { Text(stringResource(R.string.wealth_loan_prepayment_rate)) })
         OutlinedButton({ pad = true }, Modifier.fillMaxWidth()) {
-            Text(" · ")
+            Text(stringResource(R.string.wealth_loan_prepayment_extra) + ": " + money(extra))
         }
         if (pad) AmountPad(R.string.wealth_loan_prepayment_extra, extra, { pad = false }) { extra = it; pad = false }
         Button({

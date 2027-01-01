@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.recalcBudget
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +31,7 @@ fun StartLastDayButton(
 
 
     DescriptionButton(
-        title = { Text(stringResource(R.string.add_current_day_title)) },
+        title = { Text(stringResource(R.string.add_current_day_title), style = MaterialTheme.typography.titleLarge) },
         description = {
             Text(
                 stringResource(

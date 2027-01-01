@@ -76,6 +76,7 @@ internal fun ReviewCards(
 internal fun DebtReview(review: MonthlyReview, manage: (Entry?) -> Unit) {
     DebtTimeline(review.loans)
     Panel(stringResource(R.string.wealth_debt)) {
+        if (review.loans.isEmpty()) Hint(R.string.wealth_no_data)
         Figure(R.string.wealth_outstanding, review.debt)
         Figure(R.string.wealth_emi, review.installments)
         Figure(R.string.wealth_emi_left, review.emiLeft)
@@ -89,7 +90,7 @@ internal fun DebtReview(review: MonthlyReview, manage: (Entry?) -> Unit) {
         OutlinedButton({ manage(null) }) { Text(stringResource(R.string.wealth_manage_debt)) }
     }
     review.loans.forEach { loan ->
-        Panel(listOf(loan.name, loan.owner).filter { it.isNotBlank() }.joinToString(" Â· ")) {
+        Panel(listOf(loan.name, loan.owner).filter { it.isNotBlank() }.joinToString(" · ")) {
             Figure(R.string.wealth_outstanding, loan.balance)
             if (loan.basis > 0) {
                 Figure(R.string.wealth_principal, loan.basis)
@@ -110,7 +111,7 @@ internal fun DebtReview(review: MonthlyReview, manage: (Entry?) -> Unit) {
 @Composable
 internal fun CarryForward(options: List<Entry>, groups: Array<String>, busy: Boolean, copy: (Set<Long>) -> Unit) {
     if (options.isEmpty()) {
-        Text(stringResource(R.string.wealth_nothing_copy))
+        Hint(R.string.wealth_nothing_copy)
         return
     }
     var selection by rememberSaveable { mutableStateOf(longArrayOf()) }
@@ -138,7 +139,7 @@ internal fun CarryForward(options: List<Entry>, groups: Array<String>, busy: Boo
                 val checked = entry.id in selection
                 val value = if (group == Group.ACCOUNT || group == Group.GOAL) entry.balance else entry.plan
                 val label = listOf(entry.name, entry.owner, money(value), entry.end?.toString().orEmpty())
-                    .filter { it.isNotBlank() }.joinToString(" Â· ")
+                    .filter { it.isNotBlank() }.joinToString(" · ")
                 FilterChip(checked, {
                     selection = if (checked) selection.filterNot { it == entry.id }.toLongArray()
                         else selection + entry.id

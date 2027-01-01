@@ -687,7 +687,7 @@ fun MoodAnalyticsSheet(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text(stringResource(R.string.mood_clear_title)) },
+            title = { Text(stringResource(R.string.mood_clear_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.mood_clear_description)) },
             confirmButton = {
                 TextButton(

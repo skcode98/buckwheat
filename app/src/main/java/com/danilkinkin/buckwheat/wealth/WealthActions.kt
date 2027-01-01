@@ -27,7 +27,7 @@ internal fun ArchivePrompt(draft: ArchiveDraft, cancel: () -> Unit, proceed: (St
     val password = draft.password
     val repeat = draft.repeat
     val label = stringResource(if (importing) R.string.wealth_import else R.string.wealth_export)
-    AlertDialog(onDismissRequest = cancel, title = { Text(label) }, text = {
+    AlertDialog(onDismissRequest = cancel, title = { Text(label, style = MaterialTheme.typography.titleLarge) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(if (importing) R.string.wealth_import_help else R.string.wealth_password_help))
             OutlinedTextField(password, { draft.password = it }, singleLine = true,
@@ -51,7 +51,8 @@ internal fun HistoryPanel(book: Book, month: YearMonth, pickFile: (Boolean) -> U
     val history = book.history.filter { it.month == month }
     Panel(stringResource(R.string.wealth_history_month, month.toString())) {
         Text(stringResource(R.string.wealth_history_help))
-        if (month in book.closed) Text(stringResource(R.string.wealth_closed))
+        if (month in book.closed) Text(stringResource(R.string.wealth_closed), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (history.isEmpty()) Hint(R.string.wealth_no_data)
         OutlinedButton({ confirm(Change.Backup(month)) }, enabled = enabled && book.rows.any { it.month == month }) {
             Text(stringResource(R.string.wealth_backup))
         }
@@ -92,7 +93,7 @@ internal fun PaymentReview(item: Entry, household: List<Entry>, dismiss: () -> U
     val loan = item.group == Group.LOAN && item.statementDay == 0
     val valid = !loan || principal?.let { it <= minOf(item.balance, item.unpaid) } == true
     val paid = if (valid) item.settle(principal ?: 0L) else null
-    AlertDialog(onDismissRequest = dismiss, title = { Text(item.name) }, text = {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(item.name, style = MaterialTheme.typography.titleLarge) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Figure(R.string.wealth_payment_now, item.unpaid)
             if (item.statementDay > 0 && paid != null) Figure(R.string.wealth_outstanding, paid.balance)

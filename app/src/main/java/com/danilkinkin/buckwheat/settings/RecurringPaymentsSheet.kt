@@ -434,7 +434,7 @@ fun RecurringPaymentsSheet(
     editingTemplate?.let { template ->
         ImeAwareAlertDialog(
             onDismissRequest = { editingTemplate = null },
-            title = { Text(stringResource(R.string.history_actions_edit)) },
+            title = { Text(stringResource(R.string.history_actions_edit), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(

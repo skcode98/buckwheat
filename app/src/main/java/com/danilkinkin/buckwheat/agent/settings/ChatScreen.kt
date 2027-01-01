@@ -619,7 +619,7 @@ fun AgentChatSheet(
     renameTarget?.let { target ->
         ImeAwareAlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text(stringResource(R.string.local_ai_menu_rename)) },
+            title = { Text(stringResource(R.string.local_ai_menu_rename), style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
@@ -653,7 +653,7 @@ fun AgentChatSheet(
         val hasFollowing = messages.lastOrNull()?.id != target.id
         ImeAwareAlertDialog(
             onDismissRequest = { editTarget = null },
-            title = { Text(stringResource(R.string.local_ai_edit_message)) },
+            title = { Text(stringResource(R.string.local_ai_edit_message), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -1060,7 +1060,7 @@ private fun ConversationDrawerRow(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.local_ai_delete_all_chats)) },
+            title = { Text(stringResource(R.string.local_ai_delete_all_chats), style = MaterialTheme.typography.titleLarge) },
             text = { Text(privateChatText(conversation.title)) },
             confirmButton = {
                 TextButton(

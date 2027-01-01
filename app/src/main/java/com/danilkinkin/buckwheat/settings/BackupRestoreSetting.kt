@@ -151,7 +151,7 @@ fun BackupRestoreSetting(
                 showExportPasswordDialog = false
                 exportPassword = ""
             },
-            title = { Text(stringResource(R.string.backup_encrypt_title)) },
+            title = { Text(stringResource(R.string.backup_encrypt_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column {
                     Text(

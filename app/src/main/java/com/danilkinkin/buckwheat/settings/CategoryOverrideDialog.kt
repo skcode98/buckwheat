@@ -65,7 +65,7 @@ internal fun CategoryOverrideDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.categories_override_title)) },
+        title = { Text(stringResource(R.string.categories_override_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(

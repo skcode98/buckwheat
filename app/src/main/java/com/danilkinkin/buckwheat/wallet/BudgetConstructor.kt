@@ -548,7 +548,7 @@ private fun BudgetAccountPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.budget_scope_accounts_title)) },
+        title = { Text(stringResource(R.string.budget_scope_accounts_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(

@@ -310,7 +310,7 @@ fun GoalsSheet(
                 showAllocateDialog = null
                 allocateAmount = ""
             },
-            title = { Text(stringResource(R.string.goal_allocate_title)) },
+            title = { Text(stringResource(R.string.goal_allocate_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -363,7 +363,7 @@ fun GoalsSheet(
                 showLoanPaymentDialog = null
                 loanPaymentAmount = ""
             },
-            title = { Text(stringResource(R.string.tools_goal_loan_payment_title)) },
+            title = { Text(stringResource(R.string.tools_goal_loan_payment_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -429,7 +429,7 @@ fun GoalsSheet(
 
         AlertDialog(
             onDismissRequest = { showDatePickerDialog = false },
-            title = { Text(stringResource(R.string.change_date)) },
+            title = { Text(stringResource(R.string.change_date), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     ExposedDropdownMenuBox(
@@ -524,7 +524,7 @@ fun GoalsSheet(
                 editTargetText = ""
                 editDeadlineMillis = null
             },
-            title = { Text(stringResource(R.string.history_actions_edit)) },
+            title = { Text(stringResource(R.string.history_actions_edit), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(
@@ -632,7 +632,7 @@ fun GoalsSheet(
 
         AlertDialog(
             onDismissRequest = { showEditDatePickerDialog = false },
-            title = { Text(stringResource(R.string.change_date)) },
+            title = { Text(stringResource(R.string.change_date), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     ExposedDropdownMenuBox(

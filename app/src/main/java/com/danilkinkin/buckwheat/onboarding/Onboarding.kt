@@ -167,7 +167,7 @@ fun Onboarding(
             }
             Spacer(Modifier.height(12.dp))
             DescriptionButton(
-                title = { Text(stringResource(R.string.onboarding_restore_title)) },
+                title = { Text(stringResource(R.string.onboarding_restore_title), style = MaterialTheme.typography.titleLarge) },
                 description = { Text(stringResource(R.string.onboarding_restore_description)) },
                 icon = painterResource(R.drawable.ic_file_download),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),

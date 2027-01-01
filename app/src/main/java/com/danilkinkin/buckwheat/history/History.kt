@@ -523,7 +523,7 @@ fun History(
         if (showBulkDeleteConfirm) {
             AlertDialog(
                 onDismissRequest = { showBulkDeleteConfirm = false },
-                title = { Text(stringResource(R.string.bulk_delete_title)) },
+                title = { Text(stringResource(R.string.bulk_delete_title), style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Text(
                         stringResource(
@@ -570,7 +570,7 @@ fun History(
             }
             AlertDialog(
                 onDismissRequest = { showBulkCategoryDialog = false },
-                title = { Text(stringResource(R.string.bulk_set_category)) },
+                title = { Text(stringResource(R.string.bulk_set_category), style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         TextButton(modifier = Modifier.fillMaxWidth(), onClick = { applyCategory(null) }) {
@@ -604,7 +604,7 @@ fun History(
         if (showBulkEditDialog) {
             AlertDialog(
                 onDismissRequest = { showBulkEditDialog = false },
-                title = { Text(stringResource(R.string.tools_bulk_apply)) },
+                title = { Text(stringResource(R.string.tools_bulk_apply), style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {

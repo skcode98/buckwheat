@@ -107,7 +107,7 @@ fun SpendDigestSetting() {
     if (showFrequencyPicker) {
         AlertDialog(
             onDismissRequest = { showFrequencyPicker = false },
-            title = { Text(stringResource(R.string.spend_digest_frequency)) },
+            title = { Text(stringResource(R.string.spend_digest_frequency), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     CheckedRow(
