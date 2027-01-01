@@ -119,3 +119,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `StatementImportSheet.kt` disabled confirm during import but left Cancel enabled.
 - Fix: disable Cancel while `isImporting` is true.
 - Verification: No dedicated StatementImportSheet UI test found. Fresh compile PASS job `20270101-211456-32844345` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 15. Accounts archive dialog destructive action styling (implemented, compile verified)
+- Symptom: Archive account confirmation used default action color for destructive archive action.
+- Cause: AccountsSheet.kt archive AlertDialog confirm TextButton used default colors.
+- Fix: styled archive confirm action with error color (ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)).
+- Verification: No dedicated AccountsSheet UI test found. Fresh compile PASS job 20270101-212352-6fa2be84 (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
