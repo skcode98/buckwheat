@@ -131,3 +131,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: Keyboard.kt mapped HomeCard.BILL to blur toggle (ic_money/switchBlurRecentsAmounts); SpendForm.kt had no attach/import action.
 - Fix: remapped HomeCard.BILL shortcut to open screenshot/bill import sheet (SCREENSHOT_IMPORT_SHEET) with receipt icon/content desc; added "Attach bill/photo" (screenshot_import_title) action in SpendForm and tightened M3 form layout (toned amount surface, consistent shapes/spacing, anchored cancel/save row).
 - Verification: No dedicated UI test found. Fresh compile PASS job 20270101-225120-5c0a6531 (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
+
+## 17. History loading skeleton + budget pace row clarity (implemented, compile verified)
+- Symptom: Search/history empty/loading behavior could show skeleton inconsistently; budget forecast/pace row lacked explicit on-track/over-pace label (user reported forecast/pace estimate missing/confusing).
+- Cause: HistorySkeletonSlot used one-shot 900ms window keyed only to initial composition; BudgetSummary forecast row showed projection text without explicit status label.
+- Fix: made skeleton deterministic (loading && historyRows.isEmpty()); clarified BudgetSummary forecast row with "Spending forecast" label and explicit On track / Over pace status; added udget_on_track/udget_over_pace strings.
+- Verification: No dedicated UI test found. Fresh compile PASS job 20270101-231650-8fe0cd97 (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.

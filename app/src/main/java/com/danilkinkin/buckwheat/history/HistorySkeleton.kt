@@ -17,30 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.ui.LocalReduceMotion
-import kotlinx.coroutines.delay
 
-private const val SKELETON_WINDOW_MS = 900L
-
-// Pulsing placeholder rows shown only for a short window while the history list
-// loads its first data. If data arrives (or the app is genuinely empty) the slot
-// disappears - it never replaces the empty state permanently.
+// Deterministic loading skeleton: show only while history is loading and no rows
+// are available yet. Never replace a real empty state once loading completes.
 @Composable
-fun HistorySkeletonSlot(isEmpty: Boolean) {
-    var windowOver by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(SKELETON_WINDOW_MS)
-        windowOver = true
-    }
-    if (!isEmpty || windowOver) return
+fun HistorySkeletonSlot(isEmpty: Boolean, loading: Boolean = false) {
+    if (!loading || !isEmpty) return
 
     val alpha = if (LocalReduceMotion.current) {
         0.75f

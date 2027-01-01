@@ -211,21 +211,53 @@ fun BudgetSummary(
         if (!paused && wholeBudget.signum() > 0 && spent.signum() > 0 && finishPeriodDate != null) {
             rememberBudgetPrediction(spendsViewModel)?.let { forecast ->
                 Spacer(modifier = Modifier.height(16.dp))
-                Surface(onClick = onForecast, shape = featureCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(painterResource(R.drawable.ic_equalizer), null, tint = MaterialTheme.colorScheme.primary)
+                Surface(
+                    onClick = onForecast,
+                    shape = featureCardShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_equalizer),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                         val date = prettyDate(forecast.cutoff.toDate(), pattern = "dd MMM")
+                        val percent = forecast.total
+                            .movePointRight(2)
+                            .divide(wholeBudget, 0, java.math.RoundingMode.HALF_UP)
+                            .toInt()
+                        val overPace = forecast.total > wholeBudget
                         val prediction = if (NumberDisplayConfig.maskAmounts) {
                             stringResource(R.string.forecast_date, date)
                         } else {
-                            stringResource(R.string.forecast_projected,
-                                forecast.total.movePointRight(2).divide(wholeBudget, 0, java.math.RoundingMode.HALF_UP).toInt(),
-                                numberFormat(LocalContext.current, forecast.total, currency, exact = true), date)
+                            stringResource(
+                                R.string.forecast_projected,
+                                percent,
+                                numberFormat(LocalContext.current, forecast.total, currency, exact = true),
+                                date,
+                            )
                         }
-                        Text(prediction, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Icon(painterResource(R.drawable.ic_arrow_right), null)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.forecast_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(prediction, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = stringResource(
+                                    if (overPace) R.string.budget_over_pace else R.string.budget_on_track,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (overPace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Icon(painterResource(R.drawable.ic_arrow_right), contentDescription = null)
                     }
                 }
             }

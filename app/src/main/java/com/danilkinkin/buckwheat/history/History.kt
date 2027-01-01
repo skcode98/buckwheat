@@ -349,7 +349,10 @@ fun History(
                 }
 
                 item("skeleton") {
-                    HistorySkeletonSlot(isEmpty = animatedList.value.isEmpty())
+                    HistorySkeletonSlot(
+                        isEmpty = historyRows.isEmpty(),
+                        loading = historyLoading,
+                    )
                 }
 
                 animatedItemsIndexed(
