@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -208,15 +209,18 @@ fun AppLockSetting(
             title = { Text(stringResource(R.string.app_lock_remove_title), style = M3Theme.typography.titleLarge) },
             text = { Text(stringResource(R.string.app_lock_remove_message)) },
             confirmButton = {
-                TextButton(onClick = {
-                    coroutineScope.launch {
-                        repository.setPinHash(null)
-                        repository.setEnabled(false)
-                    }
-                    hasPin = false
-                    activeDialog = null
-                    coroutineScope.launch { viewModel.refresh() }
-                }) {
+                TextButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            repository.setPinHash(null)
+                            repository.setEnabled(false)
+                        }
+                        hasPin = false
+                        activeDialog = null
+                        coroutineScope.launch { viewModel.refresh() }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = M3Theme.colorScheme.error),
+                ) {
                     Text(stringResource(R.string.app_lock_remove_pin))
                 }
             },
@@ -243,6 +247,7 @@ private fun PinSetupDialog(
     var firstPin by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
 
     fun onPinChange(value: String) {
         pin = value.filter { it.isDigit() }.take(APP_LOCK_PIN_MAX_LENGTH)
@@ -250,7 +255,7 @@ private fun PinSetupDialog(
     }
 
     ImeAwareAlertDialog(
-        onDismissRequest = onCancel,
+        onDismissRequest = { if (!busy) onCancel() },
         title = {
             Text(
                 stringResource(
@@ -273,44 +278,48 @@ private fun PinSetupDialog(
             }
         },
         confirmButton = {
-            PrimaryAction(onClick = {
-                when (step) {
-                    0 -> {
-                        if (pin.length < APP_LOCK_PIN_MIN_LENGTH ||
-                            pin.length > APP_LOCK_PIN_MAX_LENGTH
-                        ) {
-                            error = context.getString(
-                                R.string.app_lock_pin_invalid,
-                                APP_LOCK_PIN_MIN_LENGTH,
-                                APP_LOCK_PIN_MAX_LENGTH,
-                            )
-                        } else {
-                            firstPin = pin
-                            pin = ""
-                            step = 1
-                            error = null
+            PrimaryAction(
+                enabled = !busy,
+                onClick = {
+                    when (step) {
+                        0 -> {
+                            if (pin.length < APP_LOCK_PIN_MIN_LENGTH ||
+                                pin.length > APP_LOCK_PIN_MAX_LENGTH
+                            ) {
+                                error = context.getString(
+                                    R.string.app_lock_pin_invalid,
+                                    APP_LOCK_PIN_MIN_LENGTH,
+                                    APP_LOCK_PIN_MAX_LENGTH,
+                                )
+                            } else {
+                                firstPin = pin
+                                pin = ""
+                                step = 1
+                                error = null
+                            }
                         }
-                    }
 
-                    else -> {
-                        if (pin != firstPin) {
-                            error = context.getString(R.string.app_lock_pin_mismatch)
-                        } else {
-                val hash = generatePinHash(pin)
-                coroutineScope.launch {
-                    repository.setPinHash(hash)
-                    repository.setEnabled(true)
-                    onDone()
-                }
+                        else -> {
+                            if (pin != firstPin) {
+                                error = context.getString(R.string.app_lock_pin_mismatch)
+                            } else {
+                                busy = true
+                                val hash = generatePinHash(pin)
+                                coroutineScope.launch {
+                                    repository.setPinHash(hash)
+                                    repository.setEnabled(true)
+                                    onDone()
+                                }
+                            }
                         }
                     }
-                }
-            }) {
-                Text(stringResource(R.string.app_lock_save))
+                },
+            ) {
+                Text(stringResource(if (step == 0) R.string.app_lock_next else R.string.app_lock_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) {
+            TextButton(enabled = !busy, onClick = onCancel) {
                 Text(stringResource(R.string.cancel))
             }
         },
@@ -330,6 +339,7 @@ private fun PinChangeDialog(
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var storedHash by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         storedHash = repository.getPinHash()
@@ -341,7 +351,7 @@ private fun PinChangeDialog(
     }
 
     ImeAwareAlertDialog(
-        onDismissRequest = onCancel,
+        onDismissRequest = { if (!busy) onCancel() },
         title = {
             Text(
                 stringResource(
@@ -367,71 +377,86 @@ private fun PinChangeDialog(
             }
         },
         confirmButton = {
-            PrimaryAction(onClick = {
-                when (step) {
-                    0 -> {
-                        coroutineScope.launch {
-                            val lockoutUntil = repository.getLockoutUntil()
-                            if (lockoutUntil > System.currentTimeMillis()) {
-                                val secs = ((lockoutUntil - System.currentTimeMillis()) / 1000).toInt()
-                                error = context.getString(R.string.app_lock_too_many_attempts, secs)
-                            } else if (storedHash != null && verifyPinHash(pin, storedHash)) {
-                                if (isLegacyPinHash(storedHash)) {
-                                    val upgraded = generatePinHash(pin)
-                                    storedHash = upgraded
-                                    repository.setPinHash(upgraded)
-                                }
-                                repository.setFailedAttempts(0)
-                                pin = ""
-                                step = 1
-                                error = null
-                            } else {
-                                val attempts = repository.getFailedAttempts() + 1
-                                repository.setFailedAttempts(attempts)
-                                val lockoutMs = appLockLockoutMillis(attempts)
-                                if (lockoutMs > 0) {
-                                    repository.setLockoutUntil(System.currentTimeMillis() + lockoutMs)
-                                }
+            PrimaryAction(
+                enabled = !busy,
+                onClick = {
+                    when (step) {
+                        0 -> {
+                            val hash = storedHash
+                            if (hash == null) {
                                 error = context.getString(R.string.app_lock_pin_wrong)
+                                return@PrimaryAction
                             }
-                        }
-                    }
-
-                    1 -> {
-                        if (pin.length < APP_LOCK_PIN_MIN_LENGTH ||
-                            pin.length > APP_LOCK_PIN_MAX_LENGTH
-                        ) {
-                            error = context.getString(
-                                R.string.app_lock_pin_invalid,
-                                APP_LOCK_PIN_MIN_LENGTH,
-                                APP_LOCK_PIN_MAX_LENGTH,
-                            )
-                        } else {
-                            newPin = pin
-                            pin = ""
-                            step = 2
-                            error = null
-                        }
-                    }
-
-                    else -> {
-                        if (pin != newPin) {
-                            error = context.getString(R.string.app_lock_pin_mismatch)
-                        } else {
-                            val hash = generatePinHash(pin)
+                            busy = true
                             coroutineScope.launch {
-                                repository.setPinHash(hash)
-                                onDone()
+                                try {
+                                    val lockoutUntil = repository.getLockoutUntil()
+                                    if (lockoutUntil > System.currentTimeMillis()) {
+                                        val secs =
+                                            ((lockoutUntil - System.currentTimeMillis()) / 1000).toInt()
+                                        error = context.getString(R.string.app_lock_too_many_attempts, secs)
+                                    } else if (verifyPinHash(pin, hash)) {
+                                        if (isLegacyPinHash(hash)) {
+                                            val upgraded = generatePinHash(pin)
+                                            storedHash = upgraded
+                                            repository.setPinHash(upgraded)
+                                        }
+                                        repository.setFailedAttempts(0)
+                                        pin = ""
+                                        step = 1
+                                        error = null
+                                    } else {
+                                        val attempts = repository.getFailedAttempts() + 1
+                                        repository.setFailedAttempts(attempts)
+                                        val lockoutMs = appLockLockoutMillis(attempts)
+                                        if (lockoutMs > 0) {
+                                            repository.setLockoutUntil(System.currentTimeMillis() + lockoutMs)
+                                        }
+                                        error = context.getString(R.string.app_lock_pin_wrong)
+                                    }
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            if (pin.length < APP_LOCK_PIN_MIN_LENGTH ||
+                                pin.length > APP_LOCK_PIN_MAX_LENGTH
+                            ) {
+                                error = context.getString(
+                                    R.string.app_lock_pin_invalid,
+                                    APP_LOCK_PIN_MIN_LENGTH,
+                                    APP_LOCK_PIN_MAX_LENGTH,
+                                )
+                            } else {
+                                newPin = pin
+                                pin = ""
+                                step = 2
+                                error = null
+                            }
+                        }
+
+                        else -> {
+                            if (pin != newPin) {
+                                error = context.getString(R.string.app_lock_pin_mismatch)
+                            } else {
+                                busy = true
+                                val nextHash = generatePinHash(pin)
+                                coroutineScope.launch {
+                                    repository.setPinHash(nextHash)
+                                    onDone()
+                                }
                             }
                         }
                     }
-                }
-            }) {
-                Text(stringResource(R.string.app_lock_save))
+                },
+            ) {
+                Text(stringResource(if (step == 2) R.string.app_lock_save else R.string.app_lock_next))
             }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) {
+            TextButton(enabled = !busy, onClick = onCancel) {
                 Text(stringResource(R.string.cancel))
             }
         },

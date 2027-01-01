@@ -561,6 +561,7 @@
   <string name="app_lock_locked_title">Buckwheat is locked</string>
   <string name="app_lock_locked_subtitle">Enter your PIN to continue</string>
   <string name="app_lock_save">Save</string>
+  <string name="app_lock_next">Next</string>
   <string name="app_lock_pin_label">PIN</string>
  <string name="app_lock_unlock">Unlock</string>
   <string name="app_lock_pin_current">Current PIN</string>
