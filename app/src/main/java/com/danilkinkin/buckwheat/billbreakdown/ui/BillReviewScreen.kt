@@ -223,7 +223,11 @@ fun BillReviewScreen(
             PrimaryAction(onClick = onAttach, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.bill_attach))
             }
-            TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
+            TextButton(
+                onClick = onDiscard,
+                enabled = !state.saving,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(stringResource(R.string.bill_discard))
             }
         } else {
@@ -237,7 +241,11 @@ fun BillReviewScreen(
                 enabled = !state.saving,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.bill_save_verify)) }
-            TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
+            TextButton(
+                onClick = onDiscard,
+                enabled = !state.saving,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(stringResource(R.string.bill_discard))
             }
         }

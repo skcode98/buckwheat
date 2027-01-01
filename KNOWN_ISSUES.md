@@ -77,3 +77,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: `ScreenshotImportSheet.kt` mutated `stage`/`currentIndex` inside the composable REVIEW branch (composition-time side effect).
 - Fix: moved empty-drafts transition to `LaunchedEffect` and removed composition-time `currentIndex` mutation; callbacks still manage index.
 - Verification: Targeted test PASS job `20270101-201827-67007d47` (`com.danilkinkin.buckwheat.screenshotimport.ScreenshotSpendImportTest`, 31 tests, 0 failures/errors/skips, exit 0). Fresh compile PASS job `20270101-202237-08db6f2d` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
+
+## 8. Bill review discard/save conflict hardening (implemented, compile verified)
+- Symptom: Bill review "Discard" actions remained enabled while save was in progress.
+- Cause: `BillReviewScreen.kt` disabled Save/Save & Verify on `state.saving` but left discard actions enabled.
+- Fix: disable both discard actions when `state.saving` is true.
+- Verification: No dedicated BillReviewScreen UI test found; no applicable targeted logic test for this UI-state guard. Fresh compile PASS job `20270101-202900-b6023297` (`:app:compileDebugKotlin`, exit 0). Runtime device check still recommended.
