@@ -7,6 +7,7 @@ import androidx.compose.material3.ButtonDefaults
 import com.danilkinkin.buckwheat.util.NumberDisplayConfig
 import com.danilkinkin.buckwheat.settings.RevealAmounts
 import com.danilkinkin.buckwheat.settings.SEARCH_HISTORY_SHEET
+import com.danilkinkin.buckwheat.screenshotimport.SCREENSHOT_IMPORT_SHEET
 import com.danilkinkin.buckwheat.ui.LocalHomeLayout
 import com.danilkinkin.buckwheat.settings.HomeCard
 import android.Manifest
@@ -745,38 +746,22 @@ fun Keyboard(
                             )
                         }
                         HomeCard.BILL -> {
-                            val amountsHidden = NumberDisplayConfig.maskAmounts
                             Box(
                                 modifier = Modifier
                                     .size(UTILITY_BUTTON_SIZE)
                                     .clip(utilityShape)
-                                    .border(
-                                        1.dp,
-                                        subtleStroke,
-                                        utilityShape,
-                                    )
-                                    .background(
-                                        if (amountsHidden) MaterialTheme.colorScheme.primaryContainer
-                                        else utilityFill
-                                    )
+                                    .border(1.dp, utilityStroke, utilityShape)
+                                    .background(utilityFill)
                                     .clickable {
-                                        val next = !amountsHidden
-                                        coroutineScope.launch {
-                                            settingsRepository.switchBlurRecentsAmounts(next)
-                                        }
                                         keyFeedback(HapticFeedbackType.TextHandleMove)
+                                        appViewModel.openSheet(PathState(SCREENSHOT_IMPORT_SHEET))
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_money),
-                                    contentDescription = if (amountsHidden) {
-                                        stringResource(R.string.privacy_reveal)
-                                    } else {
-                                        stringResource(R.string.blur_amounts_title)
-                                    },
-                                    tint = if (amountsHidden) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else utilityInk,
+                                    painter = painterResource(R.drawable.ic_receipt),
+                                    contentDescription = stringResource(R.string.screenshot_import_title),
+                                    tint = utilityInk,
                                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                                 )
                             }

@@ -125,3 +125,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: AccountsSheet.kt archive AlertDialog confirm TextButton used default colors.
 - Fix: styled archive confirm action with error color (ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)).
 - Verification: No dedicated AccountsSheet UI test found. Fresh compile PASS job 20270101-212352-6fa2be84 (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
+
+## 16. Keypad bill button + add-spend attach action (implemented, compile verified)
+- Symptom: Keypad shortcut labeled as bill used blur-amount toggle behavior; no direct bill/receipt photo entry from keypad or add-spend form.
+- Cause: Keyboard.kt mapped HomeCard.BILL to blur toggle (ic_money/switchBlurRecentsAmounts); SpendForm.kt had no attach/import action.
+- Fix: remapped HomeCard.BILL shortcut to open screenshot/bill import sheet (SCREENSHOT_IMPORT_SHEET) with receipt icon/content desc; added "Attach bill/photo" (screenshot_import_title) action in SpendForm and tightened M3 form layout (toned amount surface, consistent shapes/spacing, anchored cancel/save row).
+- Verification: No dedicated UI test found. Fresh compile PASS job 20270101-225120-5c0a6531 (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
