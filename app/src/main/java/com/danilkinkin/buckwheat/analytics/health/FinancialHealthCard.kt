@@ -1,18 +1,22 @@
 ﻿package com.danilkinkin.buckwheat.analytics.health
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -21,6 +25,8 @@ import com.danilkinkin.buckwheat.data.entities.Account
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.countsForStats
+import com.danilkinkin.buckwheat.data.entities.toTransaction
 import com.danilkinkin.buckwheat.ui.featureCardShape
 import java.time.LocalDate
 import java.time.ZoneId
@@ -37,10 +43,36 @@ fun FinancialHealthCard(
     accounts: List<Account>,
     balances: Map<Long, java.math.BigDecimal>,
 ) {
+    var showDetails by remember { mutableStateOf(false) }
     val result = remember(transactions, archivedTransactions, startDate, finishDate, accounts, balances) {
         computeFinancialHealth(transactions, archivedTransactions, startDate, finishDate, accounts, balances)
     }
-    Surface(shape = featureCardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+    if (showDetails) {
+        AlertDialog(
+            onDismissRequest = { showDetails = false },
+            confirmButton = {
+                TextButton(onClick = { showDetails = false }) { Text(stringResource(R.string.cancel)) }
+            },
+            title = { Text(stringResource(R.string.financial_health_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    result.pillars.forEach { pillar ->
+                        val label = pillarLabel(pillar.pillar)
+                        val value = pillar.score?.let { "${it.toInt()} / 100" } ?: stringResource(R.string.financial_health_paused)
+                        val explain = pillarExplain(pillar)
+                        Text("$label: $value", style = MaterialTheme.typography.bodyMedium)
+                        Text(explain, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(stringResource(R.string.financial_health_disclaimer), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        )
+    }
+    Surface(
+        shape = featureCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().clickable { showDetails = true },
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.financial_health_title), style = MaterialTheme.typography.titleMedium)
             val score = result.score
@@ -66,16 +98,7 @@ fun FinancialHealthCard(
             }
             result.pillars.forEach { pillar ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        when (pillar.pillar) {
-                            HealthPillar.RUNWAY -> stringResource(R.string.financial_health_pillar_runway)
-                            HealthPillar.SAVINGS_RATE -> stringResource(R.string.financial_health_pillar_savings)
-                            HealthPillar.DEBT_TO_ASSET -> stringResource(R.string.financial_health_pillar_debt)
-                            HealthPillar.CASH_FLOW_CONSISTENCY -> stringResource(R.string.financial_health_pillar_cashflow)
-                            HealthPillar.INVESTMENT_RATIO -> stringResource(R.string.financial_health_pillar_investment)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    Text(pillarLabel(pillar.pillar), style = MaterialTheme.typography.bodySmall)
                     Text(
                         pillar.score?.let { "${it.toInt()}" } ?: stringResource(R.string.financial_health_paused),
                         style = MaterialTheme.typography.bodySmall,
@@ -83,6 +106,36 @@ fun FinancialHealthCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun pillarLabel(pillar: HealthPillar): String = when (pillar) {
+    HealthPillar.RUNWAY -> stringResource(R.string.financial_health_pillar_runway)
+    HealthPillar.SAVINGS_RATE -> stringResource(R.string.financial_health_pillar_savings)
+    HealthPillar.DEBT_TO_ASSET -> stringResource(R.string.financial_health_pillar_debt)
+    HealthPillar.CASH_FLOW_CONSISTENCY -> stringResource(R.string.financial_health_pillar_cashflow)
+    HealthPillar.INVESTMENT_RATIO -> stringResource(R.string.financial_health_pillar_investment)
+}
+
+@Composable
+private fun pillarExplain(pillar: HealthPillarResult): String {
+    if (pillar.isPaused) {
+        return when (pillar.pillar) {
+            HealthPillar.RUNWAY -> stringResource(R.string.financial_health_runway_unlock)
+            HealthPillar.SAVINGS_RATE -> stringResource(R.string.financial_health_savings_unlock)
+            HealthPillar.DEBT_TO_ASSET -> stringResource(R.string.financial_health_debt_unlock)
+            HealthPillar.CASH_FLOW_CONSISTENCY -> stringResource(R.string.financial_health_cashflow_unlock)
+            HealthPillar.INVESTMENT_RATIO -> stringResource(R.string.financial_health_investment_unlock)
+        }
+    }
+    val raw = pillar.rawValue
+    return when (pillar.pillar) {
+        HealthPillar.RUNWAY -> stringResource(R.string.financial_health_runway_formula, raw ?: 0.0)
+        HealthPillar.SAVINGS_RATE -> stringResource(R.string.financial_health_savings_formula, raw ?: 0.0)
+        HealthPillar.DEBT_TO_ASSET -> stringResource(R.string.financial_health_debt_formula, raw ?: 0.0)
+        HealthPillar.CASH_FLOW_CONSISTENCY -> stringResource(R.string.financial_health_cashflow_formula, raw ?: 0.0)
+        HealthPillar.INVESTMENT_RATIO -> stringResource(R.string.financial_health_investment_formula, raw ?: 0.0)
     }
 }
 
@@ -96,31 +149,31 @@ fun computeFinancialHealth(
     accounts: List<Account>,
     balances: Map<Long, java.math.BigDecimal>,
 ): HealthResult {
-    val start = (startDate ?: Date(finishDate.time - 30L * 24 * 3600 * 1000)).toLocal()
     val end = finishDate.toLocal()
+    val start = (startDate ?: Date(finishDate.time - 90L * 24 * 3600 * 1000)).toLocal()
     val elapsedDays = max(ChronoUnit.DAYS.between(start, end) + 1, 1)
-    val inRange = transactions.filter {
-            !it.isBudgetMarker && it.status != com.danilkinkin.buckwheat.data.entities.TransactionStatus.PENDING && it.status != com.danilkinkin.buckwheat.data.entities.TransactionStatus.VOIDED
-        }.filter { val d = it.date.toLocal(); !d.isBefore(start) && !d.isAfter(end) }
+    val live = transactions.filter { !it.isBudgetMarker && it.status?.countsForStats != false }
+        .map { it.date.toLocal() to it }
+    val archived = archivedTransactions.filter { !it.isBudgetMarker && it.status?.countsForStats != false }
+        .map { it.date.toLocal() to it.toTransaction() }
+    val all = (live + archived).map { it.second }
+    val inRange = all.filter { val d = it.date.toLocal(); !d.isBefore(start) && !d.isAfter(end) }
     val income = inRange.filter { it.type == TransactionType.INCOME }.sumOf { it.value.toDouble() }
     val expense = inRange.filter { it.type == TransactionType.SPENT }.sumOf { it.value.toDouble() }
     val accountMoney = balances.values.sumOf { it.toDouble() }
-    val runway = HealthMetricCalculator.runwayMonths(accountMoney, expense, elapsedDays, inRange.count { it.type == TransactionType.SPENT || it.type == TransactionType.INCOME })
-    val savings = HealthMetricCalculator.savingsRatePercent(income, expense, inRange.count { it.type == TransactionType.SPENT || it.type == TransactionType.INCOME })
+    val counted = inRange.count { it.type == TransactionType.SPENT || it.type == TransactionType.INCOME }
+    val runway = HealthMetricCalculator.runwayMonths(accountMoney, expense, elapsedDays, counted)
+    val savings = HealthMetricCalculator.savingsRatePercent(income, expense, counted)
     val debtRatio = HealthMetricCalculator.debtToAssetRatio(null, null) // P2 data not wired yet
-    val periods = buildCashflowPeriods(inRange, start, end)
+    val periods = buildCashflowPeriods(all, end)
     val cashflow = HealthMetricCalculator.cashFlowConsistencyPercent(periods, end)
-    val hasInvestment = false
-    val invested = inRange.filter { it.type == TransactionType.TRANSFER }.sumOf { it.value.toDouble() } // placeholder unused when no investment account
-    val investment = HealthMetricCalculator.investmentRatioPercent(invested, income, hasInvestment)
-    return FinancialHealthCalculator.calculate(
-        HealthMetrics(runway, savings, debtRatio, cashflow, investment)
-    )
+    val investment = HealthMetricCalculator.investmentRatioPercent(0.0, income, false)
+    return FinancialHealthCalculator.calculate(HealthMetrics(runway, savings, debtRatio, cashflow, investment))
 }
 
-private fun buildCashflowPeriods(transactions: List<Transaction>, start: LocalDate, end: LocalDate): List<CashFlowPeriod> {
+private fun buildCashflowPeriods(transactions: List<Transaction>, end: LocalDate): List<CashFlowPeriod> {
     val months = mutableListOf<CashFlowPeriod>()
-    var cursor = LocalDate.of(start.year, start.month, 1)
+    var cursor = LocalDate.of(end.year, end.month, 1).minusMonths(5)
     val last = LocalDate.of(end.year, end.month, 1)
     while (!cursor.isAfter(last)) {
         val monthEnd = cursor.withDayOfMonth(cursor.lengthOfMonth())

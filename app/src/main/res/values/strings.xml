@@ -2207,5 +2207,16 @@
   <string name="auto_backup_keep_change">Change</string>
   <string name="backup_reminder_title">Backup reminder</string>
   <string name="backup_reminder_description">Remind me when data changed since the last backup</string>
-</resources>
 
+  <string name="financial_health_disclaimer">Estimates only, based on your recorded transactions. Not financial advice.</string>
+  <string name="financial_health_runway_unlock">Add income/expense history to estimate how long your money can last.</string>
+  <string name="financial_health_savings_unlock">Record income and expenses to calculate savings rate.</string>
+  <string name="financial_health_debt_unlock">Debt/assets data will be available after debts and assets are added.</string>
+  <string name="financial_health_cashflow_unlock">Need at least 3 active months of cash flow data.</string>
+  <string name="financial_health_investment_unlock">Investment tracking is paused until investment accounts are available.</string>
+  <string name="financial_health_runway_formula">About %.1f months of expenses covered by current balances.</string>
+  <string name="financial_health_savings_formula">Savings rate is about %.1f%% of income in the selected period.</string>
+  <string name="financial_health_debt_formula">Debt-to-asset ratio is about %.2f.</string>
+  <string name="financial_health_cashflow_formula">Cash-flow consistency is about %.1f%% across recent months.</string>
+  <string name="financial_health_investment_formula">Investment contribution is about %.1f%% of income.</string>
+</resources>

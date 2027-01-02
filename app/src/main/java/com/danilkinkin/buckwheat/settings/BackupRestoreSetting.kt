@@ -196,7 +196,7 @@ fun BackupRestoreSetting(
                 val options = com.danilkinkin.buckwheat.backup.AutoBackupPolicy.KEEP_OPTIONS
                 val idx = options.indexOf(autoBackupKeep).let { if (it < 0) 0 else (it + 1) % options.size }
                 coroutineScope.launch { settingsRepository.setAutoBackupKeep(options[idx]) }
-            }) { Text(stringResource(R.string.auto_backup_change)) }
+            }) { Text(stringResource(R.string.auto_backup_keep_change)) }
         }
     }
 
