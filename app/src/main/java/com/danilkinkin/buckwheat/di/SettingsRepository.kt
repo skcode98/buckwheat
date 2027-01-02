@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.danilkinkin.buckwheat.backup.AutoBackupFrequency
 import com.danilkinkin.buckwheat.backup.BackupMode
 import com.danilkinkin.buckwheat.notifications.SpendDigestFrequency
 import com.danilkinkin.buckwheat.data.ProfileSettings
@@ -101,6 +102,13 @@ val homeSwipeRightStoreKey = stringPreferencesKey("homeSwipeRight")
 val backupPrivacyModeStoreKey = stringPreferencesKey("backupPrivacyMode")
 // Last successful backup export; drives the smart "back up your data" reminder.
 val lastBackupAtStoreKey = longPreferencesKey("lastBackupAt")
+// Auto-backup rotation/reminder (local-only). Folder/SAF wiring is handled by UI/scheduler.
+val autoBackupEnabledStoreKey = booleanPreferencesKey("autoBackupEnabled")
+val autoBackupFrequencyStoreKey = stringPreferencesKey("autoBackupFrequency")
+val autoBackupKeepStoreKey = intPreferencesKey("autoBackupKeep")
+val autoBackupReminderEnabledStoreKey = booleanPreferencesKey("autoBackupReminderEnabled")
+val autoBackupReminderSnoozedUntilStoreKey = longPreferencesKey("autoBackupReminderSnoozedUntil")
+val autoBackupCountAtLastBackupStoreKey = intPreferencesKey("autoBackupCountAtLastBackup")
 val reminderEnabledStoreKey = booleanPreferencesKey("reminderEnabled")
 val reminderHourStoreKey = intPreferencesKey("reminderHour")
 val reminderMinuteStoreKey = intPreferencesKey("reminderMinute")
@@ -461,6 +469,34 @@ class SettingsRepository @Inject constructor(
                 it[backupPrivacyModeStoreKey] = mode.name
             }
         }
+    }
+
+    fun getAutoBackupEnabled(): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[autoBackupEnabledStoreKey] ?: false }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[autoBackupEnabledStoreKey] = enabled }
+    }
+
+    fun getAutoBackupFrequency(): Flow<AutoBackupFrequency> =
+        context.settingsDataStore.data.map { AutoBackupFrequency.fromKey(it[autoBackupFrequencyStoreKey]) }
+
+    suspend fun setAutoBackupFrequency(frequency: AutoBackupFrequency) {
+        context.settingsDataStore.edit { it[autoBackupFrequencyStoreKey] = frequency.name }
+    }
+
+    fun getAutoBackupKeep(): Flow<Int> =
+        context.settingsDataStore.data.map { it[autoBackupKeepStoreKey] ?: com.danilkinkin.buckwheat.backup.AutoBackupPolicy.DEFAULT_KEEP }
+
+    suspend fun setAutoBackupKeep(keep: Int) {
+        context.settingsDataStore.edit { it[autoBackupKeepStoreKey] = keep.coerceIn(1, 20) }
+    }
+
+    fun getAutoBackupReminderEnabled(): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[autoBackupReminderEnabledStoreKey] ?: true }
+
+    suspend fun setAutoBackupReminderEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[autoBackupReminderEnabledStoreKey] = enabled }
     }
 
     // Feedback settings (haptics, sounds, keyboard behaviour). Missing keys read as the

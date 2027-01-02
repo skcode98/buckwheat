@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -143,6 +144,72 @@ fun BackupRestoreSetting(
         text = stringResource(R.string.restore_backup),
         endIcon = painterResource(R.drawable.ic_arrow_right),
         modifier = Modifier.clickable(enabled = !isExporting) { launchRestore() },
+    )
+
+    val autoBackupEnabled by remember { settingsRepository.getAutoBackupEnabled() }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val autoBackupFrequency by remember { settingsRepository.getAutoBackupFrequency() }
+        .collectAsStateWithLifecycle(initialValue = com.danilkinkin.buckwheat.backup.AutoBackupFrequency.WEEKLY)
+    val autoBackupKeep by remember { settingsRepository.getAutoBackupKeep() }
+        .collectAsStateWithLifecycle(initialValue = com.danilkinkin.buckwheat.backup.AutoBackupPolicy.DEFAULT_KEEP)
+    val autoBackupReminder by remember { settingsRepository.getAutoBackupReminderEnabled() }
+        .collectAsStateWithLifecycle(initialValue = true)
+
+    TextRow(
+        icon = painterResource(R.drawable.ic_file_upload),
+        text = stringResource(R.string.auto_backup_title),
+        description = stringResource(R.string.auto_backup_description),
+        endContent = {
+            androidx.compose.material3.Switch(
+                checked = autoBackupEnabled,
+                onCheckedChange = { coroutineScope.launch { settingsRepository.setAutoBackupEnabled(it) } },
+            )
+        },
+    )
+
+    if (autoBackupEnabled) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.auto_backup_frequency), modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val next = if (autoBackupFrequency == com.danilkinkin.buckwheat.backup.AutoBackupFrequency.WEEKLY)
+                    com.danilkinkin.buckwheat.backup.AutoBackupFrequency.MONTHLY
+                else com.danilkinkin.buckwheat.backup.AutoBackupFrequency.WEEKLY
+                coroutineScope.launch { settingsRepository.setAutoBackupFrequency(next) }
+            }) {
+                Text(
+                    stringResource(
+                        if (autoBackupFrequency == com.danilkinkin.buckwheat.backup.AutoBackupFrequency.WEEKLY)
+                            R.string.auto_backup_weekly else R.string.auto_backup_monthly
+                    )
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.auto_backup_keep, autoBackupKeep), modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val options = com.danilkinkin.buckwheat.backup.AutoBackupPolicy.KEEP_OPTIONS
+                val idx = options.indexOf(autoBackupKeep).let { if (it < 0) 0 else (it + 1) % options.size }
+                coroutineScope.launch { settingsRepository.setAutoBackupKeep(options[idx]) }
+            }) { Text(stringResource(R.string.auto_backup_change)) }
+        }
+    }
+
+    TextRow(
+        icon = painterResource(R.drawable.ic_notifications),
+        text = stringResource(R.string.backup_reminder_title),
+        description = stringResource(R.string.backup_reminder_description),
+        endContent = {
+            androidx.compose.material3.Switch(
+                checked = autoBackupReminder,
+                onCheckedChange = { coroutineScope.launch { settingsRepository.setAutoBackupReminderEnabled(it) } },
+            )
+        },
     )
 
     if (showExportPasswordDialog) {

@@ -2198,5 +2198,14 @@
   <string name="transaction_status_voided">Voided</string>
   <string name="transaction_status_reconciled">Reconciled</string>
   <string name="transaction_status_unreconciled">Unreconciled</string>
+  <string name="auto_backup_title">Auto backup</string>
+  <string name="auto_backup_description">Create a local backup automatically on a schedule</string>
+  <string name="auto_backup_frequency">Frequency</string>
+  <string name="auto_backup_weekly">Weekly</string>
+  <string name="auto_backup_monthly">Monthly</string>
+  <string name="auto_backup_keep">Keep backups: %1$d</string>
+  <string name="auto_backup_keep_change">Change</string>
+  <string name="backup_reminder_title">Backup reminder</string>
+  <string name="backup_reminder_description">Remind me when data changed since the last backup</string>
 </resources>
 
