@@ -8,6 +8,7 @@ import com.danilkinkin.buckwheat.billbreakdown.data.PendingBillDraftStore
 import com.danilkinkin.buckwheat.data.entities.MoodKind
 import com.danilkinkin.buckwheat.data.entities.MoodSource
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionStatus
 import com.danilkinkin.buckwheat.data.entities.SpendText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,7 @@ class EditorViewModel @Inject constructor(
         private set
     var moodCleared by mutableStateOf(false)
         private set
+    var currentStatus = MutableStateFlow<TransactionStatus?>(null)
 
     fun setEditorMood(score: Int) {
         currentMoodScore.value = MoodKind.clampScore(score)
@@ -83,6 +85,10 @@ class EditorViewModel @Inject constructor(
         currentMoodScore.value = null
         moodSelected = false
         moodCleared = true
+    }
+
+    fun setStatus(status: TransactionStatus?) {
+        currentStatus.value = status
     }
 
     fun moodScoreForSave(): Int? = when {
@@ -110,6 +116,7 @@ class EditorViewModel @Inject constructor(
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
         currentPaymentMethod.value = transaction.paymentMethod
+        currentStatus.value = transaction.status
         currentMoodScore.value = transaction.moodScore.takeIf {
             transaction.moodSource == MoodSource.MANUAL
         }?.let { MoodKind.clampScore(it) }
@@ -144,6 +151,7 @@ class EditorViewModel @Inject constructor(
         currentCategory.value = transaction.category
         currentAccountId.value = transaction.accountId
         currentPaymentMethod.value = transaction.paymentMethod
+        currentStatus.value = null
         currentMoodScore.value = null
         moodSelected = false
         moodCleared = false
@@ -157,6 +165,7 @@ class EditorViewModel @Inject constructor(
         pendingBillDraftStore.clear()
         currentSpent = BigDecimal.ZERO
         currentCategory.value = null
+        currentStatus.value = null
         currentMoodScore.value = null
         moodSelected = false
         moodCleared = false
@@ -184,6 +193,7 @@ class EditorViewModel @Inject constructor(
         currentCategory.value = null
         currentAccountId.value = null
         currentPaymentMethod.value = null
+        currentStatus.value = null
         currentMoodScore.value = null
         moodSelected = false
         moodCleared = false

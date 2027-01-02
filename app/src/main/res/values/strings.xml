@@ -2193,5 +2193,10 @@
   <string name="statement_import_issue_line">%1$s: %2$d</string>
   <string name="private_mode_at_launch_title">Private mode at launch</string>
   <string name="private_mode_at_launch_description">Hide amounts when the app opens. You can reveal them anytime.</string>
+  <string name="transaction_status_counted">Counted</string>
+  <string name="transaction_status_pending">Pending</string>
+  <string name="transaction_status_voided">Voided</string>
+  <string name="transaction_status_reconciled">Reconciled</string>
+  <string name="transaction_status_unreconciled">Unreconciled</string>
 </resources>
 

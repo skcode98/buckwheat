@@ -29,9 +29,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.entities.TransactionStatus
 import com.danilkinkin.buckwheat.di.SettingsRepository
 import com.danilkinkin.buckwheat.editor.account.AccountSelector
 import com.danilkinkin.buckwheat.editor.category.CategorySelector
@@ -85,6 +88,7 @@ fun Editor(
     val openHistoryLabel = stringResource(R.string.history_title)
     val currentComment by editorViewModel.currentComment.collectAsStateWithLifecycle("")
     val currentMood by editorViewModel.currentMoodScore.collectAsStateWithLifecycle()
+    val currentStatus by editorViewModel.currentStatus.collectAsStateWithLifecycle()
     val moodEnabled = rememberMoodTrackingEnabled()
     val home = LocalHomeLayout.current
     val feedbackPreferences = LocalFeedbackPreferences.current
@@ -174,6 +178,29 @@ fun Editor(
             ) {
                 EditorToolbar()
                 DateTimeEditPill()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val statusOptions = listOf<TransactionStatus?>(null) + TransactionStatus.entries
+                    statusOptions.forEach { option ->
+                        val label = when (option) {
+                            null -> stringResource(R.string.transaction_status_counted)
+                            TransactionStatus.PENDING -> stringResource(R.string.transaction_status_pending)
+                            TransactionStatus.VOIDED -> stringResource(R.string.transaction_status_voided)
+                            TransactionStatus.RECONCILED -> stringResource(R.string.transaction_status_reconciled)
+                            TransactionStatus.UNRECONCILED -> stringResource(R.string.transaction_status_unreconciled)
+                        }
+                        FilterChip(
+                            selected = currentStatus == option,
+                            onClick = { editorViewModel.setStatus(option) },
+                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
                 // Keep the selected tag visible above the amount after the tag
                 // editor closes, so it can be read on the main editor screen.
                 if (currentComment.isNotBlank()) {
