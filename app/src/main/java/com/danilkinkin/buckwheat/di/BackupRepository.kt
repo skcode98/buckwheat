@@ -245,6 +245,10 @@ class BackupRepository @Inject constructor(
                 agentConversations = database.agentConversationDao().getAllNow(),
                 agentMessages = database.agentMessageDao().getAllNow(),
                 agentArtifacts = database.agentArtifactDao().getAllNow(),
+                debts = debtDao.getAllNow(),
+                assets = assetDao.getAllNow(),
+                assetValuations = assetDao.getValuationsNow(),
+                savedTransactionFilters = savedTransactionFilterDao.getAllNow(),
             )
             buildMergePlan(payload, existing)
         } else null
@@ -412,12 +416,11 @@ class BackupRepository @Inject constructor(
                     if (plan.agentArtifacts.isNotEmpty()) {
                         database.agentArtifactDao().insertAll(plan.agentArtifacts)
                     }
-                    // New tables (P2/P3): merge support is best-effort insert when selected.
-                    if (payload.debts.isNotEmpty()) debtDao.insertAll(payload.debts)
-                    if (payload.assets.isNotEmpty()) assetDao.insertAll(payload.assets)
-                    if (payload.assetValuations.isNotEmpty()) assetDao.insertValuations(payload.assetValuations)
-                    if (payload.savedTransactionFilters.isNotEmpty()) {
-                        savedTransactionFilterDao.insertAll(payload.savedTransactionFilters)
+                    if (plan.debts.isNotEmpty()) debtDao.insertAll(plan.debts)
+                    if (plan.assets.isNotEmpty()) assetDao.insertAll(plan.assets)
+                    if (plan.assetValuations.isNotEmpty()) assetDao.insertValuations(plan.assetValuations)
+                    if (plan.savedTransactionFilters.isNotEmpty()) {
+                        savedTransactionFilterDao.insertAll(plan.savedTransactionFilters)
                     }
 
                     restored[BackupTable.ACCOUNTS] = plan.accounts.size
@@ -438,6 +441,10 @@ class BackupRepository @Inject constructor(
                     restored[BackupTable.AGENT_CONVERSATIONS] = plan.agentConversations.size
                     restored[BackupTable.AGENT_MESSAGES] = plan.agentMessages.size
                     restored[BackupTable.AGENT_ARTIFACTS] = plan.agentArtifacts.size
+                    restored[BackupTable.DEBTS] = plan.debts.size
+                    restored[BackupTable.ASSETS] = plan.assets.size
+                    restored[BackupTable.ASSET_VALUATIONS] = plan.assetValuations.size
+                    restored[BackupTable.SAVED_TRANSACTION_FILTERS] = plan.savedTransactionFilters.size
                     restored[BackupTable.BILL_IMAGES] = payload.billImages.size
                     restored[BackupTable.WIDGET_LAYOUTS] = payload.widgetLayouts.size
                     skipped = plan.skipped

@@ -63,6 +63,8 @@ val roundValuesStoreKey = booleanPreferencesKey("roundValues")
 // Privacy: masks money amounts in passive recent-transaction lists. Off by default, and a
 // plain boolean, so a backup keeps it automatically (see BackupSanitizer.maskPreferences).
 val blurRecentsAmountsStoreKey = booleanPreferencesKey("blurRecentsAmounts")
+// Starts the app with amounts hidden for the current session (P7 private mode at launch).
+val privateModeAtLaunchStoreKey = booleanPreferencesKey("privateModeAtLaunch")
 // Feedback toggles: haptics default on (the app always requested them before), sounds
 // default off (the app never played a sound), keyboard switches default on so a global
 // switch alone is enough. Precedence is global AND keyboard, see FeedbackPreferences.
@@ -149,6 +151,8 @@ fun aiIntelligenceEnabled(prefs: Preferences): Boolean = prefs[aiIntelligenceEna
 // UI is exactly the pre-setting one until the user enables it.
 fun blurRecentsAmounts(prefs: Preferences): Boolean = prefs[blurRecentsAmountsStoreKey] ?: false
 
+fun privateModeAtLaunch(prefs: Preferences): Boolean = prefs[privateModeAtLaunchStoreKey] ?: false
+
 // Category spend caps, serialized as "name:amount;name:amount". Caps are period-scoped:
 // progress is measured against the current budget period's spend totals (the same numbers
 // the analytics categories card shows). Zero/negative amounts mean "no cap".
@@ -232,6 +236,9 @@ class SettingsRepository @Inject constructor(
     fun isDebug() = context.settingsDataStore.data.map { it[debugStoreKey] ?: false }
     fun isShowSpentCardByDefault() = context.settingsDataStore.data.map {
         it[showSpentCardByDefaultStoreKey] ?: false
+    }
+    fun isPrivateModeAtLaunchEnabled() = context.settingsDataStore.data.map {
+        privateModeAtLaunch(it)
     }
     // ── On-device local AI agent ─────────────────────────────────────────────────────
     fun isLocalAiEnabled() = context.settingsDataStore.data.map {
@@ -584,6 +591,12 @@ class SettingsRepository @Inject constructor(
     suspend fun switchBlurRecentsAmounts(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[blurRecentsAmountsStoreKey] = enabled
+        }
+    }
+
+    suspend fun switchPrivateModeAtLaunch(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[privateModeAtLaunchStoreKey] = enabled
         }
     }
 

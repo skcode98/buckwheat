@@ -23,6 +23,10 @@ import com.danilkinkin.buckwheat.data.entities.SavingsGoal
 import com.danilkinkin.buckwheat.data.entities.Transaction
 import com.danilkinkin.buckwheat.data.entities.TransactionRule
 import com.danilkinkin.buckwheat.data.entities.TransactionType
+import com.danilkinkin.buckwheat.data.entities.AssetEntity
+import com.danilkinkin.buckwheat.data.entities.AssetValuationEntity
+import com.danilkinkin.buckwheat.data.entities.DebtEntity
+import com.danilkinkin.buckwheat.data.entities.SavedTransactionFilter
 import com.danilkinkin.buckwheat.data.budget.normalizeAccountIds
 import com.danilkinkin.buckwheat.data.budget.parseAccountIds
 import java.math.BigDecimal
@@ -51,6 +55,10 @@ data class ExistingBackupRows(
     val agentConversations: List<AgentConversation> = emptyList(),
     val agentMessages: List<AgentMessage> = emptyList(),
     val agentArtifacts: List<AgentArtifact> = emptyList(),
+    val debts: List<DebtEntity> = emptyList(),
+    val assets: List<AssetEntity> = emptyList(),
+    val assetValuations: List<AssetValuationEntity> = emptyList(),
+    val savedTransactionFilters: List<SavedTransactionFilter> = emptyList(),
 )
 
 // old backup id -> id in the resulting database (existing row or freshly allocated).
@@ -62,6 +70,8 @@ data class BackupIdMaps(
     val billDetails: Map<Long, Long> = emptyMap(),
     val agentConversations: Map<Long, Long> = emptyMap(),
     val agentMessages: Map<Long, Long> = emptyMap(),
+    val debts: Map<Long, Long> = emptyMap(),
+    val assets: Map<Long, Long> = emptyMap(),
 )
 
 // Everything a MERGE/SELECTIVE restore has to insert, already remapped onto local ids.
@@ -84,6 +94,10 @@ data class MergePlan(
     val agentConversations: List<AgentConversation> = emptyList(),
     val agentMessages: List<AgentMessage> = emptyList(),
     val agentArtifacts: List<AgentArtifact> = emptyList(),
+    val debts: List<DebtEntity> = emptyList(),
+    val assets: List<AssetEntity> = emptyList(),
+    val assetValuations: List<AssetValuationEntity> = emptyList(),
+    val savedTransactionFilters: List<SavedTransactionFilter> = emptyList(),
     val idMaps: BackupIdMaps = BackupIdMaps(),
     val skipped: Map<BackupTable, Int> = emptyMap(),
 )
@@ -237,6 +251,24 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         }
     }
 
+    // ---- Debts: match by natural key, remember id map before transaction remap ----
+    val debtAllocator = IdAllocator(existing.debts.map { it.id })
+    val debtIndex = HashMap<DebtKey, ArrayDeque<Long>>()
+    existing.debts.forEach { debtIndex.getOrPut(it.naturalKey()) { ArrayDeque() }.addLast(it.id) }
+    val debtMap = LinkedHashMap<Long, Long>()
+    val debtsToInsert = mutableListOf<DebtEntity>()
+    backup.debts.forEach { debt ->
+        val existingId = debtIndex[debt.naturalKey()]?.removeFirstOrNull()
+        if (existingId != null) {
+            debtMap[debt.id] = existingId
+            skip(BackupTable.DEBTS)
+        } else {
+            val newId = debtAllocator.allocate()
+            debtMap[debt.id] = newId
+            debtsToInsert += debt.copy(id = newId)
+        }
+    }
+
     // ---- Recurring templates: match by natural key, remember the id map ----
     // Transaction provenance references backup template ids, so this map must exist
     // before live/archived transaction copies are remapped onto local ids.
@@ -343,6 +375,7 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
             recurringTemplateId = transaction.recurringTemplateId?.let(recurringMap::get),
+            debtId = transaction.debtId?.let { debtMap[it] ?: it },
         )
     }
     val matchedArchivedUids = HashMap<Int, Int>()
@@ -375,6 +408,7 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
             accountId = transaction.accountId?.let { accountMap[it] ?: it },
             toAccountId = transaction.toAccountId?.let { accountMap[it] ?: it },
             recurringTemplateId = transaction.recurringTemplateId?.let(recurringMap::get),
+            debtId = transaction.debtId?.let { debtMap[it] ?: it },
         )
         val existingUid = matchedArchivedUids[transaction.uid]
         if (existingUid != null) {
@@ -542,6 +576,59 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         }
     }
 
+    // ---- Assets: match by natural key, remap linked debt ----
+    val assetAllocator = IdAllocator(existing.assets.map { it.id })
+    val assetIndex = HashMap<AssetKey, ArrayDeque<Long>>()
+    existing.assets.forEach { assetIndex.getOrPut(it.naturalKey()) { ArrayDeque() }.addLast(it.id) }
+    val assetMap = LinkedHashMap<Long, Long>()
+    val assetsToInsert = mutableListOf<AssetEntity>()
+    backup.assets.forEach { asset ->
+        val mappedDebt = asset.linkedDebtId?.let { debtMap[it] ?: it }
+        val mapped = asset.copy(linkedDebtId = mappedDebt)
+        val existingId = assetIndex[mapped.naturalKey()]?.removeFirstOrNull()
+        if (existingId != null) {
+            assetMap[asset.id] = existingId
+            skip(BackupTable.ASSETS)
+        } else {
+            val newId = assetAllocator.allocate()
+            assetMap[asset.id] = newId
+            assetsToInsert += mapped.copy(id = newId)
+        }
+    }
+
+    // ---- Asset valuations: match by mapped asset + date + value + note ----
+    val valuationAllocator = IdAllocator(existing.assetValuations.map { it.id })
+    val valuationIndex = HashSet<AssetValuationKey>()
+    existing.assetValuations.forEach { valuationIndex.add(it.naturalKey()) }
+    val valuationsToInsert = mutableListOf<AssetValuationEntity>()
+    backup.assetValuations.forEach { valuation ->
+        val mappedAsset = assetMap[valuation.assetId]
+            ?: existing.assets.firstOrNull { it.id == valuation.assetId }?.id
+        if (mappedAsset == null) {
+            skip(BackupTable.ASSET_VALUATIONS)
+            return@forEach
+        }
+        val mapped = valuation.copy(assetId = mappedAsset)
+        if (valuationIndex.add(mapped.naturalKey())) {
+            valuationsToInsert += mapped.copy(id = valuationAllocator.allocate())
+        } else {
+            skip(BackupTable.ASSET_VALUATIONS)
+        }
+    }
+
+    // ---- Saved transaction filters: match by name ----
+    val filterAllocator = IdAllocator(existing.savedTransactionFilters.map { it.id })
+    val filterNames = existing.savedTransactionFilters.mapTo(HashSet()) { it.name.trim().lowercase() }
+    val filtersToInsert = mutableListOf<SavedTransactionFilter>()
+    backup.savedTransactionFilters.forEach { filter ->
+        val key = filter.name.trim().lowercase()
+        if (!filterNames.add(key)) {
+            skip(BackupTable.SAVED_TRANSACTION_FILTERS)
+        } else {
+            filtersToInsert += filter.copy(id = filterAllocator.allocate())
+        }
+    }
+
     // ---- AI chats: conversations by (title, created), then messages, then artifacts ----
     val conversationAllocator = IdAllocator(existing.agentConversations.map { it.id })
     val conversationIndex = HashMap<ConversationKey, Long>()
@@ -625,6 +712,10 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
         agentConversations = conversationsToInsert,
         agentMessages = messagesToInsert,
         agentArtifacts = artifactsToInsert,
+        debts = debtsToInsert,
+        assets = assetsToInsert,
+        assetValuations = valuationsToInsert,
+        savedTransactionFilters = filtersToInsert,
         idMaps = BackupIdMaps(
             accounts = accountMap,
             budgetPeriods = periodMap,
@@ -633,6 +724,8 @@ fun buildMergePlan(backup: BackupData, existing: ExistingBackupRows): MergePlan 
             billDetails = billMap,
             agentConversations = conversationMap,
             agentMessages = messageMap,
+            debts = debtMap,
+            assets = assetMap,
         ),
         skipped = skipped.toMap(),
     )
@@ -644,6 +737,9 @@ private fun BigDecimal.normalized(): String = stripTrailingZeros().toPlainString
 
 private data class AccountKey(val name: String, val type: AccountType, val last4: String)
 private data class PeriodKey(val start: Long, val finish: Long)
+private data class DebtKey(val name: String, val direction: String, val initialAmount: String, val currency: String, val openedAt: Long, val closedAt: Long?, val note: String)
+private data class AssetKey(val name: String, val type: String, val initialValue: String, val acquiredAt: Long, val linkedDebtId: Long?, val note: String, val archived: Boolean)
+private data class AssetValuationKey(val assetId: Long, val date: Long, val value: String, val note: String)
 // Note is part of the exact key; the merge also has a note-ignoring fallback pass so
 // a note-only edit still matches the local row without collapsing two distinct
 // purchases that happen to differ only by note.
@@ -748,6 +844,33 @@ private fun SavingsGoal.naturalKey() = GoalKey(
     name = name,
     target = targetAmount.normalized(),
     createdAt = createdAt.time,
+)
+
+private fun DebtEntity.naturalKey() = DebtKey(
+    name = name,
+    direction = direction.name,
+    initialAmount = initialAmount.normalized(),
+    currency = currency,
+    openedAt = openedAt.time,
+    closedAt = closedAt?.time,
+    note = note.orEmpty(),
+)
+
+private fun AssetEntity.naturalKey() = AssetKey(
+    name = name,
+    type = type.name,
+    initialValue = initialValue.normalized(),
+    acquiredAt = acquiredAt.time,
+    linkedDebtId = linkedDebtId,
+    note = note.orEmpty(),
+    archived = archived,
+)
+
+private fun AssetValuationEntity.naturalKey() = AssetValuationKey(
+    assetId = assetId,
+    date = date.time,
+    value = value.normalized(),
+    note = note.orEmpty(),
 )
 private fun TransactionRule.naturalKey() = RuleKey(
     name = name,

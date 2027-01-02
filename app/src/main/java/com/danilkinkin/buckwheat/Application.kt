@@ -1,6 +1,7 @@
 package com.danilkinkin.buckwheat
 
 import com.danilkinkin.buckwheat.di.blurRecentsAmounts
+import com.danilkinkin.buckwheat.di.privateModeAtLaunch
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
@@ -43,7 +44,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -70,6 +73,12 @@ class Application : Application(), Configuration.Provider {
         NumberDisplayConfig.maskAmounts = true
         NumberDisplayConfig.customNumberFormat =
             com.danilkinkin.buckwheat.tools.ToolsStore.extras(this).customNumberFormat.trim()
+        configScope.launch {
+            val prefs = settingsDataStore.data.first()
+            if (privateModeAtLaunch(prefs) && !blurRecentsAmounts(prefs)) {
+                settingsDataStore.edit { it[com.danilkinkin.buckwheat.di.blurRecentsAmountsStoreKey] = true }
+            }
+        }
         configScope.launch {
             settingsDataStore.data
                 .map { blurRecentsAmounts(it) }

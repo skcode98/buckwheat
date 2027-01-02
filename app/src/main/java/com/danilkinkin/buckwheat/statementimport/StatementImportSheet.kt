@@ -148,6 +148,45 @@ fun StatementImportSheet(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    current.templateMatch?.let { match ->
+                        Text(
+                            stringResource(
+                                R.string.statement_import_template_match,
+                                match.templateName,
+                                (match.confidence * 100).toInt(),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (current.transferPairs.suggestions.isNotEmpty() || current.transferPairs.ambiguousRowIndexes.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                R.string.statement_import_transfer_pairs,
+                                current.transferPairs.suggestions.size,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (current.issues.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.statement_import_issues_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        current.issues.take(4).forEach { issue ->
+                            Text(
+                                stringResource(
+                                    R.string.statement_import_issue_line,
+                                    issue.code.name.lowercase(),
+                                    issue.count,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     if (current.rows.isEmpty() && current.sourceLines.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(

@@ -2179,5 +2179,11 @@
   <string name="tools_even_split">Even split</string>
   <string name="tools_multiplier">Multiplier</string>
   <string name="tools_suggestions">Suggestions: %1$s</string>
+  <string name="statement_import_template_match">Matched template: %1$s (%2$d%%)</string>
+  <string name="statement_import_transfer_pairs">Possible transfer pairs: %1$d (review before saving)</string>
+  <string name="statement_import_issues_title">Import checks</string>
+  <string name="statement_import_issue_line">%1$s: %2$d</string>
+  <string name="private_mode_at_launch_title">Private mode at launch</string>
+  <string name="private_mode_at_launch_description">Hide amounts when the app opens. You can reveal them anytime.</string>
 </resources>
 

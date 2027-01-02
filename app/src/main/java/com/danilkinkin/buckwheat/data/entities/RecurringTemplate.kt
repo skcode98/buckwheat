@@ -1,4 +1,4 @@
-package com.danilkinkin.buckwheat.data.entities
+﻿package com.danilkinkin.buckwheat.data.entities
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
@@ -64,8 +64,51 @@ data class RecurringTemplate(
     val cadenceSpec: RecurringCadence get() = RecurringCadence.fromKey(cadence)
 
     val isEffectivelyActive: Boolean
-        get() = enabled && state == RecurringTemplateState.ACTIVE
+        get() = enabled && state == RecurringTemplateState.ACTIVE && !isExhausted()
+
+    fun isExhausted(today: LocalDate? = null): Boolean = when (endMode) {
+        RecurringEndMode.NEVER -> false
+        RecurringEndMode.AFTER_COUNT -> (remainingCount ?: 0) <= 0
+        RecurringEndMode.UNTIL_DATE -> {
+            val limit = endDate?.toLocalDate() ?: return false
+            val t = today ?: limit
+            t.isAfter(limit) && (nextPaymentDate?.toLocalDate()?.isAfter(limit) != false)
+        }
+    }
+
+    fun allowsOccurrence(date: LocalDate): Boolean = when (endMode) {
+        RecurringEndMode.NEVER -> true
+        RecurringEndMode.UNTIL_DATE -> !date.isAfter(endDate?.toLocalDate() ?: return true)
+        RecurringEndMode.AFTER_COUNT -> (remainingCount ?: 0) > 0
+    }
+
+    fun afterRecordingOccurrence(occurrenceDate: LocalDate, nextDate: LocalDate): RecurringTemplate = when (endMode) {
+        RecurringEndMode.NEVER -> copy(nextPaymentDate = nextDate.toDateCompat(), lastPaidDate = occurrenceDate.toDateCompat(), state = RecurringTemplateState.ACTIVE)
+        RecurringEndMode.UNTIL_DATE -> {
+            val limit = endDate?.toLocalDate()
+            val done = limit != null && nextDate.isAfter(limit)
+            copy(
+                nextPaymentDate = nextDate.toDateCompat(),
+                lastPaidDate = occurrenceDate.toDateCompat(),
+                enabled = if (done) false else enabled,
+                state = if (done) RecurringTemplateState.HIDDEN else RecurringTemplateState.ACTIVE,
+            )
+        }
+        RecurringEndMode.AFTER_COUNT -> {
+            val left = ((remainingCount ?: 0) - 1).coerceAtLeast(0)
+            val done = left <= 0
+            copy(
+                nextPaymentDate = nextDate.toDateCompat(),
+                lastPaidDate = occurrenceDate.toDateCompat(),
+                remainingCount = left,
+                enabled = if (done) false else enabled,
+                state = if (done) RecurringTemplateState.HIDDEN else RecurringTemplateState.ACTIVE,
+            )
+        }
+    }
 }
+
+private fun LocalDate.toDateCompat(): Date = Date(atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
 
 // Next charge date for display and due checks: the stored date when present, otherwise
 // the next occurrence of day_of_month (monthly) or of the anchor (other cadences) from

@@ -733,8 +733,17 @@ class SpendsViewModel @Inject constructor(
                     ?.takeIf { it.isAfter(windowStart) }
                     ?: windowStart
                 val anchor = template.phaseAnchor(windowStart)
+                var remaining = template.remainingCount ?: Int.MAX_VALUE
                 template.cadenceSpec
                     .occurrencesBetween(anchor, from, todayDate)
+                    .asSequence()
+                    .filter { template.allowsOccurrence(it) }
+                    .filter {
+                        if (template.endMode != com.danilkinkin.buckwheat.data.entities.RecurringEndMode.AFTER_COUNT) return@filter true
+                        val ok = remaining > 0
+                        if (ok) remaining--
+                        ok
+                    }
                     .map { date ->
                         DueRecurringCharge(
                             template = template,
@@ -742,6 +751,7 @@ class SpendsViewModel @Inject constructor(
                             nextDate = template.cadenceSpec.nextOccurrence(anchor, date),
                         )
                     }
+                    .toList()
             }
 
         if (dueCharges.isEmpty()) {
@@ -846,25 +856,27 @@ class SpendsViewModel @Inject constructor(
         )
     }
 
-    // A recorded charge sets the paid date, the advanced next date and ACTIVE state.
+    // A recorded charge sets the paid date, the advanced next date and applies end mode.
     private suspend fun recordChargedTemplates(charges: List<DueRecurringCharge>) {
         lastChargePerTemplate(charges).forEach { charge ->
-            recurringDao.recordPayment(
-                id = charge.template.id,
-                lastPaidDate = charge.date.toDate().time,
-                nextPaymentDate = charge.nextDate.toDate().time,
-            )
+            val updated = charge.template.afterRecordingOccurrence(charge.date, charge.nextDate)
+            recurringDao.update(updated)
         }
     }
 
     // Queued (ASK) or intentionally skipped (OFF) occurrences advance the next date only:
-    // nothing was paid yet, so last_paid_date must stay untouched.
+    // nothing was paid yet, so last_paid_date must stay untouched. End-date exhaustion
+    // still disables the template; AFTER_COUNT is not decremented because nothing posted.
     private suspend fun advanceQueuedTemplates(charges: List<DueRecurringCharge>) {
         lastChargePerTemplate(charges).forEach { charge ->
-            recurringDao.advanceNextPayment(
-                id = charge.template.id,
-                nextPaymentDate = charge.nextDate.toDate().time,
+            val limit = charge.template.endDate?.toLocalDate()
+            val doneByDate = charge.template.endMode == com.danilkinkin.buckwheat.data.entities.RecurringEndMode.UNTIL_DATE && limit != null && charge.nextDate.isAfter(limit)
+            val updated = charge.template.copy(
+                nextPaymentDate = charge.nextDate.toDate(),
+                enabled = if (doneByDate) false else charge.template.enabled,
+                state = if (doneByDate) com.danilkinkin.buckwheat.data.entities.RecurringTemplateState.HIDDEN else charge.template.state,
             )
+            recurringDao.update(updated)
         }
     }
 

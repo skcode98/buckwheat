@@ -541,4 +541,40 @@ class DatabaseMigrationTest {
             close()
         }
     }
+
+    @Test
+    fun debtsAssetsStatusesAndSavedFiltersDefaultForLegacyRows() {
+        helper.createDatabase(testDb, 37).apply {
+            execSQL(
+                "INSERT INTO transactions (type, value, date, comment) " +
+                    "VALUES ('SPENT', '10.00', 1, 'Legacy')",
+            )
+            execSQL(
+                "INSERT INTO recurring_templates (amount, comment, day_of_month, enabled, id) " +
+                    "VALUES ('5.00', 'Rent', 1, 1, 1)",
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(testDb, 38, true, *DatabaseModule.MANUAL_MIGRATIONS).apply {
+            query("SELECT comment, status, debt_id FROM transactions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Legacy", it.getString(0))
+                assertTrue(it.isNull(1))
+                assertTrue(it.isNull(2))
+            }
+            query("SELECT end_mode, end_date, remaining_count FROM recurring_templates WHERE id = 1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("NEVER", it.getString(0))
+                assertTrue(it.isNull(1))
+                assertTrue(it.isNull(2))
+            }
+            query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('debts','assets','asset_valuations','saved_transaction_filters') ORDER BY name").use {
+                val names = mutableListOf<String>()
+                while (it.moveToNext()) names += it.getString(0)
+                assertEquals(listOf("asset_valuations", "assets", "debts", "saved_transaction_filters"), names)
+            }
+            close()
+        }
+    }
 }

@@ -34,6 +34,8 @@ fun BlurAmountsSetting() {
     val scope = rememberCoroutineScope()
     val enabled by remember { repository.isBlurRecentsAmountsEnabled() }
         .collectAsStateWithLifecycle(initialValue = false)
+    val privateModeAtLaunch by remember { repository.isPrivateModeAtLaunchEnabled() }
+        .collectAsStateWithLifecycle(initialValue = false)
 
     ButtonRow(
         icon = painterResource(R.drawable.ic_money),
@@ -45,6 +47,20 @@ fun BlurAmountsSetting() {
                 checked = enabled,
                 onCheckedChange = { value ->
                     scope.launch { repository.switchBlurRecentsAmounts(value) }
+                },
+            )
+        },
+    )
+    ButtonRow(
+        icon = painterResource(R.drawable.ic_lock),
+        text = stringResource(R.string.private_mode_at_launch_title),
+        description = stringResource(R.string.private_mode_at_launch_description),
+        onClick = { scope.launch { repository.switchPrivateModeAtLaunch(!privateModeAtLaunch) } },
+        endContent = {
+            Switch(
+                checked = privateModeAtLaunch,
+                onCheckedChange = { value ->
+                    scope.launch { repository.switchPrivateModeAtLaunch(value) }
                 },
             )
         },

@@ -57,6 +57,9 @@ data class StatementImportState(
     // Bank-reported closing balance of the statement, when the file carries one.
     // Optional anchor source: never saved unless the user opts in.
     val closingBalance: BigDecimal? = null,
+    val templateMatch: CsvTemplateMatch? = null,
+    val issues: List<ImportIssue> = emptyList(),
+    val transferPairs: TransferPairingResult = TransferPairingResult(emptyList(), emptySet()),
 )
 
 // Holds the parsed statement between the file picker (Settings) and the preview sheet,
@@ -114,12 +117,49 @@ class StatementImportViewModel @Inject constructor(
             sheetTables = sheetTables,
             sheetDate1904 = sheetDate1904,
             closingBalance = result.closingBalance,
+            templateMatch = detectTemplateMatch(sourceTable, detectedMapping),
+            issues = buildIssues(result.rows, result.skipped, result.invalidDates, result.invalidAmounts),
+            transferPairs = buildTransferPairs(result.rows),
         )
         selectedAccountId.value = null
         excludedIndexes.value = emptySet()
         spendsOnly.value = false
         autoExcludedIncomeIndexes = emptySet()
         saveClosingBalance.value = false
+    }
+
+    private fun detectTemplateMatch(sourceTable: List<List<String>>?, mapping: ColumnMapping?): CsvTemplateMatch? {
+        val headerRow = mapping?.headerRowIndex?.let { sourceTable?.getOrNull(it) } ?: sourceTable?.firstOrNull() ?: return null
+        return CsvImportTemplates.match(headerRow, mapping?.headerRowIndex ?: 0)
+    }
+
+    private fun buildIssues(
+        rows: List<ParsedStatementRow>,
+        skipped: Int,
+        invalidDates: Int,
+        invalidAmounts: Int,
+    ): List<ImportIssue> = ImportIssueReport.build(
+        totalRows = rows.size,
+        invalidDates = invalidDates,
+        invalidAmounts = invalidAmounts,
+        skipped = skipped,
+        excludedRowIndexes = emptySet(),
+        ambiguousRowIndexes = buildTransferPairs(rows).ambiguousRowIndexes,
+        duplicateRowIndexes = emptySet(),
+    )
+
+    private fun buildTransferPairs(rows: List<ParsedStatementRow>): TransferPairingResult {
+        val zone = ZoneId.systemDefault()
+        return TransferPairing.suggest(rows.mapIndexed { index, row ->
+            val signed = if (row.type == com.danilkinkin.buckwheat.parser.MoneyDirection.INCOME) row.amount else row.amount.negate()
+            TransferPairingRow(
+                rowIndex = index,
+                date = row.date.toInstant().atZone(zone).toLocalDate(),
+                signedAmount = signed,
+                currency = "",
+                reference = row.comment,
+            )
+        })
     }
 
     fun selectAccount(accountId: Long) {
@@ -186,6 +226,9 @@ class StatementImportViewModel @Inject constructor(
             sourceTable = table,
             sheetIndex = sheet,
             closingBalance = result.closingBalance,
+            templateMatch = detectTemplateMatch(table, fields),
+            issues = buildIssues(result.rows, result.skipped, result.invalidDates, result.invalidAmounts),
+            transferPairs = buildTransferPairs(result.rows),
         )
         excludedIndexes.value = emptySet()
         spendsOnly.value = false
