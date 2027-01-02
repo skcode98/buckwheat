@@ -1,9 +1,10 @@
-package com.danilkinkin.buckwheat.settings
+﻿package com.danilkinkin.buckwheat.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
+import com.danilkinkin.buckwheat.data.entities.RecurringEndMode
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.recurring.RecurringCadence
 import com.danilkinkin.buckwheat.di.SettingsRepository
@@ -52,6 +53,9 @@ class RecurringPaymentsViewModel @Inject constructor(
         dayOfMonth: Int,
         cadence: RecurringCadence = RecurringCadence.Monthly,
         anchorDate: LocalDate? = null,
+        endMode: RecurringEndMode = RecurringEndMode.NEVER,
+        endDate: LocalDate? = null,
+        remainingCount: Int? = null,
     ) {
         if (amount <= BigDecimal.ZERO || comment.isBlank() || dayOfMonth !in 1..31) return
         viewModelScope.launch {
@@ -70,6 +74,9 @@ class RecurringPaymentsViewModel @Inject constructor(
                     // Store the first occurrence so due processing has a concrete date;
                     // a weekly cadence due today stays today instead of jumping a week.
                     nextPaymentDate = cadence.dueOnOrAfter(anchor, today).toDate(),
+                    endMode = endMode,
+                    endDate = endDate?.toDate(),
+                    remainingCount = remainingCount?.takeIf { it > 0 },
                 )
             )
         }
@@ -81,13 +88,24 @@ class RecurringPaymentsViewModel @Inject constructor(
         }
     }
 
-    fun updateTemplate(template: RecurringTemplate, amount: BigDecimal, comment: String, dayOfMonth: Int) {
+    fun updateTemplate(
+        template: RecurringTemplate,
+        amount: BigDecimal,
+        comment: String,
+        dayOfMonth: Int,
+        endMode: RecurringEndMode = template.endMode,
+        endDate: LocalDate? = template.endDate?.let { java.time.ZoneId.systemDefault().let { z -> it.toInstant().atZone(z).toLocalDate() } },
+        remainingCount: Int? = template.remainingCount,
+    ) {
         if (amount <= BigDecimal.ZERO || comment.isBlank() || dayOfMonth !in 1..31) return
         viewModelScope.launch {
             val edited = template.copy(
                 amount = amount,
                 comment = comment.trim(),
                 dayOfMonth = dayOfMonth,
+                endMode = endMode,
+                endDate = if (endMode == RecurringEndMode.UNTIL_DATE) endDate?.toDate() else null,
+                remainingCount = if (endMode == RecurringEndMode.AFTER_COUNT) remainingCount?.takeIf { it > 0 } else null,
             )
             // For monthly bills the day-of-month IS the phase, so a changed day must
             // re-derive the anchor and next date; other cadences keep their anchor.
