@@ -2219,4 +2219,6 @@
   <string name="financial_health_debt_formula">Debt-to-asset ratio is about %.2f.</string>
   <string name="financial_health_cashflow_formula">Cash-flow consistency is about %.1f%% across recent months.</string>
   <string name="financial_health_investment_formula">Investment contribution is about %.1f%% of income.</string>
+﻿  <string name="net_worth_debts_net">Debts minus lent</string>
+  <string name="net_worth_hint">Accounts are based on recorded balances. Physical assets and debts come from your net-worth records. Legacy planning worth is separate.</string>
 </resources>

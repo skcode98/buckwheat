@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.base.TextRow
 import com.danilkinkin.buckwheat.ui.featureCardShape
+import com.danilkinkin.buckwheat.wealth.networth.NetWorthPanel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -73,6 +74,7 @@ internal fun Overview(rows: List<Entry>, groups: Array<String>, closed: Boolean,
         }
         TextButton({ open(Page.BUDGET) }) { Text(stringResource(R.string.wealth_budget)) }
     }
+    NetWorthPanel()
     val accounts = rows.filter { it.group == Group.ACCOUNT }
     TextRow(Modifier.clickable { manage(Group.ACCOUNT) }, icon = painterResource(R.drawable.ic_payment_bank),
         text = groups[Group.ACCOUNT.ordinal], endIcon = painterResource(R.drawable.ic_arrow_right),
