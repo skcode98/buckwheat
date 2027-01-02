@@ -128,4 +128,16 @@ object AppModule {
     @Singleton
     @Provides
     fun provideBillItemDao(db: DatabaseModule) = db.billItemDao()
+
+    @Singleton
+    @Provides
+    fun provideDebtDao(db: DatabaseModule) = db.debtDao()
+
+    @Singleton
+    @Provides
+    fun provideAssetDao(db: DatabaseModule) = db.assetDao()
+
+    @Singleton
+    @Provides
+    fun provideSavedTransactionFilterDao(db: DatabaseModule) = db.savedTransactionFilterDao()
 }

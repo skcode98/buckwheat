@@ -96,6 +96,9 @@ enum class AnalyticsCard {
     /** Overall budget card. */
     WHOLE_BUDGET,
 
+    /** Five-pillar financial health score. */
+    FINANCIAL_HEALTH,
+
     /** Rest-of-budget card next to the days-left card. */
     REST_AND_DAYS,
 
@@ -133,6 +136,7 @@ enum class AnalyticsCard {
 val ANALYTICS_CARD_DEFAULT_ORDER = listOf(
     AnalyticsCard.BUDGET_PAUSED,
     AnalyticsCard.WHOLE_BUDGET,
+    AnalyticsCard.FINANCIAL_HEALTH,
     AnalyticsCard.REST_AND_DAYS,
     AnalyticsCard.MIN_MAX_SPENT,
     AnalyticsCard.SPENDS_COUNT,

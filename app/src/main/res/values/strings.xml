@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="normalization_title">Name normalization</string>
   <string name="normalization_error">Update interrupted. Retry to finish any pending category merge and reload names.</string>
@@ -1384,6 +1384,26 @@
   <string name="backup_table_rule_applications">Rule history</string>
   <string name="backup_table_bill_images">Receipt images</string>
   <string name="backup_table_widget_layouts">Widget layouts</string>
+  <string name="backup_table_debts">Debts</string>
+  <string name="backup_table_assets">Assets</string>
+  <string name="backup_table_asset_valuations">Asset valuations</string>
+  <string name="backup_table_saved_filters">Saved filters</string>
+  <string name="cards_analytics_financial_health">Financial health</string>
+  <string name="financial_health_title">Financial health</string>
+  <string name="financial_health_insufficient_data">Not enough data yet</string>
+  <string name="financial_health_low_reliability">Low reliability: some pillars are paused</string>
+  <string name="financial_health_paused">Paused</string>
+  <string name="financial_health_pending_points">Pending points: %1$s</string>
+  <string name="financial_health_band_very_bad">Needs attention</string>
+  <string name="financial_health_band_bad">Fragile</string>
+  <string name="financial_health_band_normal">Stable</string>
+  <string name="financial_health_band_good">Healthy</string>
+  <string name="financial_health_band_very_good">Very healthy</string>
+  <string name="financial_health_pillar_runway">Runway</string>
+  <string name="financial_health_pillar_savings">Savings rate</string>
+  <string name="financial_health_pillar_debt">Debt to assets</string>
+  <string name="financial_health_pillar_cashflow">Cash-flow consistency</string>
+  <string name="financial_health_pillar_investment">Investment ratio</string>
   <string name="database_recovery_title">Database could not be opened</string>
   <string name="database_recovery_message">The previous database was unreadable, so Buckwheat started a fresh one. The old file was kept on this device, never deleted.</string>
   <string name="database_recovery_key_unavailable">The database key is no longer available, so the existing data cannot be opened. Restore a backup to continue.</string>

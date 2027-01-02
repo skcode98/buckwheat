@@ -270,6 +270,18 @@ fun Analytics(
                                     Spacer(modifier = Modifier.height(spacing.gutter))
                                 }
 
+                                AnalyticsCard.FINANCIAL_HEALTH -> {
+                                    com.danilkinkin.buckwheat.analytics.health.FinancialHealthCard(
+                                        transactions = transactions,
+                                        archivedTransactions = archivedTransactions,
+                                        startDate = startPeriodDate,
+                                        finishDate = finishPeriodActualDate ?: finishPeriodDate ?: Date(),
+                                        accounts = accounts,
+                                        balances = accountBalances,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.gutter))
+                                }
+
                                 AnalyticsCard.REST_AND_DAYS -> if (spends.isNotEmpty()) {
                                     if (stackCards) {
                                         RestAndSpentBudgetCard(modifier = Modifier.fillMaxWidth(), bigVariant = true)

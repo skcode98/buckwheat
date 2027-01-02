@@ -16,7 +16,7 @@ enum class TransactionType {
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("type", "date"), Index("account_id"), Index("deleted_at")]
+    indices = [Index("type", "date"), Index("account_id"), Index("deleted_at"), Index("debt_id")]
 )
 data class Transaction(
     @ColumnInfo(name = "type")
@@ -91,6 +91,13 @@ data class Transaction(
     val moodScore: Int? = null,
     @ColumnInfo(name = "mood_source")
     val moodSource: MoodSource? = null,
+    // Null is the legacy/default counted status. PENDING and VOIDED are excluded from
+    // balances, budgets, analytics and default lists (see countsForStats).
+    @ColumnInfo(name = "status")
+    val status: TransactionStatus? = null,
+    // Optional debt link. Link/unlink never changes the transaction amount or date.
+    @ColumnInfo(name = "debt_id")
+    val debtId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }

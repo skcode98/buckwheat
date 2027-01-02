@@ -9,8 +9,11 @@ import com.danilkinkin.buckwheat.data.dao.AgentArtifactDao
 import com.danilkinkin.buckwheat.data.dao.AgentConversationDao
 import com.danilkinkin.buckwheat.data.dao.AgentMessageDao
 import com.danilkinkin.buckwheat.data.dao.BalanceSnapshotDao
+import com.danilkinkin.buckwheat.data.dao.AssetDao
 import com.danilkinkin.buckwheat.data.dao.CategoryKeywordRuleDao
+import com.danilkinkin.buckwheat.data.dao.DebtDao
 import com.danilkinkin.buckwheat.data.dao.MerchantRuleDao
+import com.danilkinkin.buckwheat.data.dao.SavedTransactionFilterDao
 import com.danilkinkin.buckwheat.data.dao.BudgetPeriodDao
 import com.danilkinkin.buckwheat.data.dao.RecurringDao
 import com.danilkinkin.buckwheat.data.dao.RuleDao
@@ -31,7 +34,11 @@ import com.danilkinkin.buckwheat.data.entities.BalanceSnapshot
 import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
 import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.ArchivedTransaction
+import com.danilkinkin.buckwheat.data.entities.AssetEntity
+import com.danilkinkin.buckwheat.data.entities.AssetValuationEntity
 import com.danilkinkin.buckwheat.data.entities.BudgetPeriod
+import com.danilkinkin.buckwheat.data.entities.DebtEntity
+import com.danilkinkin.buckwheat.data.entities.SavedTransactionFilter
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.RuleApplication
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
@@ -42,7 +49,7 @@ import com.danilkinkin.buckwheat.data.entities.TransactionRule
 
 // Database schema version used by the backup header (schemaVersion).
 // Keep in sync with @Database(version = ...) below.
-const val DB_VERSION = 37
+const val DB_VERSION = 38
 
 class AutoMigration1to2 : AutoMigrationSpec
 
@@ -690,8 +697,67 @@ val Migration36to37: Migration = object : Migration(36, 37) {
     }
 }
 
+// v37 -> v38: P2 debts/assets/valuations + transaction links, P3 saved filters,
+// P4 transaction statuses + recurrence end fields. All changes are additive so legacy
+// rows keep counting (status NULL, debt NULL, recurrence NEVER).
+val Migration37to38: Migration = object : Migration(37, 38) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `debts` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `direction` TEXT NOT NULL, " +
+                "`initial_amount` TEXT NOT NULL, `currency` TEXT NOT NULL, " +
+                "`opened_at` INTEGER NOT NULL, `closed_at` INTEGER, `note` TEXT)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_debts_direction_opened_at` ON `debts` (`direction`, `opened_at`)"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `assets` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `type` TEXT NOT NULL, " +
+                "`initial_value` TEXT NOT NULL, `acquired_at` INTEGER NOT NULL, " +
+                "`linked_debt_id` INTEGER, `note` TEXT, `archived` INTEGER NOT NULL, " +
+                "`created_at` INTEGER NOT NULL)"
+        )
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_assets_linked_debt_id` ON `assets` (`linked_debt_id`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_assets_archived` ON `assets` (`archived`)")
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `asset_valuations` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`asset_id` INTEGER NOT NULL, `date` INTEGER NOT NULL, " +
+                "`value` TEXT NOT NULL, `note` TEXT)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_asset_valuations_asset_id_date` ON `asset_valuations` (`asset_id`, `date`)"
+        )
+        database.execSQL("ALTER TABLE `transactions` ADD COLUMN `status` TEXT")
+        database.execSQL("ALTER TABLE `transactions` ADD COLUMN `debt_id` INTEGER")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_debt_id` ON `transactions` (`debt_id`)")
+        database.execSQL("ALTER TABLE `archived_transactions` ADD COLUMN `status` TEXT")
+        database.execSQL("ALTER TABLE `archived_transactions` ADD COLUMN `debt_id` INTEGER")
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_archived_transactions_debt_id` ON `archived_transactions` (`debt_id`)"
+        )
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `end_mode` TEXT NOT NULL DEFAULT 'NEVER'")
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `end_date` INTEGER")
+        database.execSQL("ALTER TABLE `recurring_templates` ADD COLUMN `remaining_count` INTEGER")
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_transaction_filters` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `spec_json` TEXT NOT NULL, " +
+                "`spec_version` INTEGER NOT NULL DEFAULT 1, " +
+                "`sort_order` INTEGER NOT NULL DEFAULT 0, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_transaction_filters_name` ON `saved_transaction_filters` (`name`)"
+        )
+    }
+}
+
 @Database(
-    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class],
+    entities = [Transaction::class, SavedTag::class, SavedCategory::class, BudgetPeriod::class, ArchivedTransaction::class, RecurringTemplate::class, SavingsGoal::class, AgentConversation::class, AgentMessage::class, AgentArtifact::class, Account::class, BillDetail::class, BillItem::class, BalanceSnapshot::class, TransactionRule::class, RuleApplication::class, MerchantRule::class, CategoryKeywordRule::class, DebtEntity::class, AssetEntity::class, AssetValuationEntity::class, SavedTransactionFilter::class],
     version = DB_VERSION,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
@@ -740,6 +806,12 @@ abstract class DatabaseModule : RoomDatabase() {
 
     abstract fun balanceSnapshotDao(): BalanceSnapshotDao
 
+    abstract fun debtDao(): DebtDao
+
+    abstract fun assetDao(): AssetDao
+
+    abstract fun savedTransactionFilterDao(): SavedTransactionFilterDao
+
     companion object {
         val MANUAL_MIGRATIONS = arrayOf<Migration>(
             AutoMigration4to5, AutoMigration5to6, AutoMigration6to7, AutoMigration8to9,
@@ -749,7 +821,7 @@ abstract class DatabaseModule : RoomDatabase() {
             Migration23to24, Migration24to25, Migration25to26, Migration26to27, Migration27to28,
             Migration28to29, Migration29to30, Migration30to31, Migration31to32,
             Migration32to33,
-            Migration33to34, Migration34to35, Migration35to36, Migration36to37
+            Migration33to34, Migration34to35, Migration35to36, Migration36to37, Migration37to38
         )
     }
 }

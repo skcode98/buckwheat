@@ -547,6 +547,10 @@ private fun BackupTable.label(): String = stringResource(
         BackupTable.RULE_APPLICATIONS -> R.string.backup_table_rule_applications
         BackupTable.BILL_IMAGES -> R.string.backup_table_bill_images
         BackupTable.WIDGET_LAYOUTS -> R.string.backup_table_widget_layouts
+        BackupTable.DEBTS -> R.string.backup_table_debts
+        BackupTable.ASSETS -> R.string.backup_table_assets
+        BackupTable.ASSET_VALUATIONS -> R.string.backup_table_asset_valuations
+        BackupTable.SAVED_TRANSACTION_FILTERS -> R.string.backup_table_saved_filters
     }
 )
 

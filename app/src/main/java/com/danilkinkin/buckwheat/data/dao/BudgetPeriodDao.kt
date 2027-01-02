@@ -31,20 +31,23 @@ interface BudgetPeriodDao {
     @Query("DELETE FROM budget_periods")
     suspend fun deleteAll()
 
-    @Query("SELECT * FROM archived_transactions WHERE period_id = :periodId ORDER BY date ASC")
+    @Query("SELECT * FROM archived_transactions WHERE period_id = :periodId AND (status IS NULL OR status NOT IN ('PENDING','VOIDED')) ORDER BY date ASC")
     fun getTransactionsForPeriod(periodId: Int): Flow<List<ArchivedTransaction>>
 
-    @Query("SELECT * FROM archived_transactions WHERE period_id = :periodId AND type = 'SPENT' ORDER BY date ASC")
+    @Query("SELECT * FROM archived_transactions WHERE period_id = :periodId AND type = 'SPENT' AND (status IS NULL OR status NOT IN ('PENDING','VOIDED')) ORDER BY date ASC")
     fun getSpendsForPeriod(periodId: Int): Flow<List<ArchivedTransaction>>
 
     @Query("SELECT * FROM archived_transactions")
     suspend fun getAllArchivedNow(): List<ArchivedTransaction>
 
+    @Query("SELECT * FROM archived_transactions WHERE status IS NULL OR status NOT IN ('PENDING','VOIDED')")
+    suspend fun getAllArchivedNowCounted(): List<ArchivedTransaction>
+
     // GROUP BY totals for lifetime balances over archived rows (budget-marker free),
     // so callers avoid loading all archived history into memory.
     @Query(
         "SELECT account_id AS accountId, to_account_id AS toAccountId, type AS type, " +
-            "COALESCE(SUM(value), 0) AS total FROM archived_transactions WHERE budget_marker = 0 " +
+            "COALESCE(SUM(value), 0) AS total FROM archived_transactions WHERE budget_marker = 0 AND (status IS NULL OR status NOT IN ('PENDING','VOIDED')) " +
             "GROUP BY account_id, to_account_id, type",
     )
     suspend fun archivedAccountMoneyTotalsNow(): List<AccountMoneyTotal>

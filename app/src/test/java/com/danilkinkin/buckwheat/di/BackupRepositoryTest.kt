@@ -97,6 +97,9 @@ class BackupRepositoryTest {
             billItemDao = database.billItemDao(),
             merchantRuleDao = database.merchantRuleDao(),
             categoryKeywordRuleDao = database.categoryKeywordRuleDao(),
+            debtDao = database.debtDao(),
+            assetDao = database.assetDao(),
+            savedTransactionFilterDao = database.savedTransactionFilterDao(),
             spendsRepository = spendsRepository,
         )
     }

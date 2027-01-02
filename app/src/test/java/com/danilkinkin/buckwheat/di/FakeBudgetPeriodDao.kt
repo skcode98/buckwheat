@@ -60,6 +60,10 @@ class FakeBudgetPeriodDao : BudgetPeriodDao {
         return archivedTransactions.toList()
     }
 
+    override suspend fun getAllArchivedNowCounted(): List<ArchivedTransaction> {
+        return archivedTransactions.toList()
+    }
+
     override suspend fun archivedAccountMoneyTotalsNow(): List<AccountMoneyTotal> =
         archivedTransactions.filter { !it.isBudgetMarker }
             .groupBy { Triple(it.accountId, it.toAccountId, it.type.name) }

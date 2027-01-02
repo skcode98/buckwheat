@@ -19,6 +19,8 @@ enum class RecurringTemplateState { ACTIVE, HIDDEN }
 // Where a template came from. MANDATE is reserved for the privacy-gated mandate flow.
 enum class RecurringTemplateSource { MANUAL, DETECTED, MANDATE }
 
+enum class RecurringEndMode { NEVER, UNTIL_DATE, AFTER_COUNT }
+
 @Entity(
     tableName = "recurring_templates",
     indices = [Index("state", "next_payment_date")],
@@ -50,6 +52,14 @@ data class RecurringTemplate(
     @ColumnInfo(name = "mandate_key")
     val mandateKey: String? = null,
     val category: String? = null,
+    @ColumnInfo(name = "end_mode", defaultValue = "NEVER")
+    val endMode: RecurringEndMode = RecurringEndMode.NEVER,
+    // Inclusive last occurrence date for UNTIL_DATE.
+    @ColumnInfo(name = "end_date")
+    val endDate: Date? = null,
+    // Remaining generated occurrences for AFTER_COUNT.
+    @ColumnInfo(name = "remaining_count")
+    val remainingCount: Int? = null,
 ) {
     val cadenceSpec: RecurringCadence get() = RecurringCadence.fromKey(cadence)
 

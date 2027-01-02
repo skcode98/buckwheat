@@ -146,6 +146,7 @@ fun CardsSettingsSheet() {
                             when (card) {
                                 AnalyticsCard.BUDGET_PAUSED -> R.string.cards_analytics_budget_paused
                                 AnalyticsCard.WHOLE_BUDGET -> R.string.cards_analytics_whole_budget
+                                AnalyticsCard.FINANCIAL_HEALTH -> R.string.cards_analytics_financial_health
                                 AnalyticsCard.REST_AND_DAYS -> R.string.cards_analytics_rest_and_days
                                 AnalyticsCard.MIN_MAX_SPENT -> R.string.cards_analytics_min_max_spent
                                 AnalyticsCard.SPENDS_COUNT -> R.string.cards_analytics_spends_count

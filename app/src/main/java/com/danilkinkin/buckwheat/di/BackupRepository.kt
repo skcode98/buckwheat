@@ -90,12 +90,15 @@ class BackupRepository @Inject constructor(
     private val billItemDao: BillItemDao,
     private val merchantRuleDao: MerchantRuleDao,
     private val categoryKeywordRuleDao: CategoryKeywordRuleDao,
+    private val debtDao: com.danilkinkin.buckwheat.data.dao.DebtDao,
+    private val assetDao: com.danilkinkin.buckwheat.data.dao.AssetDao,
+    private val savedTransactionFilterDao: com.danilkinkin.buckwheat.data.dao.SavedTransactionFilterDao,
     private val spendsRepository: SpendsRepository,
 ) {
     suspend fun exportBackup(mode: BackupMode = BackupMode.FULL): String {
         // Bills of soft-deleted expenses are kept until purge, but they must not leak into
         // a backup without their parent (a restore would reject the dangling bill).
-        val transactions = transactionDao.getAllNow()
+        val transactions = transactionDao.getAllNowIncludingHidden()
         val archivedTransactions = budgetPeriodDao.getAllArchivedNow()
         val deletedUids = transactionDao.getAllDeletedNow().mapTo(HashSet()) { it.uid }
         val archivedUids = archivedTransactions.mapTo(HashSet()) { it.uid }
@@ -132,6 +135,10 @@ class BackupRepository @Inject constructor(
             agentArtifacts = database.agentArtifactDao().getAllNow(),
             billImages = if (mode == BackupMode.FULL) exportBillImages(billDetails) else emptyMap(),
             widgetLayouts = exportWidgetLayouts(),
+            debts = debtDao.getAllNow(),
+            assets = assetDao.getAllNow(),
+            assetValuations = assetDao.getValuationsNow(),
+            savedTransactionFilters = savedTransactionFilterDao.getAllNow(),
         )
         val json = BackupSanitizer.sanitize(backup, mode).toJsonString(
             schemaVersion = DB_VERSION,
@@ -222,7 +229,7 @@ class BackupRepository @Inject constructor(
                 accounts = accountDao.getAllNow(),
                 periods = budgetPeriodDao.getAllNow(),
                 archived = budgetPeriodDao.getAllArchivedNow(),
-                transactions = transactionDao.getAllNow(),
+                transactions = transactionDao.getAllNowIncludingHidden(),
                 deletedTransactions = transactionDao.getAllDeletedNow(),
                 savedTags = savedTagDao.getAllNow(),
                 savedCategories = savedCategoryDao.getAllNow(),
@@ -303,6 +310,10 @@ class BackupRepository @Inject constructor(
                     database.ruleDao().deleteAll()
                     merchantRuleDao.deleteAll()
                     categoryKeywordRuleDao.deleteAll()
+                    assetDao.deleteAllValuations()
+                    assetDao.deleteAllAssets()
+                    debtDao.deleteAll()
+                    savedTransactionFilterDao.deleteAll()
 
                     // Insert preserving ids so archived_transactions keep their period link.
                     // Accounts go first (no FK) so transactions referencing them restore cleanly;
@@ -334,6 +345,10 @@ class BackupRepository @Inject constructor(
                     database.agentConversationDao().insertAll(backup.agentConversations)
                     database.agentMessageDao().insertAll(backup.agentMessages)
                     database.agentArtifactDao().insertAll(backup.agentArtifacts)
+                    debtDao.insertAll(backup.debts)
+                    assetDao.insertAll(backup.assets)
+                    assetDao.insertValuations(backup.assetValuations)
+                    savedTransactionFilterDao.insertAll(backup.savedTransactionFilters)
 
                     restored[BackupTable.ACCOUNTS] =
                         if (backup.accounts.isEmpty()) 1 else backup.accounts.size
@@ -356,6 +371,10 @@ class BackupRepository @Inject constructor(
                     restored[BackupTable.AGENT_ARTIFACTS] = backup.agentArtifacts.size
                     restored[BackupTable.BILL_IMAGES] = payload.billImages.size
                     restored[BackupTable.WIDGET_LAYOUTS] = payload.widgetLayouts.size
+                    restored[BackupTable.DEBTS] = backup.debts.size
+                    restored[BackupTable.ASSETS] = backup.assets.size
+                    restored[BackupTable.ASSET_VALUATIONS] = backup.assetValuations.size
+                    restored[BackupTable.SAVED_TRANSACTION_FILTERS] = backup.savedTransactionFilters.size
                 } else {
                     val plan = plan!!
 
@@ -392,6 +411,13 @@ class BackupRepository @Inject constructor(
                     }
                     if (plan.agentArtifacts.isNotEmpty()) {
                         database.agentArtifactDao().insertAll(plan.agentArtifacts)
+                    }
+                    // New tables (P2/P3): merge support is best-effort insert when selected.
+                    if (payload.debts.isNotEmpty()) debtDao.insertAll(payload.debts)
+                    if (payload.assets.isNotEmpty()) assetDao.insertAll(payload.assets)
+                    if (payload.assetValuations.isNotEmpty()) assetDao.insertValuations(payload.assetValuations)
+                    if (payload.savedTransactionFilters.isNotEmpty()) {
+                        savedTransactionFilterDao.insertAll(payload.savedTransactionFilters)
                     }
 
                     restored[BackupTable.ACCOUNTS] = plan.accounts.size

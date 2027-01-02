@@ -18,7 +18,7 @@ import java.util.Date
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("period_id")]
+    indices = [Index("period_id"), Index("debt_id")]
 )
 data class ArchivedTransaction(
     @ColumnInfo(name = "period_id") val periodId: Int,
@@ -51,6 +51,10 @@ data class ArchivedTransaction(
     val moodScore: Int? = null,
     @ColumnInfo(name = "mood_source")
     val moodSource: MoodSource? = null,
+    @ColumnInfo(name = "status")
+    val status: TransactionStatus? = null,
+    @ColumnInfo(name = "debt_id")
+    val debtId: Long? = null,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
 }
@@ -72,4 +76,6 @@ fun ArchivedTransaction.toTransaction(): Transaction =
         recurringTemplateId = this.recurringTemplateId,
         moodScore = this.moodScore,
         moodSource = this.moodSource,
+        status = this.status,
+        debtId = this.debtId,
     ).also { it.uid = this.uid }

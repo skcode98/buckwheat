@@ -151,6 +151,10 @@ fun BackupData.select(tables: Set<BackupTable>, dateRange: LongRange? = null): B
         },
         billImages = if (isSelected(BackupTable.BILL_IMAGES)) billImages else emptyMap(),
         widgetLayouts = if (isSelected(BackupTable.WIDGET_LAYOUTS)) widgetLayouts else emptyMap(),
+        debts = if (isSelected(BackupTable.DEBTS)) debts else emptyList(),
+        assets = if (isSelected(BackupTable.ASSETS)) assets else emptyList(),
+        assetValuations = if (isSelected(BackupTable.ASSET_VALUATIONS)) assetValuations else emptyList(),
+        savedTransactionFilters = if (isSelected(BackupTable.SAVED_TRANSACTION_FILTERS)) savedTransactionFilters else emptyList(),
         budgetPreferences = if (isSelected(BackupTable.BUDGET_PREFERENCES)) {
             budgetPreferences
         } else {

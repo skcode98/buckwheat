@@ -35,6 +35,8 @@ class FakeTransactionDao : TransactionDao {
 
     override suspend fun getAllNow(): List<Transaction> = live()
 
+    override suspend fun getAllNowIncludingHidden(): List<Transaction> = spends.filter { !it.isDeleted }
+
     override suspend fun getRecentNow(limit: Int): List<Transaction> =
         live().sortedByDescending { it.date.time }.take(limit.coerceAtLeast(0))
 

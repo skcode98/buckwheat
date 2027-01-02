@@ -20,8 +20,16 @@ import com.danilkinkin.buckwheat.data.entities.CategoryKeywordRule
 import com.danilkinkin.buckwheat.data.entities.CategorySource
 import com.danilkinkin.buckwheat.data.entities.MerchantRule
 import com.danilkinkin.buckwheat.data.entities.MerchantRuleSource
+import com.danilkinkin.buckwheat.data.entities.AssetEntity
+import com.danilkinkin.buckwheat.data.entities.AssetType
+import com.danilkinkin.buckwheat.data.entities.AssetValuationEntity
+import com.danilkinkin.buckwheat.data.entities.DebtDirection
+import com.danilkinkin.buckwheat.data.entities.DebtEntity
+import com.danilkinkin.buckwheat.data.entities.RecurringEndMode
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplateSource
+import com.danilkinkin.buckwheat.data.entities.SavedTransactionFilter
+import com.danilkinkin.buckwheat.data.entities.TransactionStatus
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplateState
 import com.danilkinkin.buckwheat.data.entities.SavedCategory
 import com.danilkinkin.buckwheat.data.entities.SavedTag
@@ -57,6 +65,10 @@ private val OPTIONAL_TABLES = setOf(
     BackupTable.RULE_APPLICATIONS,
     BackupTable.BILL_IMAGES,
     BackupTable.WIDGET_LAYOUTS,
+    BackupTable.DEBTS,
+    BackupTable.ASSETS,
+    BackupTable.ASSET_VALUATIONS,
+    BackupTable.SAVED_TRANSACTION_FILTERS,
 )
 
 // Typed value for one DataStore preference entry, so a restore can recreate the exact
@@ -142,6 +154,10 @@ data class BackupData(
     val ruleApplications: List<RuleApplication> = emptyList(),
     val billImages: Map<String, String> = emptyMap(),
     val widgetLayouts: Map<String, String> = emptyMap(),
+    val debts: List<DebtEntity> = emptyList(),
+    val assets: List<AssetEntity> = emptyList(),
+    val assetValuations: List<AssetValuationEntity> = emptyList(),
+    val savedTransactionFilters: List<SavedTransactionFilter> = emptyList(),
 )
 
 // Deliberately excluded: notification markers, crash logs and soft-deleted transaction
@@ -198,6 +214,13 @@ fun BackupData.toJsonString(
         .put(BackupTable.RULE_APPLICATIONS.jsonKey, JSONArray(ruleApplications.map { it.toJson() }))
         .put(BackupTable.BILL_IMAGES.jsonKey, stringMapToJson(billImages))
         .put(BackupTable.WIDGET_LAYOUTS.jsonKey, stringMapToJson(widgetLayouts))
+        .put(BackupTable.DEBTS.jsonKey, JSONArray(debts.map { it.toJson() }))
+        .put(BackupTable.ASSETS.jsonKey, JSONArray(assets.map { it.toJson() }))
+        .put(BackupTable.ASSET_VALUATIONS.jsonKey, JSONArray(assetValuations.map { it.toJson() }))
+        .put(
+            BackupTable.SAVED_TRANSACTION_FILTERS.jsonKey,
+            JSONArray(savedTransactionFilters.map { it.toJson() }),
+        )
     root.put(BACKUP_CHECKSUM_KEY, computeBackupChecksum(root))
     return root.toString()
 }
@@ -341,6 +364,15 @@ fun parseBackupData(json: String, currentSchemaVersion: Int): BackupParseResult 
             ?.filterKeys { RECEIPT_IMAGE_PATH.matches(it) } ?: emptyMap(),
         widgetLayouts = objectSection(BackupTable.WIDGET_LAYOUTS)
             ?.let { stringMapFromJson(it) } ?: emptyMap(),
+        debts = array(BackupTable.DEBTS)
+            ?.decodeRows(BackupTable.DEBTS, issues) { it.toDebt() } ?: emptyList(),
+        assets = array(BackupTable.ASSETS)
+            ?.decodeRows(BackupTable.ASSETS, issues) { it.toAsset() } ?: emptyList(),
+        assetValuations = array(BackupTable.ASSET_VALUATIONS)
+            ?.decodeRows(BackupTable.ASSET_VALUATIONS, issues) { it.toAssetValuation() } ?: emptyList(),
+        savedTransactionFilters = array(BackupTable.SAVED_TRANSACTION_FILTERS)
+            ?.decodeRows(BackupTable.SAVED_TRANSACTION_FILTERS, issues) { it.toSavedTransactionFilter() }
+            ?: emptyList(),
     )
 
     issues += validateBackup(data)
@@ -439,6 +471,8 @@ private fun Transaction.toJson(): JSONObject = JSONObject()
     .put("recurringTemplateId", recurringTemplateId ?: JSONObject.NULL)
     .put("moodScore", moodScore ?: JSONObject.NULL)
     .put("moodSource", moodSource?.name ?: JSONObject.NULL)
+    .put("status", status?.name ?: JSONObject.NULL)
+    .put("debtId", debtId ?: JSONObject.NULL)
 
 private fun JSONObject.toTransaction(): Transaction {
     val transaction = Transaction(
@@ -465,6 +499,8 @@ private fun JSONObject.toTransaction(): Transaction {
         recurringTemplateId = if (isNull("recurringTemplateId")) null else optInt("recurringTemplateId"),
         moodScore = if (isNull("moodScore")) null else optInt("moodScore").takeIf { it in 1..5 },
         moodSource = if (isNull("moodSource")) null else com.danilkinkin.buckwheat.data.entities.MoodSource.fromStored(optString("moodSource", null)),
+        status = if (isNull("status")) null else runCatching { TransactionStatus.valueOf(optString("status")) }.getOrNull(),
+        debtId = if (isNull("debtId")) null else optLong("debtId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -523,6 +559,8 @@ private fun ArchivedTransaction.toJson(): JSONObject = JSONObject()
     .put("recurringTemplateId", recurringTemplateId ?: JSONObject.NULL)
     .put("moodScore", moodScore ?: JSONObject.NULL)
     .put("moodSource", moodSource?.name ?: JSONObject.NULL)
+    .put("status", status?.name ?: JSONObject.NULL)
+    .put("debtId", debtId ?: JSONObject.NULL)
 
 private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
     val transaction = ArchivedTransaction(
@@ -548,6 +586,8 @@ private fun JSONObject.toArchivedTransaction(): ArchivedTransaction {
         recurringTemplateId = if (isNull("recurringTemplateId")) null else optInt("recurringTemplateId"),
         moodScore = if (isNull("moodScore")) null else optInt("moodScore").takeIf { it in 1..5 },
         moodSource = if (isNull("moodSource")) null else com.danilkinkin.buckwheat.data.entities.MoodSource.fromStored(optString("moodSource", null)),
+        status = if (isNull("status")) null else runCatching { TransactionStatus.valueOf(optString("status")) }.getOrNull(),
+        debtId = if (isNull("debtId")) null else optLong("debtId"),
     )
     transaction.uid = optInt("uid")
     return transaction
@@ -639,6 +679,9 @@ private fun RecurringTemplate.toJson(): JSONObject = JSONObject()
     .put("source", source.name)
     .put("mandateKey", mandateKey ?: JSONObject.NULL)
     .put("category", category ?: JSONObject.NULL)
+    .put("endMode", endMode.name)
+    .put("endDate", endDate?.time ?: JSONObject.NULL)
+    .put("remainingCount", remainingCount ?: JSONObject.NULL)
 
 private fun JSONObject.toRecurringTemplate(): RecurringTemplate = RecurringTemplate(
     amount = BigDecimal(optString("amount", "0")),
@@ -656,6 +699,89 @@ private fun JSONObject.toRecurringTemplate(): RecurringTemplate = RecurringTempl
         .getOrDefault(RecurringTemplateSource.MANUAL),
     mandateKey = if (isNull("mandateKey")) null else optString("mandateKey", null),
     category = if (isNull("category")) null else optString("category", null),
+    endMode = runCatching { RecurringEndMode.valueOf(optString("endMode", RecurringEndMode.NEVER.name)) }
+        .getOrDefault(RecurringEndMode.NEVER),
+    endDate = if (isNull("endDate")) null else Date(optLong("endDate")),
+    remainingCount = if (isNull("remainingCount")) null else optInt("remainingCount"),
+)
+
+private fun DebtEntity.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("direction", direction.name)
+    .put("initialAmount", initialAmount.toPlainString())
+    .put("currency", currency)
+    .put("openedAt", openedAt.time)
+    .put("closedAt", closedAt?.time ?: JSONObject.NULL)
+    .put("note", note ?: JSONObject.NULL)
+
+private fun JSONObject.toDebt(): DebtEntity = DebtEntity(
+    name = optString("name"),
+    direction = DebtDirection.valueOf(optString("direction", DebtDirection.BORROWED.name)),
+    initialAmount = optMoney("initialAmount") ?: BigDecimal.ZERO,
+    currency = optString("currency"),
+    openedAt = Date(optLong("openedAt")),
+    closedAt = if (isNull("closedAt")) null else Date(optLong("closedAt")),
+    note = if (isNull("note")) null else optString("note", null),
+    id = optLong("id"),
+)
+
+private fun AssetEntity.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("type", type.name)
+    .put("initialValue", initialValue.toPlainString())
+    .put("acquiredAt", acquiredAt.time)
+    .put("linkedDebtId", linkedDebtId ?: JSONObject.NULL)
+    .put("note", note ?: JSONObject.NULL)
+    .put("archived", archived)
+    .put("createdAt", createdAt.time)
+
+private fun JSONObject.toAsset(): AssetEntity = AssetEntity(
+    name = optString("name"),
+    type = runCatching { AssetType.valueOf(optString("type", AssetType.OTHER.name)) }
+        .getOrDefault(AssetType.OTHER),
+    initialValue = optMoney("initialValue") ?: BigDecimal.ZERO,
+    acquiredAt = Date(optLong("acquiredAt")),
+    linkedDebtId = if (isNull("linkedDebtId")) null else optLong("linkedDebtId"),
+    note = if (isNull("note")) null else optString("note", null),
+    archived = optBoolean("archived"),
+    createdAt = Date(optLong("createdAt")),
+    id = optLong("id"),
+)
+
+private fun AssetValuationEntity.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("assetId", assetId)
+    .put("date", date.time)
+    .put("value", value.toPlainString())
+    .put("note", note ?: JSONObject.NULL)
+
+private fun JSONObject.toAssetValuation(): AssetValuationEntity = AssetValuationEntity(
+    assetId = optLong("assetId"),
+    date = Date(optLong("date")),
+    value = optMoney("value") ?: BigDecimal.ZERO,
+    note = if (isNull("note")) null else optString("note", null),
+    id = optLong("id"),
+)
+
+private fun SavedTransactionFilter.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("specJson", specJson)
+    .put("specVersion", specVersion)
+    .put("sortOrder", sortOrder)
+    .put("createdAt", createdAt.time)
+    .put("updatedAt", updatedAt.time)
+
+private fun JSONObject.toSavedTransactionFilter(): SavedTransactionFilter = SavedTransactionFilter(
+    name = optString("name"),
+    specJson = optString("specJson", "{}"),
+    specVersion = optInt("specVersion", 1),
+    sortOrder = optInt("sortOrder", 0),
+    createdAt = Date(optLong("createdAt")),
+    updatedAt = Date(optLong("updatedAt")),
+    id = optLong("id"),
 )
 
 private fun SavingsGoal.toJson(): JSONObject = JSONObject()

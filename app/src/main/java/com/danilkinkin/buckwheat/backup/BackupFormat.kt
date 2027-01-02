@@ -77,6 +77,11 @@ enum class BackupTable(
     RULE_APPLICATIONS("ruleApplications", setOf(RULES, TRANSACTIONS)),
     BILL_IMAGES("billImages", setOf(BILL_DETAILS)),
     WIDGET_LAYOUTS("widgetLayouts"),
+    // Added in schema 38 (borrow plan P2/P3): optional so older v2 backups still parse.
+    DEBTS("debts"),
+    ASSETS("assets", setOf(DEBTS)),
+    ASSET_VALUATIONS("assetValuations", setOf(ASSETS)),
+    SAVED_TRANSACTION_FILTERS("savedTransactionFilters"),
     ;
 
     companion object {
