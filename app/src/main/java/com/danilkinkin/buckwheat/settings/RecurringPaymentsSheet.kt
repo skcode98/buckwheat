@@ -1,4 +1,4 @@
-ï»¿package com.danilkinkin.buckwheat.settings
+package com.danilkinkin.buckwheat.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -70,6 +70,7 @@ import com.danilkinkin.buckwheat.base.SheetHeading
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.RecurringAutoApplyMode
 import com.danilkinkin.buckwheat.data.SpendsViewModel
+import com.danilkinkin.buckwheat.data.entities.RecurringEndMode
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplate
 import com.danilkinkin.buckwheat.data.entities.RecurringTemplateState
 import com.danilkinkin.buckwheat.data.entities.resolvedNextPaymentDate
@@ -117,6 +118,9 @@ fun RecurringPaymentsSheet(
     var editAmountText by remember { mutableStateOf("") }
     var editCommentText by remember { mutableStateOf("") }
     var editDayText by remember { mutableStateOf("") }
+    var editEndMode by remember { mutableStateOf(RecurringEndMode.NEVER) }
+    var editEndDateText by remember { mutableStateOf("") }
+    var editRemainingCountText by remember { mutableStateOf("") }
 
     fun submitTemplate() {
         val amount = parsePositiveMoney(amountText)
@@ -246,7 +250,7 @@ fun RecurringPaymentsSheet(
                                     text = listOf(
                                         cadenceLabel(suggestion.cadence),
                                         stringResource(R.string.recurring_suggestion_occurrences, suggestion.occurrences),
-                                    ).joinToString(" Â· "),
+                                    ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -340,6 +344,9 @@ fun RecurringPaymentsSheet(
                                     editAmountText = template.amount.toPlainString()
                                     editCommentText = template.comment
                                     editDayText = template.dayOfMonth.toString()
+                                    editEndMode = template.endMode
+                                    editEndDateText = template.endDate?.let { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(it) } ?: ""
+                                    editRemainingCountText = template.remainingCount?.toString() ?: ""
                                 },
                             ),
                             endActionsConfig = SwipeActionsConfig(
@@ -471,6 +478,49 @@ fun RecurringPaymentsSheet(
                         label = { Text(stringResource(R.string.recurring_comment_hint)) },
                         singleLine = true,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.recurring_end_mode), style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(RecurringEndMode.NEVER, RecurringEndMode.UNTIL_DATE, RecurringEndMode.AFTER_COUNT).forEach { mode ->
+                            FilterChip(
+                                selected = editEndMode == mode,
+                                onClick = { editEndMode = mode },
+                                label = {
+                                    Text(
+                                        when (mode) {
+                                            RecurringEndMode.NEVER -> stringResource(R.string.recurring_end_never)
+                                            RecurringEndMode.UNTIL_DATE -> stringResource(R.string.recurring_end_until)
+                                            RecurringEndMode.AFTER_COUNT -> stringResource(R.string.recurring_end_after)
+                                        }
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    if (editEndMode == RecurringEndMode.UNTIL_DATE) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
+                            value = editEndDateText,
+                            onValueChange = { editEndDateText = it.filter { c -> c.isDigit() || c == '-' }.take(10) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.recurring_end_date_hint)) },
+                            singleLine = true,
+                        )
+                    }
+                    if (editEndMode == RecurringEndMode.AFTER_COUNT) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.large,
+                            value = editRemainingCountText,
+                            onValueChange = { editRemainingCountText = it.filter { c -> c.isDigit() }.take(4) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.recurring_end_count_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -478,11 +528,28 @@ fun RecurringPaymentsSheet(
                     onClick = {
                         val amount = parsePositiveMoney(editAmountText)
                         val day = editDayText.toIntOrNull()
+                        val endDateLocal = if (editEndMode == RecurringEndMode.UNTIL_DATE) runCatching {
+                            java.time.LocalDate.parse(editEndDateText.trim())
+                        }.getOrNull() else null
+                        val remainingCount = if (editEndMode == RecurringEndMode.AFTER_COUNT) editRemainingCountText.trim().toIntOrNull()?.takeIf { it > 0 } else null
+                        val endValid = when (editEndMode) {
+                            RecurringEndMode.NEVER -> true
+                            RecurringEndMode.UNTIL_DATE -> endDateLocal != null
+                            RecurringEndMode.AFTER_COUNT -> remainingCount != null
+                        }
                         if (amount != null && amount > BigDecimal.ZERO &&
                             day != null && day in 1..31 &&
-                            editCommentText.isNotBlank()
+                            editCommentText.isNotBlank() && endValid
                         ) {
-                            viewModel.updateTemplate(template, amount, editCommentText, day)
+                            viewModel.updateTemplate(
+                                template = template,
+                                amount = amount,
+                                comment = editCommentText,
+                                dayOfMonth = day,
+                                endMode = editEndMode,
+                                endDate = endDateLocal,
+                                remainingCount = remainingCount,
+                            )
                             editingTemplate = null
                         }
                     },
@@ -573,7 +640,7 @@ private fun RecurringPaymentCard(
                         } else {
                             null
                         },
-                    ).joinToString(" Â· "),
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
