@@ -33,8 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.danilkinkin.buckwheat.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danilkinkin.buckwheat.analytics.categoriesChart.categoryColorPalette
@@ -43,6 +45,7 @@ import com.danilkinkin.buckwheat.data.categories.CategoryKey
 import com.danilkinkin.buckwheat.data.categories.SpendCategory
 import com.danilkinkin.buckwheat.data.categories.categoryKey
 import com.danilkinkin.buckwheat.data.entities.Transaction
+import com.danilkinkin.buckwheat.data.entities.TransactionStatus
 import com.danilkinkin.buckwheat.data.entities.TransactionType
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
 import com.danilkinkin.buckwheat.ui.CategoryOverrides
@@ -278,6 +281,22 @@ internal fun TimelineRowContent(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = accountName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val statusLabel = when (transaction.status) {
+                    TransactionStatus.PENDING -> stringResource(R.string.transaction_status_pending)
+                    TransactionStatus.VOIDED -> stringResource(R.string.transaction_status_voided)
+                    TransactionStatus.RECONCILED -> stringResource(R.string.transaction_status_reconciled)
+                    TransactionStatus.UNRECONCILED -> stringResource(R.string.transaction_status_unreconciled)
+                    null -> null
+                }
+                if (statusLabel != null) {
+                    Text(
+                        text = " \u00B7 $statusLabel",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

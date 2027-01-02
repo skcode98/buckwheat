@@ -167,7 +167,7 @@ interface TransactionDao {
         return marked
     }
 
-    @Query("UPDATE transactions SET is_deleted = 0 AND (status IS NULL OR status NOT IN ('PENDING','VOIDED')), deleted_at = NULL WHERE uid = :uid")
+    @Query("UPDATE transactions SET is_deleted = 0, deleted_at = NULL WHERE uid = :uid")
     suspend fun restoreById(uid: Int): Int
 
     // Hard delete is reserved for maintenance paths (budget markers, edit replacement,
