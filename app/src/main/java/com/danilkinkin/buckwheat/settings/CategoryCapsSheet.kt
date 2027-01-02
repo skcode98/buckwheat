@@ -136,11 +136,6 @@ fun CategoryCapsSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            stringResource(R.string.swipe_edit_delete_hint),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 item(key = "period_limits_header") {
@@ -155,14 +150,12 @@ fun CategoryCapsSheet(
                 }
                 item(key = "period_limits_editor") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        com.danilkinkin.buckwheat.tools.InfoCallout(
-                            text = stringResource(R.string.category_caps_description) + " " +
-                                stringResource(R.string.tools_budget_limits),
-                        )
                         if (limitRows.isEmpty()) {
-                            Text(stringResource(R.string.tools_budget_limits_empty),
+                            Text(
+                                stringResource(R.string.tools_budget_limits_empty),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

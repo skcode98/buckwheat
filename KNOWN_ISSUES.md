@@ -143,3 +143,9 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: WorldCurrencyChooser.kt used weighted/full-size grid container and roomy card padding.
 - Fix: bounded grid/empty-state heights (heightIn), tightened card spacing/typography, kept search/actions anchored.
 - Verification: Fresh compile PASS job 20270101-232847-e6657baf (:app:compileDebugKotlin, exit 0) after fixing missing heightIn import (prior FAIL 20270101-232532-f5a76b96). Runtime device check still recommended.
+
+## 19. Category caps UI declutter (implemented, compile verified)
+- Symptom: Category caps sheet showed stacked duplicate helper banners/hints (auto-assign card + description + swipe hint + duplicate info callout), making composer cluttered.
+- Cause: redundant explanatory blocks in CategoryCapsSheet.kt.
+- Fix: removed duplicate swipe hint and duplicate info callout; kept one concise description and existing editor/list behavior.
+- Verification: Fresh compile PASS job 20270102-061242-6e0af1bd (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
