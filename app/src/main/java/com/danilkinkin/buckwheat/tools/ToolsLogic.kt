@@ -115,6 +115,14 @@ data class DashboardConfig(
 
     fun withCycle(key: String, cycle: PeriodCycleConfig) = copy(cycles = cycles + (key to cycle))
 
+    /** Restore one dashboard card to its default visibility, position, size and cycle. */
+    fun resetKey(key: String): DashboardConfig = copy(
+        visibility = visibility + (key to (DEFAULT_VISIBILITY[key] ?: true)),
+        order = DEFAULT_ORDER + order.filter { it !in DEFAULT_ORDER },
+        fullScreen = fullScreen - key,
+        cycles = cycles - key,
+    )
+
     fun move(key: String, delta: Int): DashboardConfig {
         val list = orderedKeys().toMutableList()
         val from = list.indexOf(key)

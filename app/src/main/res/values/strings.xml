@@ -354,6 +354,7 @@
   <string name="category_cap_reached_text">%1$s ÃŽâ€œÃƒâ€¡ÃƒÂ¶ you\'ve spent the full cap of %2$s</string>
   <string name="category_caps_title">Category caps</string>
   <string name="category_caps_description" formatted="false">Get alerts at 80% and 100% of each cap.</string>
+    <string name="category_caps_swipe_cue">Swipe a category card left or right to edit or remove.</string>
   <string name="cap_edit">Edit</string>
   <string name="cap_save">Save cap</string>
   <string name="cap_over_amount">%1$s over cap</string>
@@ -899,6 +900,8 @@
   <string name="share_summary_failed">Failed to share summary</string>
   <string name="search_history_hint">Search transactionsÃŽâ€œÃƒâ€¡Ã‚Âª</string>
   <string name="search_history_title">Search History</string>
+    <string name="search_history_empty_headline">Nothing to search yet</string>
+    <string name="search_history_empty_desc">Add an expense, then search by merchant, amount, date, category, or tag.</string>
   <string name="recurring_payments_title">Recurring Payments</string>
   <string name="recurring_add_new">Add new payment</string>
   <string name="recurring_suggestions_title">Suggested recurring payments</string>

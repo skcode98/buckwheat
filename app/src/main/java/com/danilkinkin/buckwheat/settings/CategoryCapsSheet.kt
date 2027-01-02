@@ -113,29 +113,58 @@ fun CategoryCapsSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            shape = com.danilkinkin.buckwheat.ui.featureCardShape,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    com.danilkinkin.buckwheat.ui.RowIcon(painterResource(R.drawable.ic_autorenew))
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(stringResource(R.string.category_caps_auto_assign_hint),
-                                        style = MaterialTheme.typography.bodyMedium)
+                    var expanded by androidx.compose.runtime.saveable.rememberSaveable {
+                        mutableStateOf(false)
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        onClick = { expanded = !expanded },
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_info),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.category_caps_description),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    painterResource(
+                                        if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down
+                                    ),
+                                    contentDescription = stringResource(R.string.tools_callout_info),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            AnimatedVisibility(visible = expanded) {
+                                Column(
+                                    Modifier.padding(start = 38.dp, end = 8.dp, bottom = 8.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.category_caps_auto_assign_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(
+                                        onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
+                                    ) {
+                                        Text(stringResource(R.string.category_caps_auto_assign))
+                                    }
                                 }
-                                PrimaryAction(
-                                    onClick = { capsViewModel.autoAssignBudget(categories.map { it.name }) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text(stringResource(R.string.category_caps_auto_assign)) }
                             }
                         }
-                        Text(
-                            stringResource(R.string.category_caps_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 item(key = "period_limits_header") {
@@ -150,57 +179,72 @@ fun CategoryCapsSheet(
                 }
                 item(key = "period_limits_editor") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (limitRows.isEmpty()) {
-                            Text(
-                                stringResource(R.string.tools_budget_limits_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
-                            OutlinedTextField(
-                                value = newLimitCategory,
-                                onValueChange = { newLimitCategory = it },
-                                label = { Text(stringResource(R.string.tools_category_label)) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1.2f),
-                            )
-                            OutlinedTextField(
-                                value = newLimitValue,
-                                onValueChange = { newLimitValue = it },
-                                label = { Text(if (newLimitPercent) "%" else stringResource(R.string.tools_item_cost)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(0.8f),
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.Checkbox(
-                                checked = newLimitPercent,
-                                onCheckedChange = { newLimitPercent = it },
-                            )
-                            Text(stringResource(R.string.tools_budget_limit_mode),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium)
-                            PrimaryAction(
-                                enabled = newLimitCategory.isNotBlank() &&
-                                    com.danilkinkin.buckwheat.util.parsePositiveMoney(newLimitValue) != null,
-                                onClick = {
-                                    val parsed = com.danilkinkin.buckwheat.util.parsePositiveMoney(newLimitValue)
-                                    if (parsed != null) {
-                                        capsViewModel.addOrUpdatePeriodLimit(
-                                            newLimitCategory.trim(), parsed,
-                                            if (newLimitPercent) com.danilkinkin.buckwheat.tools.LimitMode.PERCENT
-                                            else com.danilkinkin.buckwheat.tools.LimitMode.ABSOLUTE,
-                                        )
-                                        newLimitCategory = ""
-                                        newLimitValue = ""
-                                    }
-                                },
-                            ) { Text(stringResource(R.string.tools_budget_limit_add)) }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (limitRows.isEmpty()) {
+                                    Text(
+                                        stringResource(R.string.tools_budget_limits_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedTextField(
+                                        value = newLimitCategory,
+                                        onValueChange = { newLimitCategory = it },
+                                        label = { Text(stringResource(R.string.tools_category_label)) },
+                                        singleLine = true,
+                                        shape = MaterialTheme.shapes.large,
+                                        modifier = Modifier.weight(1.2f),
+                                    )
+                                    OutlinedTextField(
+                                        value = newLimitValue,
+                                        onValueChange = { newLimitValue = it },
+                                        label = { Text(if (newLimitPercent) "%" else stringResource(R.string.tools_item_cost)) },
+                                        singleLine = true,
+                                        shape = MaterialTheme.shapes.large,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier.weight(0.8f),
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.Checkbox(
+                                        checked = newLimitPercent,
+                                        onCheckedChange = { newLimitPercent = it },
+                                    )
+                                    Text(
+                                        stringResource(R.string.tools_budget_limit_mode),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                PrimaryAction(
+                                    enabled = newLimitCategory.isNotBlank() &&
+                                        com.danilkinkin.buckwheat.util.parsePositiveMoney(newLimitValue) != null,
+                                    onClick = {
+                                        val parsed = com.danilkinkin.buckwheat.util.parsePositiveMoney(newLimitValue)
+                                        if (parsed != null) {
+                                            capsViewModel.addOrUpdatePeriodLimit(
+                                                newLimitCategory.trim(), parsed,
+                                                if (newLimitPercent) com.danilkinkin.buckwheat.tools.LimitMode.PERCENT
+                                                else com.danilkinkin.buckwheat.tools.LimitMode.ABSOLUTE,
+                                            )
+                                            newLimitCategory = ""
+                                            newLimitValue = ""
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.tools_budget_limit_add)) }
+                            }
                         }
                         for (row in limitRows) {
                             val tone = when (row.status) {
@@ -243,6 +287,14 @@ fun CategoryCapsSheet(
                             }
                         }
                     }
+                }
+                item(key = "swipe_cue") {
+                    Text(
+                        stringResource(R.string.category_caps_swipe_cue),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                    )
                 }
                 items(categories, key = { "${it.id}_${it.name}" }) { item ->
                     SwipeActions(
@@ -359,12 +411,18 @@ internal fun CategoryCapCard(
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.category_caps_spent), style = MaterialTheme.typography.labelMedium)
-                        Text(numberFormat(context, spent.stripTrailingZeros(), currency, exact = true).trim(), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            numberFormat(context, spent.stripTrailingZeros(), currency, exact = true).trim(),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        )
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.category_caps_hint), style = MaterialTheme.typography.labelMedium)
-                        Text(numberFormat(context, limit, currency, exact = true).trim(), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            numberFormat(context, limit, currency, exact = true).trim(),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))

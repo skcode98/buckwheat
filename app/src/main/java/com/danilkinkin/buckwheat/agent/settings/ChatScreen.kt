@@ -761,8 +761,8 @@ private fun DrawerSectionHeader(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 
@@ -783,31 +783,41 @@ private fun ChatDrawerSheet(
 ) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
     ModalDrawerSheet {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.fillMaxSize().padding(bottom = 16.dp)) {
             Text(
                 text = stringResource(R.string.local_ai_chats),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 12.dp),
             )
-            Spacer(Modifier.height(12.dp))
             PrimaryAction(
                 onClick = onNewChat,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             ) {
                 Text(stringResource(R.string.local_ai_new_chat))
             }
             Spacer(Modifier.height(8.dp))
-            NavigationDrawerItem(
-                label = { Text(stringResource(R.string.local_ai_year_review)) },
-                selected = false,
-                onClick = onYearReview,
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_analytics),
-                        contentDescription = null,
-                    )
-                },
-            )
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = onYearReview)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_analytics),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.local_ai_year_review),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (conversations.isEmpty() && archivedConversations.isEmpty()) {
                 EmptyState(
                     icon = painterResource(R.drawable.ic_comment),
@@ -815,12 +825,13 @@ private fun ChatDrawerSheet(
                     description = stringResource(R.string.local_ai_chat_empty),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 24.dp, bottom = 8.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 16.dp, bottom = 8.dp),
                 )
             }
             val pinnedConversations = conversations.filter { it.pinned }
             val recentConversations = conversations.filterNot { it.pinned }
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 if (pinnedConversations.isNotEmpty()) {
                     item(key = "pinned_header") {
                         DrawerSectionHeader(stringResource(R.string.local_ai_pinned))
@@ -859,7 +870,10 @@ private fun ChatDrawerSheet(
                 }
                 if (archivedConversations.isNotEmpty()) {
                     item(key = "archived_toggle") {
-                        TextButton(onClick = { showArchived = !showArchived }) {
+                        TextButton(
+                            onClick = { showArchived = !showArchived },
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        ) {
                             Text(
                                 if (showArchived) {
                                     stringResource(R.string.local_ai_hide_archived)
@@ -923,41 +937,43 @@ private fun ConversationDrawerRow(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
             .clickable { onSelect(conversation.id) },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp).padding(start = 8.dp, end = 0.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (conversation.pinned) {
-                        Text(
-                            text = "📌",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                    Text(
-                        text = privateChatText(conversation.title),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            if (conversation.pinned) {
                 Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "📌",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(end = 6.dp),
                 )
             }
+            Text(
+                text = privateChatText(conversation.title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = dateText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(

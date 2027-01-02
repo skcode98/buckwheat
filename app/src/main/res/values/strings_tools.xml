@@ -116,6 +116,12 @@
     <string name="tools_move_up">Move up</string>
     <string name="tools_move_down">Move down</string>
     <string name="tools_fullscreen_toggle">Full-screen view</string>
+    <string name="tools_card_options">Card options</string>
+    <string name="tools_reset_card">Reset card</string>
+    <string name="tools_card_status_visible">Visible</string>
+    <string name="tools_card_status_hidden">Hidden</string>
+    <string name="tools_card_status_fullscreen">Full-screen</string>
+    <string name="tools_card_status_custom_cycle">Custom cycle</string>
     <string name="tools_pinned_goals">Pinned goals</string>
     <string name="tools_pinned_accounts">Pinned accounts</string>
     <string name="tools_dashboard_card_cycle">Card cycle: %1$s</string>

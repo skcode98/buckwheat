@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="bill_sheet_title">Bill breakdown</string>
+    <string name="cards_home_bill">Bills &amp; receipts</string>
+    <string name="spend_form_attach_bill">Attach bill or photo</string>
+    <string name="spend_form_attach_bill_hint">Scan a receipt or pick a saved bill</string>
     <string name="bill_scan">Scan bill</string>
     <string name="bill_upload">Upload receipt</string>
     <string name="bill_manual">Enter manually</string>

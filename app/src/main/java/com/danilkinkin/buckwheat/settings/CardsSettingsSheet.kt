@@ -86,7 +86,7 @@ fun CardsSettingsSheet() {
                                 HomeCard.CATEGORY -> R.string.home_category_selector
                                 HomeCard.CALCULATOR -> R.string.home_calculator
                                 HomeCard.ASSISTANT -> R.string.local_ai_chat_title
-                                HomeCard.BILL -> R.string.bill_sheet_title
+                                HomeCard.BILL -> R.string.cards_home_bill
                                 HomeCard.SEARCH -> R.string.search_history_title
                                 HomeCard.VOICE -> R.string.voice_input
                             }

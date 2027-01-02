@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -149,7 +150,12 @@ fun BottomSheetWrapper(
     }
 
     ModalBottomSheetLayout(
-        modifier = Modifier.zIndex(stackPosition.depth.toFloat()),
+        // Only the topmost sheet paints. A parent sheet stays composed (so its
+        // state survives) but is transparent under a child, preventing its header
+        // or bottom strip from peeking around the child during navigation.
+        modifier = Modifier
+            .zIndex(stackPosition.depth.toFloat())
+            .alpha(if (stackPosition.isTopmost) 1f else 0f),
         cancelable = cancelable,
         sheetBackgroundColor = MaterialTheme.colorScheme.surface,
         sheetState = state,

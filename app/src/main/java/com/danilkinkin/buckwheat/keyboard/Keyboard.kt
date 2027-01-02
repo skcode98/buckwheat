@@ -25,6 +25,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -638,9 +639,15 @@ fun Keyboard(
         val topControlGap = maxOf(BUTTON_GAP, keyVerticalGap)
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = topControlGap)) {
             val assistantSpace = maxWidth - (UTILITY_BUTTON_SIZE + shortcutGap) * (shortcuts.size - 1)
+            val minimumRowWidth =
+                UTILITY_BUTTON_SIZE * shortcuts.size + shortcutGap * (shortcuts.size - 1).coerceAtLeast(0)
+            val toolbarNeedsScroll = minimumRowWidth > maxWidth
+            val toolbarScroll = rememberScrollState()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (toolbarNeedsScroll) Modifier.horizontalScroll(toolbarScroll) else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(shortcutGap, Alignment.CenterHorizontally),
             ) {
                 shortcuts.forEach { shortcut ->
@@ -711,7 +718,9 @@ fun Keyboard(
                             ).size.width
                             // Two 14dp insets, a 20dp icon, an 8dp gap and 2dp for rounding.
                             val required = with(LocalDensity.current) { labelWidth.toDp() } + 58.dp
-                            AssistantShortcut(compact = compactHome || required > assistantSpace) {
+                            AssistantShortcut(
+                                compact = compactHome || required > assistantSpace || toolbarNeedsScroll,
+                            ) {
                                 appViewModel.openSheet(PathState(AGENT_CHAT_SHEET))
                             }
                         }
@@ -760,7 +769,7 @@ fun Keyboard(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_receipt),
-                                    contentDescription = stringResource(R.string.screenshot_import_title),
+                                    contentDescription = stringResource(R.string.cards_home_bill),
                                     tint = utilityInk,
                                     modifier = Modifier.size(UTILITY_ICON_SIZE),
                                 )

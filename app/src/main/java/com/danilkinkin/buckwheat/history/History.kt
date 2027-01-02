@@ -82,6 +82,7 @@ fun History(
     dateTo: LocalDate? = null,
     tagWords: String = "",
     topAligned: Boolean = false,
+    emptyContent: (@Composable () -> Unit)? = null,
 ) {
     val scrollState = rememberLazyListState()
     if (topAligned) {
@@ -163,9 +164,9 @@ fun History(
     // composition before); amount filters also search archived periods.
     // The producer starts with emptyList(); a loading flag keeps the empty state
     // from flashing while the first computation runs.
-    var historyLoading by remember { mutableStateOf(true) }
-    val historyRows by produceState(
-        initialValue = emptyList(),
+    // One atomic producer state: loading(empty) -> populated(list) | empty(no loading).
+    val historyState by produceState(
+        initialValue = HistoryRowsState(),
         sourceSpends,
         filteredArchivedTransactions,
         searchQuery,
@@ -178,8 +179,8 @@ fun History(
         dateTo,
         tagWords,
     ) {
-        historyLoading = true
-        value = withContext(Dispatchers.IO) {
+        value = HistoryRowsState(rows = value.rows, loading = true)
+        val rows = withContext(Dispatchers.IO) {
             loadHistoryRowsSync(
                 periodSpends = sourceSpends,
                 archivedTransactions = if (budgetOnly) emptyList() else filteredArchivedTransactions,
@@ -194,8 +195,10 @@ fun History(
                     dateFrom != null || dateTo != null || tagWords.isNotBlank(),
             )
         }
-        historyLoading = false
+        value = HistoryRowsState(rows = rows, loading = false)
     }
+    val historyRows = historyState.rows
+    val historyLoading = historyState.loading
 
     LaunchedEffect(historyRows) {
         val pruned = BulkSelection.prune(selectedUids, selectableUids)
@@ -490,6 +493,8 @@ fun History(
                         description = stringResource(R.string.search_no_results_desc),
                     )
                 }
+            } else if (emptyContent != null) {
+                emptyContent()
             } else {
                 NoSpends()
             }
@@ -835,4 +840,9 @@ private data class HistoryEntry(
     val value: BigDecimal,
     val comment: String,
     val transaction: Transaction,
+)
+
+private data class HistoryRowsState(
+    val rows: List<RowEntity> = emptyList(),
+    val loading: Boolean = true,
 )

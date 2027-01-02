@@ -128,22 +128,20 @@ fun WorldCurrencyChooserContent(
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier
             .widthIn(max = 500.dp)
-            .padding(horizontal = 16.dp, vertical = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
             .imePadding()
     ) {
         Column {
             Text(
                 text = stringResource(R.string.select_currency_title),
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp)
             )
-            val containerColor = combineColors(
-                MaterialTheme.colorScheme.surface,
-                MaterialTheme.colorScheme.surfaceVariant,
-                0.5f,
-            )
+            val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             TextField(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 value = searchValue,
                 onValueChange = {
                     searchValue = it
@@ -177,7 +175,7 @@ fun WorldCurrencyChooserContent(
                 },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 singleLine = true,
-                shape = RectangleShape,
+                shape = MaterialTheme.shapes.large,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = containerColor,
                     unfocusedContainerColor = containerColor,
@@ -203,7 +201,8 @@ fun WorldCurrencyChooserContent(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp),
+                        .heightIn(max = 340.dp)
+                        .padding(top = 8.dp),
                 ) {
                     val columns = if (maxWidth < 320.dp) 2 else 3
 
@@ -211,9 +210,9 @@ fun WorldCurrencyChooserContent(
                         state = gridState,
                         columns = GridCells.Fixed(columns),
                         contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = 8.dp,
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
                             bottom = 8.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -253,7 +252,7 @@ fun WorldCurrencyChooserContent(
                 horizontalArrangement = Arrangement.End,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp, horizontal = 16.dp),
+                    .padding(vertical = 10.dp, horizontal = 16.dp),
             ) {
                 TextButton(onClick = { onClose() }) {
                     Text(text = stringResource(R.string.cancel))
@@ -314,12 +313,12 @@ private fun CurrencyCard(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primary
@@ -342,16 +341,16 @@ private fun CurrencyCard(
                     softWrap = false,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = currency.displayName.titleCase(),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
-                maxLines = 2,
-                minLines = 2,
+                maxLines = 1,
+                minLines = 1,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = currency.currencyCode,
                 style = MaterialTheme.typography.labelMedium,

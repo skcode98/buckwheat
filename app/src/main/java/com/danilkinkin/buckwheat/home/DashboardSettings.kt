@@ -1,16 +1,21 @@
 package com.danilkinkin.buckwheat.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,85 +93,131 @@ internal fun DashboardSettings(
     )
 
     val ordered = config.orderedKeys().filter { it != "enabled" }
-    ordered.forEachIndexed { index, key ->
-        val visible = config.isVisible(key)
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ordered.forEachIndexed { index, key ->
+            val visible = config.isVisible(key)
+            val cardLabel = stringResource(labelFor(key))
+            val full = key in config.fullScreen
+            val customCycle = key in config.cycles
+            val status = buildList {
+                add(stringResource(if (visible) R.string.tools_card_status_visible else R.string.tools_card_status_hidden))
+                if (full) add(stringResource(R.string.tools_card_status_fullscreen))
+                if (customCycle) add(stringResource(R.string.tools_card_status_custom_cycle))
+            }.joinToString(" · ")
+            var menuOpen by rememberSaveable(key) { mutableStateOf(false) }
+            val moveUpLabel = stringResource(R.string.tools_move_up)
+            val moveDownLabel = stringResource(R.string.tools_move_down)
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = if (cycleCard == key) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+            ) {
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .toggleable(
-                                value = visible,
-                                role = Role.Switch,
-                                onValueChange = { save(config.withVisibility(key, it)) },
-                            )
-                            .padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            stringResource(labelFor(key)),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        Column(
+                            modifier = Modifier.padding(start = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            IconButton(
+                                enabled = index > 0,
+                                onClick = { save(config.move(key, -1)) },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .semantics { contentDescription = "$moveUpLabel: $cardLabel" },
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_arrow_up),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                enabled = index < ordered.lastIndex,
+                                onClick = { save(config.move(key, 1)) },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .semantics { contentDescription = "$moveDownLabel: $cardLabel" },
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_arrow_down),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .toggleable(
+                                    value = visible,
+                                    role = Role.Switch,
+                                    onValueChange = { save(config.withVisibility(key, it)) },
+                                )
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                cardLabel,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
                         Switch(checked = visible, onCheckedChange = null)
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_more_vert),
+                                    contentDescription = stringResource(R.string.tools_card_options),
+                                )
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.tools_fullscreen_toggle)) },
+                                    onClick = {
+                                        save(config.withFullScreen(key, !full))
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.tools_period_picker)) },
+                                    onClick = {
+                                        cycleCard = if (cycleCard == key) null else key
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.tools_reset_card)) },
+                                    onClick = {
+                                        save(config.resetKey(key))
+                                        if (cycleCard == key) cycleCard = null
+                                        menuOpen = false
+                                    },
+                                )
+                            }
+                        }
                     }
-                    val cardLabel = stringResource(labelFor(key))
-                    val moveUpLabel = stringResource(R.string.tools_move_up)
-                    val moveDownLabel = stringResource(R.string.tools_move_down)
-                    TextButton(
-                        enabled = index > 0,
-                        onClick = { save(config.move(key, -1)) },
-                        modifier = Modifier.semantics { contentDescription = "$moveUpLabel: $cardLabel" },
-                    ) {
-                        Text(moveUpLabel)
-                    }
-                    TextButton(
-                        enabled = index < ordered.lastIndex,
-                        onClick = { save(config.move(key, 1)) },
-                        modifier = Modifier.semantics { contentDescription = "$moveDownLabel: $cardLabel" },
-                    ) {
-                        Text(moveDownLabel)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val full = key in config.fullScreen
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .toggleable(
-                                value = full,
-                                role = Role.Switch,
-                                onValueChange = { save(config.withFullScreen(key, it)) },
-                            )
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.tools_fullscreen_toggle),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelLarge,
+                    if (cycleCard == key) {
+                        PeriodCyclePicker(
+                            value = config.cycleFor(key),
+                            onChange = { save(config.withCycle(key, it)) },
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
                         )
-                        Switch(checked = full, onCheckedChange = null)
                     }
-                    TextButton(onClick = { cycleCard = if (cycleCard == key) null else key }) {
-                        Text(stringResource(R.string.tools_period_picker))
-                    }
-                }
-                if (cycleCard == key) {
-                    PeriodCyclePicker(
-                        value = config.cycleFor(key),
-                        onChange = { save(config.withCycle(key, it)) },
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
                 }
             }
         }
@@ -179,21 +230,29 @@ internal fun DashboardSettings(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
-        for (goal in goals) {
-            val pinned = goal.id in config.pinnedGoalIds
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = pinned,
-                        role = Role.Switch,
-                        onValueChange = { save(config.withPinnedGoal(goal.id, it)) },
-                    )
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(goal.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = pinned, onCheckedChange = null)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column {
+                for (goal in goals) {
+                    val pinned = goal.id in config.pinnedGoalIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = pinned,
+                                role = Role.Switch,
+                                onValueChange = { save(config.withPinnedGoal(goal.id, it)) },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(goal.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = pinned, onCheckedChange = null)
+                    }
+                }
             }
         }
     }
@@ -204,21 +263,29 @@ internal fun DashboardSettings(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
-        for (account in accounts) {
-            val pinned = account.id in config.pinnedAccountIds
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = pinned,
-                        role = Role.Switch,
-                        onValueChange = { save(config.withPinnedAccount(account.id, it)) },
-                    )
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = pinned, onCheckedChange = null)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column {
+                for (account in accounts) {
+                    val pinned = account.id in config.pinnedAccountIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = pinned,
+                                role = Role.Switch,
+                                onValueChange = { save(config.withPinnedAccount(account.id, it)) },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = pinned, onCheckedChange = null)
+                    }
+                }
             }
         }
     }

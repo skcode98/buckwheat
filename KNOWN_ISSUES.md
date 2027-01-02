@@ -149,3 +149,15 @@ structure (symptom, root cause, fix, verification) as they are reported.
 - Cause: redundant explanatory blocks in CategoryCapsSheet.kt.
 - Fix: removed duplicate swipe hint and duplicate info callout; kept one concise description and existing editor/list behavior.
 - Verification: Fresh compile PASS job 20270102-061242-6e0af1bd (:app:compileDebugKotlin, exit 0). Runtime device check still recommended.
+
+## 20. UI/UX nine-item polish pass (implemented, compile verified)
+- Keypad toolbar (item 1): added width-aware horizontal scroll + compact assistant fallback so 5 shortcuts never clip; bill shortcut opens receipt/screenshot import; Home customization label is now `cards_home_bill` ("Bills & receipts") instead of "Bill breakdown".
+- Drawer alignment (item 2): unified drawer/section insets, 48dp min rows, vertically centered icons, trailing metadata, and inset dividers in agent ChatDrawerSheet.
+- Add Spend form (item 3): tonal amount card, consistent rounded inputs, compact quick attach-bill row with icon/subtitle, pinned Cancel/Save footer with explicit readable disabled colors.
+- Spending dashboard (item 4): card rows now have compact up/down icon buttons, title + one-line status, right visibility switch + overflow menu (Full-screen, Cycle, Reset) with tonal surfaces; added `DashboardConfig.resetKey`.
+- Currency chooser (item 5): capped grid height 340dp, compact cards/circles, single-line ellipsis names, rounded tonal search field, pinned footer.
+- Category caps (item 6): consolidated auto-assign/help into collapsible info chip, grouped composer into one tonal card, added one-line swipe cue, tabular figures for spent/cap amounts.
+- Search history (item 7): atomic loading->populated|empty state via HistoryRowsState to prevent skeleton flash; read-only search empty state replaced NoSpends with icon/message and category quick-search chips.
+- Budget forecast (item 8): verified existing forecast row with projected spend vs budget and On track / Over pace indicator (already landed in 4b2684f3).
+- Nested sheet layering (item 9): only topmost sheet wrapper paints (alpha 0 for stacked parent wrappers, kept composed), preventing parent headers/strips peeking around child sheets during Settings -> Budget -> Leftover days budget navigation.
+- Verification: Fresh compile PASS job 20270102-072906-14a65942 (:app:compileDebugKotlin, exit 0) after fixing Keyboard.kt maxWidth scope error from FAIL job 20270102-072436-bf9bb868. Runtime device/theme screenshot check still recommended; all new colors use existing MaterialTheme tokens so dark/brown OLED and light sage/cream palettes are untouched.

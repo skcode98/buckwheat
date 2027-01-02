@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -108,132 +109,167 @@ internal fun SpendForm(
     LaunchedEffect(model.saved) { if (model.saved) close() }
     BackHandler { if (enabled) close() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(
-                Modifier
-                    .widthIn(max = 580.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.dashboard_add),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    TextButton(onClick = ::close, enabled = enabled) { Text(stringResource(R.string.cancel)) }
-                }
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 580.dp).fillMaxSize()) {
+                Text(
+                    stringResource(R.string.dashboard_add),
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
                 if (NumberDisplayConfig.maskAmounts) {
-                    Text(stringResource(R.string.amounts_hidden), style = MaterialTheme.typography.bodyMedium)
-                    RevealAmounts()
-                    return@Column
-                }
-                val invalid = amount.isNotEmpty() && value == null
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 1.dp,
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(R.string.dashboard_amount, currency.value.orEmpty()),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Column(
+                        Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(stringResource(R.string.amounts_hidden), style = MaterialTheme.typography.bodyMedium)
+                        RevealAmounts()
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val invalid = amount.isNotEmpty() && value == null
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 1.dp,
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    stringResource(R.string.dashboard_amount, currency.value.orEmpty()),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = amount,
+                                    onValueChange = { amount = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = enabled,
+                                    placeholder = { Text("0") },
+                                    textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    singleLine = true,
+                                    isError = invalid,
+                                    shape = MaterialTheme.shapes.large,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                )
+                                if (invalid) Text(
+                                    stringResource(R.string.dashboard_invalid),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
                         OutlinedTextField(
-                            value = amount,
-                            onValueChange = { amount = it },
+                            value = tag,
+                            onValueChange = { tag = it },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = enabled,
-                            placeholder = { Text("0") },
-                            textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                            label = { Text(stringResource(R.string.dashboard_tag)) },
                             singleLine = true,
-                            isError = invalid,
                             shape = MaterialTheme.shapes.large,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
-                        if (invalid) Text(
-                            stringResource(R.string.dashboard_invalid),
+                        FormChoice(
+                            R.string.category_selector_title,
+                            category?.let { categoryDisplayName(it) } ?: stringResource(R.string.category_auto),
+                            enabled,
+                        ) { dismiss ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.category_auto)) },
+                                onClick = { category = null; dismiss() })
+                            choices.forEach { item ->
+                                DropdownMenuItem(text = { Text(categoryDisplayName(item.name)) },
+                                    onClick = { category = item.name; dismiss() })
+                            }
+                        }
+                        if (multi) {
+                            FormChoice(
+                                R.string.dashboard_account,
+                                accounts.find { it.id == account }?.name ?: stringResource(R.string.dashboard_default),
+                                enabled,
+                            ) { dismiss ->
+                                accounts.forEach { item ->
+                                    DropdownMenuItem(text = { Text(item.name) }, onClick = { account = item.id; dismiss() })
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { picker = true },
+                            enabled = enabled,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        ) {
+                            Text(stringResource(R.string.dashboard_date), Modifier.weight(1f))
+                            Text(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date))
+                        }
+                        if (picker) DatePickerDialog(
+                            initDate = date,
+                            disableBeforeDate = start.toLocalDate(),
+                            disableAfterDate = LocalDate.now(),
+                            onClose = { picker = false },
+                            onSelect = { day = it.toEpochDay(); picker = false },
+                        )
+                        OutlinedTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = enabled,
+                            label = { Text(stringResource(R.string.dashboard_note)) },
+                            minLines = 2,
+                            maxLines = 5,
+                            shape = MaterialTheme.shapes.large,
+                        )
+                        Surface(
+                            onClick = { appViewModel.openSheet(PathState(SCREENSHOT_IMPORT_SHEET)) },
+                            enabled = enabled,
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_receipt),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(R.string.spend_form_attach_bill),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        stringResource(R.string.spend_form_attach_bill_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    painterResource(R.drawable.ic_arrow_right),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        if (model.failed) Text(
+                            stringResource(R.string.dashboard_failed),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = tag,
-                    onValueChange = { tag = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = enabled,
-                    label = { Text(stringResource(R.string.dashboard_tag)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                )
-                FormChoice(
-                    R.string.category_selector_title,
-                    category?.let { categoryDisplayName(it) } ?: stringResource(R.string.category_auto),
-                    enabled,
-                ) { dismiss ->
-                    DropdownMenuItem(text = { Text(stringResource(R.string.category_auto)) },
-                        onClick = { category = null; dismiss() })
-                    choices.forEach { item ->
-                        DropdownMenuItem(text = { Text(categoryDisplayName(item.name)) },
-                            onClick = { category = item.name; dismiss() })
-                    }
-                }
-                if (multi) {
-                    FormChoice(
-                        R.string.dashboard_account,
-                        accounts.find { it.id == account }?.name ?: stringResource(R.string.dashboard_default),
-                        enabled,
-                    ) { dismiss ->
-                        accounts.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.name) }, onClick = { account = item.id; dismiss() })
-                        }
-                    }
-                }
-                OutlinedButton(
-                    onClick = { picker = true },
-                    enabled = enabled,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) {
-                    Text(stringResource(R.string.dashboard_date), Modifier.weight(1f))
-                    Text(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date))
-                }
-                if (picker) DatePickerDialog(
-                    initDate = date,
-                    disableBeforeDate = start.toLocalDate(),
-                    disableAfterDate = LocalDate.now(),
-                    onClose = { picker = false },
-                    onSelect = { day = it.toEpochDay(); picker = false },
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = enabled,
-                    label = { Text(stringResource(R.string.dashboard_note)) },
-                    minLines = 2,
-                    maxLines = 5,
-                    shape = MaterialTheme.shapes.large,
-                )
-                OutlinedButton(
-                    onClick = { appViewModel.openSheet(PathState(SCREENSHOT_IMPORT_SHEET)) },
-                    enabled = enabled,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.screenshot_import_title))
-                }
-                if (model.failed) Text(
-                    stringResource(R.string.dashboard_failed),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OutlinedButton(
@@ -260,6 +296,10 @@ internal fun SpendForm(
                         },
                         enabled = enabled && value != null,
                         shape = MaterialTheme.shapes.large,
+                        colors = ButtonDefaults.buttonColors(
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                     ) {
                         if (model.saving) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)

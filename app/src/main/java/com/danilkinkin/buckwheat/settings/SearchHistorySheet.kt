@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
+import com.danilkinkin.buckwheat.base.EmptyState
 import com.danilkinkin.buckwheat.base.ImeAwareAlertDialog
 import com.danilkinkin.buckwheat.base.LocalBottomSheetScrollState
 import com.danilkinkin.buckwheat.base.SheetHeading
@@ -183,6 +184,39 @@ fun SearchHistorySheet(
                 dateFrom = fromDate,
                 dateTo = toDate,
                 tagWords = combinedTags,
+                emptyContent = {
+                    Box(
+                        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            EmptyState(
+                                icon = painterResource(R.drawable.ic_search),
+                                headline = stringResource(R.string.search_history_empty_headline),
+                                description = stringResource(R.string.search_history_empty_desc),
+                            )
+                            if (categories.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    categories.take(6).forEach { category ->
+                                        AssistChip(
+                                            onClick = { searchQuery = "category:${category.name}" },
+                                            label = { Text(category.name, maxLines = 1) },
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
             )
         }
     }
