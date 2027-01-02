@@ -28,6 +28,20 @@ class ArchivedDedupeTest {
     }
 
     @Test
+    fun dropsArchivedCopyWhenActiveRowGainedNoteOrMoodAfterArchive() {
+        val active = listOf(
+            tx().copy(
+                note = "added later",
+                moodScore = 4,
+                moodSource = MoodSource.AUTO,
+            )
+        )
+        val archived = listOf(tx())
+
+        assertEquals(emptyList<Transaction>(), archivedWithoutActiveCopies(active, archived))
+    }
+
+    @Test
     fun keepsArchivedRowWithoutActiveMatch() {
         val active = listOf(tx(value = 99))
         val archived = listOf(tx())

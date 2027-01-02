@@ -54,7 +54,12 @@ fun buildProfileStats(
     today: LocalDate = LocalDate.now(),
 ): ProfileStats {
     val zone = ZoneId.systemDefault()
-    val valid = spends.filter { it.type == TransactionType.SPENT && it.value > BigDecimal.ZERO }
+    // Synthetic budget-marker rows mirror the budget, not real spending. Exclude them
+    // defensively here so every all-time figure (total, top months, items, category,
+    // biggest) only sees genuine spends.
+    val valid = spends.filter {
+        !it.isBudgetMarker && it.type == TransactionType.SPENT && it.value > BigDecimal.ZERO
+    }
     if (valid.isEmpty()) return ProfileStats.EMPTY
 
     fun localDate(tx: Transaction): LocalDate =

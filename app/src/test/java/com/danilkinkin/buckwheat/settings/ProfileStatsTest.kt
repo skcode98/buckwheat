@@ -23,12 +23,14 @@ class ProfileStatsTest {
         comment: String = "test",
         category: String? = null,
         type: TransactionType = TransactionType.SPENT,
+        isBudgetMarker: Boolean = false,
     ) = Transaction(
         type = type,
         value = BigDecimal(amount),
         date = day.toDate(),
         comment = comment,
         category = category,
+        isBudgetMarker = isBudgetMarker,
     )
 
     @Test
@@ -78,6 +80,26 @@ class ProfileStatsTest {
         )
         assertEquals(0, BigDecimal("120").compareTo(stats.totalSpend))
         assertEquals(1L, stats.daysManaged)
+    }
+
+    @Test
+    fun budgetMarkersExcludedFromTotalMonthsAndHighlights() {
+        val stats = buildProfileStats(
+            listOf(
+                tx(today, "100000", "budget", isBudgetMarker = true),
+                tx(LocalDate.of(2026, 11, 5), "120", "tea"),
+                tx(today, "80", "groceries"),
+            ),
+            today,
+        )
+        assertEquals(0, BigDecimal("200").compareTo(stats.totalSpend))
+        assertEquals(2, stats.topMonths.size)
+        assertEquals(YearMonth.of(2026, 11), stats.topMonths[0].first)
+        assertEquals(0, BigDecimal("120").compareTo(stats.topMonths[0].second))
+        assertEquals(YearMonth.of(2026, 12), stats.topMonths[1].first)
+        assertEquals(0, BigDecimal("80").compareTo(stats.topMonths[1].second))
+        assertEquals(0, BigDecimal("120").compareTo(stats.biggestSpend!!.amount))
+        assertEquals(LocalDate.of(2026, 11, 5), stats.memberSince)
     }
 
     @Test

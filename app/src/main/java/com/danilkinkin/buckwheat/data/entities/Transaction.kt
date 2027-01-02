@@ -99,6 +99,8 @@ data class Transaction(
 // screen that concatenates active + archived rows therefore counts a row twice. Drop
 // archived entries that have a matching active row, comparing as a multiset so that
 // genuinely repeated rows (same amount, day and comment) keep their surplus copies.
+// Only stable identity fields participate: active rows can gain a note or background
+// mood tags after the snapshot was taken, which must not turn the same spend into two.
 // Mirrors the local key in AccountBalances.calculate.
 fun archivedWithoutActiveCopies(
     active: List<Transaction>,
@@ -109,12 +111,9 @@ fun archivedWithoutActiveCopies(
         tx.value.stripTrailingZeros().toPlainString(),
         tx.date.time.toString(),
         tx.comment,
-        tx.note.orEmpty(),
         tx.accountId?.toString() ?: "",
         tx.toAccountId?.toString() ?: "",
         tx.isBudgetMarker.toString(),
-        tx.moodScore?.toString() ?: "",
-        tx.moodSource?.name ?: "",
     ).joinToString("\u0000")
 
     val remaining = active.groupingBy(::key).eachCount().toMutableMap()
