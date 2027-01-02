@@ -60,7 +60,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.agent.settings.AGENT_CHAT_SHEET
-import com.danilkinkin.buckwheat.base.AnimatedNumber
 import com.danilkinkin.buckwheat.data.AppViewModel
 import com.danilkinkin.buckwheat.data.ExtendCurrency
 import com.danilkinkin.buckwheat.data.PathState
@@ -181,11 +180,11 @@ fun Keyboard(
     // through the normal rawSpentValue path on "=". The initial mode comes from the
     // "start in calculator mode" setting; an explicit toggle/commit overrides it for
     // this keyboard session (null = follow the setting).
-    var calculatorModeOverride by remember { mutableStateOf<Boolean?>(null) }
+    val calculatorModeOverride = editorViewModel.calculatorModeOverride
     val home = LocalHomeLayout.current
     val calculatorMode = home.isVisible(HomeCard.CALCULATOR) && (calculatorModeOverride
         ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR))
-    var expression by remember { mutableStateOf("") }
+    val expression = editorViewModel.calculatorExpression
     val preferredGap = appearance.keyHeight.verticalGap(BUTTON_GAP)
     val keyVerticalGap = if (calculatorMode) minOf(preferredGap, 3.dp) else preferredGap
 
@@ -311,7 +310,6 @@ fun Keyboard(
 
     val strVoiceInput = stringResource(R.string.voice_input)
     val strCalculator = stringResource(R.string.editor_key_calculator)
-    val strResult = stringResource(R.string.editor_calc_result)
 
     val activeRecognizer = remember { object { var recognizer: SpeechRecognizer? = null } }
 
@@ -564,17 +562,10 @@ fun Keyboard(
     }
 
     val decimalDivider = remember { getFloatDivider().first() }
-    val expressionResult = remember(expression, maxFractionDigits, decimalDivider) {
-        if (expression.isEmpty()) {
-            null
-        } else {
-            AmountExpression.evaluate(expression, maxFractionDigits, decimalDivider)
-        }
-    }
 
     fun appendExpression(token: String) {
         if (expression.length + token.length > AmountExpression.MAX_LENGTH) return
-        expression += token
+        editorViewModel.calculatorExpression += token
     }
 
     fun appendExpressionDot() {
@@ -593,8 +584,8 @@ fun Keyboard(
         if (editorViewModel.stage.value === EditStage.IDLE) editorViewModel.startCreatingSpent()
         editorViewModel.modifyEditingSpent(value)
 
-        calculatorModeOverride = false
-        expression = ""
+        editorViewModel.calculatorModeOverride = false
+        editorViewModel.calculatorExpression = ""
     }
 
     fun onKey(action: KeyboardAction, value: String? = null) {
@@ -609,9 +600,10 @@ fun Keyboard(
 
             KeyboardAction.SET_DOT -> appendExpressionDot()
 
-            KeyboardAction.REMOVE_LAST -> expression = expression.dropLast(1)
+            KeyboardAction.REMOVE_LAST -> editorViewModel.calculatorExpression =
+                expression.dropLast(1)
 
-            KeyboardAction.CLEAR_EXPRESSION -> expression = ""
+            KeyboardAction.CLEAR_EXPRESSION -> editorViewModel.calculatorExpression = ""
 
             KeyboardAction.COMMIT_EXPRESSION -> commitExpression()
         }
@@ -741,8 +733,8 @@ fun Keyboard(
                                     contentDescription = strCalculator
                                 }
                                 .clickable {
-                                    calculatorModeOverride = !calculatorMode
-                                    expression = ""
+                                    editorViewModel.calculatorModeOverride = !calculatorMode
+                                    editorViewModel.calculatorExpression = ""
                                     keyFeedback(HapticFeedbackType.TextHandleMove)
                                 },
                             contentAlignment = Alignment.Center,
@@ -782,52 +774,6 @@ fun Keyboard(
         }
         Spacer(Modifier.height(if (compactHome) BUTTON_GAP else topControlGap))
         if (calculatorMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = expression.ifEmpty { "0" },
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1F),
-                )
-                when (val result = expressionResult) {
-                    is AmountExpressionResult.Success -> {
-                        Text(
-                            text = "=",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                        Box(
-                            modifier = Modifier.semantics {
-                                contentDescription = strResult
-                            }
-                        ) {
-                            AnimatedNumber(
-                                value = result.value.stripTrailingZeros().toPlainString(),
-                                style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                            )
-                        }
-                    }
-
-                    is AmountExpressionResult.Failure -> Text(
-                        text = stringResource(result.reason.messageRes()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-
-                    null -> Unit
-                }
-            }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -905,7 +851,7 @@ fun Keyboard(
                 onLongClick = {
                     debugProgress = 0
                     if (calculatorMode) {
-                        expression = ""
+                        editorViewModel.calculatorExpression = ""
                     } else if (mode === EditMode.ADD) {
                         editorViewModel.resetEditingSpent()
                     } else {
@@ -1326,17 +1272,6 @@ internal fun AssistantShortcut(compact: Boolean = false, onClick: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-}
-
-private fun AmountExpressionError.messageRes(): Int = when (this) {
-    AmountExpressionError.EMPTY,
-    AmountExpressionError.INVALID -> R.string.editor_calc_error_invalid
-
-    AmountExpressionError.DIVISION_BY_ZERO -> R.string.editor_calc_error_division_by_zero
-    AmountExpressionError.NEGATIVE -> R.string.editor_calc_error_negative
-    AmountExpressionError.TOO_LARGE -> R.string.editor_calc_error_too_large
-    AmountExpressionError.TOO_LONG -> R.string.editor_calc_error_too_long
-    AmountExpressionError.TOO_DEEP -> R.string.editor_calc_error_too_deep
 }
 
 @Preview

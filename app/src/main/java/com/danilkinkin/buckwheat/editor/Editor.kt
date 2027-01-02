@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import com.danilkinkin.buckwheat.analytics.VIEWER_HISTORY_SHEET
+import com.danilkinkin.buckwheat.data.ExtendCurrency
+import com.danilkinkin.buckwheat.settings.KeyboardStartMode
 import com.danilkinkin.buckwheat.settings.HomeSwipeConfig
 import com.danilkinkin.buckwheat.settings.HomeSwipeDestination
 import com.danilkinkin.buckwheat.settings.HomeSwipeDirection
@@ -65,6 +67,9 @@ import com.danilkinkin.buckwheat.editor.toolbar.EditorToolbar
 import com.danilkinkin.buckwheat.mood.MoodEditorSlider
 import com.danilkinkin.buckwheat.mood.rememberMoodTrackingEnabled
 import com.danilkinkin.buckwheat.ui.BuckwheatTheme
+import com.danilkinkin.buckwheat.ui.LocalFeedbackPreferences
+import com.danilkinkin.buckwheat.util.getFloatDivider
+import com.danilkinkin.buckwheat.util.maxFractionDigits
 
 enum class AnimState { EDITING, COMMIT, IDLE, RESET }
 
@@ -81,6 +86,16 @@ fun Editor(
     val currentComment by editorViewModel.currentComment.collectAsStateWithLifecycle("")
     val currentMood by editorViewModel.currentMoodScore.collectAsStateWithLifecycle()
     val moodEnabled = rememberMoodTrackingEnabled()
+    val home = LocalHomeLayout.current
+    val feedbackPreferences = LocalFeedbackPreferences.current
+    val calculatorActive = home.isVisible(HomeCard.CALCULATOR) && (
+        editorViewModel.calculatorModeOverride
+            ?: (feedbackPreferences.keyboardStartMode == KeyboardStartMode.CALCULATOR)
+        )
+    val calculatorExpression = editorViewModel.calculatorExpression
+    val currency by spendsViewModel.currency.collectAsStateWithLifecycle(ExtendCurrency.none())
+    val maxFractionDigits = currency.maxFractionDigits()
+    val decimalDivider = remember { getFloatDivider().first() }
     val context = LocalContext.current
     val swipeConfig by remember { SettingsRepository(context) }.getHomeSwipeConfig()
         .collectAsStateWithLifecycle(initialValue = HomeSwipeConfig.DEFAULT)
@@ -151,7 +166,7 @@ fun Editor(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { focusController.focus() }
+                ) { if (!calculatorActive) focusController.focus() }
         ) {
             Column(
                 Modifier.onSizeChanged { topRowsHeight = with(density) { it.height.toDp() } }
@@ -247,11 +262,18 @@ fun Editor(
                                 text = com.danilkinkin.buckwheat.util.AMOUNT_MASK,
                                 style = MaterialTheme.typography.headlineLarge,
                             )
+                        } else if (calculatorActive) {
+                            CalculatorEditorDisplay(
+                                expression = calculatorExpression,
+                                maxFractionDigits = maxFractionDigits,
+                                decimalDivider = decimalDivider,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         } else CurrentSpendEditor(
                             modifier = Modifier.fillMaxSize(),
                             focusController = focusController,
                         )
-                        if (moodEnabled) {
+                        if (moodEnabled && !calculatorActive) {
                             MoodEditorSlider(
                                 score = currentMood,
                                 selected = editorViewModel.moodSelected,
@@ -271,7 +293,7 @@ fun Editor(
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (LocalHomeLayout.current.isVisible(HomeCard.CATEGORY)) CategorySelector()
+                            if (home.isVisible(HomeCard.CATEGORY)) CategorySelector()
                             TaggingToolbar(
                                 modifier = Modifier.weight(1f),
                                 editorFocusController = focusController,

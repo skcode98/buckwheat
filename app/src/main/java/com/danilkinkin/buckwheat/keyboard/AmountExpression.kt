@@ -1,5 +1,6 @@
 package com.danilkinkin.buckwheat.keyboard
 
+import com.danilkinkin.buckwheat.R
 import com.danilkinkin.buckwheat.util.AmountLimits
 import java.math.BigDecimal
 import java.math.MathContext
@@ -257,4 +258,15 @@ object AmountExpression {
 
         return AmountExpressionResult.Success(rounded)
     }
+}
+
+internal fun AmountExpressionError.messageRes(): Int = when (this) {
+    AmountExpressionError.EMPTY,
+    AmountExpressionError.INVALID -> R.string.editor_calc_error_invalid
+
+    AmountExpressionError.DIVISION_BY_ZERO -> R.string.editor_calc_error_division_by_zero
+    AmountExpressionError.NEGATIVE -> R.string.editor_calc_error_negative
+    AmountExpressionError.TOO_LARGE -> R.string.editor_calc_error_too_large
+    AmountExpressionError.TOO_LONG -> R.string.editor_calc_error_too_long
+    AmountExpressionError.TOO_DEEP -> R.string.editor_calc_error_too_deep
 }

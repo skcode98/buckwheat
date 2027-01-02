@@ -50,6 +50,10 @@ class EditorViewModel @Inject constructor(
         literalTag = text.tag
     }
     var rawSpentValue = MutableStateFlow("")
+    // Shared calculator state so the keypad edits it while the main editor renders
+    // the live expression and result in the amount area.
+    var calculatorModeOverride by mutableStateOf<Boolean?>(null)
+    var calculatorExpression by mutableStateOf("")
     var currentCategory = MutableStateFlow<String?>(null)
     // Editor category sheet toggle: when on (default), picking a category also
     // remembers the merchant as a locked USER rule and backfills unlocked siblings.
